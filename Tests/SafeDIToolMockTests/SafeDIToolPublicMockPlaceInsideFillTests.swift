@@ -227,7 +227,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id_handed in __safeDI_inner_serviceBuilder_(tag: values_tag, id: id_handed) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values in __safeDI_placeBuilder(id) })
 			        }
 			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(service: { values in __safeDI_placeBuilder(values.id) })
@@ -422,7 +422,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(session: values.session, __safeDI_placeBuilder: { session in __safeDI_inner_serviceBuilder_(session: session) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(session: Session, __safeDI_placeBuilder: @escaping (Session) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { session_handed in __safeDI_placeBuilder(session_handed) }) }, service: { values in __safeDI_placeBuilder(session) })
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values in __safeDI_placeBuilder(session) })
 			        }
 			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Session) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(service: { values in __safeDI_placeBuilder(values.session) })
@@ -611,7 +611,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_inner_serviceBuilder_(id: id_handed) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values in __safeDI_placeBuilder(id) })
 			        }
 			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(service: { values in __safeDI_placeBuilder(values.id) })
@@ -2167,7 +2167,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { token_handed in __safeDI_inner_serviceBuilder_(token: token_handed) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(page: { _ in __safeDI_page(__safeDI_placeBuilder: { token_handed in __safeDI_placeBuilder(token_handed) }) }, model: { values in __safeDI_model(__safeDI_placeBuilder: { __safeDI_placeBuilder(token) }) })
+			            .init(page: { _ in __safeDI_page(__safeDI_placeBuilder: __safeDI_placeBuilder) }, model: { values in __safeDI_model(__safeDI_placeBuilder: { __safeDI_placeBuilder(token) }) })
 			        }
 			        func __safeDI_page<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(model: { values in __safeDI_model(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_placeBuilder(values_token) }) })
@@ -2674,7 +2674,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id_handed in __safeDI_inner_serviceBuilder_(tag: values_tag, id: id_handed) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values in __safeDI_placeBuilder(id) })
 			        }
 			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(service: { values in __safeDI_placeBuilder(values.id) })
@@ -2903,7 +2903,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_inner_serviceBuilder_(id: id_handed) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values in __safeDI_placeBuilder(id) })
 			        }
 			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(service: { values in __safeDI_placeBuilder(values.id) })
@@ -3139,7 +3139,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceSendableBuilder: { _ in __safeDI_inner_serviceSendableBuilder(__safeDI_placeBuilder: { id in __safeDI_inner_serviceSendableBuilder_(id: id) }) })
 			        }
 			        @Sendable nonisolated func __safeDI_inner_serviceSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Int?) -> __safeDI_Built) -> Inner.SafeDISendableMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) })
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			        }
 			        @Sendable nonisolated func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(service: { values in __safeDI_placeBuilder(values.id) })
@@ -3709,7 +3709,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_user = values.user] in __safeDI_inner_serviceBuilder_(user: values_user) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) }, service: { values in __safeDI_placeBuilder() })
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values in __safeDI_placeBuilder() })
 			        }
 			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(service: { values in __safeDI_placeBuilder() })
@@ -4001,7 +4001,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_user = values.user] in __safeDI_inner_serviceBuilder_(user: values_user) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) }, service: { values in __safeDI_placeBuilder() })
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values in __safeDI_placeBuilder() })
 			        }
 			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(service: { values in __safeDI_placeBuilder() })

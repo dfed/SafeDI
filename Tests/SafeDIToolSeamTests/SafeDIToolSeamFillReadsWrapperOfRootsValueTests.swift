@@ -160,7 +160,7 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Outer_130793D5F503C598<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_ServiceCarrier<__safeDI_Built> {
-		    .init(host: __safeDI_level_Host_A760840AFFCEEB01(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(host: __safeDI_level_Host_A760840AFFCEEB01(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Built> {
@@ -227,7 +227,7 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Outer_130793D5F503C598<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_ServiceCarrier<__safeDI_Built> {
-		    .init(host: __safeDI_level_Host_A760840AFFCEEB01(__safeDI_placeBuilder: { token in __safeDI_placeBuilder(token) }))
+		    .init(host: __safeDI_level_Host_A760840AFFCEEB01(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Built> {

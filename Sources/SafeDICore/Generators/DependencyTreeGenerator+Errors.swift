@@ -63,6 +63,8 @@ extension DependencyTreeGenerator {
 		/// Reported at a property whose type would get another value than the nearest type above it makes, or `nil`. See
 		/// `ValueHandedWrongly`.
 		case valueHandedWrongly(ValueHandedWrongly)
+		/// A builder that a library type is handed would keep a value alive that nothing reads. See `ValueKeptUnread`.
+		case valueKeptUnread(ValueKeptUnread)
 		/// Reported at a public mock that builds a type again where a builder `mock()` takes can’t be read. See
 		/// `UnreachableMockBuilder`.
 		case unreachableMockBuilder(UnreachableMockBuilder)
@@ -374,6 +376,8 @@ extension DependencyTreeGenerator {
 				[place.sourceDiagnostic]
 			case let .valueHandedWrongly(value):
 				value.sourceDiagnostics
+			case let .valueKeptUnread(value):
+				[value.sourceDiagnostic]
 			case let .unreachableMockBuilder(builder):
 				[builder.sourceDiagnostic]
 			case let .instantiableHasForwardedProperty(violation):
@@ -2225,6 +2229,41 @@ extension DependencyTreeGenerator {
 					severity: .error,
 					location: location,
 					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again \(reason.clause). To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))).",
+				)
+			}
+		}
+
+		/// A value that a library type is forwarded, and that a builder in its tree would keep alive, though nothing built for the
+		/// place beneath that builder reads it (`TypeBodies.valuesKeptUnread()`).
+		struct ValueKeptUnread: Hashable {
+			let value: Property
+			/// The library type that is forwarded the value.
+			let forwardingType: TypeDescription
+			/// The property that builds `forwardingType`.
+			let outerBuilder: Property
+			/// The builder that would keep the value.
+			let builder: Property
+			let builderOwnerType: TypeDescription
+			let place: Property
+			let placeOwnerType: TypeDescription
+			/// Whether what fills the place reads another value of the kind, which a `Sendable` `builder` would hide from it.
+			let isBuilderReadPast: Bool
+			/// The `Sendable` wrappers from what `builder` builds to the place, on account of which a `@Sendable` function fills it.
+			let sendableProperties: [Property]
+			/// Where the type that fills the place is declared, or the module’s first root where nothing fills it.
+			let location: Dependency.DeclarationLocation?
+
+			var sourceDiagnostic: SourceDiagnostic {
+				let sendablePrefix = "Sendable"
+				let wrapperName = builder.propertyType.wrapperTypeName ?? ""
+				let plainWrappers = sendableProperties.map { property in
+					let wrapperName = property.propertyType.wrapperTypeName ?? ""
+					return "`\(property.label)` as `\(wrapperName.dropFirst(sendablePrefix.count))` in place of `\(wrapperName)`"
+				}.joinedAsList
+				return SourceDiagnostic(
+					severity: .error,
+					location: location,
+					message: "The builder `\(builder.asSource)` of `\(builderOwnerType.asSource)` can keep `\(value.asSource)` alive, which `\(outerBuilder.asSource)` forwards to `\(forwardingType.asSource)`, though nothing built for `\(place.asSource)` of `\(placeOwnerType.asSource)` reads `\(value.label)`. If `\(value.label)` holds that builder in turn, neither is ever freed. To fix this, \(isBuilderReadPast ? "" : "declare `\(builder.label)` as `\(sendablePrefix)\(wrapperName)` in place of `\(wrapperName)`, or ")declare \(plainWrappers).",
 				)
 			}
 		}

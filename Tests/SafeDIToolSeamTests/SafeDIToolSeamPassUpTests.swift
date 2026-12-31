@@ -2083,7 +2083,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				#endif
 
 				nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Logger) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-				    .init(innermost: __safeDI_level_Innermost_CBCCA378C2D67FFC(__safeDI_placeBuilder: { logger in __safeDI_placeBuilder(logger) }))
+				    .init(innermost: __safeDI_level_Innermost_CBCCA378C2D67FFC(__safeDI_placeBuilder: __safeDI_placeBuilder))
 				}
 
 				nonisolated func __safeDI_level_Innermost_CBCCA378C2D67FFC<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Logger) -> __safeDI_Built) -> __safeDI_Feature_Innermost.__safeDI_ServiceCarrier<__safeDI_Built> {
@@ -3006,7 +3006,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				#endif
 
 				nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-				    .init(screenBuilder: { values_up in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) }, service: { values_up, values_screenBuilder in __safeDI_placeBuilder() })
+				    .init(screenBuilder: { values_up in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values_up, values_screenBuilder in __safeDI_placeBuilder() })
 				}
 
 				nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {

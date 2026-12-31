@@ -109,7 +109,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
-		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> __safeDI_Feature_Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
@@ -353,7 +353,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
-		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
@@ -463,7 +463,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
-		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
@@ -526,7 +526,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
-		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
@@ -728,7 +728,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
-		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {

@@ -1710,9 +1710,18 @@ struct RootCode {
 				// A closure's arguments have no labels.
 				spelled = Expression.call(function: functionNames[called], arguments: arguments.map(\.value).joined(separator: ", ")).spelled
 			case .type, .libraryCall, .level:
-				let closure = module.bodies[Int(call.body)].placeBuilder >= 0
-					? ["\(ReservedName.levelPlaceBuilderParameterName): { \(Self.closureParameters(closureParameterNames(ofCallAt: Int32(index), in: function), capturing: isInsideClosure || !call.within.isEmpty ? [] : capturedFields(at: spot, onlyWithinCalls: true, in: function)))\(spelled) }"]
-					: []
+				var closure = [String]()
+				if module.bodies[Int(call.body)].placeBuilder >= 0 {
+					let taken = closureParameterNames(ofCallAt: Int32(index), in: function)
+					// A closure that would only call the one this function takes itself, with the same values in the same order, isn't written:
+					// a loop of types that comes back here would keep one more with each turn, for as long as the app goes round it.
+					let handed = if spelled == Expression.call(function: ReservedName.levelPlaceBuilderParameterName, arguments: taken.joined(separator: ", ")).spelled {
+						ReservedName.levelPlaceBuilderParameterName
+					} else {
+						"{ \(Self.closureParameters(taken, capturing: isInsideClosure || !call.within.isEmpty ? [] : capturedFields(at: spot, onlyWithinCalls: true, in: function)))\(spelled) }"
+					}
+					closure = ["\(ReservedName.levelPlaceBuilderParameterName): \(handed)"]
+				}
 				spelled = Expression.call(function: functionNames[called], arguments: (arguments.map(\.spelled) + closure).joined(separator: ", ")).spelled
 			}
 		}
@@ -2316,8 +2325,8 @@ struct RootCode {
 	/// their names, since it is made in the closure that is called with them. Where the body has bound the member first, it is
 	/// read by that name (`namesOfMembersReadFirst(in:apartFrom:)`).
 	///
-	/// Deliberate gap (item 130 of the 2.4.8 list): so the function keeps `handed`, what the library around it is forwarded, as
-	/// long as the inner builder lives, read or not. `draftFillCases` in `SeamScopeEnumsByType.swift` says why.
+	/// So the function keeps `handed`, what the library around it is forwarded, as long as the inner builder lives. Where the
+	/// module that fills the place doesn’t read it, that module gets an error (`TypeBodies.valuesKeptUnread()`).
 	private static func source(readingMember step: TypeBody.LevelStep, of level: String, namedFirst name: String = "", asFunctionOf valuesOfFunction: Int, takingStruct takesStruct: Bool, handing handed: [(name: String, value: String)] = [], writtenIn typeOfLibrary: TypeDescription?) -> String {
 		let enumCase = step.scopeEnum.cases[step.position]
 		let member = name.isEmpty ? "\(level).\(enumCase.name)" : name
