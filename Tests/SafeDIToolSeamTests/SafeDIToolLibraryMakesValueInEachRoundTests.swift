@@ -61,25 +61,71 @@ struct SafeDIToolLibraryMakesValueInEachRoundTests: ~Copyable {
 		}
 	}
 
+	/// `House` makes a lamp too, which stays outside the function, whose code builds the door of `Wing` as well. SafeDI once
+	/// wrote `nil` for that lamp in one property order, which Swift refuses.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsFieldOfReenteringPlace_whenTypeAroundAnotherDoorMakesTheLampItself(reversed: Bool) async {
+		let modules = HallApp(isDoorInNook: false, houseMakesLamp: true).app.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):8:2: error: `BrassHandle` receives `lamp: Lamp`, which the builder for `Hall`’s `door: any Door` (`door` of `doorBuilder_Hall`) carries from `Hall`, and that builder’s fill instantiates `Hall` again (`hallBuilder`). Inline, `BrassHandle` would read `Hall`’s `lamp` inside that `Hall`, but the call passes the builder on as module `Houses` fills it, whose scope there does not carry `lamp`, so `BrassHandle` would get another value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move the type that fulfills `Door`, and the types it instantiates, to module `Halls` or a module that `Halls` lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Hall` leads to the door by a `Sendable` builder of `Study` too, and the function hands that way the level of the
+	/// `Porch`, which holds no lamp. The `Handle` once silently stayed without one.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsFieldOfReenteringPlace_whenOpenedTypeLeadsToTheDoorByBothKindsOfBuilder(reversed: Bool) async {
+		let modules = HallApp(isRequired: false, lampMaker: .hallAndRoomOfSendableBuilder, houseHoldsBuilders: true).app.modules(reversed: reversed)
+		let advice = reversed
+			? "SafeDI hands the builder for `Nook`’s `door: any Door` (`door` of `doorSendableBuilder`) only what a `@Sendable` function binds, so no value `Hall` receives reaches it: move"
+			: "Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Hall`, so SafeDI hands it to the builder, or move"
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):8:2: error: `BrassHandle` receives `lamp: Lamp?`, which the builder for `Nook`’s `door: any Door` (`door` of `\(reversed ? "doorSendableBuilder" : "doorBuilder_nookBuilder")`) carries from `Hall` and `Study`, and each of their fills instantiates `Hall` again (`hallBuilder`). Inline, `BrassHandle` would read `Hall`’s or `Study`’s `lamp` inside that `Hall`, but the call passes the builder on as module `Houses` fills it, whose scope there does not carry `lamp`, so `BrassHandle` would get `nil` or another value. \(advice) the type that fulfills `Door`, and the types it instantiates, to module `Halls` or a module that `Halls` lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What the `Hall` makes on its ways to the door is read once for the fill, so twice the ways are twice the work.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsLampsInProportionToTheWays_whenManyRoomsOfTheOpenedTypeMakeOne() async throws {
-		var counts = [Int]()
-		for studyCount in [8, 16, 32] {
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			let modules = HallApp(studyCount: studyCount).app.modules(reversed: false)
-			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
-			}
-			counts.append(work.recorded.reduce(0) { $1.step == .listingFieldsOfEveryWay ? $0 + $1.elementCount : $0 })
-		}
-		#expect(counts == [447, 847, 1_647])
+		let counts = try await work(.listingFieldsOfEveryWay) { HallApp(studyCount: $0) }
+		#expect(counts == [481, 913, 1_777])
+	}
+
+	/// `Porch` holds none of what the `Hall` makes, so each value asks which types around the call make one too.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsTypesBeneathMakersInProportionToTheValues_whenOpenedTypeMakesMany() async throws {
+		let counts = try await work(.makingStatesInsideFills) { HallApp(valueCount: $0) }
+		#expect(counts == [196, 308, 532])
 	}
 
 	// MARK: Private
+
+	/// The work of `step` for the apps that `app` makes of 8, 16 and 32.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(_ step: GenerationWork.Step, of app: (Int) -> HallApp) async throws -> [Int] {
+		var counts = [Int]()
+		for count in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = app(count).app.modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			counts.append(work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 })
+		}
+		return counts
+	}
 
 	/// The app of `Hall` and `House`.
 	private struct HallApp {
@@ -88,27 +134,43 @@ struct SafeDIToolLibraryMakesValueInEachRoundTests: ~Copyable {
 			case hall
 			/// `Study`, one of the two rooms of `Hall` that have a door.
 			case oneRoom
+			/// `Hall` itself, around the door of its `Nook`, and `Study`, which it opens by a `Sendable` builder.
+			case hallAndRoomOfSendableBuilder
 		}
 
 		var isRequired = true
 		var lampMaker = LampMaker.hall
 		/// How many rooms of `Hall` with a lamp of their own have a door too, where `Hall` makes a lamp itself.
 		var studyCount = 0
+		/// How many values the `Hall` makes beside its lamp.
+		var valueCount = 0
+		/// Whether the types with a door hold it in a `Nook`.
+		var isDoorInNook = true
+		/// Whether `House` makes a lamp beside `Porch` and `Wing`.
+		var houseMakesLamp = false
+		/// Whether `House` holds builders of `Porch`, a `Sendable` one, and of `Wing`.
+		var houseHoldsBuilders = false
 
 		var app: LibraryOwnTreeApp {
-			let nook = "@Instantiated public let nook: Nook"
+			let door = "@Instantiated public let door: any Door"
+			let nook = isDoorInNook ? "@Instantiated public let nook: Nook" : door
 			let lamp = "@Instantiated public let lamp: Lamp"
 			let rooms = switch lampMaker {
 			case .hall:
-				[lamp, nook] + (0..<studyCount).map { "@Instantiated public let study\($0): Study\($0)" }
+				[lamp, nook] + (0..<studyCount).map { "@Instantiated public let study\($0): Study\($0)" } + (0..<valueCount).map { "@Instantiated public let lamp\($0): Lamp" }
 			case .oneRoom:
 				["@Instantiated public let study: Study", nook]
+			case .hallAndRoomOfSendableBuilder:
+				["@Instantiated public let nookBuilder: Instantiator<Nook>", "@Instantiated public let studyBuilder: SendableInstantiator<Study>", lamp]
 			}
+			let entries = houseHoldsBuilders
+				? ["@Instantiated public let porchBuilder: SendableInstantiator<Porch>", "@Instantiated public let wingBuilder: Instantiator<Wing>"]
+				: ["@Instantiated public let porch: Porch", "@Instantiated public let wing: Wing"]
 			return LibraryOwnTreeApp(name: "lamp-of-each-round", text: """
 			// module: Halls package: Port
 			public protocol Door: AnyObject, Sendable {}
 			\(type("Lamp", "", []))
-			\(type("Nook", "", ["@Instantiated public let door: any Door"]))
+			\(type("Nook", "", [door]))
 			\(type("Study", "", [lamp, nook]))
 			\((0..<studyCount).map { type("Study\($0)", "", [lamp, nook]) }.joined(separator: "\n"))
 			\(type("Hall", "generateDependencyTree: true", rooms))
@@ -124,7 +186,7 @@ struct SafeDIToolLibraryMakesValueInEachRoundTests: ~Copyable {
 			import Doors
 			import Halls
 			import Rooms
-			\(type("House", "generateDependencyTree: true", ["@Instantiated public let porch: Porch", "@Instantiated public let wing: Wing"]))
+			\(type("House", "generateDependencyTree: true", entries + (houseMakesLamp ? [lamp] : [])))
 			// module: App package: Port
 			import Doors
 			import Halls
