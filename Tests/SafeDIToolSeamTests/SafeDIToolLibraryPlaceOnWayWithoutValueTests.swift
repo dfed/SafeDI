@@ -60,7 +60,7 @@ struct SafeDIToolLibraryPlaceOnWayWithoutValueTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):6:2: error: `AccountBadge` receives `account: Account`, which `Suite` builds where it calls `Inbox`, but `Suite` passes the builder for `SenderPicture`’s `badge: any Badge` (`badge` of `badgeBuilder`) on from its own caller, which cannot hand it `Suite`’s values. Declare `@Received let account: Account` on `Inbox`, so SafeDI hands it to the builder, or move `AccountBadge` to module `Mail` or a module that `Mail` lists among its SafeDI dependencies, so `Suite` fills the builder itself.
-			\(fixtures["Mail"]!["Mail.swift"]):15:2: note: `Suite` declares `account: Account` here.
+			\(fixtures["Mail"]!["Mail.swift"]):\(propertiesReversed ? 15 : 16):2: note: `Suite` declares `account: Account` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
