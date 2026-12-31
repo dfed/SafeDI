@@ -51,9 +51,9 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func compare_countsBuilderItCannotCall_whenNoSampleOfItsForwardedValueExists() async throws {
+	mutating func compare_namesBuilderItCannotCall_whenNoSampleOfItsForwardedValueExists() async throws {
 		// The two paths build other names behind `namedBuilder`, which the comparator can't see: it has no `Character` to
-		// call it with. The count says so, while `plainBuilder` is called and compared.
+		// call it with. Its type is named, while `plainBuilder` is called and compared.
 		func path(forwarding name: String) -> DifferentialValuePath {
 			DifferentialValuePath(fixtureFiles: ["Graph.swift": """
 			import SafeDI
@@ -88,7 +88,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		))
 
-		#expect(comparison.unopenedBuilderCount == 1)
+		#expect(comparison.unopenedBuilderTypes == ["Instantiator<Named>"])
 	}
 
 	// MARK: Rejections
@@ -3903,10 +3903,11 @@ struct DifferentialValueComparatorTests: ~Copyable {
 	private static let compilesGeneratedCode: Comment = "The comparator compiles and runs generated code, which SAFEDI_SKIP_COMPILE_CHECK skips"
 
 	/// A mock that takes `token`, which the screen receives only if available, and requires `token_S7_Token`, which it can’t
-	/// build for the store, beside one without optional values and one that requires a value the harness has no sample of.
+	/// build for the store, beside one without optional values and one that requires a value the harness has no sample of, a protocol’s that asks
+	/// for a property.
 	private static let requiredValueBesideOptionalOverrideFixture = GraphFuzzerFixture(seed: 7, swiftFileContent: [
 		"@Instantiable(generateMock: true)\npublic final class S7_Screen: Instantiable {\n\tpublic init(token: S7_Token?, store: S7_Store, row: S7_Row) {\n\t\tself.token = token\n\t\tself.store = store\n\t\tself.row = row\n\t}\n\n\t@Received(onlyIfAvailable: true) let token: S7_Token?\n\t@Instantiated let store: S7_Store\n\t@Instantiated let row: S7_Row\n}\n",
-		"@Instantiable\npublic final class S7_Store: Instantiable {\n\tpublic init(token: S7_Token) {\n\t\tself.token = token\n\t}\n\n\t@Instantiated let token: S7_Token\n}\n\npublic final class S7_Token {\n\tpublic init() {}\n}\n\npublic protocol S7_Bulb {}\n",
+		"@Instantiable\npublic final class S7_Store: Instantiable {\n\tpublic init(token: S7_Token) {\n\t\tself.token = token\n\t}\n\n\t@Instantiated let token: S7_Token\n}\n\npublic final class S7_Token {\n\tpublic init() {}\n}\n\npublic protocol S7_Bulb {\n\tvar watts: Int { get }\n}\n",
 		"@Instantiable(generateMock: true)\npublic final class S7_Row: Instantiable {\n\tpublic init() {}\n}\n",
 		"@Instantiable(generateMock: true)\npublic final class S7_Lamp: Instantiable {\n\tpublic init(bulb: any S7_Bulb, token: S7_Token?) {\n\t\tself.bulb = bulb\n\t\tself.token = token\n\t}\n\n\t@Received let bulb: any S7_Bulb\n\t@Received(onlyIfAvailable: true) let token: S7_Token?\n}\n",
 	])

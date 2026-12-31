@@ -17951,16 +17951,20 @@ struct GraphFuzzerNotKnownCounts: Equatable {
 	/// The mocks whose tree no production scope builds (`GraphFuzzerMirrorSkip.isOfTreeProductionCannotBuild`), so that
 	/// there is nothing to compare them with.
 	var mocksOfTreesProductionCannotBuild = 0
-	/// The compared graphs in which a probe met a builder that the comparator had no value to call with.
+	/// The compared graphs in which a probe met a builder that the comparator had no value to call with, though an app
+	/// could make one.
 	var graphsWithUnopenedBuilders = 0
 	/// Those builders, over every probe of every compared graph.
 	var unopenedBuilders = 0
+	/// The builders no app can call, since making the first value they take takes another
+	/// (`GraphFuzzerMockMirrorModel.canAnAppCall(builderOfType:)`), so that there is nothing to open.
+	var buildersNoAppCanCall = 0
 	/// The graphs with a path that the comparator could not describe to its end, which fail or are listed as known.
 	var undescribedGraphs = 0
 
 	/// The counts as the long run's report and `combine-graph-fuzzer-reports.py` write them.
 	var reportField: String {
-		"mocksWithoutMirror=\(mocksWithoutMirror),mocksOfTreesProductionCannotBuild=\(mocksOfTreesProductionCannotBuild),graphsWithUnopenedBuilders=\(graphsWithUnopenedBuilders),unopenedBuilders=\(unopenedBuilders),undescribedGraphs=\(undescribedGraphs)"
+		"mocksWithoutMirror=\(mocksWithoutMirror),mocksOfTreesProductionCannotBuild=\(mocksOfTreesProductionCannotBuild),graphsWithUnopenedBuilders=\(graphsWithUnopenedBuilders),unopenedBuilders=\(unopenedBuilders),buildersNoAppCanCall=\(buildersNoAppCanCall),undescribedGraphs=\(undescribedGraphs)"
 	}
 
 	mutating func add(_ other: GraphFuzzerNotKnownCounts) {
@@ -17968,6 +17972,7 @@ struct GraphFuzzerNotKnownCounts: Equatable {
 		mocksOfTreesProductionCannotBuild += other.mocksOfTreesProductionCannotBuild
 		graphsWithUnopenedBuilders += other.graphsWithUnopenedBuilders
 		unopenedBuilders += other.unopenedBuilders
+		buildersNoAppCanCall += other.buildersNoAppCanCall
 		undescribedGraphs += other.undescribedGraphs
 	}
 }
@@ -19678,8 +19683,9 @@ enum GraphFuzzerOracle {
 				notKnownCounts: GraphFuzzerNotKnownCounts(
 					mocksWithoutMirror: runs.valueOracle?.plan.skips.count { !$0.skip.isOfTreeProductionCannotBuild } ?? 0,
 					mocksOfTreesProductionCannotBuild: runs.valueOracle?.plan.skips.count { $0.skip.isOfTreeProductionCannotBuild } ?? 0,
-					graphsWithUnopenedBuilders: valueComparisons.unopenedBuilderCounts[runs.fixture.seed, default: 0] > 0 ? 1 : 0,
-					unopenedBuilders: valueComparisons.unopenedBuilderCounts[runs.fixture.seed, default: 0],
+					graphsWithUnopenedBuilders: (valueComparisons.unopenedBuilderCounts[runs.fixture.seed]?.callable ?? 0) > 0 ? 1 : 0,
+					unopenedBuilders: valueComparisons.unopenedBuilderCounts[runs.fixture.seed]?.callable ?? 0,
+					buildersNoAppCanCall: valueComparisons.unopenedBuilderCounts[runs.fixture.seed]?.uncallable ?? 0,
 					undescribedGraphs: valueComparisons.undescribedSeeds.contains(runs.fixture.seed) ? 1 : 0,
 				),
 				valueOracle: runs.valueOracle,
@@ -19727,8 +19733,9 @@ enum GraphFuzzerOracle {
 		/// What the retention oracle judged of each graph with a hole whose two builds the comparator compared, failing or
 		/// not, keyed by seed.
 		var retentionCounts = [UInt64: GraphFuzzerRetentionCounts]()
-		/// How many builders the comparator met in each compared graph and had no value to call with, keyed by seed.
-		var unopenedBuilderCounts = [UInt64: Int]()
+		/// How many builders the comparator met in each compared graph and had no value to call with, those an app could call
+		/// apart from those none can, keyed by seed.
+		var unopenedBuilderCounts = [UInt64: (callable: Int, uncallable: Int)]()
 		/// The seeds of the graphs with a path the comparator could not describe to its end.
 		var undescribedSeeds = Set<UInt64>()
 		/// What refuted each renamed graph's order-only difference, by its index in `renamedOutcomes`, keyed by seed
@@ -19826,12 +19833,16 @@ enum GraphFuzzerOracle {
 				}
 			}
 		}
-		var unopenedBuilderCounts = [UInt64: Int]()
+		var unopenedBuilderCounts = [UInt64: (callable: Int, uncallable: Int)]()
 		var undescribedSeeds = Set<UInt64>()
 		for ((runs, _), comparison) in zip(graphs + visibleGraphs + valueOracleGraphs, comparisons) {
 			switch comparison.result {
 			case let .success(valueComparison):
-				unopenedBuilderCounts[runs.fixture.seed, default: 0] += valueComparison.unopenedBuilderCount
+				guard !valueComparison.unopenedBuilderTypes.isEmpty else { continue }
+				let model = GraphFuzzerMockMirrorModel(fixture: runs.fixture)
+				let callableCount = valueComparison.unopenedBuilderTypes.count(where: model.canAnAppCall(builderOfType:))
+				unopenedBuilderCounts[runs.fixture.seed, default: (0, 0)].callable += callableCount
+				unopenedBuilderCounts[runs.fixture.seed, default: (0, 0)].uncallable += valueComparison.unopenedBuilderTypes.count - callableCount
 			case .failure:
 				undescribedSeeds.insert(runs.fixture.seed)
 			}
