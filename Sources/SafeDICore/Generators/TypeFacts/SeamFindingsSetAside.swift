@@ -68,6 +68,7 @@ struct SeamFindingsAskedOfLevels {
 	static func tell(_ findingsBySite: [SeamSignature.Hole.Site: SeamFindingsSetAside], to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], in world: TypeFactsGraph) {
 		guard holes.contains(where: { findingsBySite[$0.site] != nil }) else { return }
 		var asked = SeamFindingsAskedOfLevels(levels: SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType, in: world), scopeEnums: scopeEnums, of: seamType)
+		asked.findPlacesInSendableFunctions(in: world)
 		asked.tell(findingsBySite, to: &holes)
 	}
 
@@ -77,13 +78,13 @@ struct SeamFindingsAskedOfLevels {
 	private init(levels: SeamLevelsOfSteps, scopeEnums: [SeamSignature.ScopeEnum], of seamType: TypeDescription) {
 		var work = 0
 		let enumsByKey = Dictionary(scopeEnums.lazy.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-		var labelsByCalledLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
+		var calledLevelsOfFills = [FilledPlace: Set<Set<SeamSignature.ScopeEnum.Key>>]()
 		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType && stepsByLevel[scopeEnum.key] == nil {
 			let key = scopeEnum.key
 			let type = key.describedType ?? seamType
 			levelsByType[LeveledType(type: type, holeType: key.holeType), default: []].append(key)
 			var steps = [Step]()
-			var labelsHandedByStep = [FillStep: Set<String>]()
+			var calledLevelsByStep = [FillStep: Set<SeamSignature.ScopeEnum.Key>]()
 			for enumCase in scopeEnum.cases {
 				work += 1
 				let labels = Set((enumCase.values?.fields ?? []).map(\.property.label))
@@ -93,29 +94,53 @@ struct SeamFindingsAskedOfLevels {
 					if key.isSendable, let property = enumCase.property, levels.handsLevelToSendableFunction(at: SeamLevelsOfSteps.Step(type: type, property: property, fill: held.fill), leadingTo: key.holeType) {
 						continue
 					}
-					steps.append(Step(target: held.key, labels: labels))
+					var calledLevel: SeamSignature.ScopeEnum.Key?
 					if case let .fill(innerKey, innerEnumType, _, _, _) = enumCase.kind {
 						let step = FillStep(property: enumCase.property, place: FilledPlace(seamType: innerKey.seamType, instantiatedType: innerKey.holeType.instantiatedType, holeType: key.holeType))
 						if innerEnumType == nil {
 							// The fill's `@Sendable` functions take this level, and others the one that the called type hands its values.
-							labelsHandedByStep[step] = labelsHandedByStep[step] ?? []
+							calledLevelsByStep[step] = calledLevelsByStep[step] ?? []
 						} else {
-							let labelsHanded = labelsByCalledLevel[innerKey] ?? SeamLabelsHandedToPlaces(from: [innerKey], enumsByKey: enumsByKey).labelsOfEveryPlace
-							labelsByCalledLevel[innerKey] = labelsHanded
-							labelsHandedByStep[step, default: []].formUnion(labelsHanded)
+							calledLevel = innerKey
+							calledLevelsByStep[step, default: []].insert(innerKey)
+							if labelsByCalledLevel[innerKey] == nil {
+								labelsByCalledLevel[innerKey] = SeamLabelsHandedToPlaces(from: [innerKey], enumsByKey: enumsByKey).labelsOfEveryPlace
+							}
 						}
 					}
-					if labels.isEmpty {
+					if let property = enumCase.property, let fill = held.fill, key.isSendable || fill.isSendable {
+						callsHandingLevelToSendableFunctions.insert(LeveledCall(caller: LeveledType(type: type, holeType: key.holeType), property: property))
+					}
+					let step = Step(target: held.key, labels: labels, calledLevel: calledLevel)
+					steps.append(step)
+					if takesNothing(step) {
 						levelsStepping[held.key, default: []].append(key)
 					}
 				} else {
-					steps.append(Step(target: nil, labels: labels))
+					steps.append(Step(target: nil, labels: labels, calledLevel: nil))
 				}
 			}
 			stepsByLevel[key] = steps
-			for (step, labelsHanded) in labelsHandedByStep {
-				work += labelsHanded.count + 1
-				labelsHandedToFills[step.place] = labelsHandedToFills[step.place]?.intersection(labelsHanded) ?? labelsHanded
+			for (step, calledLevels) in calledLevelsByStep {
+				work += 1
+				calledLevelsOfFills[step.place, default: []].insert(calledLevels)
+			}
+		}
+		// Many levels fill a place by the same call, so what a call hands the fill is read once for all of them.
+		for (place, callsOfFills) in calledLevelsOfFills {
+			// Where one call hands the fill nothing, no label is handed to every fill.
+			guard !callsOfFills.contains([]) else {
+				labelsHandedToFills[place] = []
+				continue
+			}
+			for calledLevels in callsOfFills {
+				var labelsHanded = Set<String>()
+				for calledLevel in calledLevels {
+					let labels = labelsByCalledLevel[calledLevel, default: []]
+					work += labels.count + 1
+					labelsHanded.formUnion(labels)
+				}
+				labelsHandedToFills[place] = labelsHandedToFills[place]?.intersection(labelsHanded) ?? labelsHanded
 			}
 		}
 		for key in scopeEnums.lazy.map(\.key) where key.seamType != seamType {
@@ -125,6 +150,14 @@ struct SeamFindingsAskedOfLevels {
 			}
 		}
 		GenerationWork.record(work, by: .askingFindingsSetAside)
+	}
+
+	private mutating func findPlacesInSendableFunctions(in world: TypeFactsGraph) {
+		for node in world.graph.nodes where node.scope.seamCall != nil {
+			for case let .fill(hole, _, _) in node.scope.holeArguments where hole.isSendable {
+				placesInSendableFunctions.insert(PlaceOfCall(calledType: node.scope.instantiable.concreteInstantiable, ownerType: hole.ownerType, property: hole.property))
+			}
+		}
 	}
 
 	/// Tells each of `holes` those of its findings that are lost. What the place takes on some way, or is told of already, isn't
@@ -153,11 +186,25 @@ struct SeamFindingsAskedOfLevels {
 		let holeType: SeamSignature.HoleType
 	}
 
+	private struct PlaceOfCall: Hashable {
+		let calledType: TypeDescription
+		let ownerType: TypeDescription
+		let property: Property
+	}
+
+	/// A call by which a type of the seam's tree builds a library type.
+	private struct LeveledCall: Hashable {
+		let caller: LeveledType
+		let property: Property
+	}
+
 	private struct Step {
 		/// The level that the step leads to, or `nil` where it leads to a place, or to a call that passes one up.
 		let target: SeamSignature.ScopeEnum.Key?
 		/// The labels of the values that it takes along.
 		let labels: Set<String>
+		/// The level of the called library type whose place the step fills, which hands that type's own values to the fill.
+		let calledLevel: SeamSignature.ScopeEnum.Key?
 	}
 
 	/// A place of a called library type that the seam's tree fills with a type on the way to a place of `holeType`.
@@ -183,8 +230,14 @@ struct SeamFindingsAskedOfLevels {
 
 	/// The levels that the types of called library types' trees have there.
 	private var placesByTypeOfCalledTree = [TypeDescription: [SeamSignature.ScopeEnum.Key]]()
+	/// The labels that each level of a called library type hands every fill.
+	private var labelsByCalledLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
 	/// The labels that a called library type hands every fill of its place.
 	private var labelsHandedToFills = [FilledPlace: Set<String>]()
+	/// The calls whose own plain level the called library type's `@Sendable` functions capture. What fills a place in those of any
+	/// other gets a level that a call around it opened, before the types between the two bound their values.
+	private var placesInSendableFunctions = Set<PlaceOfCall>()
+	private var callsHandingLevelToSendableFunctions = Set<LeveledCall>()
 	private var levelsByType = [LeveledType: [SeamSignature.ScopeEnum.Key]]()
 	private var stepsByLevel = [SeamSignature.ScopeEnum.Key: [Step]]()
 	/// The levels with a step to each level that takes nothing along.
@@ -195,6 +248,9 @@ struct SeamFindingsAskedOfLevels {
 	/// Whether some way of levels leads from the type that binds the value to `place` though no step on it takes the value. A type
 	/// of a called library's tree has no level here; there the library type hands the value to the fill of its place, or nothing does.
 	private mutating func isLost(_ finding: SeamFindingSetAside, at place: LeveledType) -> Bool {
+		if case let .call(call) = finding, placesInSendableFunctions.contains(PlaceOfCall(calledType: call.calledSeam, ownerType: call.reenteredPlace.ownerType, property: call.reenteredPlace.property)), !callsHandingLevelToSendableFunctions.contains(LeveledCall(caller: LeveledType(type: call.callingType, holeType: place.holeType), property: call.callProperty)) {
+			return true
+		}
 		let carryingPlace: FilledPlace? = if case let .placeField(field) = finding {
 			FilledPlace(seamType: field.carried.reenteringPlace.seamType, instantiatedType: field.carried.reenteringPlace.instantiatedType, holeType: place.holeType)
 		} else {
@@ -229,7 +285,7 @@ struct SeamFindingsAskedOfLevels {
 			}
 			for step in stepsByLevel[level, default: []] {
 				work += 1
-				if step.labels.contains(question.label) {
+				if takes(question.label, on: step) {
 					continue
 				} else if let target = step.target {
 					if met.insert(target).inserted {
@@ -248,7 +304,7 @@ struct SeamFindingsAskedOfLevels {
 		if let levels = levelsTakingNothing[place] {
 			return levels
 		} else {
-			var toVisit = levelsByType[place, default: []].filter { stepsByLevel[$0, default: []].contains { $0.target == nil && $0.labels.isEmpty } }
+			var toVisit = levelsByType[place, default: []].filter { stepsByLevel[$0, default: []].contains { $0.target == nil && takesNothing($0) } }
 			var met = Set(toVisit)
 			var work = 0
 			while let level = toVisit.popLast() {
@@ -263,6 +319,14 @@ struct SeamFindingsAskedOfLevels {
 			levelsTakingNothing[place] = met
 			return met
 		}
+	}
+
+	private func takes(_ label: String, on step: Step) -> Bool {
+		step.labels.contains(label) || step.calledLevel.flatMap { labelsByCalledLevel[$0] }?.contains(label) == true
+	}
+
+	private func takesNothing(_ step: Step) -> Bool {
+		step.labels.isEmpty && step.calledLevel.flatMap { labelsByCalledLevel[$0] }?.isEmpty != false
 	}
 
 	private func leadsStraight(from level: SeamSignature.ScopeEnum.Key, to place: LeveledType) -> Bool {

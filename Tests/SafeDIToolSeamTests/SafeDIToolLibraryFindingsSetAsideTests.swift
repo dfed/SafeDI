@@ -46,8 +46,8 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 		let modules = Loop.callBuildsTheRoomAgain.app().modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):ERRLINE:2: error: `VentFill` receives `lamp: Lamp?`, which `CapFill` declares between the builder for `Den`’s `cap: ErasedInstantiator<(), any Cap>` (`cap` of `capFill_CapBuilder`) and the call by which `CapFill` instantiates `Room` again (`room`), but that call passes the builder on as module `Mid` fills it, which cannot hand it `CapFill`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or move the type that fulfills `Hat`, and the types it instantiates, to module `Kit` or a module that `Kit` lists among its SafeDI dependencies.
-			\(fixtures["Mid"]!["Mid.swift"]):NOTELINE:2: note: `CapFill` declares `lamp: Lamp` here.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `VentFill` receives `lamp: Lamp?`, which `CapFill` declares between the builder for `Den`’s `cap: ErasedInstantiator<(), any Cap>` (`cap` of `capFill_CapBuilder`) and the call by which `CapFill` instantiates `Room` again (`room`), but that call passes the builder on as module `Mid` fills it, which cannot hand it `CapFill`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or move the type that fulfills `Hat`, and the types it instantiates, to module `Kit` or a module that `Kit` lists among its SafeDI dependencies.
+			\(fixtures["Mid"]!["Mid.swift"]):\(reversed ? 7 : 6):2: note: `CapFill` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -59,8 +59,8 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 		let modules = Loop.callPassesThePlaceUp.app().modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):ERRLINE:2: error: `VentFill` receives `lamp: Lamp`, which `CapFill` builds above `House`’s call of `Shelf`, but `House` passes the builder for `Shelf`’s `vent: ErasedInstantiator<(), any Vent>` (`vent` of `ventFill_VentBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Shelf`, so SafeDI hands it to the builder, or move `VentFill` to module `Hall` or a module that `Hall` lists among its SafeDI dependencies, so `House` fills the builder itself.
-			\(fixtures["Mid"]!["Mid.swift"]):NOTELINE:2: note: `CapFill` declares `lamp: Lamp` here.
+			\(fixtures["App"]!["App.swift"]):8:2: error: `VentFill` receives `lamp: Lamp`, which `CapFill` builds above `House`’s call of `Shelf`, but `House` passes the builder for `Shelf`’s `vent: ErasedInstantiator<(), any Vent>` (`vent` of `ventFill_VentBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Shelf`, so SafeDI hands it to the builder, or move `VentFill` to module `Hall` or a module that `Hall` lists among its SafeDI dependencies, so `House` fills the builder itself.
+			\(fixtures["Mid"]!["Mid.swift"]):\(reversed ? 5 : 6):2: note: `CapFill` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -72,8 +72,8 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 		let modules = Loop.placeIsSendableBuilder.app().modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):ERRLINE:2: error: `VentFill` receives `lamp: Lamp`, which `Den` declares outside the `@Sendable` function that builds `vent: SendableErasedInstantiator<(), any Vent>`, and SafeDI hands the builder for `HatFill`’s `vent: SendableErasedInstantiator<(), any Vent>` (`vent` of `ventFill_VentSendableBuilder`) only what that function binds. Move `VentFill` to module `Mid` or a module that `Mid` lists among its SafeDI dependencies.
-			\(fixtures["Kit"]!["Kit.swift"]):NOTELINE:2: note: `Den` declares `lamp: Lamp` here.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `VentFill` receives `lamp: Lamp`, which `Den` declares outside the `@Sendable` function that builds `vent: SendableErasedInstantiator<(), any Vent>`, and SafeDI hands the builder for `HatFill`’s `vent: SendableErasedInstantiator<(), any Vent>` (`vent` of `ventFill_VentSendableBuilder`) only what that function binds. Move `VentFill` to module `Mid` or a module that `Mid` lists among its SafeDI dependencies.
+			\(fixtures["Kit"]!["Kit.swift"]):\(reversed ? 21 : 22):2: note: `Den` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -85,7 +85,7 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 		let modules = Loop.placeCarriesTheLamp.app().modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):ERRLINE:2: error: `VentFill` receives `lamp: Lamp?`, which the builder for `CapFill`’s `hat: ErasedInstantiator<(), any Hat>` (`hat` of `hatFill_HatSendableBuilder`) carries from `CapFill`, and that builder’s fill instantiates `Room` again (`room`). Inline, `VentFill` would read `CapFill`’s `lamp` inside that `Room`, but the call passes the builder on as module `Hall` fills it, whose scope there does not carry `lamp`, so `VentFill` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or move the type that fulfills `Shade`, and the types it instantiates, to module `Mid` or a module that `Mid` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):8:2: error: `VentFill` receives `lamp: Lamp?`, which the builder for `CapFill`’s `hat: ErasedInstantiator<(), any Hat>` (`hat` of `hatFill_HatSendableBuilder`) carries from `CapFill`, and that builder’s fill instantiates `Room` again (`room`). Inline, `VentFill` would read `CapFill`’s `lamp` inside that `Room`, but the call passes the builder on as module `Hall` fills it, whose scope there does not carry `lamp`, so `VentFill` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or move the type that fulfills `Shade`, and the types it instantiates, to module `Mid` or a module that `Mid` lists among its SafeDI dependencies.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -111,10 +111,11 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 
 	// MARK: Growth
 
-	/// Each `CapFill` makes a lamp and leads back to the `Room`, and the question of each goes through the steps of the levels once.
-	@Test(arguments: [Loop.callBuildsTheRoomAgain, .capFillHasPlainLevel])
+	/// Each `CapFill` makes a lamp and leads back to the `Room`. The levels of `capFillHasPlainLevel` hold a step for each pair of them, as
+	/// the code written for them does, and those of `callBuildsTheRoomAgain` one for each `CapFill`.
+	@Test(arguments: [(Loop.callBuildsTheRoomAgain, 2), (.capFillHasPlainLevel, 4)])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_asksOfFindingsInProportionToTheTypesThatLeadBack_whenManyDo(loop: Loop) async {
+	mutating func generate_asksOfFindingsInProportionToTheStepsOfTheLevels_whenManyTypesLeadBack(loop: Loop, growthOfStepsWhenTypesDouble: Int) async {
 		var steps = [Int]()
 		for capCount in [4, 8, 16, 32] {
 			let work = GenerationWorkTotals()
@@ -127,7 +128,7 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .askingFindingsSetAside ? $0 + $1.elementCount : $0 })
 		}
 		#expect(steps[0] > 0)
-		#expect((steps[3] - steps[2]) * 10 <= (steps[2] - steps[1]) * 2 * 11, "\(steps)")
+		#expect((steps[3] - steps[2]) * 10 <= (steps[2] - steps[1]) * growthOfStepsWhenTypesDouble * 11, "\(steps)")
 	}
 
 	enum Loop: CaseIterable {
