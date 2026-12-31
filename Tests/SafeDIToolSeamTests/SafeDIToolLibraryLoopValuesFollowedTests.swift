@@ -40,7 +40,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, notesWhoseLinksOpenNotebook], [false, true])
+	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, notesWhoseLinksOpenNotebook, libraryWhoseSharedFolderIsSearched], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryRoundNearestValue_whenNoWayRoundLosesIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -113,6 +113,23 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.pageSharedFromPreview.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// As written, `Foyer` is bound before the yard beside it, which hands its rooms the window that `Foyer` was handed. Reversed, the yard
+	/// makes a window of its own, whose panes lose the mat of later rounds.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenLevelOfSiblingIsTakenInOnePropertyOrderAlone(foyerIsInCellar: Bool, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `mat: Mat?`, which `Foyer` declares between where `Foyer` instantiates `yard: Yard` and where `Foyer` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI can hand the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the `mat` of an earlier level of that cycle. Move `Pane` to module `Homes` or a module that `Homes` lists among its SafeDI dependencies.
+			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 17 : 18):2: note: `Foyer` declares `mat: Mat` here.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `mat: Mat?`, which `Foyer` declares between where `House` instantiates `yard: Yard` and where `Foyer` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI can hand the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the `mat` of an earlier level of that cycle. Move `Pane` to module `Homes` or a module that `Homes` lists among its SafeDI dependencies.
+			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 17 : 18):2: note: `Foyer` declares `mat: Mat` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.houseWithYardBesideFoyer(inCellar: foyerIsInCellar).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -263,6 +280,35 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("Root", isRoot: true, ["@Instantiated let author: Author", "@Instantiated let notebooksFeature: NotebooksFeature"]))
 	""")
 
+	static let libraryWhoseSharedFolderIsSearched = app("a search inside a shared folder opens the library again", """
+	// module: Library package: shop
+	public protocol DocumentActions: Sendable {}
+	\(type("Folder", []))
+	\(type("DocumentList", ["@Instantiated let documentActions: any DocumentActions"]))
+	\(type("DocumentsTab", ["@Instantiated let documentList: DocumentList"]))
+	\(type("SharedFolderTab", ["@Instantiated let folder: Folder", "@Instantiated let documentList: DocumentList"]))
+	\(type("LibraryScreen", isLibraryType: true, ["@Instantiated let documentsTabBuilder: Instantiator<DocumentsTab>", "@Instantiated let sharedFolderTabBuilder: Instantiator<SharedFolderTab>"]))
+	// module: Search package: shop
+	import Library
+	public protocol ResultActions: Sendable {}
+	\(type("ResultsTab", ["@Instantiated let resultActions: any ResultActions"]))
+	\(type("ArchiveTab", ["@Instantiated let folder: Folder", "@Instantiated let resultActions: any ResultActions"]))
+	\(type("SearchScreen", isLibraryType: true, ["@Instantiated let resultsTabBuilder: Instantiator<ResultsTab>", "@Instantiated let archiveTabBuilder: SendableInstantiator<ArchiveTab>"]))
+	// module: Files package: shop
+	import Library
+	import Search
+	public protocol Breadcrumb: Sendable {}
+	\(type("MoveActions", conformance: "DocumentActions", fulfilling: "(any DocumentActions)", ["@Instantiated let searchScreenBuilder: Instantiator<SearchScreen>"]))
+	\(type("OpenActions", conformance: "ResultActions", fulfilling: "(any ResultActions)", ["@Instantiated let libraryScreenBuilder: Instantiator<LibraryScreen>", "@Instantiated let breadcrumb: any Breadcrumb"]))
+	\(type("FilesFeature", isLibraryType: true, ["@Instantiated let libraryScreenBuilder: Instantiator<LibraryScreen>"]))
+	// module: App package: shop
+	import Library
+	import Search
+	import Files
+	\(type("FolderBreadcrumb", conformance: "Breadcrumb", fulfilling: "(any Breadcrumb)", ["@Received(onlyIfAvailable: true) let folder: Folder?"]))
+	\(type("Root", isRoot: true, ["@Instantiated let filesFeature: FilesFeature"]))
+	""")
+
 	static let feedWhoseGuestTabLosesProfile = app("the feed’s guest tab makes a profile outside the loop", """
 	// module: Feed package: shop
 	public protocol PostActions: Sendable {}
@@ -362,6 +408,28 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("Badge", conformance: "ShareBadge", fulfilling: "(any ShareBadge)", ["@Received(onlyIfAvailable: true) let theme: Theme?"]))
 	\(type("Root", isRoot: true, ["@Instantiated let sharingFeature: SharingFeature"]))
 	""")
+
+	private static func houseWithYardBesideFoyer(inCellar: Bool) -> LibraryOwnTreeApp {
+		app("a door of the yard leads back to the foyer", """
+		// module: Doors package: shop
+		public protocol Hall {}
+		\(type("Door", isLibraryType: true, ["@Instantiated let hall: any Hall"]))
+		// module: Homes package: shop
+		import Doors
+		public protocol Window {}
+		\(type("Mat", []))
+		\(type("Passage", ["@Instantiated let doorBuilder: Instantiator<Door>", "@Instantiated let window: any Window"]))
+		\(type("Foyer", conformance: "Hall", fulfilling: "(any Hall)", ["@Instantiated let yard: Yard", "@Instantiated let mat: Mat"]))
+		\(type("Yard", ["@Instantiated let passageBuilder: Instantiator<Passage>"]))
+		\(type("Cellar", ["@Instantiated let foyerBuilder: Instantiator<Foyer>"]))
+		\(type("House", isLibraryType: true, [inCellar ? "@Instantiated let cellar: Cellar" : "@Instantiated let foyer: Foyer", "@Instantiated let yard: Yard"]))
+		// module: App package: shop
+		import Doors
+		import Homes
+		\(type("Pane", conformance: "Window", fulfilling: "(any Window)", ["@Received(onlyIfAvailable: true) let mat: Mat?"]))
+		\(type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		""")
+	}
 
 	/// `filesThatSyncLinkedLibraries` as often as `count`, each with types of its own, beneath one root.
 	private static func manyLoops(_ count: Int) -> LibraryOwnTreeApp {
