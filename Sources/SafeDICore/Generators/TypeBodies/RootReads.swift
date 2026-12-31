@@ -886,6 +886,7 @@ struct RootReads {
 			reads.rows[called].rootValue = reads.rows[called].rootValue == Row.noValue ? value : Row.severalValues
 			return true
 		}
+		traceRootValuesHandedBackToActors()
 		let namesOfItems = root.forwarded.isEmpty ? [] : Set(root.items.map { root.name(of: $0.property) })
 		for function in functions.dropFirst() where function.sharedName == nil {
 			let body = bodies[function.body]
@@ -909,6 +910,122 @@ struct RootReads {
 			}
 		}
 		takeWrappersCapturedFromRoot()
+	}
+
+	/// What a row that a library hands back comes from.
+	private enum SourceOfRow {
+		case row(Int)
+		/// An item of the root’s, of a type that needs no wrapper.
+		case itemOfRoot(Int32)
+	}
+
+	/// Has the functions around an `actor` capture the root’s value where every way hands them that one value and some way hands
+	/// it back in a library’s lazy wrapper. The value exists before the function is declared, so nothing is made earlier.
+	///
+	/// In a loop through several libraries, a library that is handed `lamp` hands it on to its places in a `LazilyInstantiated`
+	/// that it makes itself. A function that takes the wrapper takes it as a closure, and the level that an `actor`’s initializer
+	/// takes would hold that closure: Swift 6.2 reports "sending value of non-Sendable type" in the Swift 6 language mode.
+	///
+	/// Asked only of a root with such a row. Grows with the answers of the calls, each of which is looked at once more than its
+	/// row changes, which is twice at most, and with the levels between a library’s call and what it hands back.
+	private mutating func traceRootValuesHandedBackToActors() {
+		let rowsOfActors = functions.dropFirst().filter { $0.sharedName == nil && bodies[$0.body].constructsActor }.flatMap { function in
+			(function.firstRow..<(function.firstRow + bodies[function.body].rows.count)).filter { row in
+				rows[row].rootValue == Row.severalValues && rows[row].form.isSuperset(of: [.exists, .isLazy, .isNotSendableWrapper]) && !rows[row].form.contains(.isDeclaredLazy)
+			}
+		}
+		guard !rowsOfActors.isEmpty else { return }
+		let root = bodies[functions[0].body]
+		var callsByCalled = [Int: [(caller: Int, call: TypeBody.Call)]]()
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				rowSteps += 1
+				callsByCalled[self.function(ofBody: call.body), default: []].append((caller, call))
+			}
+		}
+		var values = [Int32](repeating: Row.noValue, count: rows.count)
+		var rowsHandedBy = [Int: [Int]]()
+		var changed = [Int]()
+		func merge(_ value: Int32, into row: Int) {
+			guard value != Row.noValue, values[row] != value, values[row] != Row.severalValues else { return }
+			values[row] = values[row] == Row.noValue ? value : Row.severalValues
+			changed.append(row)
+		}
+		for (called, calls) in callsByCalled {
+			for (caller, call) in calls {
+				for row in call.answers.indices {
+					rowSteps += 1
+					let index = functions[called].firstRow + row
+					let answer = answer(toRow: row, handedBy: call, of: caller)
+					let sources: [SourceOfRow] = if functions[called].takesRowsAsShared || rows[index].takesInstance {
+						[]
+					} else if case let .item(item) = answer, caller == 0, call.forms[row].subtracting(.isNotSendableWrapper) == .exists {
+						[.itemOfRoot(item)]
+					} else if case let .field(member, field) = answer {
+						sourcesOfParameter(field, ofMember: member, handedToLevelOf: caller, callsByCalled: callsByCalled) ?? []
+					} else if let above = indexOfRow(answering: answer, in: caller), rows[above].exists {
+						[.row(above)]
+					} else {
+						[]
+					}
+					if sources.isEmpty {
+						merge(Row.severalValues, into: index)
+					}
+					for source in sources {
+						switch source {
+						case let .row(above):
+							rowsHandedBy[above, default: []].append(index)
+						case let .itemOfRoot(item):
+							merge(self.values[Int(bodies[functions[called].body].rows[row].value)].property == root.items[Int(item)].property ? item : Row.severalValues, into: index)
+						}
+					}
+				}
+			}
+		}
+		while let row = changed.popLast() {
+			for handed in rowsHandedBy[row] ?? [] {
+				rowSteps += 1
+				merge(values[row], into: handed)
+			}
+		}
+		let valuesTaken = Set(rowsOfActors.map { values[$0] }.filter { $0 >= 0 })
+		for row in rows.indices where valuesTaken.contains(values[row]) {
+			rows[row].rootValue = values[row]
+			rows[row].form = .exists
+		}
+	}
+
+	/// What the field `field` of the member `member` of the level that `function` makes comes from, where it is a parameter that
+	/// the library was handed: the rows of the calls that hand it, of that library or of the ones whose trees call it.
+	/// `nil` where a type on the way makes a value of the label, or a call hands something else.
+	private func sourcesOfParameter(_ field: Int32, ofMember member: Int32, handedToLevelOf function: Int, callsByCalled: [Int: [(caller: Int, call: TypeBody.Call)]]) -> [SourceOfRow]? {
+		let handed = bodies[functions[function].body].members[Int(member)]
+		guard handed.fieldsAreParameters.indices.contains(Int(field)), handed.fieldsAreParameters[Int(field)] else { return nil }
+		let label = handed.fields[Int(field)].label
+		var sources = [SourceOfRow]()
+		var visited: Set = [function]
+		var toVisit = [function]
+		while let level = toVisit.popLast() {
+			for (caller, call) in callsByCalled[level] ?? [] {
+				let body = bodies[functions[caller].body]
+				switch body.kind {
+				case .libraryCall:
+					guard let read = body.reads.first(where: { values[Int($0.value)].property.label == label }), case let .row(row) = read.answer else { return nil }
+					sources.append(.row(index(ofRow: row, in: caller)))
+				case .level:
+					let member = body.members[Int(call.spot)]
+					if let field = member.fields.firstIndex(where: { $0.label == label }), !member.fieldsAreParameters[field] {
+						return nil
+					}
+					if visited.insert(caller).inserted {
+						toVisit.append(caller)
+					}
+				case .type, .placeBuilder:
+					return nil
+				}
+			}
+		}
+		return sources
 	}
 
 	/// Has the function of an `actor` take a plain `LazilyInstantiated` where a function that hands it one captures the root’s,
