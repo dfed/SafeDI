@@ -9,7 +9,7 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `outcomes_judgeAtLeastTheFloor…`: `outcomes_failOnlyAsKnownIssues…` judges every graph that SafeDI accepts.
+/// - `outcomes_judgeAtLeastTheFloor…`: `outcomes_passUnlessRefused…` judges every graph that SafeDI accepts.
 struct SafeDIToolGraphFuzzerForwardedInsideLibraryDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -41,8 +41,8 @@ struct SafeDIToolGraphFuzzerForwardedInsideLibraryDrawTests {
 			}
 		}
 		for isDrawn in [false, true] {
+			#expect(Self.draws.contains { $0.source == .forwarded && $0.place == .sendableBuilder && $0.depth > 0 && $0.outermostLibrarySeesRoom == isDrawn }, "library sees `Room` \(isDrawn)")
 			let forwarding = accepted.filter { $0.source == .forwarded && $0.place == .sendableBuilder && $0.depth > 0 }
-			#expect(forwarding.contains { $0.outermostLibrarySeesRoom == isDrawn }, "library sees `Room` \(isDrawn)")
 			#expect(forwarding.contains { $0.kidBuilderIsSendable == isDrawn }, "`Sendable` builder of `Kid` \(isDrawn)")
 			#expect(forwarding.contains { $0.readIsOnlyIfAvailable == isDrawn }, "only if available \(isDrawn)")
 			#expect(forwarding.contains { $0.manorReceivesLamp == isDrawn }, "`Manor` receives \(isDrawn)")
@@ -54,23 +54,24 @@ struct SafeDIToolGraphFuzzerForwardedInsideLibraryDrawTests {
 		}
 	}
 
-	/// The known issue is drawn in both property orders, or its repair could hold in one alone.
+	/// An app in which `Estates` fills a `Sendable` place of a `Kid` that another library calls is drawn in both property orders,
+	/// or the error could hold in one alone.
 	@Test
-	func draw_drawsTheKnownIssueInBothOrders_inTheFloorsSeeds() {
-		let losing = Self.draws.filter(\.losesForwardedLamp)
-		#expect(Set(losing.map(\.declaresLampFirst)) == [false, true])
+	func draw_drawsLibraryThatFillsPlaceOfForwardedLampInBothOrders_inTheFloorsSeeds() {
+		let filling = Self.draws.filter { $0.source == .forwarded && $0.place == .sendableBuilder && $0.outermostLibrarySeesRoom && $0.estateStandsApart }
+		#expect(Set(filling.map(\.declaresLampFirst)) == [false, true])
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
-	/// issue still fails as it says.
+	/// Judges every seed of the floor, in one batch of the comparator: SafeDI refuses the seeds whose `lamp` can’t reach the
+	/// `Picture`, and every other one hands it the right `lamp`.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
+	func outcomes_passUnlessRefused_inTheFloorsSeeds() async throws {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: Self.draws.map(GraphFuzzerForwardedInsideLibraryDraw.graph(of:)))
 		for (draw, outcome) in zip(Self.draws, outcomes) {
 			guard case .rejected = outcome else {
 				#expect(!draw.sendableFunctionHidesLamp, "Seed \(draw.seed) is accepted: \(outcome)")
-				#expect(outcome == (draw.losesForwardedLamp ? Self.lostLamp : .passed), "Seed \(draw.seed) fails otherwise than its known issue says: \(outcome)")
+				#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 				continue
 			}
 			#expect(draw.sendableFunctionHidesLamp, "Seed \(draw.seed) is refused: \(outcome)")
@@ -103,6 +104,4 @@ struct SafeDIToolGraphFuzzerForwardedInsideLibraryDrawTests {
 	/// How many seeds, from 0, the floor holds.
 	private static let floorSeedCount: UInt64 = 120
 	private static let draws = (0..<floorSeedCount).map(GraphFuzzerForwardedInsideLibraryDraw.draw(seed:))
-	/// How a seed with the known issue `losesForwardedLamp` fails.
-	private static let lostLamp = GraphFuzzerTemplateOracle.Outcome.readsOtherValues(causeLine: "the picture beneath `Kid`: reads String \"the root’s lamp\" where the draw reads the lamp of `Kid`")
 }
