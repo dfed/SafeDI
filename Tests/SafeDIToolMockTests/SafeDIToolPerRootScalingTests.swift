@@ -284,6 +284,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
+		// Each declaration that the run reads is marked once, before the graph that every root reads is built.
+		.markingHiddenNames: Unit(of: .module, asserting: .flatInRoots),
 		// Only a run that reads other modules’ files walks them.
 		.walkingBackFromPlacesBeneath: Unit(of: .module, asserting: .flatInRoots),
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),

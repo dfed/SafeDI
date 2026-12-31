@@ -1563,8 +1563,8 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	/// The receiver with each outermost name it spells replaced, wherever in the receiver that name sits, or `nil` when
 	/// `replacement` returns `nil` for every one, so that a caller keeps the receiver without rebuilding it.
 	/// - Parameter replacement: Returns the type to write for an outermost name with its generic arguments, whose own names are
-	///   replaced already, and whether the name has to be a protocol’s or a namespace’s where it stands, right after `any` or
-	///   before a member type, or `nil` to keep the name as written.
+	///   replaced already, and whether the name has to be a protocol’s or a namespace’s where it stands, after `any`, alone or
+	///   in a composition, or before a member type, or `nil` to keep the name as written.
 	func replacingOutermostNamesIfAny(isAfterAnyOrBeforeMember: Bool = false, _ replacement: (_ name: String, _ generics: [TypeDescription], _ isAfterAnyOrBeforeMember: Bool) -> TypeDescription?) -> TypeDescription? {
 		switch self {
 		case let .simple(name, generics):
@@ -1576,7 +1576,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			guard replacedParentType != nil || replacedGenerics != nil else { return nil }
 			return .nested(name: name, parentType: replacedParentType ?? parentType, generics: replacedGenerics ?? generics)
 		case let .composition(types):
-			return Array(types).replacingElementsIfAny { $0.replacingOutermostNamesIfAny(replacement) }.map { .composition(UnorderedEquatingCollection($0)) }
+			return Array(types).replacingElementsIfAny { $0.replacingOutermostNamesIfAny(isAfterAnyOrBeforeMember: isAfterAnyOrBeforeMember, replacement) }.map { .composition(UnorderedEquatingCollection($0)) }
 		case let .optional(type):
 			return type.replacingOutermostNamesIfAny(replacement).map { .optional($0) }
 		case let .implicitlyUnwrappedOptional(type):

@@ -68,6 +68,17 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		)
 	}
 
+	/// The library’s value is of the protocol and `Sendable`: `any Den & Sendable` compiles with the app’s class `Den` as well,
+	/// and means a value of that class.
+	@Test(arguments: ["public final class Den { public init() {} }", "public struct Den: Sendable { public init() {} }"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryMakesValueOfComposition(declaration: String, inMock: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: { Self.textOfHall(declaration: declaration, isValueOfComposition: true, isMocked: inMock, isOneModule: $0) },
+			probe: inMock ? "Root.mock().oneBuilder.instantiate(Den())" : "Root().oneBuilder.instantiate(Den())",
+		)
+	}
+
 	/// The library’s type is nested in one that shares its name with a type of the app’s.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -310,13 +321,16 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		""")
 	}
 
-	/// Each door that the library declares is marked once, and the library’s one dependency is looked up once for all of them.
-	@Test
+	/// Each door that a library declares is marked once, and what a library depends on is looked up once for all of its doors,
+	/// whether one library declares the doors or a library each.
+	@Test(arguments: [(isModuleForEach: false, steps: [10, 18, 34]), (isModuleForEach: true, steps: [18, 34, 66])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach() async throws {
+	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach(isModuleForEach: Bool, steps expectedSteps: [Int]) async throws {
 		var steps = [Int]()
 		for doorCount in [4, 8, 16] {
-			let modules = Self.app(text: Self.textOfDoors(count: doorCount)).modules(reversed: false)
+			var app = Self.app(text: Self.textOfDoors(count: doorCount, isModuleForEach: isModuleForEach))
+			app.dependsOnlyOnImports = true
+			let modules = app.modules(reversed: false)
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
@@ -325,7 +339,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .markingHiddenNames ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [10, 18, 34])
+		#expect(steps == expectedSteps)
 	}
 
 	// MARK: Private
@@ -459,12 +473,13 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		"""
 	}
 
-	private static func textOfDoors(count: Int) -> String {
+	private static func textOfDoors(count: Int, isModuleForEach: Bool) -> String {
 		"""
 		// module: Plans package: shop
 		public protocol Den {}
 		\((0..<count).map { index in
 			"""
+			\(isModuleForEach ? "// module: Rooms\(index) package: shop\nimport Plans" : "")
 			@Instantiable
 			public final class Door\(index): Instantiable {
 				public init(den: any Den) { self.den = den }
@@ -474,6 +489,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		}.joined(separator: "\n"))
 		// module: App package: shop
 		import Plans
+		\(isModuleForEach ? (0..<count).map { "import Rooms\($0)" }.joined(separator: "\n") : "")
 		@Instantiable
 		public final class Den: Instantiable, Plans.Den {
 			public init() {}
@@ -543,28 +559,29 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		"""
 	}
 
-	private static func textOfHall(declaration: String, isMocked: Bool, isOneModule: Bool) -> String {
+	private static func textOfHall(declaration: String, isValueOfComposition: Bool = false, isMocked: Bool, isOneModule: Bool) -> String {
 		let mocks = isMocked ? "generateMock: true" : ""
 		let library = isOneModule ? "Denning" : "Den"
+		let held = isValueOfComposition ? "any \(library) & Sendable" : "any \(library)"
 		return """
 		// module: Plans package: shop
 		public protocol \(library) {}
 		@Instantiable(\(mocks))
 		public final class Door: Instantiable {
-			public init(den: any \(library)) { self.den = den }
-			@Received public let den: any \(library)
+			public init(den: \(held)) { self.den = den }
+			@Received public let den: \(held)
 		}
-		@Instantiable(fulfillingAdditionalTypes: [(any \(library)).self])
-		public final class Lodge: Instantiable, \(library) {
+		@Instantiable(fulfillingAdditionalTypes: [(\(held)).self])
+		public final class Lodge: Instantiable, \(library)\(isValueOfComposition ? ", Sendable" : "") {
 			public init() {}
 		}
 		@Instantiable(\(mocks))
 		public final class Hall: Instantiable {
-			public init(den: any \(library), doorBuilder: Instantiator<Door>) {
+			public init(den: \(held), doorBuilder: Instantiator<Door>) {
 				self.den = den
 				self.doorBuilder = doorBuilder
 			}
-			@Instantiated public let den: any \(library)
+			@Instantiated public let den: \(held)
 			@Instantiated public let doorBuilder: Instantiator<Door>
 		}
 		// module: App package: shop
