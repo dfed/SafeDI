@@ -1183,15 +1183,7 @@ struct SeamLoopsThroughFills {
 		} else {
 			var calls = CallsOfPlace()
 			for call in partsAbove[place] {
-				let isOfItsType = parts[call].binders.contains { binder in
-					switch binder {
-					case let .callOfSeam(instantiable):
-						instantiable.concreteInstantiable == parts[place].type
-					case .place, .type:
-						false
-					}
-				}
-				calls.areAllOfItsType = calls.areAllOfItsType && isOfItsType
+				calls.areAllOfItsType = calls.areAllOfItsType && calledTypeByPart[call] == parts[place].type
 				steps += 1
 				for step in levelsByStep[NumberPair(call, place), default: []] where loopByPart?[call] == loopByPart?[place] {
 					steps += 1
@@ -1615,6 +1607,8 @@ struct SeamLoopsThroughFills {
 	private var labelsBoundOnEveryWayByPart = [Int: Set<String>]()
 	/// The type that a part builds, for each that `partsByType` holds.
 	private var typeByPart = [Int: TypeDescription]()
+	/// The library type that a part calls, for each part that is such a call.
+	private var calledTypeByPart = [Int: TypeDescription]()
 
 	private var knownMayHoldLoop: Bool?
 
@@ -1666,6 +1660,8 @@ struct SeamLoopsThroughFills {
 				if case let .type(instantiable) = binders.first {
 					partsByType[instantiable.concreteInstantiable, default: []].append(part)
 					typeByPart[part] = instantiable.concreteInstantiable
+				} else if case let .callOfSeam(instantiable) = binders.first {
+					calledTypeByPart[part] = instantiable.concreteInstantiable
 				}
 			}
 			parts[part].binders += binders
