@@ -80,7 +80,7 @@ struct SafeDIToolLibraryPlaceNobodyFillsTests: ~Copyable {
 	mutating func generate_throwsUnreachableOpenPlaceInModuleOfScene_whenBannerIsRequired(isSenderSendable: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "Scenes", diagnostics: { fixtures in
 			"""
-			\(Self.path(inModule: "Scenes", in: fixtures, integration: .moduleInfo)):12:5: error: SafeDI cannot hand every `ProfileScreen` in `ProfileScreen`’s dependency tree what the caller of `ProfileScreen` builds for `banner: any Banner`: the tree builds `ProfileScreen` again beneath a type of another module, and only that module’s code can read it there. To fix this, import `Profiles` in that module, or declare an @Instantiable type that fulfills `Banner` in module `Scenes` or a module it lists among its SafeDI dependencies, so `ProfileScreen`’s tree builds it.
+			\(Self.path(inModule: "Scenes", in: fixtures, integration: .moduleInfo)):12:5: error: SafeDI cannot hand every `ProfileScreen` in `ProfileScreen`’s dependency tree what the caller of `ProfileScreen` builds for `banner: any Banner`: the tree builds `ProfileScreen` again beneath a type of another module, and only that module’s code can read it there. To fix this, declare an @Instantiable type that fulfills `Banner` in module `Scenes` or a module it lists among its SafeDI dependencies, so `ProfileScreen`’s tree builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(isSenderSendable: isSenderSendable, isSceneBeneathApp: true, isBannerRequired: true, fillingBannerIn: .app).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
