@@ -46,6 +46,7 @@ struct SafeDIToolGraphFuzzerLazyValueInLoopOfActorDrawTests {
 					#expect(draws.contains { $0.opensStudyLater == isDrawn }, "\(shape), study later \(isDrawn)")
 					#expect(draws.contains { $0.mayLampBeMissing == isDrawn }, "\(shape), only if available \(isDrawn)")
 					#expect(draws.contains { $0.propertiesAreReversed == isDrawn }, "\(shape), reversed \(isDrawn)")
+					#expect(draws.contains { $0.doesDenTakeLamp == isDrawn }, "\(shape), taken by the den \(isDrawn)")
 				}
 				for classesBetween in 0..<3 {
 					#expect(draws.contains { $0.classesBetween == classesBetween }, "\(shape), \(classesBetween) classes")

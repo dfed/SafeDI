@@ -23,22 +23,24 @@
 /// it had captured from the root, which doesn’t compile.
 ///
 /// `Entry` opens `Den`, an actor, whose `Study` receives the `Lamp` of `Root` and holds an `Attic`, which opens a `Den` again by a
-/// plain builder. Every type’s name starts with `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
+/// plain builder. In some seeds the `Den` takes the `Lamp` in place of its `Study`, and those compile in Swift 6, where SafeDI 2.4.6’s
+/// code is refused if the root holds the lamp lazily. Every type’s name starts with `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 ///
 /// What each probe reads: how many lamps there are once `Root` is built, once the first `Den` is open and once its `Study` is
-/// built, so that a lazy one made early shows, and whether the `Study` of each of three rounds has the lamp of `Root`. SafeDI
-/// 2.4.6 gives the same.
+/// built, so that a lazy one made early shows, and whether the reader of each of three rounds has the lamp of `Root`. SafeDI
+/// 2.4.6 gives the same where its code compiles.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - How `Root` holds the lamp, and how `Entry` opens `Den`: each combination in turn, by seed.
 /// - Whether `Den` holds its `Study` or opens it later: drawn.
-/// - Whether `Study` receives the lamp only if available: drawn.
+/// - Whether `Study` or `Den` receives the lamp, and whether only if available: drawn.
 /// - How many classes stand between `Study` and `Attic` (none in half of the seeds, one, two): drawn. Only with none did it fail.
 /// - Whether libraries of their own declare the types, or the app alone: drawn, the app in one seed of four.
 /// - Declaration order: drawn, each type’s properties as listed or reversed.
 ///
 /// Cells not drawn, each with its reason:
-/// - The Swift 6 language mode: Swift refuses there that an actor takes a wrapper that isn’t `Sendable`, as with SafeDI 2.4.6.
+/// - The Swift 6 language mode where `Study` receives the lamp: Swift refuses there that an actor takes a wrapper that isn’t
+///   `Sendable`, as with SafeDI 2.4.6.
 /// - A builder of `Attic` that is `Sendable`: `GraphFuzzerLazyValueForActorDraw` and `GraphFuzzerLoopThroughActorDraw` draw those.
 /// - A mock: it takes the lamp as a parameter, and no function captures it.
 ///
@@ -58,6 +60,7 @@ enum GraphFuzzerLazyValueInLoopOfActorDraw {
 		let classesBetween: Int
 		let typesAreInLibraries: Bool
 		let propertiesAreReversed: Bool
+		let doesDenTakeLamp: Bool
 
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
@@ -76,6 +79,7 @@ enum GraphFuzzerLazyValueInLoopOfActorDraw {
 			classesBetween: random.element(of: [0, 0, 1, 2]),
 			typesAreInLibraries: random.percentChance(75),
 			propertiesAreReversed: random.percentChance(50),
+			doesDenTakeLamp: random.percentChance(40),
 		)
 	}
 
@@ -106,6 +110,9 @@ enum GraphFuzzerLazyValueInLoopOfActorDraw {
 		}
 		let gate = "any \(prefix)Gate"
 		let attic = (attribute: "@Instantiated", label: "attic", type: "any \(prefix)Arch")
+		let lamp = draw.mayLampBeMissing
+			? (attribute: "@Received(onlyIfAvailable: true)", label: "lamp", type: "\(prefix)Lamp?")
+			: (attribute: "@Received", label: "lamp", type: "\(prefix)Lamp")
 		func stair(_ index: Int) -> (attribute: String, label: String, type: String) {
 			index == draw.classesBetween ? attic : (attribute: "@Instantiated", label: "stair\(index)", type: "\(prefix)Stair\(index)")
 		}
@@ -117,15 +124,10 @@ enum GraphFuzzerLazyValueInLoopOfActorDraw {
 					: (attribute: "@Instantiated", label: "den", type: "LazilyInstantiated<\(gate)>")]),
 		]
 		let rooms = [
-			declaration(of: "Den", as: "actor", macroArguments: fills("Gate"), conformances: ", \(prefix)Gate", [draw.opensStudyLater
+			declaration(of: "Den", as: "actor", macroArguments: fills("Gate"), conformances: ", \(prefix)Gate", (draw.doesDenTakeLamp ? [lamp] : []) + [draw.opensStudyLater
 					? (attribute: "@Instantiated", label: "study", type: "Instantiator<\(prefix)Study>")
 					: (attribute: "@Instantiated", label: "study", type: "\(prefix)Study")]),
-			declaration(of: "Study", [
-				draw.mayLampBeMissing
-					? (attribute: "@Received(onlyIfAvailable: true)", label: "lamp", type: "\(prefix)Lamp?")
-					: (attribute: "@Received", label: "lamp", type: "\(prefix)Lamp"),
-				stair(0),
-			]),
+			declaration(of: "Study", (draw.doesDenTakeLamp ? [] : [lamp]) + [stair(0)]),
 		] + (0..<draw.classesBetween).map { declaration(of: "Stair\($0)", [stair($0 + 1)]) }
 		let roof = [declaration(of: "Attic", macroArguments: fills("Arch"), conformances: ", \(prefix)Arch, @unchecked Sendable", [
 			(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Den\")", label: "den", type: "ErasedInstantiator<(), \(gate)>"),
@@ -141,7 +143,7 @@ enum GraphFuzzerLazyValueInLoopOfActorDraw {
 				packageName: "shop",
 				swiftFileContentByFilePath: ["\(name).swift": ((dependencies + ["SafeDI"]).map { "import \($0)\n" } + declarations).joined(separator: "\n")],
 				dependencies: dependencies,
-				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5"),
+				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: draw.doesDenTakeLamp ? "6" : "5"),
 			)
 		}
 		guard draw.typesAreInLibraries else {
@@ -178,9 +180,9 @@ enum GraphFuzzerLazyValueInLoopOfActorDraw {
 		}
 		statements += [
 			"let lamp = root.lamp\(draw.isLampLazy ? ".instance" : "")",
-			"return (made.map(\\.description) + [\((0..<roundCount).map { "study\($0).lamp" }.joined(separator: ", "))].map { ($0 === lamp).description }).joined(separator: \" \")",
+			"return (made.map(\\.description) + [\((0..<roundCount).map { "\(draw.doesDenTakeLamp ? "den" : "study")\($0).lamp" }.joined(separator: ", "))].map { ($0 === lamp).description }).joined(separator: \" \")",
 		]
-		let made = draw.isLampLazy ? [0, draw.opensStudyLater ? 0 : 1, 1] : [1, 1, 1]
+		let made = draw.isLampLazy ? [0, draw.opensStudyLater && !draw.doesDenTakeLamp ? 0 : 1, 1] : [1, 1, 1]
 		return GraphFuzzerTemplateDraw.ProbePath(
 			name: "lamps made and handed on",
 			expression: "{ () -> String in \(statements.joined(separator: "; ")) }()",
