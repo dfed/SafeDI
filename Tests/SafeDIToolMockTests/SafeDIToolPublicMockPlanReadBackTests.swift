@@ -493,30 +493,30 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_storesPlan_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
-		let paneBuilders = (0..<3).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
-		let modules = [
-			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
-			import SafeDI
-
-			public protocol Gate: AnyObject, Sendable {}
-
-			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let side: Side"] + paneBuilders))
-
-			\(Self.type("Side", properties: paneBuilders))
-
-			\((0..<3).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
-			"""]),
-			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
-			import Kit
-			import SafeDI
-
-			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
-
-			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
-			"""], dependencies: ["Kit"]),
-		]
+		let modules = Self.panesOnTwoWays(count: 3)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Page"])
+	}
+
+	/// The library as above: while the record is made, the file's way to each pane tells that `Side` is not on it, so the places are
+	/// read back once. Read back twice, a wide library took half again as long to generate.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachPlaceBackOnce_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
+		var work = [Int]()
+		for count in [4, 8, 16] {
+			try await work.append(workReadingRecords(in: Array(Self.panesOnTwoWays(count: count).prefix(1))))
+		}
+		#expect(work == [814, 2_482, 8_320])
+	}
+
+	/// `Desk`, beneath `Side`, opens the panes too, so the mock’s way to a pane leads past two types that the file’s way leaves out.
+	/// Both declare the panes’ labels, and each label is looked up once for the two.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksUpEachLabelOnce_whenTwoTypesOffTheWayToPlacesDeclareIt() async throws {
+		let work = try await workReadingRecords(in: Array(Self.panesOnTwoWays(count: 4, typesBeneathPage: ["Side", "Desk"]).prefix(1)))
+		#expect(work == 1_225)
 	}
 
 	/// The two libraries’ circles share labels. `Cart` opens its search in a `@Sendable` function, while the mock of `Hall` leads into
@@ -2163,6 +2163,36 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		return modules.map { module in
 			ModuleFixture(name: module.name, packageName: "shop", swiftFileContentByFilePath: ["\(module.name).swift": (module.dependencies + ["SafeDI"]).map { "import \($0)\n" }.joined() + "\n" + module.declarations], dependencies: module.dependencies)
 		}
+	}
+
+	/// A library whose `Page` opens `count` panes itself and through each of `typesBeneathPage`, which hold one another, each pane with
+	/// a place, beneath an app that fills them.
+	private static func panesOnTwoWays(count: Int, typesBeneathPage: [String] = ["Side"]) -> [ModuleFixture] {
+		let paneBuilders = (0..<count).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
+		func properties(above typeBeneath: String?) -> [String] {
+			(typeBeneath.map { ["@Instantiated public let \($0.lowercased()): \($0)"] } ?? []) + paneBuilders
+		}
+		return [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: properties(above: typesBeneathPage.first)))
+
+			\(typesBeneathPage.indices.map { Self.type(typesBeneathPage[$0], properties: properties(above: typesBeneathPage.dropFirst($0 + 1).first)) }.joined(separator: "\n\n"))
+
+			\((0..<count).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
+			"""]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
+			"""], dependencies: ["Kit"]),
+		]
 	}
 
 	/// How much is read of the records that the files hold, or made of them, while every module of `modules` is generated.
