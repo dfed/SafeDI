@@ -62,7 +62,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 	mutating func generate_throwsForPaneThatReadsValueOfEarlierRound_whenManyWaysLeadBack(library: ManyWaysBack, reversed: Bool) async {
 		var files = [URL]()
 		defer { filesToDelete += files }
-		await assertThrowsError(containing: "the same values at every level of that cycle") {
+		await assertThrowsError(containing: "of an earlier level of that cycle") {
 			try await executeSafeDIToolMultiModuleTest(
 				modules: library.app(pane: ["@Received(onlyIfAvailable: true) let \(library.labelOfEarlierRound): Lamp?"]).modules(reversed: reversed),
 				integration: .moduleInfo,

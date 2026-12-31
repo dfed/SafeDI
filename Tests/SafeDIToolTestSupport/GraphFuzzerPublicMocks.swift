@@ -4276,7 +4276,7 @@ extension GraphFuzzerOracle {
 	/// hole declares again (`declarationBoundOnCycleReentry`), as a tree that fills a seam's reports it: inline, the
 	/// fill reads the nearest level's value, so only a graph that draws that read may report it
 	/// (`GraphFuzzerPublicMockDrawFeature.holeLoopDeclaresContextAgain`).
-	static let publicMockStaleValueErrorMarker = "the same values at every level of that cycle"
+	static let publicMockStaleValueErrorMarker = "of an earlier level of that cycle"
 
 	/// The labels of the first initializer of a struct in `contents`, a generated file, in the order it takes them: the
 	/// struct whose declaration line ends with `opening`, or, where `structOpening` is given, the first struct after it, and

@@ -470,7 +470,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_throwsValueDeclaredInLoop_whenPlaceOfFillReadsItOnlyIfAvailable(reversed: Bool) async throws {
 		let diagnostics = try await diagnosticsOfShade(receiving: "@Received(onlyIfAvailable: true) public let lock: Lock?", declaredBy: "Room", reversed: reversed)
 
-		#expect(diagnostics == "`Shade` receives `lock: Lock?`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let lock: Lock?` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies.")
+		#expect(diagnostics == "`Shade` receives `lock: Lock?`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI can hand the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the `lock` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let lock: Lock?` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies.")
 	}
 
 	@Test(arguments: [false, true])
@@ -478,7 +478,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_throwsValueDeclaredInLoop_whenPlaceOfFillRequiresIt(reversed: Bool) async throws {
 		let diagnostics = try await diagnosticsOfShade(receiving: "@Received public let lock: Lock", declaredBy: "Room", reversed: reversed)
 
-		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the same values at every level of that cycle. Declare `@Received let lock: Lock` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies.")
+		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI can hand the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the `lock` of an earlier level of that cycle. Declare `@Received let lock: Lock` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies.")
 	}
 
 	/// The way back through the library enters the lamp a second time, which is no second reason to refuse the read.
@@ -487,7 +487,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_throwsOneErrorForValueDeclaredInLoop_whenFillLeadsBackThroughTheLibraryToo(reversed: Bool) async throws {
 		let diagnostics = try await diagnosticsOfShade(receiving: "@Received public let lock: Lock", declaredBy: "Room", waysBack: ["@Instantiated public let houseBuilder: Instantiator<House>"], reversed: reversed)
 
-		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the same values at every level of that cycle. Declare `@Received let lock: Lock` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies.")
+		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI can hand the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the `lock` of an earlier level of that cycle. Declare `@Received let lock: Lock` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies.")
 	}
 
 	/// The hall’s own later rounds, through the vault, and those that the basket opens each make a hall in a `@Sendable` function,

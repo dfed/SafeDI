@@ -69,7 +69,7 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		let findings = diagnostics.split(separator: "\n").filter { $0.contains("`\(prefix)NestHoleLive` receives `nestHoleTag: ") }
 		#expect(!findings.isEmpty && findings.allSatisfy {
 			$0.contains("because a cycle inside `\(prefix)NestHoleInner`’s tree passes it (`\(prefix)NestHoleRedeclarer` declares `nestHoleTag: \(prefix)NestHoleTag`)")
-				&& $0.contains("the same values at every level of that cycle")
+				&& $0.contains("the `nestHoleTag` of an earlier level of that cycle")
 				&& $0.contains("Declare `@Received let nestHoleTag: \(prefix)NestHoleTag` on `\(prefix)NestHoleOuter`, so each `\(prefix)NestHoleOuter` receives the `nestHoleTag` of its own level and hands it on")
 		}, "Seed \(seed):\n\(diagnostics)")
 		guard case .accepted? = runs.visibleOutcome else {
@@ -103,7 +103,7 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		let findings = diagnostics.split(separator: "\n").filter { $0.contains("`\(prefix)NestHoleLive` receives `nestHoleTag: ") }
 		#expect(!findings.isEmpty && findings.allSatisfy {
 			$0.contains("because a cycle inside `\(prefix)NestHoleInner`’s tree passes it (`\(prefix)NestHoleRedeclarer` declares `nestHoleTag: \(prefix)NestHoleTag`)")
-				&& $0.contains("SafeDI hands the builder for `\(prefix)NestHoleHub`’s `nestHoleApi: any \(prefix)NestHoleApi` (`nestHoleApi` of `s\(seed)_NestHoleApiBuilder`) the same values at every level of that cycle")
+				&& $0.contains("SafeDI can hand the builder for `\(prefix)NestHoleHub`’s `nestHoleApi: any \(prefix)NestHoleApi` (`nestHoleApi` of `s\(seed)_NestHoleApiBuilder`) the `nestHoleTag` of an earlier level of that cycle")
 				&& $0.contains("Declare `@Received let nestHoleTag: \(prefix)NestHoleTag` on `\(prefix)NestHoleHub`, so each `\(prefix)NestHoleOuter` passes its `\(prefix)NestHoleHub` the `nestHoleTag` of its own level, which the builder is then handed")
 		}, "Seed \(seed):\n\(diagnostics)")
 		guard case .accepted? = runs.visibleOutcome else {
