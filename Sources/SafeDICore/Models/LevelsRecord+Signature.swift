@@ -333,7 +333,7 @@ extension LevelsRecord {
 
 extension StoredPublicMockPlan {
 	/// The plan of `mockedType`'s public mock as its module's file holds it: `levelsRecord` says which places its builders reach.
-	public init(mockedType: TypeDescription, parameters: [Parameter], noTierParameters: [Parameter], tiers: [AccessLevel], guardTypeName: String, levelsRecord: LevelsRecord, receivers: [Receiver], typesDeclaredEscaping: [TypeDescription]) {
+	public init(mockedType: TypeDescription, parameters: [Parameter], noTierParameters: [Parameter], tiers: [AccessLevel], guardTypeName: String, levelsRecord: LevelsRecord, receivers: [Receiver], typesDeclaredEscaping: [TypeDescription], inFiles: LevelsRecordInFiles? = nil) {
 		let (holes, scopeEnums) = levelsRecord.placesHandedToCallers()
 		self.init(
 			mockedType: mockedType,
@@ -347,6 +347,7 @@ extension StoredPublicMockPlan {
 			receivers: receivers,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			recordInFile: levelsRecord,
+			inFiles: inFiles,
 		)
 	}
 

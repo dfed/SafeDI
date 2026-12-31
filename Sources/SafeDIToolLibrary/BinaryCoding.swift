@@ -1608,6 +1608,8 @@ enum BinaryDecodingError: Error, Equatable {
 	case nestedTooDeeply(offset: Int)
 	case trailingBytes(offset: Int)
 	case unreadFieldFlags(offset: Int)
+	/// TRIAL. A plan names a plan of another module that the run does not have, or has as another run wrote it.
+	case planOfAnotherRun(moduleName: String)
 	/// A range written without its lines and columns where nothing says which declaration it belongs to
 	/// (``BinaryReader/readRange(unlocatedAs:)``).
 	case rangeWithoutOwner(offset: Int)

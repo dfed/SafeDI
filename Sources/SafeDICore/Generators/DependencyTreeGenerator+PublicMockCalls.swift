@@ -45,7 +45,7 @@ struct PublicMockPlans: Sendable {
 		if let decoded = plansInFileByModule[foreignPublicMock.declaringModule] {
 			return decoded
 		} else {
-			let decoded = try Dictionary(storedPlans.read().map { ($0.mockedType, $0) }) { first, _ in first }
+			let decoded = try Dictionary(storedPlans.read(&plansInFiles).map { ($0.mockedType, $0) }) { first, _ in first }
 			plansInFileByModule[foreignPublicMock.declaringModule] = decoded
 			return decoded
 		}
@@ -68,6 +68,7 @@ struct PublicMockPlans: Sendable {
 		let declaringModule: ModuleIdentity
 	}
 
+	private var plansInFiles = PublicMockPlansInFiles()
 	private var plansByMock = [Mock: Result<StoredPublicMockPlan?, any Error>]()
 	private var visibleDeclarationsByModule = [ModuleIdentity: SeamResolution.VisibleDeclarations]()
 	private var plansInFileByModule = [ModuleIdentity: [TypeDescription: StoredPublicMockPlan]]()

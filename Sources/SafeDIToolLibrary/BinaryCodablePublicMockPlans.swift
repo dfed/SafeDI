@@ -64,27 +64,28 @@ extension StoredPublicMockPlan: BinarySchemaMember {
 				BinaryLayoutField("noTierParameters", \.noTierParameters),
 				BinaryLayoutField("tiers", \.tiers),
 				BinaryLayoutField("guardTypeName", \.guardTypeName),
-				BinaryLayoutField("levelsRecord", \.levelsRecord),
+				BinaryLayoutField("additionsInFile", \.additionsInFile),
+				BinaryLayoutField("wholeRecordInFile", \.wholeRecordInFile),
 				BinaryLayoutField("receivers", \.receivers),
 				BinaryLayoutField("typesDeclaredEscaping", \.typesDeclaredEscaping),
 			],
 			// The record holds the builders, the levels and, by the level each is a member of, the places. A module that calls the
 			// mock works these out from it.
-			unwrittenProperties: ["holes", "builders", "scopeEnums", "recordInFile"],
+			unwrittenProperties: ["holes", "builders", "scopeEnums", "recordInFile", "inFiles"],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
-		try self.init(
-			mockedType: reader.read(),
-			parameters: reader.read(),
-			noTierParameters: reader.read(),
-			tiers: reader.read(),
-			guardTypeName: reader.read(),
-			levelsRecord: reader.read(),
-			receivers: reader.read(),
-			typesDeclaredEscaping: reader.read(),
-		)
+		let mockedType: TypeDescription = try reader.read()
+		let parameters: [Parameter] = try reader.read()
+		let noTierParameters: [Parameter] = try reader.read()
+		let tiers: [AccessLevel] = try reader.read()
+		let guardTypeName: String = try reader.read()
+		if let additions = try reader.read() as LevelsRecordAdditions? {
+			try self.init(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, additions: additions, receivers: reader.read(), typesDeclaredEscaping: reader.read())
+		} else {
+			try self.init(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, levelsRecord: reader.read(), receivers: reader.read(), typesDeclaredEscaping: reader.read())
+		}
 	}
 
 	func write(to writer: inout BinaryWriter) {
@@ -93,7 +94,11 @@ extension StoredPublicMockPlan: BinarySchemaMember {
 		writer.write(noTierParameters)
 		writer.write(tiers)
 		writer.write(guardTypeName)
-		writer.write(levelsRecord)
+		let additionsInFile = additionsInFile
+		writer.write(additionsInFile)
+		if additionsInFile == nil {
+			writer.write(levelsRecord)
+		}
 		writer.write(receivers)
 		writer.write(typesDeclaredEscaping)
 	}

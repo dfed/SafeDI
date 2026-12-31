@@ -1312,6 +1312,10 @@ public struct Generate: AsyncParsableCommand {
 		if let moduleInfoDestination {
 			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
 			try moduleInfoFile.moduleInfoData.writeIfChanged(toPath: moduleInfoDestination.path)
+			// TRIAL
+			if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_SIZES"] != nil {
+				print("TRIAL own plans", moduleInfoFile.publicMockPlans.encoding(writingPositionsAsAbsent: true).count, "bytes, by the plans they call", storedPublicMockPlans.count { $0.additionsInFile != nil }, "of", storedPublicMockPlans.count, "levels", storedPublicMockPlans.map { ($0.additionsInFile?.levels.count ?? -1, $0.levelsRecord.levels.count) })
+			}
 			if let moduleTypesOutput {
 				try ModuleDeclaredTypes(of: moduleInfoFile).moduleTypesData.writeIfChanged(toPath: moduleTypesOutput)
 			}
@@ -1738,7 +1742,7 @@ public struct Generate: AsyncParsableCommand {
 			   resolver.readsModuleInfo(ofModuleNamed: moduleName),
 			   storedPublicMockTypesByModuleName[moduleName]?.contains(publicMock.concreteInstantiable) == true
 			{
-				storedPlans = moduleInfoView.storedPublicMockPlansByModuleName[moduleName]?.stored
+				storedPlans = moduleInfoView.storedPublicMockPlansByModuleName[moduleName]?.stored(ofModuleNamed: moduleName, among: moduleInfoView.storedPublicMockPlansByModuleName)
 			}
 			return SeamResolution.ForeignPublicMock(
 				declaringModule: ModuleIdentity(moduleName: moduleName, packageName: publicMock.packageName),

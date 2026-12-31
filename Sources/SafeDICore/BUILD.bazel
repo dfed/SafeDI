@@ -24,6 +24,7 @@ filegroup(
             "Models/LevelsRecord+Places.swift",
             "Models/LevelsRecord+Signature.swift",
             "Models/LevelsRecord.swift",
+            "Models/LevelsRecordAdditions.swift",
             "Models/SafeDIToolManifest.swift",
             "Models/Scope.swift",
             "Models/SeamHoleWays.swift",

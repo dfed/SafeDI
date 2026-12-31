@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// What a module that calls another module's public mock (`generateMock: .public`) reads of the mock's plan: the
 /// parameters of its tiers, its guard, its builders and the receivers a diagnostic about an omitted parameter notes.
 /// The module that generates the mock computes it once and its module info file carries it
@@ -37,7 +39,9 @@ public struct StoredPublicMockPlan: Sendable {
 		receivers: [Receiver],
 		typesDeclaredEscaping: [TypeDescription],
 		recordInFile: LevelsRecord? = nil,
+		inFiles: LevelsRecordInFiles? = nil,
 	) {
+		self.inFiles = inFiles
 		self.recordInFile = recordInFile
 		self.mockedType = mockedType
 		self.parameters = parameters
@@ -54,6 +58,8 @@ public struct StoredPublicMockPlan: Sendable {
 	/// The record of the plan's builders as the module's file holds it, for a plan read from one or to be written to one, else `nil`. The places are
 	/// worked out from it for a caller, who needs less of them than the record says.
 	public let recordInFile: LevelsRecord?
+	/// TRIAL. The plan as its module's file holds it, by the plans it calls.
+	public let inFiles: LevelsRecordInFiles?
 	/// The type whose public mock the plan is of.
 	public let mockedType: TypeDescription
 	/// The parameters of the narrowest tier, which takes every parameter, in signature order.
@@ -235,6 +241,39 @@ public struct StoredPublicMockPlan: Sendable {
 	}
 }
 
+extension StoredPublicMockPlan {
+	/// TRIAL. A plan as a file spells it by the plans it calls, before those are read: it says nothing of its builders yet.
+	public init(mockedType: TypeDescription, parameters: [Parameter], noTierParameters: [Parameter], tiers: [AccessLevel], guardTypeName: String, additions: LevelsRecordAdditions, receivers: [Receiver], typesDeclaredEscaping: [TypeDescription]) {
+		self.init(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, holes: [], builders: [], scopeEnums: [], receivers: receivers, typesDeclaredEscaping: typesDeclaredEscaping, inFiles: LevelsRecordInFiles(additions: additions, called: [], reference: nil))
+	}
+
+	/// What the plan's file holds of its builders where it tells them by the plans it calls, else `nil`.
+	public var additionsInFile: LevelsRecordAdditions? {
+		inFiles.flatMap { $0.additions.called.isEmpty ? nil : $0.additions }
+	}
+
+	/// The whole record where the plan's file holds it.
+	public var wholeRecordInFile: LevelsRecord? {
+		additionsInFile == nil ? levelsRecord : nil
+	}
+
+	/// The plan with its builders as `inFiles` tells them.
+	public func reading(_ inFiles: LevelsRecordInFiles) -> Self {
+		if additionsInFile == nil {
+			Self(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, holes: holes, builders: builders, scopeEnums: scopeEnums, receivers: receivers, typesDeclaredEscaping: typesDeclaredEscaping, recordInFile: recordInFile, inFiles: inFiles)
+		} else {
+			Self(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, levelsRecord: inFiles.record(), receivers: receivers, typesDeclaredEscaping: typesDeclaredEscaping, inFiles: inFiles)
+		}
+	}
+
+	/// The plan as the file holds it: by the plans that `planCalled` gives, where the record can be told so.
+	func holdingAdditionsForFile(planCalled: (TypeDescription) -> LevelsRecordInFiles?) -> Self {
+		let record = levelsRecord
+		guard ProcessInfo.processInfo.environment["SAFEDI_TRIAL_WHOLE"] == nil, let inFiles = LevelsRecordInFiles.additions(to: record, of: mockedType, planCalled: planCalled) else { return self }
+		return Self(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, holes: holes, builders: builders, scopeEnums: scopeEnums, receivers: receivers, typesDeclaredEscaping: typesDeclaredEscaping, recordInFile: record, inFiles: inFiles)
+	}
+}
+
 extension StoredPublicMockPlan: Codable {
 	public init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -257,7 +296,11 @@ extension StoredPublicMockPlan: Codable {
 		try container.encode(noTierParameters, forKey: .noTierParameters)
 		try container.encode(tiers, forKey: .tiers)
 		try container.encode(guardTypeName, forKey: .guardTypeName)
-		try container.encode(levelsRecord, forKey: .levelsRecord)
+		if let additionsInFile {
+			try container.encode(additionsInFile, forKey: .additions)
+		} else {
+			try container.encode(levelsRecord, forKey: .levelsRecord)
+		}
 		try container.encode(receivers, forKey: .receivers)
 		try container.encode(typesDeclaredEscaping, forKey: .typesDeclaredEscaping)
 	}
@@ -270,6 +313,7 @@ extension StoredPublicMockPlan: Codable {
 		case tiers
 		case guardTypeName
 		case levelsRecord
+		case additions
 		case receivers
 		case typesDeclaredEscaping
 	}
@@ -278,7 +322,7 @@ extension StoredPublicMockPlan: Codable {
 /// The plans a module info file carries of the public mocks its module declares, read when a run first calls one of
 /// them.
 public struct StoredPublicMockPlans: Sendable {
-	public init(compilesGeneratedMocks: Bool, read: @escaping @Sendable () throws -> [StoredPublicMockPlan]) {
+	public init(compilesGeneratedMocks: Bool, read: @escaping @Sendable (inout PublicMockPlansInFiles) throws -> [StoredPublicMockPlan]) {
 		self.compilesGeneratedMocks = compilesGeneratedMocks
 		self.read = read
 	}
@@ -287,5 +331,25 @@ public struct StoredPublicMockPlans: Sendable {
 	/// differs in it computes the plans itself.
 	public let compilesGeneratedMocks: Bool
 	/// Decodes the plans, which throws only for a file a SafeDITool wrote malformed.
-	public let read: @Sendable () throws -> [StoredPublicMockPlan]
+	public let read: @Sendable (inout PublicMockPlansInFiles) throws -> [StoredPublicMockPlan]
+}
+
+/// TRIAL. The plans of other modules' files that a run has read, each module's once.
+public struct PublicMockPlansInFiles: Sendable {
+	public init() {}
+
+	public var byModuleName = [String: Module]()
+
+	public struct Module: Sendable {
+		public init(checksum: UInt64, plans: [StoredPublicMockPlan], inFiles: [TypeDescription: LevelsRecordInFiles]) {
+			self.checksum = checksum
+			self.plans = plans
+			self.inFiles = inFiles
+		}
+
+		public let checksum: UInt64
+		/// The plans as the file spells them.
+		public let plans: [StoredPublicMockPlan]
+		public let inFiles: [TypeDescription: LevelsRecordInFiles]
+	}
 }

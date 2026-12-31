@@ -160,6 +160,9 @@ enum BinaryFile {
 			SeamSignature.self,
 			LevelsRecord.self,
 			LevelsRecord.DeclarationNotHanded.self,
+			LevelsRecordAdditions.self,
+			LevelsRecordAdditions.Called.self,
+			LevelsRecordAdditions.Beneath.self,
 			LevelsRecord.Level.self,
 			LevelsRecord.Member.self,
 			LevelsRecord.Kind.self,
@@ -214,7 +217,7 @@ enum BinaryFile {
 	/// because describing the schema reflects on every member's type, and reflection scans the runtime's
 	/// protocol conformance tables: computing it took most of a small module's `generate`. A test computes it
 	/// and fails, giving the new value, when a stored type's layout changes.
-	static let schemaFingerprint: UInt64 = 0x17BFC94C037146FC
+	static let schemaFingerprint: UInt64 = 0x17BFC94C037146FD
 
 	/// The format version and every schema member's layout, one member per line: the name and type of each
 	/// field a struct writes, and the name and payload types of each case an enum writes, in the order written.
@@ -406,6 +409,8 @@ public struct BinaryFileReadError: Error, Equatable, CustomStringConvertible {
 			"The \(name)’s body continues past its end at byte \(offset)."
 		case let .malformedBody(.unreadFieldFlags(offset)):
 			"The \(name)’s body holds a field flag at byte \(offset) that no field reads."
+		case let .malformedBody(.planOfAnotherRun(moduleName)):
+			"The \(name)’s body holds a public mock’s plan that names a plan of \(moduleName) which this run was not given."
 		case let .malformedBody(.rangeWithoutOwner(offset)):
 			"The \(name)’s body holds a source range without its lines and columns at byte \(offset), outside every declaration whose location it could belong to."
 		}

@@ -366,7 +366,12 @@ extension DependencyTreeGenerator {
 			// In mocked type order, the roots left unbuilt among the others.
 			for (_, ownPlan) in rootsFromFacts.roots.ownPublicMockPlans.sorted(by: { $0.key < $1.key }) {
 				if let plan = StoredPublicMockPlan(ownPlan).holdingRecordForFile() {
-					storedPublicMockPlans.append(plan)
+					storedPublicMockPlans.append(plan.holdingAdditionsForFile { type in
+						seams.foreignPublicMocks[type].flatMap { foreignPublicMock in
+							guard case let .success(called?) = Result(catching: { try foreignPublicMockPlans.plan(of: type, declaredBy: foreignPublicMock.declaringModule) }) else { return nil }
+							return called.inFiles
+						}
+					})
 				}
 			}
 		}

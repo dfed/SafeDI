@@ -876,8 +876,48 @@ struct ModulePublicMockPlans: Sendable {
 	/// The plans as a run whose mocks call one of the module's public mocks reads them. The file's body checksum covers
 	/// the encoding, so only a SafeDITool that wrote a malformed one makes the read throw, never trap; a run that throws
 	/// after it was handed a stored plan runs again computing every plan (`Generate.generate(buildLog:)`).
-	var stored: StoredPublicMockPlans {
-		StoredPublicMockPlans(compilesGeneratedMocks: compilesGeneratedMocks) { try StoredBlockDecodeObservation.reading(.publicMockPlans) { () throws(BinaryDecodingError) in try decoded } }
+	/// - Parameter plansByModuleName: The plans of the modules that the run read, which a plan can name.
+	func stored(ofModuleNamed moduleName: String, among plansByModuleName: [String: ModulePublicMockPlans]) -> StoredPublicMockPlans {
+		StoredPublicMockPlans(compilesGeneratedMocks: compilesGeneratedMocks) { plansInFiles in
+			try StoredBlockDecodeObservation.reading(.publicMockPlans) { () throws(BinaryDecodingError) in
+				var modulesBeingRead = Set<String>()
+				let module = try Self.module(named: moduleName, among: plansByModuleName, plansInFiles: &plansInFiles, modulesBeingRead: &modulesBeingRead)
+				return module.plans.map { plan in module.inFiles[plan.mockedType].map(plan.reading) ?? plan }
+			}
+		}
+	}
+
+	/// TRIAL. The plans of the file of the module named `moduleName`, each with the plans it is told by.
+	private static func module(named moduleName: String, among plansByModuleName: [String: ModulePublicMockPlans], plansInFiles: inout PublicMockPlansInFiles, modulesBeingRead: inout Set<String>) throws(BinaryDecodingError) -> PublicMockPlansInFiles.Module {
+		if let known = plansInFiles.byModuleName[moduleName] {
+			return known
+		}
+		guard modulesBeingRead.insert(moduleName).inserted, let ofModule = plansByModuleName[moduleName] else {
+			throw BinaryDecodingError.planOfAnotherRun(moduleName: moduleName)
+		}
+		let checksum = ofModule.encoding(writingPositionsAsAbsent: true).withUnsafeBytes(BinaryFile.checksum(of:))
+		let plans = try ofModule.decoded
+		var inFiles = [TypeDescription: LevelsRecordInFiles]()
+		for plan in plans {
+			let reference = LevelsRecordAdditions.Called(moduleName: moduleName, mockedType: plan.mockedType, checksum: checksum)
+			if let additions = plan.additionsInFile {
+				var called = [LevelsRecordInFiles]()
+				for planCalled in additions.called {
+					let module = try module(named: planCalled.moduleName, among: plansByModuleName, plansInFiles: &plansInFiles, modulesBeingRead: &modulesBeingRead)
+					guard module.checksum == planCalled.checksum, let inFiles = module.inFiles[planCalled.mockedType] else {
+						throw BinaryDecodingError.planOfAnotherRun(moduleName: planCalled.moduleName)
+					}
+					called.append(inFiles)
+				}
+				inFiles[plan.mockedType] = LevelsRecordInFiles(additions: additions, called: called, reference: reference)
+			} else {
+				inFiles[plan.mockedType] = LevelsRecordInFiles(whole: plan.levelsRecord, reference: reference)
+			}
+		}
+		modulesBeingRead.remove(moduleName)
+		let module = PublicMockPlansInFiles.Module(checksum: checksum, plans: plans, inFiles: inFiles)
+		plansInFiles.byModuleName[moduleName] = module
+		return module
 	}
 
 	/// The encoding the file holds: the bytes read, written back unchanged, or the plans encoded each type description

@@ -343,3 +343,86 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
+
+extension LevelsRecordAdditions: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("builders", \.builders),
+				BinaryLayoutField("called", \.called),
+				BinaryLayoutField("levels", \.levels),
+				BinaryLayoutField("declarations", \.declarations),
+				BinaryLayoutField("addedCount", \.addedCount),
+				BinaryLayoutField("declarationsLeftOut", \.declarationsLeftOut),
+				BinaryLayoutField("beneath", \.beneath),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(builders: reader.read(), called: reader.read(), levels: reader.read(), declarations: reader.read(), addedCount: reader.read(), declarationsLeftOut: reader.read(), beneath: reader.read())
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(builders)
+		writer.write(called)
+		writer.write(levels)
+		writer.write(declarations)
+		writer.write(addedCount)
+		writer.write(declarationsLeftOut)
+		writer.write(beneath)
+	}
+}
+
+extension LevelsRecordAdditions.Called: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("moduleName", \.moduleName),
+				BinaryLayoutField("mockedType", \.mockedType),
+				BinaryLayoutField("checksum", \.checksum),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(moduleName: reader.read(), mockedType: reader.read(), checksum: reader.read())
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(moduleName)
+		writer.write(mockedType)
+		writer.write(checksum)
+	}
+}
+
+extension LevelsRecordAdditions.Beneath: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("declarationsNotBound", \.declarationsNotBound),
+				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
+				BinaryLayoutField("labelsReplaced", \.labelsReplaced),
+				BinaryLayoutField("labelsBoundAbove", \.labelsBoundAbove),
+				BinaryLayoutField("labelsNotOnWay", \.labelsNotOnWay),
+				BinaryLayoutField("declarationsNotWithheld", \.declarationsNotWithheld),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(declarationsNotBound: reader.read(), labelsWithheld: reader.read(), labelsReplaced: reader.read(), labelsBoundAbove: reader.read(), labelsNotOnWay: reader.read(), declarationsNotWithheld: reader.read())
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(declarationsNotBound)
+		writer.write(labelsWithheld)
+		writer.write(labelsReplaced)
+		writer.write(labelsBoundAbove)
+		writer.write(labelsNotOnWay)
+		writer.write(declarationsNotWithheld)
+	}
+}
