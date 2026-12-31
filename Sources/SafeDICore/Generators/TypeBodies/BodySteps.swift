@@ -514,7 +514,7 @@ extension BodySteps {
 		func ints(_ w: inout StepsWriter, _ v: [Int]) {
 			w.list(v) { $0.int($1) }
 		}
-		let all = self.names
+		let all = names
 		func names(_ w: inout StepsWriter, _ v: [Int]) {
 			w.list(v) { $0.string(all[$1]) }
 		}

@@ -268,7 +268,7 @@ struct LoopValueWalk {
 		private static func hash(of list: ArraySlice<Int>) -> Int {
 			var hash: UInt = 0
 			for element in list {
-				hash = (hash ^ UInt(bitPattern: element)) &* 0x9E37_79B9_7F4A_7C15
+				hash = (hash ^ UInt(bitPattern: element)) &* 0x9E3779B97F4A7C15
 				hash ^= hash >> 32
 			}
 			return Int(bitPattern: hash >> 1)
