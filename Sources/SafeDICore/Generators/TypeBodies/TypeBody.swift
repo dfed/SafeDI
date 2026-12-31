@@ -651,7 +651,8 @@ struct TypeBody: Sendable {
 		}
 
 		/// By the hole type of a place, the labels whose readers the signature has refused among what fills it: those that it lists for
-		/// some place of the hole type as bound outside a `@Sendable` function, or made anew on the way round a loop.
+		/// some place of the hole type as bound outside a `@Sendable` function, as handed on by nothing on some way to the place, or as
+		/// made anew on the way round a loop. One type fills all of the places, so a label refused at one is refused at each.
 		///
 		/// Each place is read once.
 		func labelsRefusedByHoleType() -> [SeamSignature.HoleType: Set<String>] {
@@ -660,7 +661,12 @@ struct TypeBody: Sendable {
 			func note(_ uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], _ cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration], at holeType: SeamSignature.HoleType) {
 				steps += 1 + uncarriedDeclarations.count + cycleReentryDeclarations.count
 				for declaration in uncarriedDeclarations {
-					if case .boundOutsideSendableFunction = declaration.reason {
+					let isRefused = if case .boundOutsideSendableFunction = declaration.reason {
+						true
+					} else {
+						!declaration.isHandedOn
+					}
+					if isRefused {
 						labelsByHoleType[holeType, default: []].insert(declaration.property.label)
 					}
 				}
