@@ -2529,6 +2529,37 @@ struct TypeDescriptionTests {
 	}
 
 	@Test
+	func qualified_namesTheModuleOnce_whenOutermostNameIsHidden() {
+		#expect(Self.hiding("Space.Pin").qualified(byModuleNamed: "Plans")?.asSource == "Plans.Space.Pin")
+	}
+
+	@Test
+	func outermostTypeName_isTheNameAlone_whenOutermostNameIsHidden() {
+		#expect(Self.hiding("Space.Pin").outermostTypeName == "Space")
+	}
+
+	@Test
+	func withoutGenericArguments_keepsTheNameHidden_whenGenericNameIsHidden() {
+		let type = Self.hiding("Box<Lamp>").withoutGenericArguments
+
+		#expect(type?.asSource == "Box")
+		#expect(type?.holdsHiddenName == true)
+	}
+
+	@Test
+	func replacingTypes_keepsTheNameHidden_whenItReplacesGenericArgumentOfHiddenName() {
+		let type = Self.hiding("Box<Lamp>").replacingTypes([.simple(name: "Lamp"): .simple(name: "Bulb")])
+
+		#expect(type?.asSource == "Box<Bulb>")
+		#expect(type?.holdsHiddenName == true)
+	}
+
+	@Test
+	func withNamesErased_erasesHiddenNameLikeAnyOther() {
+		#expect(Self.hiding("any Den").withNamesErased.asSource == Self.parsedType("any Den").withNamesErased.asSource)
+	}
+
+	@Test
 	func replacingOutermostNamesIfAny_replacesOnlyGenericArguments_whenNameIsHidden() {
 		let nested = Self.hiding("Box<Lamp>").nestingOutermostNamesIfAny { name in
 			name == "Lamp" || name == "Box" ? .simple(name: "Rooms") : nil

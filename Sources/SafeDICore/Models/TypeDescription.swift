@@ -266,9 +266,6 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	var spelledCanonically: TypeDescription {
 		let type = withoutAny
 		switch type {
-		case let .hidden(hiddenType, _):
-			// `withoutAny` leaves none.
-			return hiddenType.spelledCanonically
 		case let .simple(name, generics):
 			return .simple(name: name, generics: generics.map(\.spelledCanonically))
 		case let .nested(name, parentType, generics):
@@ -300,9 +297,10 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		case .void,
 		     .unknown,
 		     .any,
+		     .hidden,
 		     .some:
 			// `Void` and a spelling SafeDI does not parse, such as a value generic argument, hold no type to spell canonically.
-			// No hole type spells the others: `withoutAny` removes `any`; Swift accepts `some` in a stored property's type
+			// No hole type spells the others: `withoutAny` removes `any` and `.hidden`; Swift accepts `some` in a stored property's type
 			// only beside an initial value, which a `let` its initializer sets cannot have, and never in a function type's
 			// parameter.
 			return type
