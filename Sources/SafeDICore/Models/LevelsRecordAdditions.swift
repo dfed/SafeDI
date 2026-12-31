@@ -622,9 +622,8 @@ public final class LevelsRecordInFiles: Sendable {
 					labelsListed.insert(declarations[numbers[index]].property.label)
 				}
 				for label in above.labelsNotBound where !labelsListed.contains(label) {
-					if let declared = declaredByPlan[index][label], !declared.isEmpty {
-						add(declared, label: label, areBound: true)
-					}
+					// A caller between may be the first to declare one: the place's own plan then has none, and the place binds that caller's.
+					add(declaredByPlan[index][label] ?? [], label: label, areBound: true)
 				}
 			}
 			func adding(_ labels: [String], to listed: [String]) -> [String] {

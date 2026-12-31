@@ -382,8 +382,9 @@ extension DependencyTreeGenerator {
 					if nearSetting == "check" {
 						if let read = planNear?.inFiles?.record(), !read.says(sameAs: plan.levelsRecord) {
 							plan.levelsRecord.printDifferences(from: read)
+							print("TRIAL DIFF VALUES", computedPlan.differencesInValues(of: read), "| whole form:", computedPlan.differencesInValues(of: plan.levelsRecord), "| beneath:", planNear?.inFiles?.additions.beneath as Any)
 						}
-						print("TRIAL NEAR", planNear.map { $0.inFiles?.record().says(sameAs: plan.levelsRecord) == true ? "same" : "OTHER" } ?? "not told", plan.scopeEnums.count)
+						print("TRIAL NEAR", planNear.map { $0.inFiles?.record().says(sameAs: plan.levelsRecord) == true ? "same" : $0.inFiles.map { computedPlan.differencesInValues(of: $0.record()) } == "the same values" ? "samevalues" : "OTHER" } ?? "not told", plan.scopeEnums.count)
 					}
 					storedPublicMockPlans.append(plan.holdingAdditionsForFile { planCalled($0)?.inFiles })
 				} else if nearSetting == "check" {

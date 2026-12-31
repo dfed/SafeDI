@@ -440,6 +440,28 @@ extension StoredPublicMockPlan {
 		)
 	}
 
+	/// TRIAL. How `record`, read as a caller reads it, differs in values from the plan: nothing, the places it says otherwise, or that no list cures it.
+	func differencesInValues(of record: LevelsRecord) -> String {
+		var reader = LevelsRecord.WaysReader(record)
+		let waysInFile = reader.ways(to: nil)
+		let waysByPlace = Dictionary(grouping: holes, by: \.builtPlace)
+		let placesInFile = Set(waysInFile.map(\.builtPlace))
+		guard placesInFile == Set(waysByPlace.keys) else { return "other places" }
+		var valuesInPlan = ValuesInPlan(waysByPlace: waysByPlace)
+		var texts = [String]()
+		for place in waysInFile.lazy.map(\.builtPlace).uniqued() {
+			let ways = waysInFile.filter { $0.builtPlace == place }
+			if let corrections = Self.corrections(of: ways, toSay: &valuesInPlan) {
+				if let correction = corrections[place] {
+					texts.append("\(place.caseKey) \(correction)")
+				}
+			} else {
+				texts.append("\(place.caseKey) no list cures")
+			}
+		}
+		return texts.isEmpty ? "the same values" : texts.joined(separator: "; ")
+	}
+
 	/// TRIAL. Whether the plan hands each place besides those of `sites` what the plans it calls say of the place with what `additions` say of all, and
 	/// keeps alike from each what those plans don't.
 	private func handsPlacesFartherOff(than sites: Set<SeamSignature.Hole.Site>, whatPlansSay plansCalled: [StoredPublicMockPlan], with additions: LevelsRecordAdditions) -> Bool {
