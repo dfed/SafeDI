@@ -1830,6 +1830,20 @@ extension SeamSignature.ScopeEnum {
 	}
 }
 
+extension SeamSignature.Hole {
+	/// The builder that hands the place what fills it, by the library type that takes it.
+	var builderKey: SeamSignature.ScopeEnum.Key {
+		SeamSignature.ScopeEnum.Key(seamType: scopeSeamType, holeType: holeType, isSendable: isSendable)
+	}
+}
+
+extension SeamSignature.ScopeEnum.Key {
+	/// The key of the other builder of the same type and place, plain or `@Sendable`.
+	var ofOtherBuilder: Self {
+		Self(seamType: seamType, holeType: holeType, isSendable: !isSendable)
+	}
+}
+
 extension SeamSignature.ScopeEnum {
 	/// The type of an enum named `name`, nested in the root enum `rootTypeName`, as the seam's extension spells it.
 	static func nestedType(named name: String, in rootTypeName: String?) -> TypeDescription {
