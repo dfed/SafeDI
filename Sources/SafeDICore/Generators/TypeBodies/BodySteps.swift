@@ -312,7 +312,11 @@ extension BodySteps {
 	private static func enterLoopTwice(_ bodies: [Body]) -> Bool {
 		let bodiesBuilt = bodies.map { body in
 			body.items.compactMap { item -> Int? in
-				if case let .built(built, _) = item.kind { built } else { nil }
+				if case let .built(built, _) = item.kind {
+					built
+				} else {
+					nil
+				}
 			}
 		}
 		let components = ScopeGenerator.stronglyConnectedComponents(of: bodiesBuilt.map(Set.init))
