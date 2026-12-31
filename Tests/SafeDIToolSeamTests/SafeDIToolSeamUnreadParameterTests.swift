@@ -60,7 +60,7 @@ struct SafeDIToolSeamUnreadParameterTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesNoWrapper_whenOnlyReaderIsInFillLeftNil(reversed: Bool) async throws {
-		#expect(try await linesNamingLazilyInstantiatedLeaf(in: Self.appWithFillLeftNil(), reversed: reversed) == [])
+		#expect(try await linesNamingLazilyInstantiatedLeaf(in: Self.appWithFillLeftNil().withLibraryTypesForRoots, reversed: reversed) == [])
 	}
 
 	// MARK: Private

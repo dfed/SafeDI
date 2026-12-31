@@ -819,6 +819,7 @@ public struct Generate: AsyncParsableCommand {
 		var writtenOutputs: [GenerateSkip.WrittenOutput]?
 		// The signatures of the seams the module generates, from that same call, which its module info carries.
 		var storedSeamSignatures = [StoredSeamSignature]()
+		var storedBodySteps: StoredBodySteps?
 		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var storedPublicMockPlans = [StoredPublicMockPlan]()
 		if manifest != nil || combinedOutput != nil {
@@ -1027,6 +1028,7 @@ public struct Generate: AsyncParsableCommand {
 						mocks: nil,
 						generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
 						endOfTreesWalk: endOfTreesWalk,
+						storesBodySteps: moduleInfoDestination != nil,
 					),
 					mocksGenerator: mockRequest.map { _ in makeGenerator() },
 					mocksRequest: DependencyTreeGenerator.GenerationRequest(
@@ -1043,6 +1045,7 @@ public struct Generate: AsyncParsableCommand {
 				let (additionalMocksToGenerate, dependencyTreeDestinationsBySource) = try listChecks.get()
 				dotGraph = results.dotTree
 				storedSeamSignatures = results.storedSeamSignatures
+				storedBodySteps = results.storedBodySteps
 				typesOfCalledSeamsTakingABuilder = results.typesOfCalledSeamsTakingABuilder
 				storedPublicMockPlans = mocksResult?.storedPublicMockPlans ?? []
 
@@ -1310,7 +1313,7 @@ public struct Generate: AsyncParsableCommand {
 		// read; and only when its bytes change, so a dependent whose build compares modification times reruns only when
 		// what the file describes changed.
 		if let moduleInfoDestination {
-			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
+			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, bodySteps: storedBodySteps, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
 			try moduleInfoFile.moduleInfoData.writeIfChanged(toPath: moduleInfoDestination.path)
 			if let moduleTypesOutput {
 				try ModuleDeclaredTypes(of: moduleInfoFile).moduleTypesData.writeIfChanged(toPath: moduleTypesOutput)
@@ -1715,6 +1718,11 @@ public struct Generate: AsyncParsableCommand {
 			else { return nil }
 			return signatures.stored
 		}
+		/// Reads the steps of the module named `moduleName`, where the run read its file or its projection.
+		func storedBodySteps(ofModuleNamed moduleName: String) -> (@Sendable () throws -> StoredBodySteps)? {
+			guard let steps = moduleInfoView.bodyStepsByModuleName[moduleName] else { return nil }
+			return { try StoredBlockDecodeObservation.reading(.bodySteps) { () throws(BinaryDecodingError) in try steps.decoded } }
+		}
 		/// The seam `seam` of the module named `moduleName`, whose visible declarations are resolved only when the
 		/// generator computes its signature: a module whose seams no tree reaches, or whose module info carries their
 		/// signatures, costs nothing.
@@ -1727,6 +1735,7 @@ public struct Generate: AsyncParsableCommand {
 				// A module info holds the module's declarations as the module read them.
 				declaringModuleMockCondition: readFromModuleInfo ? nil : resolver.mockCondition(ofModuleNamed: moduleName),
 				storedSignatures: readFromModuleInfo ? storedSignatures(of: seam.concreteInstantiable, inModuleNamed: moduleName) : nil,
+				storedBodySteps: readsStoredSeamSignatures && readFromModuleInfo ? storedBodySteps(ofModuleNamed: moduleName) : nil,
 			)
 		}
 		/// The public mock of `publicMock`, of the module named `moduleName`, whose visible declarations are resolved only
@@ -1825,6 +1834,9 @@ public struct Generate: AsyncParsableCommand {
 			foreignPublicMocks: foreignPublicMocks,
 			foreignDeclarationsSeenByModule: foreignDeclarationsSeenByModule,
 			moduleNamesSeenByModule: moduleNamesSeenByModule,
+			moduleNamesBeneath: moduleNamesSeenByModule ?? { moduleName in
+				Generate.moduleNames(reachedFrom: moduleName) { moduleInfoView.identitiesByModuleName[$0]?.dependencyModuleNames ?? (module.moduleName == $0 ? module.dependencyModuleNames : []) }
+			},
 			callersComputeFromTargetGraph: callersComputeFromTargetGraph,
 			callersVisibleInstantiables: callersVisibleInstantiables,
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
@@ -2011,10 +2023,15 @@ public struct Generate: AsyncParsableCommand {
 	/// itself and, transitively, the modules it depends on. The graph lists every module whose files it names
 	/// (`ModuleMembership.dependencyModuleNames(ofModuleNamed:)`).
 	private static func visibleModuleNames(from moduleName: String, in membership: ModuleMembership?) -> Set<String> {
+		moduleNames(reachedFrom: moduleName) { membership?.dependencyModuleNames(ofModuleNamed: $0) ?? [] }
+	}
+
+	/// The module named `moduleName` with every module that `dependencyModuleNames` leads to from it.
+	private static func moduleNames(reachedFrom moduleName: String, dependencyModuleNames: (String) -> [String]) -> Set<String> {
 		var visibleModuleNames: Set<String> = [moduleName]
 		var moduleNamesToVisit = [moduleName]
 		while let visitedModuleName = moduleNamesToVisit.popLast() {
-			for dependencyModuleName in membership?.dependencyModuleNames(ofModuleNamed: visitedModuleName) ?? [] where visibleModuleNames.insert(dependencyModuleName).inserted {
+			for dependencyModuleName in dependencyModuleNames(visitedModuleName) where visibleModuleNames.insert(dependencyModuleName).inserted {
 				moduleNamesToVisit.append(dependencyModuleName)
 			}
 		}

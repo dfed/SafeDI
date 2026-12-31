@@ -132,8 +132,8 @@ struct SafeDIToolLibraryFillTakenForAnotherTests: ~Copyable {
 		}
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
 			name: "\(ring)",
-			modules: ring.app.modules(reversed: reversed),
-			oneModule: ring.app.oneModule(reversed: reversed),
+			modules: ring.app.withLibraryTypesForRoots.modules(reversed: reversed),
+			oneModule: ring.app.withLibraryTypesForRoots.oneModule(reversed: reversed),
 			probe: "[true, false]",
 			splitProbe: "{ let frame = \(way).window as? Frame; return [frame != nil, frame?.shade != nil] }()",
 			filesToDelete: &files,

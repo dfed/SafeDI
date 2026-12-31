@@ -316,26 +316,40 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		#expect(message == "`Shade` receives `lock: Lock?`, which the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) carries from `Attic`, and that builder’s fill instantiates `House` again (`house`). Inline, `Shade` would read `Attic`’s `lock` inside that `House`, but the call passes the builder on as module `Store` fills it, whose scope there does not carry `lock`, so `Shade` would get `nil` or another value. SafeDI hands the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) only what a `@Sendable` function binds, so no value `House` receives reaches it: move the type that fulfills `Lamp`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.")
 	}
 
-	/// The cellar’s plain builder calls the function that is `@Sendable` for the attic alone, and that function can’t capture the
-	/// lock of the attic around the hall. SafeDI once built most of these apps, and handed the cellar’s shade no lock. With a shelf, the
-	/// library itself is refused: it builds the lamp again inside a `@Sendable` function, which can’t read what its caller builds.
-	@Test(arguments: [
-		(hasShelf: false, isCellarOpenedFirst: false, message: refusalOfAtticsLockInLaterRounds),
-		(hasShelf: false, isCellarOpenedFirst: true, message: refusalOfAtticsLockInLaterRounds),
-		(hasShelf: true, isCellarOpenedFirst: true, message: refusalOfTheLampsShade),
-		(hasShelf: true, isCellarOpenedFirst: false, message: refusalOfTheLampsShade),
-	])
-	mutating func generate_throwsValueSendableFunctionCannotRead_whenPlainBuilderOpensTheCellar(app: (hasShelf: Bool, isCellarOpenedFirst: Bool, message: String)) async throws {
+	/// The library itself is refused: it builds the lamp again inside a `@Sendable` function, which can’t read what its caller builds.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsValueSendableFunctionCannotRead_whenPlainBuilderOpensTheCellar(isCellarOpenedFirst: Bool) async throws {
 		let message = try await diagnostics(of: Self.modules(
 			hall: ["@Instantiated public let house: House"],
 			hallBuilder: "Instantiator<Hall>",
 			receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
 			cellarBuilder: "Instantiator<Cellar>",
-			isCellarOpenedFirst: app.isCellarOpenedFirst,
-			hasShelf: app.hasShelf,
+			isCellarOpenedFirst: isCellarOpenedFirst,
+			hasShelf: true,
 		))
 
-		#expect(message == app.message)
+		#expect(message == Self.refusalOfTheLampsShade)
+	}
+
+	/// The cellar’s plain builder calls the function that is `@Sendable` for the attic alone, and that function is handed the lock of the
+	/// attic around the hall. SafeDI once handed the cellar’s shade no lock.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsShadeTheLockOfTheAtticAround_whenPlainBuilderOpensTheCellarWithoutShelf(isCellarOpenedFirst: Bool) async throws {
+		let printed = try await printedRounds(
+			of: Self.modules(
+				hall: ["@Instantiated public let house: House"],
+				hallBuilder: "Instantiator<Hall>",
+				receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
+				cellarBuilder: "Instantiator<Cellar>",
+				isCellarOpenedFirst: isCellarOpenedFirst,
+				hasShelf: false,
+			),
+			lockOfHall: nil,
+			hasShelf: false,
+		)
+
+		#expect(printed == "attic, attic, attic, attic, attic, attic, attic, none, attic, attic, attic, none, attic, none\n")
 	}
 
 	/// Follows the advice of the error above for a house with a shelf: the library’s module declares the `Shade`.
@@ -448,7 +462,6 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	// MARK: Private
 
 	private static let refusalOfAtticsLock = "`Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) only what that function binds. Move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies."
-	private static let refusalOfAtticsLockInLaterRounds = "`Shade` receives `lock: Lock?`, which `Attic` declares between where `Cellar` instantiates `light: any Light` and where `House` instantiates it again. Inline, the `Lamp` built again receives `Attic`’s `lock`, but SafeDI can hand the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) the `lock` of an earlier level of that cycle. Move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies."
 	private static let refusalOfTheLampsShade = "SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it."
 
 	private var filesToDelete: [URL]

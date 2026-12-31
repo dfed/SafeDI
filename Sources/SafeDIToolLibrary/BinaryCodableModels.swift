@@ -1465,6 +1465,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 				BinaryLayoutField("plainTypeDeclarations", \.plainTypeDeclarations),
 				BinaryLayoutField("seamSignatures", \.seamSignatures),
 				BinaryLayoutField("publicMockPlans", \.publicMockPlans),
+				BinaryLayoutField("bodySteps", \.bodySteps),
 				BinaryLayoutField("typesOfCalledSeamsTakingABuilder", \.typesOfCalledSeamsTakingABuilder),
 				BinaryLayoutField("activeCompilationConditions", \.activeCompilationConditions),
 				BinaryLayoutField("view", \.view),
@@ -1491,6 +1492,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 			plainTypeDeclarations: fileWithoutView.plainTypeDeclarations,
 			seamSignatures: fileWithoutView.seamSignatures,
 			publicMockPlans: fileWithoutView.publicMockPlans,
+			bodySteps: fileWithoutView.bodySteps,
 			typesOfCalledSeamsTakingABuilder: fileWithoutView.typesOfCalledSeamsTakingABuilder,
 			activeCompilationConditions: fileWithoutView.activeCompilationConditions,
 			view: reader.read(),
@@ -1516,6 +1518,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 			plainTypeDeclarations: reader.read(),
 			seamSignatures: reader.read() as ModuleSeamSignatures,
 			publicMockPlans: reader.read() as ModulePublicMockPlans,
+			bodySteps: reader.read() as ModuleBodySteps?,
 			typesOfCalledSeamsTakingABuilder: reader.read(),
 			activeCompilationConditions: reader.read() as [String]?,
 			view: .empty,
@@ -1535,6 +1538,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 	func write(to writer: inout BinaryWriter, writingSeamSignatures writeSeamSignatures: (inout BinaryWriter) -> Void) {
 		writeFieldsBeforeSeamSignatures(to: &writer)
 		writeSeamSignatures(&writer)
+		writer.write(bodySteps)
 		writer.write(typesOfCalledSeamsTakingABuilder)
 		writer.write(activeCompilationConditions)
 		writer.write(view)
@@ -1584,6 +1588,27 @@ extension ModuleSeamSignatures: BinarySchemaMember {
 	/// The encoding as a writer that writes positions writes it.
 	private var encodingWithPositions: BinaryEncoding {
 		BinaryEncoding(bytes: encoding(writingPositionsAsAbsent: false))
+	}
+}
+
+extension ModuleBodySteps: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [BinaryLayoutField("encoding", \.layoutEncoding)],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(encoding: (reader.read() as BinaryEncoding).bytes)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(layoutEncoding)
+	}
+
+	private var layoutEncoding: BinaryEncoding {
+		BinaryEncoding(bytes: encoding)
 	}
 }
 
@@ -1680,7 +1705,8 @@ extension ViewedModule: BinarySchemaMember {
 				BinaryLayoutField("seamSignatures", \.seamSignatures),
 				BinaryLayoutField("publicMockPlans", \.publicMockPlans),
 			],
-			unwrittenProperties: [],
+			// Only the module's own file and projection hold them.
+			unwrittenProperties: ["bodySteps"],
 		)
 	}
 

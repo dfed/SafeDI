@@ -177,8 +177,8 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
-	/// `Yard` makes a lamp, and `Door`’s `@Sendable` function can’t take it. On every way through `Door` a nearer lamp stands above
-	/// `Hall`, so no `Passage` reads `Yard`’s there.
+	/// `Yard` makes a lamp, and `Door`’s `@Sendable` function can’t take it. On the ways through `Door` a nearer lamp stands above
+	/// `Hall`, or the `Yard` on the way back makes the one that `Pane` gets.
 	@Test(arguments: LampInsideDoor.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsPlace_whenACalledLibraryMakesTheValueThatItsSendableFunctionLacks(lamp: LampInsideDoor, reversed: Bool) async throws {
@@ -210,21 +210,6 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			"""
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 15 : 13):2: error: `Passage` receives `lamp: Lamp`, which `Gate` builds above `Door`’s call of `Keep`, but `Door` passes the builder for `Nave`’s `hall: any Hall` (`hall` of `hallSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Door` and declare `@Received let lamp: Lamp` on `Door`, so the builder’s caller reads its own, or move `Passage` and the types it instantiates to module `Doors` or a module that `Doors` lists among its SafeDI dependencies, so `Door` fills the builder itself.
 			\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 6 : 5):2: note: `Gate` declares `lamp: Lamp` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
-	/// `Gate` makes no lamp, so on the way through it `Pane` would read the lamp of `Yard`, which no `@Sendable` function takes.
-	/// The lamp of `Porch` reaches the window on the other way, so the error names `Yard`’s alone.
-	@Test(arguments: [false, true])
-	mutating func generate_throwsUnfulfillable_whenACalledLibraryMakesTheValueThatItsSendableFunctionLacksOnOneWayOnly(reversed: Bool) async {
-		let modules = Self.lampInsideDoor(typesOnTheWay: [("Porch", [LampInsideDoor.hall, LampInsideDoor.lamp]), ("Gate", [LampInsideDoor.hall])]).modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Yard` declares outside the `@Sendable` function that builds `hall: any Hall`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 6 : 7):2: note: `Yard` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -884,6 +869,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		case aboveHall
 		case lazily
 		case onBothWays
+		case onOneWayOnly
 
 		/// The types that lead from `Door` to its `Hall`, by what each declares.
 		var typesOnTheWay: [(name: String, declarations: [String])] {
@@ -896,6 +882,8 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 				[("Porch", [LampInsideDoor.hall, "@Instantiated public let lamp: LazilyInstantiated<Lamp>"])]
 			case .onBothWays:
 				[("Porch", [LampInsideDoor.hall, LampInsideDoor.lamp]), ("Gate", [LampInsideDoor.hall, LampInsideDoor.lamp])]
+			case .onOneWayOnly:
+				[("Porch", [LampInsideDoor.hall, LampInsideDoor.lamp]), ("Gate", [LampInsideDoor.hall])]
 			}
 		}
 

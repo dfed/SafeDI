@@ -4014,7 +4014,8 @@ struct CalledBuilders: Sendable {
 public struct SeamResolution: Sendable {
 	/// A seam declared in another module, which that module's run of `generate` generated the initializer of.
 	public struct ForeignSeam: Sendable {
-		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition? = nil, storedSignatures: StoredSeamSignatures? = nil) {
+		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition? = nil, storedSignatures: StoredSeamSignatures? = nil, storedBodySteps: (@Sendable () throws -> StoredBodySteps)? = nil) {
+			self.storedBodySteps = storedBodySteps
 			self.declaringModule = declaringModule
 			self.visibleDeclarations = visibleDeclarations
 			self.callComment = callComment
@@ -4040,6 +4041,9 @@ public struct SeamResolution: Sendable {
 		/// info this run read them from carries this seam's; `nil` when it carries none of this seam, and when this run
 		/// read the module's files, under the SwiftPM plugin's target graph. Every seam of one module holds the same.
 		public let storedSignatures: StoredSeamSignatures?
+		/// Reads what the bodies of the library types of the seam's module do, as that module's run stored it; `nil` where this run read
+		/// the module's files, and where it read of the module only what another module's view copies, which leaves it out.
+		public let storedBodySteps: (@Sendable () throws -> StoredBodySteps)?
 	}
 
 	/// Whether a foreign seam carries the signature its module's run stored.
@@ -4097,11 +4101,12 @@ public struct SeamResolution: Sendable {
 		public let storedPlans: StoredPublicMockPlans?
 	}
 
-	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
+	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, moduleNamesBeneath: @escaping @Sendable (_ moduleName: String) -> Set<String> = { [$0] }, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
 		self.carriesUnreadTypeComment = carriesUnreadTypeComment
 		self.generatesPlainDependencyTreeInitializers = generatesPlainDependencyTreeInitializers
 		self.foreignDeclarationsSeenByModule = foreignDeclarationsSeenByModule
 		self.moduleNamesSeenByModule = moduleNamesSeenByModule
+		self.moduleNamesBeneath = moduleNamesBeneath
 		self.currentModule = currentModule
 		self.currentModuleMockCondition = currentModuleMockCondition
 		self.generatedSeams = generatedSeams
@@ -4145,6 +4150,9 @@ public struct SeamResolution: Sendable {
 	/// hold the seams and public mocks of every module the graph lists, by type, so a module's own `internal` type would be
 	/// taken for the seam of its name that a module it doesn't depend on declares.
 	public let moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)?
+	/// The names of the modules that a module depends on, directly or not, itself included, under every build system: only an error asks,
+	/// which names a type to move to another module.
+	public let moduleNamesBeneath: @Sendable (_ moduleName: String) -> Set<String>
 
 	/// Where `moduleNamesSeenByModule` is set, the seams and public mocks of the global maps by the module that declares them, so
 	/// that listing what one module sees doesn’t read those of every other. A type has one entry in each global map, so no two

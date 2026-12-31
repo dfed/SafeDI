@@ -1,0 +1,299 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+extension DependencyTreeGenerator {
+	/// Whether two types make a value that a third receives, a type receives a value that its app needn't have, a place may stay empty, or a
+	/// type leads back to itself: without any of these, every type gets the one value there is.
+	private func isAnyValueMadeOnTwoWays() -> Bool {
+		struct Made: Hashable {
+			let label: String
+			let type: Int
+			let isBuilder: Bool
+		}
+		var numberByType = [TypeDescription: Int]()
+		func number(of type: TypeDescription) -> Int {
+			let built = type.unwrapped.asInstantiatedType.unwrapped.asInstantiatedType.withoutAny
+			let next = numberByType.count
+			let concrete = typeDescriptionToFulfillingInstantiableMap[built]?.concreteInstantiable ?? built
+			if let number = numberByType[concrete] {
+				return number
+			} else {
+				numberByType[concrete] = next
+				return next
+			}
+		}
+		func made(_ property: Property) -> Made {
+			Made(label: property.label, type: number(of: property.typeDescription), isBuilder: property.propertyType.isAnyInstantiator)
+		}
+		var makerByValue = [Made: Int]()
+		var madeTwice = Set<Made>()
+		var received = Set<Made>()
+		var receivedOptionally = Set<Made>()
+		var typesOfOptionalPlaces = Set<TypeDescription>()
+		var typesSeen = Set<Int>()
+		var edges = [(from: Int, to: Int)]()
+		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
+			let type = number(of: instantiable.concreteInstantiable)
+			guard typesSeen.insert(type).inserted else { continue }
+			for dependency in instantiable.dependencies {
+				let value = made(dependency.property)
+				let isOptional = dependency.property.typeDescription.isOptional
+				switch dependency.source {
+				case let .instantiated(fulfillingType, _):
+					let built = fulfillingType.map { number(of: $0) } ?? value.type
+					if isOptional {
+						let typeOfPlace = BodySteps.Dependency.typeBuilt(of: dependency.property.typeDescription)
+						guard typeDescriptionToFulfillingInstantiableMap[typeOfPlace] == nil else { return true }
+						typesOfOptionalPlaces.insert(typeOfPlace)
+					}
+					edges.append((type, built))
+				case .received, .aliased:
+					let read = if case let .aliased(property, _, _) = dependency.source {
+						made(property)
+					} else {
+						value
+					}
+					received.insert(read)
+					if isOptional {
+						receivedOptionally.insert(read)
+					}
+					if case .received = dependency.source {
+						continue
+					}
+				case .forwarded:
+					break
+				}
+				if let maker = makerByValue.updateValue(type, forKey: value), maker != type {
+					madeTwice.insert(value)
+				}
+			}
+		}
+		if !madeTwice.isDisjoint(with: received) || receivedOptionally.contains(where: { makerByValue[$0] != nil })
+			|| !typesOfOptionalPlaces.isEmpty && typesToldApartByModule().values.contains(where: { !$0.isDisjoint(with: typesOfOptionalPlaces) })
+		{
+			return true
+		}
+		// Taking away, again and again, the types that build nothing leaves those that lead to a loop.
+		var waitsFor = [Int](repeating: 0, count: numberByType.count)
+		var builders = [[Int]](repeating: [], count: numberByType.count)
+		for edge in edges {
+			waitsFor[edge.from] += 1
+			builders[edge.to].append(edge.from)
+		}
+		var free = waitsFor.indices.filter { waitsFor[$0] == 0 }
+		var taken = 0
+		while let type = free.popLast() {
+			taken += 1
+			for builder in builders[type] {
+				waitsFor[builder] -= 1
+				if waitsFor[builder] == 0 {
+					free.append(builder)
+				}
+			}
+		}
+		return taken < waitsFor.count
+	}
+
+	/// What following the values of the app's roots found (`LoopValueWalk`).
+	struct FollowedValues {
+		/// The roots whose fills' findings aren't true: every type beneath them gets the value of the nearest type above it.
+		var rootsProvenRight = Set<Int>()
+		/// The values that the code of the roots would hand on wrongly, without an error of another kind that says so.
+		var wrongValues = [LoopValueWalk.WrongValue]()
+		/// The roots, by their positions, whose values weren't followed to the end, each with why. The run warns about them.
+		var rootsNotFollowed = [Int: LoopValueWalk.ReasonNotFollowed]()
+	}
+
+	/// Follows the values of the app's roots, which are the first `rootCount` of the bodies' roots, through the bodies of the app and of the
+	/// libraries that it calls.
+	///
+	/// Each error about a library type's places judges one signature or one fill at a time. This judges the code of the whole app instead: it
+	/// shows that an error is false, and it finds what no such error sees. It asks nothing of an app in which no value could go wrong.
+	/// - Parameter refusedRoots: The roots whose fills have a finding that the walk can prove false.
+	/// - Parameter hasOtherErrors: Whether another root has a finding that it can't.
+	/// - Throws: `MissingBodySteps` where this run read stored signatures and a library's steps aren't stored beside them. `generate` runs again then,
+	///   computing both.
+	func followValues(ofRoots rootCount: Int, refusedRoots: Set<Int>, hasOtherErrors: Bool, in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> FollowedValues {
+		var followed = FollowedValues()
+		guard rootCount > 0, !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || !hasOtherErrors && isAnyValueMadeOnTwoWays() else { return followed }
+		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
+		let typesToldApart = typesToldApartByModule()
+		let walk = LoopValueWalk(
+			records: libraries.records,
+			namesOfOtherTypes: namesOfOtherTypes(in: libraries.records, ofModules: libraries.moduleNames),
+			typesToldApart: libraries.moduleNames.enumerated().map { index, moduleName in index == 0 ? [] : Set((typesToldApart[moduleName] ?? []).map(\.asSource)) },
+			librariesWithoutPlaces: libraries.typesWithoutPlaces,
+			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
+		)
+		nonisolated(nonsending) func outcome(ofRoots roots: [Int]) async -> LoopValueWalk.Outcome {
+			var stepCount = 0
+			let outcome = await walk.follow(roots: roots.map { bodies.roots[$0] }, stepCount: &stepCount)
+			GenerationWork.record(stepCount, by: .followingValuesThroughLoops)
+			return outcome
+		}
+		let outcomeOfEveryRoot = hasOtherErrors ? nil : await outcome(ofRoots: Array(0..<rootCount))
+		var provesRefusedRootsRight = outcomeOfEveryRoot?.provesEveryValueRight == true
+		if !provesRefusedRootsRight, !refusedRoots.isEmpty, hasOtherErrors || refusedRoots.count < rootCount {
+			// What isn't right may be beneath another root alone.
+			provesRefusedRootsRight = await outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight
+		}
+		if provesRefusedRootsRight {
+			followed.rootsProvenRight = refusedRoots
+		}
+		if let outcomeOfEveryRoot, provesRefusedRootsRight || refusedRoots.isEmpty {
+			followed.wrongValues = outcomeOfEveryRoot.wrongValues
+			followed.rootsNotFollowed = outcomeOfEveryRoot.rootsNotFollowed
+		}
+		return followed
+	}
+
+	/// Of the library types `types` of other modules, those whose modules list steps, or whose steps this run doesn't read.
+	func libraryTypesWithSteps(among types: some Collection<TypeDescription>) throws -> Set<String> {
+		var hasStepsByModule = [String: Bool]()
+		return try Set(types.filter { type in
+			guard let library = seams.foreignSeams[type], let moduleName = library.declaringModule.moduleName, let storedBodySteps = library.storedBodySteps else { return true }
+			if let hasSteps = hasStepsByModule[moduleName] {
+				return hasSteps
+			} else {
+				let hasSteps = try storedBodySteps() != .none
+				hasStepsByModule[moduleName] = hasSteps
+				return hasSteps
+			}
+		}.map(\.asSource))
+	}
+
+	/// The steps of the app's own bodies, `ownSteps`, followed by those of each library module that they call, by themselves or through another
+	/// one, in the order in which the calls meet them. A run that reads two library types of one name reports them as an error before this.
+	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], moduleNames: [String], typesWithoutPlaces: Set<String>) {
+		var records = [ownSteps]
+		var moduleNames = [seams.currentModule.moduleName ?? ""]
+		var typesWithoutPlaces = Set<String>()
+		var modulesMet = Set<String>()
+		// The library types that each module's code sees, which name the module of each one that it calls.
+		var librariesToLookIn = [seams.foreignSeams]
+		var next = 0
+		while next < records.count {
+			let typesCalled = records[next].bodies.lazy.filter { $0.kind == .libraryCall }.map { records[next].names[$0.type] }
+			// A type may call another library type of its own module.
+			let ownTypes = Set(records[next].roots.keys.lazy.map { records[next].names[$0] })
+			let foreignTypes = Set(typesCalled).subtracting(ownTypes)
+			let libraries = librariesToLookIn[next].filter { foreignTypes.contains($0.key.asSource) }
+			for (_, library) in libraries.sorted(by: { $0.key < $1.key }) {
+				// The walk doesn't follow a call into a module without a name, and says so.
+				guard let moduleName = library.declaringModule.moduleName, modulesMet.insert(moduleName).inserted else { continue }
+				let declared = librariesToLookIn[next].filter { $0.value.declaringModule.moduleName == moduleName }
+				let stored = try library.storedBodySteps?()
+				if stored == StoredBodySteps.none {
+					typesWithoutPlaces.formUnion(declared.keys.lazy.map(\.asSource))
+				} else if let stored {
+					let steps = try stored.steps()
+					GenerationWork.record(steps.bodies.count, by: .followingValuesThroughLoops)
+					records.append(steps)
+					moduleNames.append(moduleName)
+					librariesToLookIn.append(seams.foreignDeclarations(seenByModuleNamed: moduleName).seams)
+				} else if seams.readsStoredSignature {
+					throw MissingBodySteps()
+				} else {
+					try await records.append(bodiesOfLibraries(ofModule: library.declaringModule, declaring: Set(declared.keys), seeing: library.visibleDeclarations(), calling: foreignSeamRoots).steps)
+					moduleNames.append(moduleName)
+					librariesToLookIn.append(seams.foreignDeclarations(seenByModuleNamed: moduleName).seams)
+				}
+			}
+			next += 1
+		}
+		return (records, moduleNames, typesWithoutPlaces)
+	}
+
+	/// By module, the types that several modules declare something for and that the app tells apart by the module's name.
+	private func typesToldApartByModule() -> [String: Set<TypeDescription>] {
+		var typesByModule = [String: Set<TypeDescription>]()
+		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where !instantiable.mockOnly {
+			if let moduleName = instantiable.moduleName, let unqualifiedType = type.withoutAny.unqualified(byModuleNamed: moduleName), typeDescriptionToFulfillingInstantiableMap[unqualifiedType] == nil {
+				typesByModule[moduleName, default: []].insert(unqualifiedType)
+			}
+		}
+		return typesByModule
+	}
+
+	/// For each module of `records`, the names that mean another type in it than among the types that the app can build: a module can't mean a
+	/// type that a module above it declares. So a library's own protocol isn't the app's type of the same name. An extension declares no type, so
+	/// its type belongs to the modules whose plain declarations have the name; a type that SafeDI reads no declaration of is the same everywhere.
+	private func namesOfOtherTypes(in records: [BodySteps], ofModules moduleNames: [String]) -> [Set<String>] {
+		let namesInLibraries = Set(records.dropFirst().lazy.flatMap(\.names))
+		var modulesByName = [String: Set<String>]()
+		// The extensions by the type that each builds, with the module that declares it.
+		var moduleOfExtensionByType = [TypeDescription: String?]()
+		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
+			let name = BodySteps.Dependency.typeBuilt(of: type).asSource
+			guard namesInLibraries.contains(name) else { continue }
+			if instantiable.declarationType.isExtension {
+				moduleOfExtensionByType[type] = instantiable.moduleName
+			} else if let moduleName = instantiable.moduleName {
+				modulesByName[name, default: []].insert(moduleName)
+			}
+		}
+		if !moduleOfExtensionByType.isEmpty {
+			let modulesByType = Dictionary(grouping: plainTypeDeclarations.lazy.filter { moduleOfExtensionByType[$0.typeDescription] != nil }, by: \.typeDescription).mapValues { Set($0.compactMap(\.moduleName)) }
+			for (type, modules) in modulesByType {
+				// Where the extension's own module declares the name, it means that type.
+				let ownModule = (moduleOfExtensionByType[type] ?? nil).map { Set([$0]).intersection(modules) } ?? []
+				modulesByName[BodySteps.Dependency.typeBuilt(of: type).asSource, default: []].formUnion(ownModule.isEmpty ? modules : ownModule)
+			}
+		}
+		return zip(records, moduleNames).enumerated().map { index, module in
+			let (record, moduleName) = module
+			guard index > 0 else { return [] }
+			let modulesBeneath = seams.moduleNamesBeneath(moduleName)
+			return Set(record.names.lazy.filter { modulesByName[$0]?.isDisjoint(with: modulesBeneath) == true })
+		}
+	}
+}
+
+/// Why a run that read stored signatures can't follow the app's values: the steps of a library that the app calls through another module
+/// aren't among what it read (`ViewedModule`).
+struct MissingBodySteps: Error {}
+
+extension DependencyTreeGenerator.DependencyTreeGeneratorError {
+	/// Whether the error holds a finding that `LoopValueWalk` can prove wrong, so that a run without stored signatures can generate the root.
+	var isOfValueThatLoopWalkCanProveRight: Bool {
+		if case let .independentErrors(errors) = self {
+			errors.contains(where: \.isOfValueThatLoopWalkCanProveRight)
+		} else if case let .fillFindings(findings) = self {
+			findings.contains(where: \.isOfValueThatLoopWalkCanProveRight)
+		} else {
+			false
+		}
+	}
+}
+
+extension DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding {
+	/// Whether the finding says that a loop hands a value on wrongly, which `LoopValueWalk` can show it doesn't.
+	var isOfValueThatLoopWalkCanProveRight: Bool {
+		if case let .declarationBoundAfterSite(_, declaration, _) = kind {
+			declaration.reason.isBoundOutsideSendableFunction
+		} else if case .declarationBoundOnCycleReentry = kind {
+			true
+		} else if case .declarationBoundOnPathToReenteringCall = kind {
+			true
+		} else {
+			false
+		}
+	}
+}

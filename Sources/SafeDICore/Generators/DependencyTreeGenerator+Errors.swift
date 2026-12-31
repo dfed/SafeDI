@@ -60,6 +60,9 @@ extension DependencyTreeGenerator {
 		/// Reported at an open place of a library type that a dependency cycle leads to again where nothing hands the code what
 		/// the library type’s caller builds for it. See `UnreachableOpenPlace`.
 		case unreachableOpenPlace(UnreachableOpenPlace)
+		/// Reported at a property whose type would get another value than the nearest type above it makes, or `nil`. See
+		/// `ValueHandedWrongly`.
+		case valueHandedWrongly(ValueHandedWrongly)
 		/// Reported at a public mock that builds a type again where a builder `mock()` takes can’t be read. See
 		/// `UnreachableMockBuilder`.
 		case unreachableMockBuilder(UnreachableMockBuilder)
@@ -369,6 +372,8 @@ extension DependencyTreeGenerator {
 				Self.sourceDiagnostics(of: unpassableCycleLabel)
 			case let .unreachableOpenPlace(place):
 				[place.sourceDiagnostic]
+			case let .valueHandedWrongly(value):
+				value.sourceDiagnostics
 			case let .unreachableMockBuilder(builder):
 				[builder.sourceDiagnostic]
 			case let .instantiableHasForwardedProperty(violation):
