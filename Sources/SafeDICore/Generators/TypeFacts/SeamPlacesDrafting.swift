@@ -120,7 +120,7 @@ struct SeamPlacesDrafts: Sendable {
 			}
 		}
 		let rootVariant = tree.rootVariant
-		let (buildsInLine, closesCycle, arrivals) = Self.routeFold(of: tree, in: world)
+		let (buildsInLine, closesCycle, arrivals, identities) = Self.routeFold(of: tree, in: world)
 		// Which variants hold a place beneath them on a route, and which a call that closes a cycle: a fold up the calls
 		// that build in line, from the variants whose own edges hold one.
 		var holdsPlace = TypeFactsTreeColumn(repeating: false, for: tree.variants)
@@ -222,6 +222,7 @@ struct SeamPlacesDrafts: Sendable {
 		self.buildsInLine = buildsInLine
 		self.closesCycle = closesCycle
 		self.arrivals = arrivals
+		self.identities = identities
 		self.levels = levels.map(withParents)
 		self.closingLevels = closingLevels.map(withParents)
 		self.world = world
@@ -243,6 +244,8 @@ struct SeamPlacesDrafts: Sendable {
 	/// For each call that builds its callee in line, by the same position, the identities the routes through it have above
 	/// the callee (`routeFold(of:in:)`); `nil` for a call that builds nothing in line.
 	let arrivals: TypeFactsTreeColumn<SeamPlacesRouteArrival?>
+	/// The identities that `arrivals` tell of.
+	private let identities: SeamPlacesCycleIdentities
 
 	/// Whether some route builds the level's edge in line, and whether some route closes a cycle at it.
 	func buildsInLine(_ level: SeamPlacesLevelID) -> Bool {
@@ -264,9 +267,10 @@ struct SeamPlacesDrafts: Sendable {
 			let calls = world.calls(of: level.variant)
 			let edge = edges[edges.startIndex + Int(level.edge)]
 			let identity = world.cycle(of: world.declaration(of: calls[calls.startIndex + Int(level.edge)]))
-			let own = world.cycle(of: declaration)
-			let (some, every) = edge.isFill ? (arrival.someFills, arrival.everyFill) : (arrival.some.union([own]), arrival.every.union([own]))
-			return (!edge.isCallEdge || !every.contains(identity), edge.isCallEdge && some.contains(identity))
+			let (some, every) = edge.isFill ? (arrival.someFills, arrival.everyFill) : (arrival.some, arrival.every)
+			let position = identities.position(of: identity)
+			let isOwn = !edge.isFill && identity == world.cycle(of: declaration)
+			return (!edge.isCallEdge || !(isOwn || every.contains(position)), edge.isCallEdge && (isOwn || some.contains(position)))
 		}
 	}
 
@@ -295,95 +299,209 @@ struct SeamPlacesDrafts: Sendable {
 	/// (`TypeFactsGraph.unfolded`): a call closes where its callee's cycle identity is on the route above it, the route
 	/// beneath a fill starting again from the fills above it. An edge off every cycle (`isCallEdge` false) only builds in
 	/// line. Routes are folded down the calls that build in line, keeping for each variant the identities some route has
-	/// above it and those every route has, so the fold grows with the variants and identities, never with the routes.
-	static func routeFold(of tree: TypeFactsTree, in world: TypeFactsGraph) -> (buildsInLine: TypeFactsTreeColumn<Bool>, closesCycle: TypeFactsTreeColumn<Bool>, arrivals: TypeFactsTreeColumn<SeamPlacesRouteArrival?>) {
-		struct Above: Equatable {
+	/// above it and those every route has. Each variant is read after the callers that lead to it, so that it's read once
+	/// where no cycle leads back above it, and a cycle's variants again only until what is above them stays the same: a walk
+	/// that followed each call at once read all the variants beneath again for each further call that adds an identity. So the fold
+	/// grows with the calls, each with a bit for each identity a cycle's calls ask for, never with the routes.
+	static func routeFold(of tree: TypeFactsTree, in world: TypeFactsGraph) -> (buildsInLine: TypeFactsTreeColumn<Bool>, closesCycle: TypeFactsTreeColumn<Bool>, arrivals: TypeFactsTreeColumn<SeamPlacesRouteArrival?>, identities: SeamPlacesCycleIdentities) {
+		struct Above {
 			/// The identities on some route above, and on every route above (`nil` before any route arrives).
-			var some = Set<CycleID>()
-			var every: Set<CycleID>?
+			var some: SeamPlacesIdentitySet
+			var every: SeamPlacesIdentitySet?
 			/// The same, of the fills above alone, which the route beneath a fill starts again from.
-			var someFills = Set<CycleID>()
-			var everyFill: Set<CycleID>?
+			var someFills: SeamPlacesIdentitySet
+			var everyFill: SeamPlacesIdentitySet?
 			/// The fills that a call above every route takes beneath one of its fills: a call there that takes one of them
 			/// takes the fill the call above built, which it enters again, never builds (`nil` before any route arrives).
 			var fillsTakenAbove: Set<TypeFactsTakenFill>?
 
-			mutating func meet(some: Set<CycleID>, every: Set<CycleID>, someFills: Set<CycleID>, everyFill: Set<CycleID>, fillsTakenAbove: Set<TypeFactsTakenFill>) -> Bool {
-				let before = self
-				self.some.formUnion(some)
-				self.every = self.every.map { $0.intersection(every) } ?? every
-				self.someFills.formUnion(someFills)
-				self.everyFill = self.everyFill.map { $0.intersection(everyFill) } ?? everyFill
-				self.fillsTakenAbove = self.fillsTakenAbove.map { $0.intersection(fillsTakenAbove) } ?? fillsTakenAbove
-				return self != before
+			/// Whether `arrival` changes what is above.
+			mutating func meet(_ arrival: SeamPlacesRouteArrival, fillsTakenAbove: Set<TypeFactsTakenFill>) -> Bool {
+				var isChanged = some.formUnion(arrival.some)
+				isChanged = someFills.formUnion(arrival.someFills) || isChanged
+				isChanged = Self.intersect(&every, with: arrival.every) || isChanged
+				isChanged = Self.intersect(&everyFill, with: arrival.everyFill) || isChanged
+				let fillsOnEveryRoute = self.fillsTakenAbove.map { $0.intersection(fillsTakenAbove) } ?? fillsTakenAbove
+				isChanged = fillsOnEveryRoute.count != self.fillsTakenAbove?.count || isChanged
+				self.fillsTakenAbove = fillsOnEveryRoute
+				return isChanged
+			}
+
+			private static func intersect(_ identities: inout SeamPlacesIdentitySet?, with others: SeamPlacesIdentitySet) -> Bool {
+				guard var remaining = identities else {
+					identities = others
+					return true
+				}
+				let isChanged = remaining.formIntersection(others)
+				identities = remaining
+				return isChanged
 			}
 		}
+		let identities = SeamPlacesCycleIdentities(askedForIn: tree, of: world)
 		// Indexed by a call's position among every variant's calls, made-again calls included (`callOffset(of:)`).
 		var buildsInLine = TypeFactsTreeColumn(repeating: false, for: tree.calls)
 		var closesCycle = TypeFactsTreeColumn(repeating: false, for: tree.calls)
 		var arrivals = TypeFactsTreeColumn<SeamPlacesRouteArrival?>(repeating: nil, for: tree.calls)
-		var above = TypeFactsTreeColumn(repeating: Above(), for: tree.variants)
+		var above = TypeFactsTreeColumn(repeating: Above(some: identities.none, someFills: identities.none), for: tree.variants)
 		let takenFillByEdge = Dictionary(tree.fills.map { index in
 			let fill = world.fills[Int(index)]
 			return (Int(fill.edge), world.takenFill(fill))
 		}, uniquingKeysWith: { first, _ in first })
-		let rootVariant = tree.rootVariant
-		_ = above[Int(rootVariant)].meet(some: [], every: [], someFills: [], everyFill: [], fillsTakenAbove: [])
-		var pending = [rootVariant]
+		let nothingAbove = SeamPlacesRouteArrival(some: identities.none, every: identities.none, someFills: identities.none, everyFill: identities.none)
+		_ = above[Int(tree.rootVariant)].meet(nothingAbove, fillsTakenAbove: [])
 		var isPending = TypeFactsTreeColumn(repeating: false, for: tree.variants)
-		isPending[Int(rootVariant)] = true
-		while let variant = pending.popLast() {
-			isPending[Int(variant)] = false
-			let declaration = world.declaration(of: variant)
-			let own = world.cycle(of: declaration)
-			let state = above[Int(variant)]
-			let callOffset = world.variants.callOffset(of: Int(variant))
-			let fillsTakenAbove = state.fillsTakenAbove ?? []
-			// The fills this variant takes, which the routes beneath any of them take above.
-			var fillsTakenBeneathFills = fillsTakenAbove
-			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
-			let edges = world.edgeFacts(from: declaration)
-			for edge in edges.startIndex..<edges.endIndex where edges[edge].isFill {
-				if let fill = takenFillByEdge[edgeOffset + edge - edges.startIndex] {
-					fillsTakenBeneathFills.insert(fill)
+		isPending[Int(tree.rootVariant)] = true
+		let variants = variantsAfterTheirCallers(of: tree, in: world)
+		while variants.contains(where: { isPending[Int($0)] }) {
+			for variant in variants where isPending[Int(variant)] {
+				isPending[Int(variant)] = false
+				let declaration = world.declaration(of: variant)
+				let own = identities.position(of: world.cycle(of: declaration))
+				let state = above[Int(variant)]
+				let everyAbove = state.every ?? identities.none
+				let everyFillAbove = state.everyFill ?? identities.none
+				let callOffset = world.variants.callOffset(of: Int(variant))
+				let fillsTakenAbove = state.fillsTakenAbove ?? []
+				// The fills this variant takes, which the routes beneath any of them take above.
+				var fillsTakenBeneathFills = fillsTakenAbove
+				let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
+				let edges = world.edgeFacts(from: declaration)
+				for edge in edges.startIndex..<edges.endIndex where edges[edge].isFill {
+					if let fill = takenFillByEdge[edgeOffset + edge - edges.startIndex] {
+						fillsTakenBeneathFills.insert(fill)
+					}
 				}
-			}
-			let callees = world.calls(of: variant)
-			for index in 0..<edges.countBeside(callees) {
-				let (edge, callee) = (edges.edge(at: index), callees[callees.startIndex + index])
-				guard !(edge.isFill && takenFillByEdge[edgeOffset + index].map(fillsTakenAbove.contains) == true) else { continue }
-				// What the callee has above it on the routes through this call.
-				let (some, every, someFills, everyFill): (Set<CycleID>, Set<CycleID>, Set<CycleID>, Set<CycleID>)
-				if edge.isFill {
-					let target = world.cycle(of: world.declaration(of: callee))
-					(some, every, someFills, everyFill) = (state.someFills, state.everyFill ?? [], state.someFills.union([target]), (state.everyFill ?? []).union([target]))
-				} else {
-					(some, every, someFills, everyFill) = (state.some.union([own]), (state.every ?? []).union([own]), state.someFills, state.everyFill ?? [])
-				}
-				let identity = world.cycle(of: world.declaration(of: callee))
-				let inLine = !edge.isCallEdge || !every.contains(identity)
-				if edge.isCallEdge, some.contains(identity) {
-					closesCycle[callOffset + index] = true
-				}
-				guard inLine else { continue }
-				buildsInLine[callOffset + index] = true
-				// A variant is folded again whenever what is above it changes, so the last arrival a call writes is its final one.
-				arrivals[callOffset + index] = SeamPlacesRouteArrival(some: some, every: every, someFills: someFills, everyFill: everyFill)
-				if above[Int(callee)].meet(some: some, every: every, someFills: someFills, everyFill: everyFill, fillsTakenAbove: edge.isFill ? fillsTakenBeneathFills : fillsTakenAbove), !isPending[Int(callee)] {
-					isPending[Int(callee)] = true
-					pending.append(callee)
+				// What the callee of each call that is no fill has above it.
+				let beneathOwn = SeamPlacesRouteArrival(some: state.some.inserting(own), every: everyAbove.inserting(own), someFills: state.someFills, everyFill: everyFillAbove)
+				let callees = world.calls(of: variant)
+				for index in 0..<edges.countBeside(callees) {
+					let (edge, callee) = (edges.edge(at: index), callees[callees.startIndex + index])
+					guard !(edge.isFill && takenFillByEdge[edgeOffset + index].map(fillsTakenAbove.contains) == true) else { continue }
+					let identity = identities.position(of: world.cycle(of: world.declaration(of: callee)))
+					// What the callee has above it on the routes through this call.
+					let arrival = edge.isFill
+						? SeamPlacesRouteArrival(some: state.someFills, every: everyFillAbove, someFills: state.someFills.inserting(identity), everyFill: everyFillAbove.inserting(identity))
+						: beneathOwn
+					GenerationWork.record(1 + arrival.wordCount, by: .foldingRoutesOfSeamTrees)
+					if edge.isCallEdge, arrival.some.contains(identity) {
+						closesCycle[callOffset + index] = true
+					}
+					guard !edge.isCallEdge || !arrival.every.contains(identity) else { continue }
+					buildsInLine[callOffset + index] = true
+					// A variant is folded again whenever what is above it changes, so the last arrival a call writes is its final one.
+					arrivals[callOffset + index] = arrival
+					if above[Int(callee)].meet(arrival, fillsTakenAbove: edge.isFill ? fillsTakenBeneathFills : fillsTakenAbove) {
+						isPending[Int(callee)] = true
+					}
 				}
 			}
 		}
-		return (buildsInLine, closesCycle, arrivals)
+		return (buildsInLine, closesCycle, arrivals, identities)
+	}
+
+	/// The variants the root's calls reach, each after every caller of it but those that a cycle leads back from.
+	private static func variantsAfterTheirCallers(of tree: TypeFactsTree, in world: TypeFactsGraph) -> [VariantID] {
+		var calleesFirst = [VariantID]()
+		var isFound = TypeFactsTreeColumn(repeating: false, for: tree.variants)
+		isFound[Int(tree.rootVariant)] = true
+		var pending = [(variant: tree.rootVariant, callees: world.calls(of: tree.rootVariant))]
+		while var next = pending.popLast() {
+			if let callee = next.callees.popFirst() {
+				pending.append(next)
+				if !isFound[Int(callee)] {
+					isFound[Int(callee)] = true
+					pending.append((callee, world.calls(of: callee)))
+				}
+			} else {
+				calleesFirst.append(next.variant)
+			}
+		}
+		return calleesFirst.reversed()
+	}
+}
+
+/// The identities of cycles that some call of a tree asks for above it: those of the callees of the calls of a cycle. No other
+/// identity decides whether a call builds in line, so a tree without a cycle has none, whatever its types are.
+struct SeamPlacesCycleIdentities: Sendable {
+	init(askedForIn tree: TypeFactsTree, of world: TypeFactsGraph) {
+		for variant in tree.variants {
+			let edges = world.edgeFacts(from: world.declaration(of: variant))
+			let callees = world.calls(of: variant)
+			for index in 0..<edges.countBeside(callees) where edges.edge(at: index).isCallEdge {
+				let identity = world.cycle(of: world.declaration(of: callees[callees.startIndex + index]))
+				if positions[identity] == nil {
+					positions[identity] = positions.count
+				}
+			}
+		}
+		none = SeamPlacesIdentitySet(capacity: positions.count)
+	}
+
+	/// The set of none of them.
+	let none: SeamPlacesIdentitySet
+
+	/// The position of `identity` in the sets, `nil` where no call asks for it.
+	func position(of identity: CycleID) -> Int? {
+		positions[identity]
+	}
+
+	private var positions = [CycleID: Int]()
+}
+
+/// Some of the identities of a tree (`SeamPlacesCycleIdentities`), a bit for each: each type of a cycle has most of the cycle's
+/// types above it, so sets of the identities themselves took most of the time of a large cycle.
+struct SeamPlacesIdentitySet: Sendable {
+	init(capacity: Int) {
+		words = [UInt64](repeating: 0, count: (capacity + UInt64.bitWidth - 1) / UInt64.bitWidth)
+	}
+
+	private(set) var words: [UInt64]
+
+	/// Whether the identity at `position` is in the set; one that no call asks for never is.
+	func contains(_ position: Int?) -> Bool {
+		position.map { words[$0 / UInt64.bitWidth] & (1 << UInt64($0 % UInt64.bitWidth)) != 0 } ?? false
+	}
+
+	/// The set with the identity at `position`, where some call asks for it.
+	func inserting(_ position: Int?) -> Self {
+		var inserted = self
+		if let position {
+			inserted.words[position / UInt64.bitWidth] |= 1 << UInt64(position % UInt64.bitWidth)
+		}
+		return inserted
+	}
+
+	/// Whether `others` add an identity to the set.
+	mutating func formUnion(_ others: Self) -> Bool {
+		var isChanged = false
+		for index in words.indices where others.words[index] & ~words[index] != 0 {
+			words[index] |= others.words[index]
+			isChanged = true
+		}
+		return isChanged
+	}
+
+	/// Whether `others` lack an identity of the set.
+	mutating func formIntersection(_ others: Self) -> Bool {
+		var isChanged = false
+		for index in words.indices where words[index] & ~others.words[index] != 0 {
+			words[index] &= others.words[index]
+			isChanged = true
+		}
+		return isChanged
 	}
 }
 
 /// The identities of cycles the routes through one call have above its callee, and those of the fills above alone, on
 /// some route and on every route (`SeamPlacesDrafts.routeFold(of:in:)`).
-struct SeamPlacesRouteArrival: Equatable, Sendable {
-	let some: Set<CycleID>
-	let every: Set<CycleID>
-	let someFills: Set<CycleID>
-	let everyFill: Set<CycleID>
+struct SeamPlacesRouteArrival: Sendable {
+	let some: SeamPlacesIdentitySet
+	let every: SeamPlacesIdentitySet
+	let someFills: SeamPlacesIdentitySet
+	let everyFill: SeamPlacesIdentitySet
+
+	/// How many words its sets hold.
+	var wordCount: Int {
+		some.words.count + every.words.count + someFills.words.count + everyFill.words.count
+	}
 }

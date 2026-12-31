@@ -377,6 +377,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
 		.judgingValuesTiersOmit: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingPublicMockTierOmissionsFromPlaces: Unit(of: .world, asserting: .noInteraction),
+		.foldingRoutesOfSeamTrees: Unit(of: .world, asserting: .noInteraction),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
 		.readingFillTrees: Unit(of: .tree, asserting: .noInteraction),

@@ -491,6 +491,10 @@ public struct GenerationWork: Sendable {
 		/// of the next, which lead on only to the call that closes the cycle, both grow with the layers; keyed by every
 		/// identity above that recurs along any call, and entering each route, both grew with the routes.
 		case findingSeamRouteChildren
+		/// Folding which calls of a seam's tree build their callees in line and which close a cycle
+		/// (`SeamPlacesDrafts.routeFold(of:in:)`): each call the fold reads, each time it reads its caller, with the 64-bit words
+		/// of the sets of the cycles' identities that the callee then has above it. A tree without a cycle has no such identity.
+		case foldingRoutesOfSeamTrees
 		/// Reading the graph of every hole type's places in a seam's tree (`SeamDeclarationGraph.PlacesOfEveryHoleType`): each
 		/// build of a scope the walk visits, each node with the same hole types once. A tree read from facts shares a node per
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
