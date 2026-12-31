@@ -62,6 +62,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// counts it.
 		// Sharing the marks of a function's variants runs only where a tree opens a `@Sendable` function:
 		// `SafeDIToolLibraryFillInSendableLoopTests` counts it.
+		// Finding the values lost behind a loop’s `Sendable` levels needs a library’s loop:
+		// `SafeDIToolLibraryValueLostBehindSendableLevelTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
@@ -110,6 +112,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSeamReentrySteps,
 			.findingSeamWays,
 			.findingTypesWithLevel,
+			.findingValuesLostInSendableLevels,
 			.comparingDeclarationsOfPresentingCalls,
 			.comparingLevelsAskedFor,
 			.makingLevelsHoldingOthers,
