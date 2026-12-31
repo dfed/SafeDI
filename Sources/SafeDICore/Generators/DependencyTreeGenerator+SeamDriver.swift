@@ -2581,12 +2581,17 @@ extension DependencyTreeGenerator {
 	static func typesReachable(fromRoots roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
 		var reachableTypeDescriptions = Set<TypeDescription>()
 		var typeDescriptionsToVisit = Array(roots)
+		var modulesTellingFulfillersApart = Set<String?>()
 		while let reachableTypeDescription = typeDescriptionsToVisit.popLast() {
 			guard reachableTypeDescriptions.insert(reachableTypeDescription).inserted,
 			      let instantiable = instantiables[reachableTypeDescription]
 			else { continue }
 			for dependency in instantiable.dependencies where dependency.isInstantiated {
 				typeDescriptionsToVisit.append(dependency.asInstantiatedType)
+			}
+			// One library type of a module is enough, since each names the same types.
+			if let fulfillersToldApart = instantiable.fulfillersToldApart, modulesTellingFulfillersApart.insert(instantiable.moduleName).inserted {
+				typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart)
 			}
 		}
 		return reachableTypeDescriptions

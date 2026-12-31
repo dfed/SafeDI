@@ -2042,6 +2042,8 @@ extension DependencyTreeGenerator {
 		isOwnFile: (@Sendable (String) -> Bool)?,
 	) throws {
 		var unfilledHoles = [DependencyTreeGeneratorError.UnfilledHole]()
+		var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
+		var fillersJudged = Set<HoleDeclaration>()
 		// Read once for each library that a root leaves a place of unfilled, however many.
 		var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
 		for root in roots {
@@ -2069,8 +2071,17 @@ extension DependencyTreeGenerator {
 						switch holeArgument {
 						case let .fill(_, fulfillingScope):
 							childrenToVisit.append((fulfillingScope, holeChain + [fulfillingScope.instantiable.concreteInstantiable], callRootDependency))
+							if let owner = instantiables[hole.ownerType], owner.isFulfillerToldApart,
+							   fillersJudged.insert(HoleDeclaration(owner: hole.ownerType, property: hole.property, fulfillerOfLibrary: nil)).inserted,
+							   let dependency = owner.dependencies.first(where: { $0.property == hole.property }),
+							   let error = forwardedPropertyError(for: dependency, instantiable: fulfillingScope.instantiable, parent: owner)
+							{
+								forwardedPropertyErrors.append(error)
+							}
 						case .passUp:
-							guard !hole.builtType.isOptional, reportedDeclarations.insert(HoleDeclaration(owner: hole.ownerType, property: hole.property)).inserted else { continue }
+							guard !hole.builtType.isOptional else { continue }
+							let fulfillerOfLibrary = fulfiller(of: hole, passedUpBy: call.instantiable, in: instantiables)
+							guard reportedDeclarations.insert(HoleDeclaration(owner: hole.ownerType, property: hole.property, fulfillerOfLibrary: fulfillerOfLibrary?.type)).inserted else { continue }
 							// The tree reaches only what the root's module lists, so a module on the way to the hole that it does not
 							// list stops the walk before it meets the hole's type, and a declaration of that type gets no scope.
 							let unlistedModuleNames = hole.typesToOwner
@@ -2096,6 +2107,7 @@ extension DependencyTreeGenerator {
 								callerModuleName: callerModuleName,
 								unlistedModuleNames: unlistedModuleNames,
 								unreachedFulfillingType: unlistedModuleNames.isEmpty ? nil : fulfillingType(of: hole, seenThroughListing: unlistedModuleNames, in: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName),
+								fulfillerOfLibrary: fulfillerOfLibrary,
 								fulfilledByMockOnlyDeclaration: instantiables[hole.instantiatedType]?.mockOnly == true,
 								isBesideTypeOfTheName: productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables).map { onlySharesName($0, ofProtocolAt: hole) } ?? false,
 							))
@@ -2118,6 +2130,9 @@ extension DependencyTreeGenerator {
 				scopesToVisit.append(contentsOf: childrenToVisit.reversed())
 			}
 		}
+		if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
+			throw error
+		}
 		if !unfilledHoles.isEmpty {
 			throw DependencyTreeGeneratorError.unfilledHoles(unfilledHoles)
 		}
@@ -2139,10 +2154,27 @@ extension DependencyTreeGenerator {
 			.first?.concreteInstantiable
 	}
 
-	/// The declaration of a hole's property, by which a hole is reported once however many sites it has.
+	/// The type of `library`’s own module that fulfills `hole`, where this run tells the types several modules fulfill the name
+	/// with apart (`Instantiable.fulfillersToldApart`). The library passes the hole up all the same only where its module does
+	/// not list a module on the way to it, and no caller can fill it with that type.
+	private static func fulfiller(of hole: SeamSignature.Hole, passedUpBy library: Instantiable, in instantiables: [TypeDescription: Instantiable]) -> DependencyTreeGeneratorError.UnfilledHole.FulfillerOfLibrary? {
+		guard let moduleName = library.moduleName,
+		      let type = hole.instantiatedType.withoutAny.qualified(byModuleNamed: moduleName).flatMap({ instantiables[$0] })?.concreteInstantiable
+		else { return nil }
+		return DependencyTreeGeneratorError.UnfilledHole.FulfillerOfLibrary(
+			type: type,
+			library: library.concreteInstantiable,
+			moduleName: moduleName,
+			moduleNamesOnTheWay: hole.typesToOwner.compactMap(\.moduleName).filter { $0 != moduleName }.uniqued(),
+		)
+	}
+
+	/// The declaration of a hole's property, by which a hole is reported once however many sites it has, and once for each
+	/// library that has a type of its own for it.
 	private struct HoleDeclaration: Hashable {
 		let owner: TypeDescription
 		let property: Property
+		let fulfillerOfLibrary: TypeDescription?
 	}
 }
 
@@ -2171,10 +2203,22 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// `unlistedModuleNames` declare, when `unlistedModuleNames` is why the tree never reached it, so listing them is
 		/// the whole fix.
 		let unreachedFulfillingType: TypeDescription?
+		/// The type of the called library's own module that fulfills the hole, where another module fills the same place too.
+		let fulfillerOfLibrary: FulfillerOfLibrary?
 		let fulfilledByMockOnlyDeclaration: Bool
 		/// Whether the root's module sees an `@Instantiable` type that only shares the name of the hole's protocol
 		/// (`fulfillingInstantiable(of:in:)`).
 		let isBesideTypeOfTheName: Bool
+
+		/// A type that fulfills a place of the library type that passes the place up.
+		struct FulfillerOfLibrary {
+			let type: TypeDescription
+			let library: TypeDescription
+			/// The module that declares both.
+			let moduleName: String
+			/// The other modules that declare a type on the way to the place, in chain order.
+			let moduleNamesOnTheWay: [String]
+		}
 
 		var sourceDiagnostics: [SourceDiagnostic] {
 			let typeName = "`\(hole.instantiatedType.asSource)`"
@@ -2191,7 +2235,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			let listUnlistedModules = unlistedModuleNames.isEmpty ? "" : " A module that declares a root lists every module beneath it, and \(callerModule) does not list \(unlistedModules): \(listRemedy) Listing \(unlistedModuleNames.count > 1 ? "them" : "it") lets SafeDI follow the chain, but \(typeName) still needs a declaration that fulfills it."
 			let takenBuilder = hole.enumPlace.map { "`\(builderLabel)`, whose member `\($0.caseName)` builds `\(hole.property.label)`" } ?? "`\(builderLabel)`, which builds `\(hole.property.label)`"
 			let fill = "\(seamName) generates its dependency tree \(seamModule), so the initializer SafeDI generated for it takes \(takenBuilder), and the root `\(rootType.asSource)` must fill it.\(listUnlistedModules)"
-			let message = if let unreachedFulfillingType {
+			let message = if let fulfillerOfLibrary {
+				"`\(fulfillerOfLibrary.type.asSource)` fulfills \(reference), but the initializer SafeDI generated for `\(fulfillerOfLibrary.library.asSource)` does not build it, because module `\(fulfillerOfLibrary.moduleName)` does not list every module on that chain. List \(fulfillerOfLibrary.moduleNamesOnTheWay.map { "`\($0)`" }.joinedAsList(conjunction: "and")) both in module `\(fulfillerOfLibrary.moduleName)` and in \(callerModule): \(fulfillerOfLibrary.moduleNamesOnTheWay.count > 1 ? "for each, " : "")\(DependencyTreeGenerator.DependencyTreeGeneratorError.listModuleRemedy)"
+			} else if let unreachedFulfillingType {
 				"`\(unreachedFulfillingType.asSource)` fulfills \(reference), but SafeDI cannot follow that chain, because \(callerModule) does not list \(unlistedModules). A module that declares a root lists every module beneath it: \(listRemedy)"
 			} else if fulfilledByMockOnlyDeclaration {
 				"No production @\(InstantiableVisitor.macroName) declaration that \(callerModule) can see fulfills \(reference). \(fill) A `mockOnly: true` declaration fulfills it, but is used only to generate mocks. Add a production @\(InstantiableVisitor.macroName) declaration that fulfills \(typeName)."
