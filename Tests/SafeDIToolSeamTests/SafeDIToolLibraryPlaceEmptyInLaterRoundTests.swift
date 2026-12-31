@@ -56,6 +56,20 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		}
 	}
 
+	/// The library’s module holds a `Shed` as well, whose `Barn` lies in a module that the app doesn’t list, as nothing in the app
+	/// leads there: the app’s module works out what `Barn` takes only to ask the library’s module.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsUnreachableOpenPlace_whenLibrarysModuleCallsLibraryTypeThatAppNeverReaches(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.appPath(in: fixtures, integration: .moduleInfo)):9:1: error: SafeDI cannot hand every `Attic` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Attic` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(fillingWindowIn: .app, holdsShed: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The app calls a library type of a further module, which passes the place up from the one that holds the loop.
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -136,8 +150,10 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		case app
 	}
 
-	/// - Parameter doorCount: How many more places `Attic` has, all of which the app fills.
-	private static func app(fillingWindowIn window: ModuleOfWindow?, throughStreet: Bool = false, doorCount: Int = 0) -> LibraryOwnTreeApp {
+	/// - Parameters:
+	///   - holdsShed: Whether the module of `House` declares a `Shed` that holds a `Barn` of a further module.
+	///   - doorCount: How many more places `Attic` has, all of which the app fills.
+	private static func app(fillingWindowIn window: ModuleOfWindow?, throughStreet: Bool = false, holdsShed: Bool = false, doorCount: Int = 0) -> LibraryOwnTreeApp {
 		let pane = """
 		@Instantiable(fulfillingAdditionalTypes: [(any Window).self])
 		public final class Pane: Instantiable, Window, @unchecked Sendable {
@@ -161,6 +177,22 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		    @Instantiated public let house: House
 		}
 
+		"""
+		let barns = """
+		// module: Barns package: shop
+		import SafeDI
+		@Instantiable(generateDependencyTree: true)
+		public final class Barn: Instantiable, @unchecked Sendable {
+		    public init() {}
+		}
+
+		"""
+		let shed = """
+		@Instantiable(generateDependencyTree: true)
+		public final class Shed: Instantiable, @unchecked Sendable {
+		    public init(barn: Barn) { self.barn = barn }
+		    @Instantiated public let barn: Barn
+		}
 		"""
 		let doors = 0..<doorCount
 		var app = LibraryOwnTreeApp(name: "place-empty-in-later-round", text: """
@@ -228,14 +260,15 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		    public init(outside: ErasedInstantiator<(), any Bridge>) { self.outside = outside }
 		    @Instantiated(fulfilledByType: "Library") public let outside: ErasedInstantiator<(), any Bridge>
 		}
-		// module: Joined package: shop
-		import Base
+		\(holdsShed ? barns : "")// module: Joined package: shop
+		\(holdsShed ? "import Barns\n" : "")import Base
 		import Attics
 		import Libraries
 		import Parlors
 		import Terraces
 		import Entries
 		import SafeDI
+		\(holdsShed ? shed : "")
 		\(window == .joined ? pane : "")
 		@Instantiable(generateDependencyTree: true)
 		public final class House: Instantiable, @unchecked Sendable {

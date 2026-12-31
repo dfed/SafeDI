@@ -46,8 +46,8 @@ struct SeamCycleReentryMemo {
 
 	/// What a loop through a fill binds on its way round, with the number of each label.
 	fileprivate struct DeclarationsOnLoop {
-		var list = [SeamCycleReentryBetween]()
-		var labels = [Int]()
+		let list: [SeamCycleReentryBetween]
+		let labels: [Int]
 	}
 
 	/// What the places are told of the declarations in each of these lists, by where the list’s elements stand, and with the list,
@@ -78,7 +78,7 @@ struct SeamCycleReentryMemo {
 
 	/// What `loop` binds on its way round (`SeamLoopsThroughFills.Loop.declarationsBetween()`), one list for all routes that share it.
 	fileprivate mutating func declarationsBetween(on loop: SeamLoopsThroughFills.Loop) -> DeclarationsOnLoop {
-		guard let identity = loop.identityOfDeclarations else { return DeclarationsOnLoop() }
+		guard let identity = loop.identityOfDeclarations else { return DeclarationsOnLoop(list: [], labels: []) }
 		if let known = declarationsOnLoops[identity] {
 			return known.declarations
 		} else {
