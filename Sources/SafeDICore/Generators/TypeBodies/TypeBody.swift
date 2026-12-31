@@ -1366,6 +1366,9 @@ struct TypeBody: Sendable {
 	var loopOfCalls: Int32 = -1
 	/// Whether the body calls itself, directly or through others.
 	var isInLoopOfCalls = false
+	/// The rows whose value the body’s `actor` in a loop of calls takes at once, where the value’s type surely is `Sendable`: what
+	/// is built beneath the `actor` can take the instance too (`RootReads.takeInstancesReadByActors()`).
+	var rowsReadAtOnceByActor = [Int32]()
 	/// The names the body binds or is forwarded, which hide the same names around its function.
 	var ownNames = Set<String>()
 	/// The indexes of `calls` in the order a type’s configuration lists what they build: that of a tree without places, since
