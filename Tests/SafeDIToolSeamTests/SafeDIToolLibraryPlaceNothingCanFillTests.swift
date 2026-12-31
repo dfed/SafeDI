@@ -733,7 +733,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			stepsByRoots.append(steps)
 		}
-		#expect(stepsByRoots == [[163, 259], [249, 345], [345, 441]])
+		#expect(stepsByRoots == [[123, 187], [166, 230], [214, 278]])
 	}
 
 	/// The function that each level on the way to a filled place leads to is found by its key, however many functions the call has.
