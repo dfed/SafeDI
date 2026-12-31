@@ -187,8 +187,7 @@ struct RootCaptures {
 						property: declared.property,
 						declaration: declarations.first,
 						isForwarded: isForwarded,
-						// A mock or a library also takes, as a parameter, what its type instantiates or receives.
-						isForwardedByDeclaringType: isForwarded && declared.dependency >= 0 && body.scope.instantiable.dependencies[Int(declared.dependency)].source == .forwarded,
+						isForwardedByDeclaringType: isForwarded && isForwardedDependency(declared, of: state.body),
 					)
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
 					let isParameter = if case .field = call.answers[row] {
@@ -373,6 +372,14 @@ struct RootCaptures {
 				declarationLocation: declarationLocation,
 			)
 		}
+	}
+
+	/// Whether the type of the body of the index `body` declares `declared`, a parameter whose declaration
+	/// (`declaration(of:in:)`) is found before, with `@Forwarded`. A mock and a library’s initializer also take what the type
+	/// instantiates or receives.
+	private func isForwardedDependency(_ declared: (property: Property, dependency: Int32), of body: Int) -> Bool {
+		let position = module.bodies[body].isRoot ? dependenciesDeclaredByRoot[body]?[declared.property] : Int(declared.dependency)
+		return position.map { module.bodies[body].scope.instantiable.dependencies[$0].source == .forwarded } ?? false
 	}
 
 	/// Reports `read`, which `wrapper` answers at the state of the index `index`, the first time a `@Sendable` function
