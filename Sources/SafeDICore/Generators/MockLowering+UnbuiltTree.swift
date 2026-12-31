@@ -48,6 +48,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// The modules of the types that receive each label in a public mock's tree, read from the facts of the module's
 	/// mock roots (`MockParameterFacts`); empty for an internal mock, which asks for none.
 	let receiverModulesByLabel: ScopeGenerator.ReceiverModules
+	/// The name of a public mock's guard, once the plan that its module stores has worked it out (`PublicMockPlan.guardTypeName`).
+	var publicMockGuardTypeName: String?
 
 	/// This root, a public mock's, with `builders` in its inputs: the builders its facts shape for its own hole sites
 	/// (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`), which its
@@ -313,7 +315,7 @@ extension ScopeGenerator {
 			},
 			context: context,
 			publicMockContext: publicMockContext,
-		)
+		).namingItsGuard(root.publicMockGuardTypeName)
 		return (
 			plan,
 			publicMockContext,

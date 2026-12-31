@@ -102,7 +102,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					.listingFieldsOfEveryWay: [72, 336, 1_440],
 					.makingDeclarationsPlacesLack: [288, 768, 2_304],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
-					.readingLevelsRecords: [1_548, 5_208, 18_864],
+					.readingLevelsRecords: [1_532, 5_080, 18_224],
 				]
 			case .placeOnSeveralPaths:
 				[

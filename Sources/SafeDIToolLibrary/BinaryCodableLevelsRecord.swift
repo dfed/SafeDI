@@ -298,9 +298,10 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 				BinaryLayoutField("boundFromCallersArgument", absentWhenEmpty: \.boundFromCallersArgument),
 				BinaryLayoutField("bindsWhatItsWayDeclares", \.bindsWhatItsWayDeclares),
 				BinaryLayoutField("typesOffItsWay", absentWhenEmpty: \.typesOffItsWay),
-				BinaryLayoutField("declarationsNotBound", absentWhenEmpty: \.declarationsNotBound),
+				BinaryLayoutField("indicesBound", absentWhenEmpty: \.indicesBound),
+				BinaryLayoutField("indicesNotBound", absentWhenEmpty: \.indicesNotBound),
 				BinaryLayoutField("labelsNotOnWay", absentWhenEmpty: \.labelsNotOnWay),
-				BinaryLayoutField("declarationsNotWithheld", absentWhenEmpty: \.declarationsNotWithheld),
+				BinaryLayoutField("indicesNotWithheld", absentWhenEmpty: \.indicesNotWithheld),
 			],
 			unwrittenProperties: [],
 		)
@@ -316,9 +317,10 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 			boundFromCallersArgument: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			bindsWhatItsWayDeclares: fieldFlags.next(),
 			typesOffItsWay: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
-			declarationsNotBound: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			indicesBound: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			indicesNotBound: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			labelsNotOnWay: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
-			declarationsNotWithheld: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			indicesNotWithheld: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 		)
 		try fieldFlags.finish()
 	}
@@ -334,9 +336,10 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 		writer.writeAbsentWhenEmpty(boundFromCallersArgument, flaggedIn: &fieldFlags)
 		fieldFlags.append(bindsWhatItsWayDeclares)
 		writer.writeAbsentWhenEmpty(typesOffItsWay, flaggedIn: &fieldFlags)
-		writer.writeAbsentWhenEmpty(declarationsNotBound, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(indicesBound, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(indicesNotBound, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(labelsNotOnWay, flaggedIn: &fieldFlags)
-		writer.writeAbsentWhenEmpty(declarationsNotWithheld, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(indicesNotWithheld, flaggedIn: &fieldFlags)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
