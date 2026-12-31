@@ -174,7 +174,11 @@ public final class LevelsRecordInFiles: Sendable {
 		let changed = record.levels.filter { level in
 			ownKeys.contains(level.key) || levelsRead[level.key].map { $0.says(sameAs: level) } != true
 		}
-		let second = files(levels: changed, declarations: declarations, beneath: beneath)
+		var second = files(levels: changed, declarations: declarations, beneath: beneath)
+		// TRIAL: wrong additions, which the comparison has to find.
+		if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_PLANT"] == "additions" {
+			second = files(levels: changed, declarations: declarations, beneath: .init())
+		}
 		let readAgain = second.record()
 		if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_SIZES"] != nil {
 			print("TRIAL", mockedType.asSource, "own", ownLevels.count, "of", record.levels.count, "called", called.count, "levels read", read.levels.count, readAgain.levels.count, "declarations", record.declarationsNotHanded.count, read.declarationsNotHanded.count, readAgain.declarationsNotHanded.count, read.declarationsNotHanded == record.declarationsNotHanded)
@@ -206,6 +210,62 @@ public final class LevelsRecordInFiles: Sendable {
 			}
 		}
 		return readAgain.says(sameAs: record) ? second : nil
+	}
+
+	/// TRIAL. As `additions(to:of:planCalled:)`, of a record of the levels near the mock alone: its own, those of the mocks it calls and those of the
+	/// mocks that they call. The last have to be read as `near` says them, and stand for all levels farther off, which are read by the same rule.
+	/// `nil` where they are not.
+	static func additions(near: LevelsRecord, ownKeys: Set<SeamSignature.ScopeEnum.Key>, keysCalled: Set<SeamSignature.ScopeEnum.Key>, called: [LevelsRecordInFiles]) -> LevelsRecordInFiles? {
+		func files(levels: [LevelsRecord.Level], added: [LevelsRecord.DeclarationNotHanded], beneath: LevelsRecordAdditions.Beneath) -> LevelsRecordInFiles {
+			var table = added
+			var indexInTable = Dictionary(uniqueKeysWithValues: zip(table, table.indices))
+			let levels = levels.map { level in
+				level.mappingIndices { indices in
+					indices.map { index in
+						let declaration = near.declarationsNotHanded[index]
+						if let known = indexInTable[declaration] {
+							return known
+						} else {
+							indexInTable[declaration] = table.count
+							table.append(declaration)
+							return table.count - 1
+						}
+					}
+				}
+			}
+			return LevelsRecordInFiles(additions: LevelsRecordAdditions(builders: near.builders, called: called.compactMap(\.reference), levels: levels, declarations: table, addedCount: added.count, declarationsLeftOut: [], beneath: beneath), called: called, reference: nil)
+		}
+		let keysRead = Set(near.levels.lazy.map(\.key))
+		let ownLevels = near.levels.filter { ownKeys.contains($0.key) }
+		let keysOfRule = ownKeys.union(keysCalled)
+		let first = Reader(files(levels: ownLevels, added: [], beneath: .init()))
+		let added = first.declarationsBesides(near.declarationsNotHanded).added
+		let notBound = first.declarationsNotBoundBeneath(in: near, besides: keysOfRule, adding: added)
+		func reading(_ beneath: LevelsRecordAdditions.Beneath) -> [SeamSignature.ScopeEnum.Key: LevelsRecord.Level] {
+			var reader = Reader(files(levels: ownLevels, added: added, beneath: beneath))
+			return Dictionary(reader.record(only: keysRead).levels.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		}
+		var beneath = LevelsRecordAdditions.Beneath(declarationsNotBound: notBound)
+		var levelsRead = reading(beneath)
+		if let addedAlike = addedAlike(to: near, besides: keysOfRule, read: levelsRead, declarationsNotBound: notBound) {
+			beneath = addedAlike
+			levelsRead = reading(beneath)
+		}
+		var changed = [LevelsRecord.Level]()
+		for level in near.levels {
+			if ownKeys.contains(level.key) {
+				changed.append(level)
+			} else if levelsRead[level.key].map({ $0.says(sameAs: level) }) != true {
+				guard keysCalled.contains(level.key) else { return nil }
+				changed.append(level)
+			}
+		}
+		return files(levels: changed, added: added, beneath: beneath)
+	}
+
+	/// The declarations that the plans of `called` list together.
+	static func declarations(ofPlansCalled called: [LevelsRecordInFiles]) -> [LevelsRecord.DeclarationNotHanded] {
+		Reader(LevelsRecordInFiles(additions: LevelsRecordAdditions(builders: [], called: [], levels: [], declarations: [], addedCount: 0, declarationsLeftOut: [], beneath: .init()), called: called, reference: nil)).declarationsListed
 	}
 
 	/// What most places of `record` in levels that `ownKeys` lacks say besides what `read` says of them, or `nil` for nothing.
@@ -290,7 +350,8 @@ public final class LevelsRecordInFiles: Sendable {
 			}
 		}
 
-		mutating func record() -> LevelsRecord {
+		/// - Parameter only: The levels to read, or `nil` for all.
+		mutating func record(only keysRead: Set<SeamSignature.ScopeEnum.Key>? = nil) -> LevelsRecord {
 			let whole = plans[0]
 			// In the record's order, that of its properties and types.
 			let listed = declaredByPlan[0].values.flatMap(\.self).sorted { declarations[$0] < declarations[$1] }
@@ -302,7 +363,7 @@ public final class LevelsRecordInFiles: Sendable {
 			var keysSeen = Set<SeamSignature.ScopeEnum.Key>()
 			var keys = [SeamSignature.ScopeEnum.Key]()
 			func add(_ key: SeamSignature.ScopeEnum.Key) {
-				if keysSeen.insert(key).inserted {
+				if keysRead?.contains(key) != false, keysSeen.insert(key).inserted {
 					keys.append(key)
 				}
 			}
@@ -335,6 +396,11 @@ public final class LevelsRecordInFiles: Sendable {
 				}
 			}
 			return LevelsRecord(builders: whole.additions.builders, levels: levels, declarationsNotHanded: listed.map { declarations[$0] })
+		}
+
+		/// What the first plan's whole record lists, in any order.
+		var declarationsListed: [LevelsRecord.DeclarationNotHanded] {
+			declaredByPlan[0].values.flatMap(\.self).sorted().map { declarations[$0] }
 		}
 
 		/// `listed` that no plan called lists, and those they list that `listed` lacks.
@@ -418,26 +484,44 @@ public final class LevelsRecordInFiles: Sendable {
 		}
 
 		private mutating func added(abovePlanAt index: Int, of label: String) -> (bound: [Int], notBound: [Int]) {
-			if let known = addedAbove[index]?[label] {
+			// The callers above whose own is not known yet, then each beneath the one before it.
+			var unknown = [Int]()
+			var current: Int? = index
+			var above = (bound: [Int](), notBound: [Int]())
+			while let plan = current {
+				if let known = addedAbove[plan]?[label] {
+					above = known
+					break
+				}
+				unknown.append(plan)
+				current = callers[plan]
+			}
+			for plan in unknown.reversed() {
+				if let caller = callers[plan] {
+					let ofCaller = declaredByPlan[caller][label] ?? []
+					let ofPlan = declaredByPlan[plan][label] ?? []
+					if ofCaller.count != ofPlan.count || !(plans[caller].called.count == 1 && plans[caller].additions.declarationsLeftOut.isEmpty) && ofCaller != ofPlan {
+						// A plan that calls one other lists that one's first.
+						let added = plans[caller].called.count == 1 && plans[caller].additions.declarationsLeftOut.isEmpty ? Array(ofCaller.dropFirst(ofPlan.count)) : ofCaller.filter { !ofPlan.contains($0) }
+						let notBound = numbersNotBound(beneathPlanAt: caller)
+						above.notBound += added.filter(notBound.contains)
+						above.bound += added.filter { !notBound.contains($0) }
+					}
+				}
+				addedAbove[plan, default: [:]][label] = above
+			}
+			return above
+		}
+
+		private var numbersNotBoundByPlan = [Int: Set<Int>]()
+
+		private mutating func numbersNotBound(beneathPlanAt index: Int) -> Set<Int> {
+			if let known = numbersNotBoundByPlan[index] {
 				return known
 			}
-			var bound = [Int]()
-			var notBound = [Int]()
-			var current = index
-			while let caller = callers[current] {
-				let ofCaller = declaredByPlan[caller][label] ?? []
-				let ofCurrent = declaredByPlan[current][label] ?? []
-				if ofCaller.count != ofCurrent.count || ofCaller != ofCurrent {
-					// A plan that calls one other lists that one's first.
-					let added = ofCaller.starts(with: ofCurrent) ? Array(ofCaller.dropFirst(ofCurrent.count)) : ofCaller.filter { !ofCurrent.contains($0) }
-					let notBoundByPlan = Set(plans[caller].additions.beneath.declarationsNotBound.map { number(of: $0) })
-					notBound += added.filter(notBoundByPlan.contains)
-					bound += added.filter { !notBoundByPlan.contains($0) }
-				}
-				current = caller
-			}
-			addedAbove[index, default: [:]][label] = (bound, notBound)
-			return (bound, notBound)
+			let numbers = Set(plans[index].additions.beneath.declarationsNotBound.map { number(of: $0) })
+			numbersNotBoundByPlan[index] = numbers
+			return numbers
 		}
 
 		/// What the callers above a plan add alike to its places.
@@ -567,7 +651,7 @@ extension LevelsRecord.DeclarationNotHanded {
 
 extension LevelsRecord.Kind {
 	/// The levels the member names, in order.
-	fileprivate var levelsNamed: [SeamSignature.ScopeEnum.Key] {
+	var levelsNamed: [SeamSignature.ScopeEnum.Key] {
 		switch self {
 		case .place: []
 		case let .nested(level, _, _), let .inner(level, _, _): [level]
@@ -631,8 +715,20 @@ extension LevelsRecord.Level {
 	}
 }
 
+extension SeamSignature.ScopeEnum {
+	/// The levels that the enum's cases name.
+	var levelsNamed: [Key] {
+		cases.flatMap { LevelsRecord.Kind(of: $0, placeAt: { _ in nil }).levelsNamed }
+	}
+}
+
 extension LevelsRecord {
-	fileprivate func says(sameAs other: Self) -> Bool {
+	/// TRIAL. The record without what its places list of the declarations they bind.
+	func sayingLess() -> Self {
+		Self(builders: builders, levels: levels.map { $0.mappingIndices { _ in [] } }, declarationsNotHanded: declarationsNotHanded)
+	}
+
+	func says(sameAs other: Self) -> Bool {
 		builders == other.builders && levels.count == other.levels.count && declarationsNotHanded == other.declarationsNotHanded && zip(levels, other.levels).allSatisfy { $0.says(sameAs: $1) }
 	}
 }

@@ -65,7 +65,14 @@ actor ModuleReferenceResolver {
 			}
 		}
 		if !referringPathsByUnresolvedName.isEmpty {
-			let headsByModuleName = try await transitiveHeadsByModuleName()
+			var headsByModuleName = try await transitiveHeadsByModuleName()
+			// TRIAL: Tuist and Xcode put the files of all modules in one folder, so one that no list names stands beside the file that names it.
+			if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_BESIDE"] != nil {
+				for (moduleName, paths) in referringPathsByUnresolvedName where headsByModuleName[moduleName] == nil {
+					let besides = Set(paths.map { ($0 as NSString).deletingLastPathComponent }).sorted().map { ($0 as NSString).appendingPathComponent(moduleName + ".safedi") }.filter { FileManager.default.fileExists(atPath: $0) }
+					headsByModuleName[moduleName] = besides.isEmpty ? nil : besides.map { ($0, nil) }
+				}
+			}
 			var pathsToRead = [String]()
 			for moduleName in referringPathsByUnresolvedName.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
 				guard let heads = headsByModuleName[moduleName] else {

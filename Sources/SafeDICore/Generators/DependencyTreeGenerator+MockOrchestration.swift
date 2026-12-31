@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 extension DependencyTreeGenerator {
 	/// Generates mock code for all `@Instantiable` types. A mock keeps its local functions inlinable, where a seam’s tree
 	/// does not (`LocalFunctionInlining`).
@@ -365,13 +367,24 @@ extension DependencyTreeGenerator {
 		if storesPublicMockPlans, publicMockContext != nil {
 			// In mocked type order, the roots left unbuilt among the others.
 			for (_, ownPlan) in rootsFromFacts.roots.ownPublicMockPlans.sorted(by: { $0.key < $1.key }) {
-				if let plan = StoredPublicMockPlan(ownPlan).holdingRecordForFile() {
-					storedPublicMockPlans.append(plan.holdingAdditionsForFile { type in
-						seams.foreignPublicMocks[type].flatMap { foreignPublicMock in
-							guard case let .success(called?) = Result(catching: { try foreignPublicMockPlans.plan(of: type, declaredBy: foreignPublicMock.declaringModule) }) else { return nil }
-							return called.inFiles
-						}
-					})
+				func planCalled(_ type: TypeDescription) -> LevelsRecordInFiles? {
+					seams.foreignPublicMocks[type].flatMap { foreignPublicMock in
+						guard case let .success(called?) = Result(catching: { try foreignPublicMockPlans.plan(of: type, declaredBy: foreignPublicMock.declaringModule) }) else { return nil }
+						return called.inFiles
+					}
+				}
+				let computedPlan = StoredPublicMockPlan(ownPlan)
+				let nearSetting = ProcessInfo.processInfo.environment["SAFEDI_TRIAL_NEAR"]
+				let planNear = nearSetting == nil ? nil : computedPlan.holdingAdditionsNearForFile(planCalled: planCalled)
+				if let planNear, nearSetting != "check" {
+					storedPublicMockPlans.append(planNear)
+				} else if let plan = computedPlan.holdingRecordForFile() {
+					if nearSetting == "check" {
+						print("TRIAL NEAR", planNear.map { $0.inFiles?.record().says(sameAs: plan.levelsRecord) == true ? "same" : "OTHER" } ?? "not told", plan.scopeEnums.count)
+					}
+					storedPublicMockPlans.append(plan.holdingAdditionsForFile(planCalled: planCalled))
+				} else if nearSetting == "check" {
+					print("TRIAL NEAR", planNear == nil ? "neither" : "OTHER, not stored whole")
 				}
 			}
 		}

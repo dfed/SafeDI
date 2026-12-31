@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 // What a module's file says of its public mock's builders, made from the plan its module's run computed.
 
 extension LevelsRecord {
@@ -31,7 +33,8 @@ extension LevelsRecord {
 		reading(builders: plan.builders, scopeEnums: plan.scopeEnums, holes: plan.holes)
 	}
 
-	private static func reading(builders: [SeamSignature.Builder], scopeEnums: [SeamSignature.ScopeEnum], holes: [SeamSignature.Hole]) -> (record: Self, reader: WaysReader) {
+	/// - Parameter declarationsBeneath: Those of places that `holes` lacks.
+	fileprivate static func reading(builders: [SeamSignature.Builder], scopeEnums: [SeamSignature.ScopeEnum], holes: [SeamSignature.Hole], declarationsBeneath: [DeclarationNotHanded] = []) -> (record: Self, reader: WaysReader) {
 		var places = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		var moduleNames = [TypeDescription: String]()
 		var takingTypes = [LoopParameter: TypeDescription]()
@@ -92,7 +95,7 @@ extension LevelsRecord {
 					},
 				)
 			},
-			declarationsNotHanded: labelsNotHanded.values.reduce(into: Set()) { $0.formUnion($1.declarations) }.sorted { ($0.property, $0.declaringType) < ($1.property, $1.declaringType) },
+			declarationsNotHanded: labelsNotHanded.values.reduce(into: Set(declarationsBeneath)) { $0.formUnion($1.declarations) }.sorted { ($0.property, $0.declaringType) < ($1.property, $1.declaringType) },
 		)
 		var reader = WaysReader(record)
 		let listing = record.listing(labelsNotHanded, reader: &reader)
@@ -392,8 +395,13 @@ extension StoredPublicMockPlan {
 	/// level that binds a value outside the `@Sendable` function. Where the lists of a place can tell what its levels say wrongly of it,
 	/// as in a loop that several mocks enter, each at its own type, the record gets them; otherwise the file holds no plan of the mock,
 	/// and a module that calls it computes the plan, as one that is given the source does: both write the same code.
-	func holdingRecordForFile() -> Self? {
-		var (record, reader) = recordInFile.map { ($0, LevelsRecord.WaysReader($0)) } ?? LevelsRecord.reading(self)
+	func holdingRecordForFile(declarationsBeneath: [LevelsRecord.DeclarationNotHanded] = []) -> Self? {
+		var (record, reader) = recordInFile.map { ($0, LevelsRecord.WaysReader($0)) } ?? LevelsRecord.reading(builders: builders, scopeEnums: scopeEnums, holes: holes, declarationsBeneath: declarationsBeneath)
+		// TRIAL: a wrong record, which the reading back has to find.
+		if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_PLANT"] == "record" {
+			record = record.sayingLess()
+			reader.read(record)
+		}
 		if !saysOneThingOfEachPlace(in: record) {
 			let waysInFile = reader.ways(to: nil)
 			let ways = positions(ofPlacesInFile: waysInFile).map { holes[$0] }
@@ -425,6 +433,39 @@ extension StoredPublicMockPlan {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			recordInFile: record,
 		)
+	}
+
+	/// TRIAL. The plan as its file holds it by the plans it calls, of which only the levels near the mock are made and read back, or `nil` where it
+	/// calls none or those levels tell that the rest can't be read by rule.
+	func holdingAdditionsNearForFile(planCalled: (TypeDescription) -> LevelsRecordInFiles?) -> Self? {
+		var keysByType = [TypeDescription: Set<SeamSignature.ScopeEnum.Key>]()
+		var typesNamed = [TypeDescription: [TypeDescription]]()
+		for scopeEnum in scopeEnums {
+			keysByType[scopeEnum.key.seamType, default: []].insert(scopeEnum.key)
+			typesNamed[scopeEnum.key.seamType, default: []] += scopeEnum.levelsNamed.lazy.map(\.seamType)
+		}
+		var typesSeen: Set<TypeDescription> = [mockedType]
+		func types(namedBy types: [TypeDescription]) -> [TypeDescription] {
+			types.flatMap { typesNamed[$0] ?? [] }.filter { typesSeen.insert($0).inserted }
+		}
+		let typesCalled = types(namedBy: [mockedType])
+		let typesBeneath = types(namedBy: typesCalled)
+		guard keysByType.count > 1 + typesCalled.count + typesBeneath.count else { return nil }
+		let called = typesCalled.compactMap(planCalled)
+		guard called.count == typesCalled.count else { return nil }
+		func keys(of types: [TypeDescription]) -> Set<SeamSignature.ScopeEnum.Key> {
+			types.reduce(into: Set()) { $0.formUnion(keysByType[$1] ?? []) }
+		}
+		let ownKeys = keys(of: [mockedType])
+		let keysCalled = keys(of: typesCalled)
+		let near = ownKeys.union(keysCalled).union(keys(of: typesBeneath))
+		let scopeEnumsNear = scopeEnums.filter { near.contains($0.key) }
+		let sites = Set(scopeEnumsNear.lazy.flatMap(\.cases).flatMap(\.placeSites))
+		let planNear = Self(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, holes: holes.filter { sites.contains($0.site) }, builders: builders, scopeEnums: scopeEnumsNear, receivers: receivers, typesDeclaredEscaping: typesDeclaredEscaping)
+		guard let record = planNear.holdingRecordForFile(declarationsBeneath: LevelsRecordInFiles.declarations(ofPlansCalled: called))?.recordInFile,
+		      let inFiles = LevelsRecordInFiles.additions(near: record, ownKeys: ownKeys, keysCalled: keysCalled, called: called)
+		else { return nil }
+		return Self(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, holes: holes, builders: builders, scopeEnums: scopeEnums, receivers: receivers, typesDeclaredEscaping: typesDeclaredEscaping, inFiles: inFiles)
 	}
 
 	/// Whether one way, of one builder, leads to each place of the plan, and hands on or withholds each label once, as the one
@@ -790,7 +831,7 @@ extension LevelsRecord {
 
 extension LevelsRecord.Kind {
 	/// The kind of `enumCase`, the first of whose places that the signature lists `placeAt` holds.
-	fileprivate init(of enumCase: SeamSignature.ScopeEnum.Case, placeAt: (SeamSignature.Hole.Site) -> SeamSignature.Hole?) {
+	init(of enumCase: SeamSignature.ScopeEnum.Case, placeAt: (SeamSignature.Hole.Site) -> SeamSignature.Hole?) {
 		switch enumCase.kind {
 		case let .place(sites):
 			self = .place(sites.lazy.compactMap(placeAt).first.map(LevelsRecord.Place.init(of:)))
