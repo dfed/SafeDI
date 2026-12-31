@@ -2208,13 +2208,11 @@ extension DependencyTreeGenerator {
 		}
 		// The seam's facts, and the place graph its drafts assemble: the holes of the seam's own sites and the places its
 		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`, `ownHolesFromFacts`).
-		step { reading in
+		func assemblePlaces(of reading: inout SeamReading, listing labelsReceivedOnlyIfAvailable: Set<String>) {
 			guard reading.readsPlaces, let world = reading.world, let parameters = reading.parameters else { return }
-			reading.assembledPlaces = SeamPlacesDrafts(world: world.world, tree: world.tree).assembledPlaces(parameters: parameters.parameters, access: SeamPlacesFieldAccess(proof: proof, seam: reading.seam, instantiables: instantiables), cycleParameters: cycleParameters)
-		}
-		// Made once for the holes of the seam's own sites and its builders.
-		step { reading in
-			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces else { return }
+			reading.assembledPlaces = SeamPlacesDrafts(world: world.world, tree: world.tree).assembledPlaces(parameters: parameters.parameters, access: SeamPlacesFieldAccess(proof: proof, seam: reading.seam, instantiables: instantiables), cycleParameters: cycleParameters, listing: labelsReceivedOnlyIfAvailable)
+			// Made once for the holes of the seam's own sites and its builders.
+			guard let assembledPlaces = reading.assembledPlaces else { return }
 			reading.siteWalk = SeamSiteWalk(view: world, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
 		}
 		// The holes of the seam's own sites and the places its calls pass up.
@@ -2247,12 +2245,12 @@ extension DependencyTreeGenerator {
 			}
 		}
 		// The builders that take them.
-		func shapeBuilders(of reading: inout SeamReading) {
+		func shapeBuilders(of reading: inout SeamReading, listing labelsReceivedOnlyIfAvailable: Set<String>) {
 			guard let world = reading.world, var siteWalk = reading.siteWalk, let reads = reading.reads, let parameters = reading.parameters, !reading.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
 					of: reading.seam,
-					generator: SeamFactsNode.root(of: world, walk: &siteWalk, cycleParameters: cycleParameters, leavingOut: Set(placesLeftNil.map(\.leftOutPlace))),
+					generator: SeamFactsNode.root(of: world, walk: &siteWalk, cycleParameters: cycleParameters, listing: labelsReceivedOnlyIfAvailable, leavingOut: Set(placesLeftNil.map(\.leftOutPlace))),
 					holes: reading.holes,
 					parameters: parameters.parameters,
 					treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
@@ -2272,7 +2270,10 @@ extension DependencyTreeGenerator {
 			}
 			reading.siteWalk = siteWalk
 		}
-		step { reading in
+		/// Reads the places and builders of a seam. Of the values that a function takes only if available, its levels list those of
+		/// `labels` (`SeamPlacesValuesTaken`).
+		func readPlaces(of reading: inout SeamReading, listing labels: Set<String>) throws {
+			assemblePlaces(of: &reading, listing: labels)
 			let holdsLoopThroughFill = reading.world.map { world in
 				reading.siteWalk?.reentryMemo.holdLoopThroughFill(from: world.world.declaration(of: world.rootVariant), in: world.world) == true
 			} ?? false
@@ -2291,7 +2292,7 @@ extension DependencyTreeGenerator {
 				}
 				reading.siteWalk?.sitesRead = .keepsFirstReading
 				try readHoles(of: &reading)
-				shapeBuilders(of: &reading)
+				shapeBuilders(of: &reading, listing: labels)
 				let foundLevelsBefore = startsFromLevelsBefore && reading.shapedBuilders.scopeEnums == scopeEnumsBefore
 				if !foundLevelsBefore, canTell(ofLevelsIn: reading.shapedBuilders.scopeEnums) || startsFromLevelsBefore {
 					try readHoles(of: &reading)
@@ -2299,7 +2300,7 @@ extension DependencyTreeGenerator {
 				}
 			} else {
 				try readHoles(of: &reading)
-				shapeBuilders(of: &reading)
+				shapeBuilders(of: &reading, listing: labels)
 			}
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
@@ -2307,6 +2308,28 @@ extension DependencyTreeGenerator {
 				SeamValuesTakenIntoFills(intoFillsAbove: reading.shapedBuilders.holes, from: world.world.declaration(of: world.rootVariant), in: world.world)
 					.leaveOutLabelsTakenAlong(ofPlaces: &reading.shapedBuilders.holes)
 				reading.siteWalk?.reentryMemo.tellValuesLeftOutOfLevels(to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
+			}
+		}
+		step { reading in
+			// A level that lists a value its function takes only if available hides the value itself, which a level around it may hand
+			// a type that requires it. So the places are read without such values first, and once more only where a place goes
+			// without one.
+			let labelsByType = reading.readsPlaces ? reading.world.map { SeamPlacesValuesTaken(world: $0.world, tree: $0.tree).labelsTakenOnlyIfAvailableByType } ?? [:] : [:]
+			if labelsByType.isEmpty {
+				try readPlaces(of: &reading, listing: [])
+			} else {
+				let unread = reading
+				let labelsLacking: Set<String>
+				do {
+					try readPlaces(of: &reading, listing: [])
+					labelsLacking = SeamPlacesValuesTaken.labelsLacking(atPlaces: reading.shapedBuilders.holes, scopeEnums: reading.shapedBuilders.scopeEnums, among: labelsByType, instantiables: instantiables)
+				} catch {
+					labelsLacking = labelsByType.values.reduce(into: []) { $0.formUnion($1) }
+				}
+				if !labelsLacking.isEmpty {
+					reading = unread
+					try readPlaces(of: &reading, listing: labelsLacking)
+				}
 			}
 			reading.propertiesStartingLast = reading.world.map { $0.world.propertiesStartingLast(in: $0.tree) } ?? [:]
 			reading.world = nil

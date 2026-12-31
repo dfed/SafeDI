@@ -54,10 +54,10 @@ extension SeamPlacesDrafts {
 	}
 
 	/// The same, with the cycle parameters of the drafts' world the caller solved.
-	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess?, cycleParameters: SeamPlacesCycleParameters, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
+	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess?, cycleParameters: SeamPlacesCycleParameters, listing labelsReceivedOnlyIfAvailable: Set<String>? = nil, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
 		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access, cycleParameters: cycleParameters.solved)
 		let rootVariant = drafter.rootVariant
-		let valuesTaken = SeamPlacesValuesTaken(world: world, tree: tree)
+		let valuesTaken = SeamPlacesValuesTaken(world: world, tree: tree, listing: labelsReceivedOnlyIfAvailable)
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })
 		let draftByLevel = Dictionary((levels + closingLevels).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
