@@ -62,6 +62,11 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIMacros/Macros/InstantiableMacro.swift",
 			code: "extension Initializer.GenerationError",
 		),
+		// It only ends the walk of one root’s values, so that the root keeps the error it had. Nothing reports it.
+		"LoopValueWalk.Unproven": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+LoopValues.swift",
+			code: "catch is LoopValueWalk.Unproven",
+		),
 	]
 
 	/// Caught by each validation of roots and joined with the errors of the roots validated beside it.
