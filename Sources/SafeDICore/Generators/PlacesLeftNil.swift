@@ -258,6 +258,10 @@ extension Scope {
 /// the same one: the later round took the level that the other type had made for one of its own
 /// (`levelIsNamedWithoutCarrierBefore`).
 ///
+/// It refused such a loop within the called type’s own tree as well, for a value that the caller hands every round alike, where a
+/// type of the loop receives it and the caller’s fill of a `Sendable` place reads it
+/// (`Steps.typeReadsLabelOfWayRoundInCalledTree()`).
+///
 /// Nor did it build a module with a fill inside another one of the same place, where each needs a level of its own: it made one
 /// level for both (`Steps.fillTakenForOneAroundBefore()`). SafeDI knows a fill by the place it fills too, and makes no level for the
 /// inner one, so a place that needs it can’t be filled.
@@ -274,7 +278,7 @@ enum LoopsRefusedBefore {
 		let loops = steps.loops(without: [])
 		let isWithoutPlace = steps.fillWithoutPlaceBefore(loops: loops)
 		let isTakenForAnother = !isWithoutPlace && steps.fillTakenForOneAroundBefore()
-		return isWithoutPlace || isTakenForAnother || steps.levelIsNamedWithoutCarrierBefore(loops: loops) || steps.typeReadsLabelOfWayRound(loops: loops)
+		return isWithoutPlace || isTakenForAnother || steps.levelIsNamedWithoutCarrierBefore(loops: loops) || steps.typeReadsLabelOfWayRound(loops: loops) || steps.typeReadsLabelOfWayRoundInCalledTree()
 	}
 
 	/// The types that a module's trees build, with the steps between them. A library type leads only to what fills its places.
@@ -555,6 +559,38 @@ enum LoopsRefusedBefore {
 				}
 				return loopsToAsk(leavingOut: typesLeftOut, labelsLackedByType: labelsLackedByType).map { typeReadsLabelOfWayRound(in: $0, labelsLackedByType: labelsLackedByType) } == true
 			}
+		}
+
+		/// Whether what fills a `Sendable` place of a library type reads a label that another library type receives, where the called
+		/// type’s own tree opens that type and comes back to the called type through a place of it. The level that the way round reads
+		/// takes no value, so the caller’s builder is handed on as it is. SafeDI 2.4.6 reported the label as one that the called
+		/// type’s tree builds where it comes back to itself. SafeDI knows that the value comes from above the loop
+		/// (`SeamSiteWalk`), so the module is built.
+		mutating func typeReadsLabelOfWayRoundInCalledTree() -> Bool {
+			var labelsByType = [Int: Set<String>]()
+			var holeTypesByType = [Int: Set<SeamSignature.HoleType>]()
+			for (type, fills) in fillsByType.enumerated() {
+				let holeTypes = Set(fills.lazy.filter(\.isInSendableFunction).map(\.hole.holeType))
+				guard !holeTypes.isEmpty, let signature = signatureByLibraryType[type] else { continue }
+				visitedStepCount += signature.scopeEnums.reduce(signature.parameters.count) { $0 + 1 + $1.cases.count }
+				let indexByKey = Dictionary(signature.scopeEnums.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
+				let fillCases = signature.scopeEnums.map { scopeEnum in
+					scopeEnum.cases.compactMap { enumCase -> (typeFilled: TypeDescription, target: Int)? in
+						guard case let .fill(filledKey, _, innerKey, _, _) = enumCase.kind, enumCase.values == nil else { return nil }
+						return indexByKey[innerKey].map { (filledKey.seamType, $0) }
+					}
+				}
+				let loops = ScopeGenerator.stronglyConnectedComponents(of: fillCases.map { Set($0.map(\.target)) })
+				let ownLevels = holeTypes.compactMap { indexByKey[SeamSignature.ScopeEnum.Key(seamType: signature.seamType, holeType: $0, isSendable: true, describedType: nil)] }
+				let loopsOfOwnLevels = Set(ownLevels.map { loops[$0] })
+				let typesOnWaysRound = Set(fillCases.enumerated().flatMap { level, cases in
+					cases.lazy.filter { loops[level] == loops[$0.target] && loopsOfOwnLevels.contains(loops[level]) }.map(\.typeFilled)
+				})
+				guard !typesOnWaysRound.isEmpty else { continue }
+				labelsByType[type] = Set(signature.parameters.lazy.filter { $0.receivers.contains { typesOnWaysRound.contains($0.declaringType) } }.map(\.property.label))
+				holeTypesByType[type] = holeTypes
+			}
+			return placesLackLabelRead(of: labelsByType, atOnly: holeTypesByType, endingAt: [])
 		}
 
 		/// The ways from outside a loop to one of its types that come by the same last step.
