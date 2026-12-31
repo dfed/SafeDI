@@ -411,6 +411,44 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 	}
 
+	/// The receiver as its declaration spells it, with no name marked as `.hidden`, which a diagnostic prints.
+	var asDeclared: TypeDescription {
+		switch self {
+		case let .hidden(type, _):
+			return type.asDeclared
+		case .unknown, .void:
+			return self
+		case let .simple(name, generics):
+			return .simple(name: name, generics: generics.map(\.asDeclared))
+		case let .nested(name, parentType, generics):
+			return .nested(name: name, parentType: parentType.asDeclared, generics: generics.map(\.asDeclared))
+		case let .composition(types):
+			return .composition(UnorderedEquatingCollection(types.map(\.asDeclared)))
+		case let .optional(type):
+			return .optional(type.asDeclared)
+		case let .implicitlyUnwrappedOptional(type):
+			return .implicitlyUnwrappedOptional(type.asDeclared)
+		case let .some(type):
+			return .some(type.asDeclared)
+		case let .any(type):
+			return .any(type.asDeclared)
+		case let .metatype(type, isType):
+			return .metatype(type.asDeclared, isType: isType)
+		case let .attributed(type, specifiers, attributes):
+			return .attributed(type.asDeclared, specifiers: specifiers, attributes: attributes)
+		case let .array(element):
+			return .array(element: element.asDeclared)
+		case let .dictionary(key, value):
+			return .dictionary(key: key.asDeclared, value: value.asDeclared)
+		case let .tuple(elements):
+			return .tuple(elements.map { TupleElement(label: $0.label, $0.typeDescription.asDeclared) })
+		case let .closure(arguments, isAsync, doesThrow, thrownType, returnType):
+			return .closure(arguments: arguments.map(\.asDeclared), isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType?.asDeclared, returnType: returnType.asDeclared)
+		case let .variadic(type):
+			return .variadic(type.asDeclared)
+		}
+	}
+
 	/// The name a `.hidden` type holds, and every other type itself.
 	private var withoutHiddenAtTop: TypeDescription {
 		if case let .hidden(type, _) = self {

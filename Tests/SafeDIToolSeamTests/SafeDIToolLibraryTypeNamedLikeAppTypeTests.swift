@@ -182,6 +182,44 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		""")
 	}
 
+	/// A diagnostic is about declarations, so it spells the library’s type as the library does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsSpellingLibraryTypeAsDeclared_whenLibraryTypeReceivesLazyValueOfAppTypesName() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.app(text: """
+			// module: Plans package: shop
+			public protocol Den {}
+			@Instantiable
+			public final class Door: Instantiable {
+				public init(den: any Den) { self.den = den }
+				@Received public let den: any Den
+			}
+			// module: App package: shop
+			import Plans
+			@Instantiable
+			public final class Den: Instantiable, Plans.Den {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(den: LazilyInstantiated<Den>, door: Door) {
+					self.den = den
+					self.door = door
+				}
+				@Instantiated let den: LazilyInstantiated<Den>
+				@Instantiated let door: Door
+			}
+			""").modules(reversed: false),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		let app = try #require(output.modules["App"])
+		#expect(app.warnings.map(\.message) == [
+			"@Instantiated property `den: LazilyInstantiated<Den>` is instantiated whenever `Root` is created: `Door` is created with `Root` and receives the instance as `den: any Den`. To instantiate it lazily, receive `den: LazilyInstantiated<Den>` on `Door`.",
+		])
+	}
+
 	/// A test hands an override’s closure any value of the library’s protocol, so a mock names that with its module.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

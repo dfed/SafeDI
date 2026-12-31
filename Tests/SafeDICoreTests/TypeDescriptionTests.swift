@@ -2494,6 +2494,29 @@ struct TypeDescriptionTests {
 		#expect(Self.hiding(source).holdsHiddenName == expected)
 	}
 
+	@Test(arguments: [
+		"any Den",
+		"[Space.Pin]",
+		"(any Den)?",
+		"(any Den)!",
+		"some Box<any Den>",
+		"(any Den).Type",
+		"@Sendable (any Den) throws(Space.Pin) -> any Den",
+		"[String: any Den]",
+		"(pin: any Den, Int)",
+		"any Den & Other",
+		"Space.Pin<any Den>",
+		"(any Den...) -> Void",
+	])
+	func asDeclared_spellsNoModule_whenTypeHoldsHiddenNames(source: String) {
+		let type = Self.parsedType(source)
+		let declared = Self.hiding(source).asDeclared
+
+		#expect(Self.hiding(source).holdsHiddenName)
+		#expect(declared.asSource == type.asSource)
+		#expect(!declared.holdsHiddenName)
+	}
+
 	/// Beside a value that this module’s own type reads, the hidden name would mean the module’s type.
 	@Test
 	func isMoreExplicitSpelling_prefersTheSpellingWithoutHiddenName_whicheverIsAsked() {

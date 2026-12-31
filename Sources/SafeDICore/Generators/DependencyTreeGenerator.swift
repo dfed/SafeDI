@@ -66,6 +66,8 @@ public actor DependencyTreeGenerator {
 	///     are read rather than computed. Only that trial has any beside what `seams` holds.
 	///   - namesHiddenByCaller: The names hidden by the module whose code calls what this generator computes of another
 	///     module, which it marks rather than those its own module hides.
+	///   - spellsNamesAsDeclared: Whether every type is spelled as its declaration spells it, also where the module’s own
+	///     type of the name hides it. A run that throws does so, since the advice of an error is to be written as declared.
 	public init(
 		importStatements: [ImportStatement],
 		mockImportStatements: [ImportStatement],
@@ -85,6 +87,7 @@ public actor DependencyTreeGenerator {
 		adviceTrial: AdviceTrial? = nil,
 		storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]] = [:],
 		namesHiddenByCaller: NamesHiddenByModule? = nil,
+		spellsNamesAsDeclared: Bool = false,
 	) {
 		self.ownsRoots = ownsRoots
 		self.adviceTrial = adviceTrial
@@ -136,8 +139,12 @@ public actor DependencyTreeGenerator {
 			importStatementsOfModule: emittingModule?.importStatementsOfModule,
 		)
 		self.declaredTypeNames = declaredTypeNames
-		var hiddenNames = namesHiddenByCaller ?? emittingModule?.identity.moduleName.flatMap { moduleName in
-			NamesHiddenByModule(moduleName: moduleName, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap.values)
+		var hiddenNames: NamesHiddenByModule? = if spellsNamesAsDeclared {
+			nil
+		} else {
+			namesHiddenByCaller ?? emittingModule?.identity.moduleName.flatMap { moduleName in
+				NamesHiddenByModule(moduleName: moduleName, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap.values)
+			}
 		}
 		let typeDescriptionToFulfillingInstantiableMap = hiddenNames?.marked(in: typeDescriptionToFulfillingInstantiableMap) ?? typeDescriptionToFulfillingInstantiableMap
 		self.hiddenNames = hiddenNames
@@ -637,8 +644,14 @@ public actor DependencyTreeGenerator {
 	/// serial code reaches it.
 	let internerSpace: ConstructionInternerSpace
 	/// The names of the module’s own types, which mean other types where another module writes them, or `nil` where the run
-	/// doesn’t know the module’s name.
+	/// doesn’t know the module’s name, or spells every type as declared.
 	let hiddenNames: NamesHiddenByModule?
+	/// Whether a type that another module declares may be spelled here other than as declared, because the module declares a
+	/// type of its name.
+	public nonisolated var respellsHiddenNames: Bool {
+		hiddenNames?.hidesTypeOfAnotherModule ?? false
+	}
+
 	/// The declarations of `instantiables` in the order a generator interns them: the order of their keys, which no arrival
 	/// order decides, or the order the tests set (`ConstructionInternerObservation.declarationOrder`).
 	static func declarationsInInterningOrder(of instantiables: [TypeDescription: Instantiable]) -> [Instantiable] {
