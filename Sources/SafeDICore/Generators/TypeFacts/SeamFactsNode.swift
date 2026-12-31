@@ -37,7 +37,7 @@ final class SeamFactsNode: SeamShapingNode {
 	static func root(of view: SeamFactsView, walk: inout SeamSiteWalk, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters?, leavingOut placesLeftNil: Set<LeftOutPlace> = []) -> SeamFactsNode {
 		// One cycle fold per world gives each place's function its parameters.
 		let cycleParameters = solvedCycleParameters ?? SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
-		var nodes = KeyedNodes(walk: walk, world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, placesLeftNil: placesLeftNil)
+		var nodes = KeyedNodes(walk: walk, world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, ownReceives: SeamPlacesOwnReceives(world: view.world, tree: walk.tree), placesLeftNil: placesLeftNil)
 		let root = nodes.node(of: nodes.walk.rootKey, step: nil)
 		walk.isClosedOnInSendableFunctionByKey = nodes.walk.isClosedOnInSendableFunctionByKey
 		return root
@@ -163,6 +163,7 @@ final class SeamFactsNode: SeamShapingNode {
 		let world: TypeFactsGraph
 		let rootVariant: VariantID
 		let cycleParameters: SeamPlacesCycleParameters
+		let ownReceives: SeamPlacesOwnReceives
 		let placesLeftNil: Set<LeftOutPlace>
 		/// The declarations of the route to the scope whose children are being found, root first: what decides the place of
 		/// a function a cycle closes on (`TypeFactsVariantCycleParameters.placeMembers(of:in:in:)`). A fill's own scope adds
@@ -220,8 +221,8 @@ final class SeamFactsNode: SeamShapingNode {
 		}
 
 		/// What the builder function of a property's scope that builds `variant` beneath `declarationsAbove` binds at its top:
-		/// the parameters its place's function takes where a lazy cycle closes on it, and the members of loops it makes
-		/// again. A scope that closes a cycle declares no function.
+		/// the parameters its place's function takes where a lazy cycle closes on it, with what it receives itself where a closing
+		/// call makes it `@Sendable`, and the members of loops it makes again. A scope that closes a cycle declares no function.
 		func builderFunction(of variant: VariantID, closesCycle: Bool) -> BuilderFunction {
 			guard !closesCycle else { return BuilderFunction(closesCycle: true) }
 			let declaration = world.declaration(of: variant)
@@ -232,6 +233,8 @@ final class SeamFactsNode: SeamShapingNode {
 			return BuilderFunction(
 				cycleParameters: parameters.map { parameter in
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
+				} + ownReceives.receives(atVariant: variant, takingCycleParameters: cycleParameters.solved?.parameters(of: variant) ?? []).map { dependency in
+					DependencyTreeGenerator.LevelCycleParameter(property: dependency.property, receivingType: world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation)
 				},
 				reboundProperties: reboundProperties,
 				onlyIfAvailableUnwrappedReceivedProperties: reboundProperties.isEmpty ? [] : world.receives.onlyIfAvailableUnwrappedIncludingFills(inRow: Int(declaration), properties: world.propertyTable),

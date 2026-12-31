@@ -57,6 +57,7 @@ extension SeamPlacesDrafts {
 	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess?, cycleParameters: SeamPlacesCycleParameters, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
 		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access, cycleParameters: cycleParameters.solved)
 		let rootVariant = drafter.rootVariant
+		let ownReceives = SeamPlacesOwnReceives(world: world, tree: tree)
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })
 		let draftByLevel = Dictionary((levels + closingLevels).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
@@ -86,8 +87,8 @@ extension SeamPlacesDrafts {
 			}
 		}
 		// The declarations a variant's scope binds: the seam's root, its parameters, then its children; any other scope, its
-		// bindings, with the members of loops its function makes again and the parameters of the function a lazy cycle closes on
-		// after the properties its type forwards.
+		// bindings, with the members of loops its function makes again, the parameters of the function a lazy cycle closes on
+		// and what a function that a closing call makes `@Sendable` receives itself after the properties its type forwards.
 		func declarations(of variant: VariantID, isInFill: Bool) -> [SeamSignature.Places.Declaration] {
 			let parameterDeclarations = variant == rootVariant ? parameters.map(drafter.parameterDeclaration(of:)) : []
 			let labelsNoRootChildDeclares = variant == rootVariant ? drafter.publicMockRoot?.labelsNoRootChildDeclares ?? [] : []
@@ -95,7 +96,7 @@ extension SeamPlacesDrafts {
 			let forwardedCount = bindings.prefix { $0.isForwarded }.count
 			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: variant, in: tree, of: world)
 			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant, siblings: siblings) }
-			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + (isInFill ? [] : drafter.receivesBoundAgainDeclarations(atVariant: variant)) + Array(bindingDeclarations.dropFirst(forwardedCount))
+			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + ownReceives.declarations(atVariant: variant, drafter: drafter) + (isInFill ? [] : drafter.receivesBoundAgainDeclarations(atVariant: variant)) + Array(bindingDeclarations.dropFirst(forwardedCount))
 		}
 		// What a parent declares on the way to a level: the level's property, declared by the parent's type.
 		func declaredSegment(of draft: SeamPlacesLevelDraft, from parent: SeamPlacesLevelID) -> [SeamSignature.Hole.DeclaredProperty] {
