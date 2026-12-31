@@ -2603,6 +2603,61 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_goesRoundALoopAsOftenAsTheLimitSays_whenThePathGoesRoundNoOther() async throws {
+		let description = try #require(await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": Self.cycleFixture]),
+			probes: [DifferentialValueProbe("T1.make()")],
+			limits: DifferentialValueLimits(traversalsOfOneWrapperOnAPath: 4),
+			filesToDelete: &filesToDelete,
+		))
+
+		#expect(description.split(separator: "\n").filter { $0.contains("not called") }.map { $0.drop { $0 == " " } } == Array(repeating: "t2Builder: Instantiator<T2> (not called: T1.t2Builder is being called 4 times on this path)", count: 9))
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_goesRoundALoopPastTwiceOnlyWithoutLeavingIt_whenLoopsCross() async throws {
+		let description = try #require(await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			import SafeDI
+
+			public final class Page: Instantiable {
+			    static func make() -> Page {
+			        Page(cards: Instantiator { make() }, tabs: Instantiator { make() })
+			    }
+
+			    init(cards: Instantiator<Page>, tabs: Instantiator<Page>) {
+			        self.cards = cards
+			        self.tabs = tabs
+			    }
+
+			    let cards: Instantiator<Page>
+			    let tabs: Instantiator<Page>
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Page.make()")],
+			limits: DifferentialValueLimits(traversalsOfOneWrapperOnAPath: 3),
+			filesToDelete: &filesToDelete,
+		))
+
+		// The wrappers each path calls, by the first letter of their labels, and of those the paths no other goes on from.
+		var wrappersOnPath = [(indentation: Int, letter: String)]()
+		var paths = Set<String>()
+		for line in description.split(separator: "\n") {
+			let indentation = line.prefix { $0 == " " }.count
+			wrappersOnPath.removeAll { $0.indentation >= indentation }
+			guard let label = ["cards", "tabs"].first(where: { line.dropFirst(indentation).hasPrefix("\($0): ") }) else { continue }
+			wrappersOnPath.append((indentation, String(label.prefix(1))))
+			if !line.contains("not called") {
+				paths.insert(wrappersOnPath.map(\.letter).joined())
+			}
+		}
+		let longestPaths = paths.filter { path in !paths.contains { $0 != path && $0.hasPrefix(path) } }
+		#expect(longestPaths.sorted() == ["cccttt", "ccttt", "ctctct", "cttc", "ctttc", "tccct", "tcct", "tctctc", "ttccc", "tttccc"])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_traversesAWrapperOnceBeneathTheSameCalls_whenLimitsTellContextsApartByCalls() async throws {
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: ["Fixture.swift": Self.cycleFixture]),

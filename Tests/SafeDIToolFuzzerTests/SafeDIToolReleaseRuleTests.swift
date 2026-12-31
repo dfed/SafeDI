@@ -22,58 +22,81 @@ import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// Release acceptance's rules (`GraphFuzzerReleaseRule`) over a listed graph whose two releases are scripts that write the
-/// root's file by hand, so that a planted fault goes the way a release's code goes: compiled, called by the probes and
-/// compared by value.
+/// Release acceptance’s rules (`GraphFuzzerReleaseRule`).
 struct SafeDIToolReleaseRuleTests {
 	// MARK: Tests
 
-	@Test
-	func inForce_holdsNoRule_untilTheMaintainerHasConfirmedThem() {
-		#expect(GraphFuzzerReleaseRule.inForce == [])
-	}
-
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func verdicts_reportABreak_whenOnlyARuleNotInForceExplainsIt() async throws {
-		let verdict = try await Self.verdict(older: Explained.anotherValue.older, current: Explained.anotherValue.current, rules: GraphFuzzerReleaseRule.inForce)
-		#expect(verdict.verdictClass == .valuesDiffer)
+	func verdicts_reportNoBreakAndNameTheRule_whenOnlyTheOlderMockDiffersFromTheFinishedApp() async throws {
+		let verdict = try await Self.verdict(olderEdit: Self.handingEveryRoundTheFirstValue)
+		#expect(verdict.verdictClass == .valuesAgree)
+		#expect(verdict.annotations == [.mockMatchesFinishedApp])
+		#expect(verdict.details == "")
 	}
 
-	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: Explained.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func verdicts_reportNoBreakAndNameTheRules_whenTheyExplainEveryDifference(explained: Explained) async throws {
-		let verdict = try await Self.verdict(older: explained.older, current: explained.current, rules: Set(GraphFuzzerReleaseRule.allCases))
-		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, annotations: [.builderIsHandedAnotherValueToo], rootProbeCount: 2))
-	}
-
-	/// The planted faults, with every rule in force.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: Fault.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func verdicts_reportABreak_whenNoRuleExplainsADifference(fault: Fault) async throws {
-		let verdict = try await Self.verdict(older: fault.older, current: fault.current, currentOfReversedProperties: fault.currentOfReversedProperties, rules: Set(GraphFuzzerReleaseRule.allCases))
-		#expect(verdict.verdictClass == .valuesDiffer)
-		#expect(verdict.annotations == [])
-	}
-
-	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func verdicts_reportABreak_whenAPersonLosesAParameter() async throws {
-		let verdict = try await Self.verdict(older: RootCode(spareIsHanded: ["x = 1"], personsExtraParameter: ", count: Int = 1"), current: RootCode(spareIsHanded: ["x = 1", "y = 2"]), rules: Set(GraphFuzzerReleaseRule.allCases))
+	func verdicts_reportABreak_whenThisTreesMockDiffersFromTheFinishedApp(fault: Fault) async throws {
+		let verdict = try await Self.verdict(
+			olderEdit: fault.olderEdit,
+			currentEdit: fault.currentEdit,
+			currentEditIsForReversedPropertiesAlone: fault == .inOnePropertyOrderAlone,
+		)
 		#expect(verdict.verdictClass == .valuesDiffer)
 		#expect(verdict.annotations == [])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func explaining_findsNoRule_whenNoProbeCallsTheTypeAsAPersonDoes() {
-		let probe = DifferentialValueProbe(name: "Screen(__safeDI_badge: each place)", expression: "Screen()")
-		let difference = DifferentialValueDifference(probe: probe.name, path: ["handed0", "handed0"], feature: "handed0: Int 1", knownRight: "(absent)")
-		func explaining(_ probes: [DifferentialValueProbe]) -> Set<GraphFuzzerReleaseRule>? {
-			GraphFuzzerReleaseRule.explaining([difference], among: Set(GraphFuzzerReleaseRule.allCases), probes: probes)
+	func fixture_makesTypesNothingBuildsInstantiable_whenAPropertyInstantiatesThem() {
+		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: ["""
+		@Instantiable
+		public final class S1_A: Instantiable {
+			@Instantiated let b: S1_B
+			@Instantiated let c: S1_C
+			@Instantiated let d: S1_D
+			@Received let e: S1_E
 		}
-		#expect(explaining([probe, DifferentialValueProbe("Screen(badge: Badge())")]) == [.builderIsHandedAnotherValueToo])
-		#expect(explaining([probe, DifferentialValueProbe("Other(badge: Badge())")]) == nil)
+
+		public final class S1_B {}
+
+		public final class S1_C: Sendable {
+			let stamp = 1
+		}
+
+		public final class S1_D {
+			public init(stamp: Int) {}
+		}
+
+		public final class S1_E {}
+		"""])
+		#expect(GraphFuzzerReleaseRule.fixture(completing: fixture) == GraphFuzzerFixture(seed: 1, swiftFileContent: ["""
+		@Instantiable
+		public final class S1_A: Instantiable {
+			@Instantiated let b: S1_B
+			@Instantiated let c: S1_C
+			@Instantiated let d: S1_D
+			@Received let e: S1_E
+		}
+
+		@Instantiable
+		public final class S1_B: Instantiable {
+			public init() {}
+		}
+
+		@Instantiable
+		public final class S1_C: Instantiable, Sendable {
+			public init() {}
+			let stamp = 1
+		}
+
+		public final class S1_D {
+			public init(stamp: Int) {}
+		}
+
+		public final class S1_E {}
+		"""]))
 	}
 
 	@Test
@@ -121,212 +144,77 @@ struct SafeDIToolReleaseRuleTests {
 		"""]))
 	}
 
-	// MARK: Planted code
+	// MARK: Planted faults
 
-	enum Explained: CaseIterable {
-		/// The builder takes a structure, which holds a value more.
-		case anotherValue
-		/// Beside such a builder, one that takes nothing on the older release.
-		case anotherValueAndOneFromNoValue
-		/// The value of a lazily instantiated wrapper is created later too, which needs no rule.
-		case anotherValueAndLaterLazyInstance
-
-		var older: RootCode {
-			switch self {
-			case .anotherValue:
-				RootCode(spareIsHanded: ["x = 1"])
-			case .anotherValueAndOneFromNoValue:
-				RootCode(leafIsHanded: ["x = 1"])
-			case .anotherValueAndLaterLazyInstance:
-				RootCode(spareIsHanded: ["x = 1"], createsSpareFirst: true)
-			}
-		}
-
-		var current: RootCode {
-			switch self {
-			case .anotherValue, .anotherValueAndLaterLazyInstance:
-				RootCode(spareIsHanded: ["x = 1", "y = 2"])
-			case .anotherValueAndOneFromNoValue:
-				RootCode(leafIsHanded: ["x = 1", "y = 2"], spareIsHanded: ["x = 1"])
-			}
-		}
-	}
-
+	/// What this tree’s mock does wrong where the older release’s mock, too, may differ from the finished app.
 	enum Fault: CaseIterable {
-		/// Generated code hands the builder a structure that holds a value less.
-		case valueLess
-		/// It hands the builder nothing where the older release hands it a structure, beside a difference a rule explains.
-		case noValue
-		/// It hands the builder as many values, one of them another.
-		case otherValue
-		/// It reaches the builder of another property, which builds an equal value.
-		case builderOfAnotherProperty
-		/// It reaches the right builder at the first place of the loop and another property's at the second.
-		case builderOfAnotherPropertyInTheSecondRound
-		/// The initializer that a person calls reaches the builder of another parameter, beside a difference a rule explains.
-		case personsInitializerCallsAnotherBuilder
-		/// The value of a lazily instantiated wrapper is created earlier, beside a difference a rule explains.
-		case creationOrder
-		/// The declared order of the properties is right, and the reverse one reaches another property's builder.
-		case reversedPropertiesReachAnotherBuilder
+		/// The older release’s mock is the finished app’s, and this tree’s isn’t.
+		case beyondTheOlderRelease
+		/// Neither release’s mock is the finished app’s, and they differ.
+		case unlikeBoth
+		/// The older release’s mock hands on a wrong value, and this tree’s leaves it out.
+		case leavingAValueOut
+		/// The older release’s mock is wrong in both orders of the properties, this tree’s in the reversed one.
+		case inOnePropertyOrderAlone
 
-		var older: RootCode {
+		var olderEdit: String? {
 			switch self {
-			case .otherValue, .personsInitializerCallsAnotherBuilder, .creationOrder, .reversedPropertiesReachAnotherBuilder:
-				RootCode(spareIsHanded: ["x = 1"])
-			case .valueLess:
-				RootCode(spareIsHanded: ["x = 1", "y = 2"])
-			case .noValue:
-				RootCode(leafIsHanded: ["x = 1"], spareIsHanded: ["x = 1"])
-			case .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound:
-				RootCode()
+			case .beyondTheOlderRelease:
+				nil
+			case .unlikeBoth, .leavingAValueOut, .inOnePropertyOrderAlone:
+				SafeDIToolReleaseRuleTests.handingEveryRoundTheFirstValue
 			}
 		}
 
-		var current: RootCode {
+		var currentEdit: String {
 			switch self {
-			case .valueLess:
-				RootCode(spareIsHanded: ["x = 1"])
-			case .noValue:
-				RootCode(leafIsHanded: ["x = 1", "y = 2"])
-			case .otherValue:
-				RootCode(spareIsHanded: ["x = 2"])
-			case .builderOfAnotherProperty:
-				RootCode(first: "other", second: "other")
-			case .builderOfAnotherPropertyInTheSecondRound:
-				RootCode(second: "other")
-			case .personsInitializerCallsAnotherBuilder:
-				RootCode(spareIsHanded: ["x = 1", "y = 2"], personsFirst: "spareBuilder")
-			case .creationOrder:
-				RootCode(spareIsHanded: ["x = 1", "y = 2"], createsSpareFirst: true)
-			case .reversedPropertiesReachAnotherBuilder:
-				RootCode(spareIsHanded: ["x = 1", "y = 2"])
-			}
-		}
-
-		var currentOfReversedProperties: RootCode {
-			switch self {
-			case .valueLess, .noValue, .otherValue, .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .personsInitializerCallsAnotherBuilder, .creationOrder:
-				current
-			case .reversedPropertiesReachAnotherBuilder:
-				RootCode(spareIsHanded: ["x = 1", "y = 2"], first: "other", second: "other")
+			case .beyondTheOlderRelease:
+				SafeDIToolReleaseRuleTests.handingEveryRoundTheFirstValue
+			case .unlikeBoth, .inOnePropertyOrderAlone:
+				SafeDIToolReleaseRuleTests.handingOneValueForAnother
+			case .leavingAValueOut:
+				"s/t2: t2, t1: t1) }/t2: t2, t1: nil) }/"
 			}
 		}
 	}
 
-	/// The file a release writes for the root of the listed graph `seed`, whose `Root` builds an `A` and a `Mid`, which holds
-	/// an `A` of the same property, the second round, and one of another.
-	struct RootCode {
-		/// The properties of the structures that the builders of `leaf` and of `spare` are handed. A builder is handed none where
-		/// there are none.
-		var leafIsHanded = [String]()
-		var spareIsHanded = [String]()
-		/// The builder that makes the `A` of the root, and the one that makes the `A` of `Mid`.
-		var first = "leaf"
-		var second = "leaf"
-		/// The builder that the initializer a person calls makes the root's `A` with.
-		var personsFirst = "leafBuilder"
-		var personsExtraParameter = ""
-		var createsSpareFirst = false
+	/// The mock of seed 836’s `T7` builds `T8`, which builds `T7` again. `T7` makes a new `t1` each time, which the `T8` it opens
+	/// receives. With this edit every `T8` gets the first `T7`’s.
+	private static let handingEveryRoundTheFirstValue = "s/t2: t2, t1: t1) }/t2: t2, t1: t1_S836_Unbuildable1) }/"
 
-		var text: String {
-			let leafType = leafIsHanded.isEmpty ? "() -> __safeDI_Built" : "(SafeDILeafValues) -> __safeDI_Built"
-			let spareType = spareIsHanded.isEmpty ? "() -> __safeDI_Built" : "(SafeDISpareValues) -> __safeDI_Built"
-			func call(of builder: String) -> String {
-				switch builder {
-				case "leaf" where !leafIsHanded.isEmpty:
-					"row.leaf(SafeDILeafValues())"
-				case "spare" where !spareIsHanded.isEmpty:
-					"row.spare(SafeDISpareValues())"
-				case let builder:
-					"row.\(builder)()"
-				}
-			}
-			let root = "Self.__safeDI_mid\(createsSpareFirst ? "MakingSpareFirst" : "")(leaf: { \(call(of: second)) }, spare: { \(call(of: "spare")) })"
-			return """
-			extension S378_Root {
-				public struct SafeDILeafValues {
-					public init() {}
+	/// With this edit each later `T7` holds its `t1` in place of the `t2` it receives, a value of the same type.
+	private static let handingOneValueForAnother = "s/t1: t1, t0: t0, t2: t2)/t1: t1, t0: t0, t2: t1)/"
 
-					\(leafIsHanded.map { "public let \($0)" }.joined(separator: "\n\t\t"))
-				}
-				public struct SafeDISpareValues {
-					public init() {}
-
-					\(spareIsHanded.map { "public let \($0)" }.joined(separator: "\n\t\t"))
-				}
-				public enum SafeDIScope_Row {
-					public struct __safeDI_Builder<__safeDI_Built> {
-						public init(leaf: @escaping \(leafType), other: @escaping () -> __safeDI_Built, spare: @escaping \(spareType)) {
-							self.leaf = leaf
-							self.other = other
-							self.spare = spare
-						}
-
-						public let leaf: \(leafType)
-						public let other: () -> __safeDI_Built
-						public let spare: \(spareType)
-					}
-				}
-				public convenience init(leafBuilder: @escaping () -> S378_A, spareBuilder: @escaping () -> S378_A\(personsExtraParameter)) {
-					self.init(midBuilder: Self.__safeDI_mid(leaf: leafBuilder, spare: spareBuilder), leaf: \(personsFirst)())
-				}
-
-				public convenience init(__safeDI_leaf row: SafeDIScope_Row.__safeDI_Builder<S378_A>) {
-					self.init(midBuilder: \(root), leaf: \(call(of: first)))
-				}
-
-				private static func __safeDI_mid(leaf: @escaping () -> S378_A, spare: @escaping () -> S378_A) -> Instantiator<S378_Mid> {
-					Instantiator<S378_Mid> {
-						S378_Mid(leaf: leaf(), a: LazilyInstantiated<S378_A> { spare() })
-					}
-				}
-
-				private static func __safeDI_midMakingSpareFirst(leaf: @escaping () -> S378_A, spare: @escaping () -> S378_A) -> Instantiator<S378_Mid> {
-					Instantiator<S378_Mid> {
-						let madeSpare = spare()
-						return S378_Mid(leaf: leaf(), a: LazilyInstantiated<S378_A> { madeSpare })
-					}
-				}
-			}
-			"""
-		}
-	}
-
-	private static let seed: UInt64 = 378
-
-	/// The verdict on the listed graph where `older` and `current` are what the releases write for its root.
+	/// The verdict on seed 836 of the base corpus where each release is this tree’s tool, whose mock of `T7` a `sed` command
+	/// then edits.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func verdict(older: RootCode, current: RootCode, currentOfReversedProperties: RootCode? = nil, rules: Set<GraphFuzzerReleaseRule>) async throws -> GraphFuzzerReleaseVerdict {
+	private static func verdict(olderEdit: String?, currentEdit: String? = nil, currentEditIsForReversedPropertiesAlone: Bool = false) async throws -> GraphFuzzerReleaseVerdict {
 		var filesToDelete = [URL]()
 		defer {
 			for file in filesToDelete {
 				try? FileManager.default.removeItem(at: file)
 			}
 		}
-		func release(_ name: String, writing code: RootCode, whereReversed reversedCode: RootCode) throws -> GraphFuzzerRelease {
+		let tool = try GraphFuzzerBaseComparison.builtTool()
+		func release(_ name: String, editingWith edit: String?, forReversedPropertiesAlone: Bool = false) throws -> GraphFuzzerRelease {
+			guard let edit else { return GraphFuzzerRelease(name: name, tool: .executable(tool), runtimeSource: nil) }
 			let script = try SafeDIToolBaseComparisonTests.script("""
+			"\(tool.path)" "$@" || exit $?
 			[ "$1" = generate ] || exit 0
 			directory=$(dirname "$2")
-			output="$directory/Output/S\(seed)_Root+SafeDI.swift"
-			if grep -m 1 "public let" "$directory/\(GraphFuzzerReleaseCompilation.fixtureDirectoryName)/S\(seed)_Mid.swift" | grep -q "public let a:"; then
-			cat > "$output" <<'END'
-			\(reversedCode.text)
-			END
-			else
-			cat > "$output" <<'END'
-			\(code.text)
-			END
-			fi
+			mock="$directory/Output/S836_T7+SafeDIMock.swift"
+			# The finished app's graph has a mock of the type too, which takes no parameter of that name.
+			grep -q "t1_S836_Unbuildable1:" "$mock" || exit 0
+			if \(forReversedPropertiesAlone) && ! grep -h -A 99 "final class S836_T8:" "$directory/\(GraphFuzzerReleaseCompilation.fixtureDirectoryName)"/*.swift | grep -m 1 "	@" | grep -q "let t1:"; then exit 0; fi
+			sed "\(edit)" "$mock" > "$mock.edited"
+			mv "$mock.edited" "$mock"
 			""", filesToDelete: &filesToDelete)
 			return GraphFuzzerRelease(name: name, tool: .executable(script), runtimeSource: nil)
 		}
 		let verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(
-			forSeeds: [seed],
-			of: .loopMatrix,
-			older: release("older", writing: older, whereReversed: older),
-			current: release("current", writing: current, whereReversed: currentOfReversedProperties ?? current),
-			rules: rules,
+			forSeeds: [836],
+			older: release("older", editingWith: olderEdit),
+			current: release("current", editingWith: currentEdit, forReversedPropertiesAlone: currentEditIsForReversedPropertiesAlone),
 		)
 		return try #require(verdicts.first).verdict
 	}

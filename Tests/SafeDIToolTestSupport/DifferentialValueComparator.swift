@@ -420,11 +420,15 @@ struct DifferentialValueLimits: Equatable {
 	///   - countsInstancesNotMet: Whether two probes also differ where they count other numbers of the stamped instances built between the first
 	///     and the last it met that it did not meet (`DifferentialValueCreationStamp`): what a builder builds and throws
 	///     away, which no line shows.
-	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, traversalContextLength: Int? = nil, countsInstancesNotMet: Bool = false) {
+	///   - traversalsOfOneWrapperOnAPath: How many times one path follows a wrapper of one owner type and property, so how
+	///     many rounds of a loop of builders each path describes. Past the second time it is followed only where the path has
+	///     just gone round one loop twice alike, so the paths don't multiply with each round where loops cross.
+	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, traversalContextLength: Int? = nil, countsInstancesNotMet: Bool = false, traversalsOfOneWrapperOnAPath: Int = 2) {
 		self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 		self.traversalsPerProbe = traversalsPerProbe
 		self.traversalContextLength = traversalContextLength
 		self.countsInstancesNotMet = countsInstancesNotMet
+		self.traversalsOfOneWrapperOnAPath = traversalsOfOneWrapperOnAPath
 	}
 
 	/// The limits of a fuzzer seed whose value graphs are compared on their own
@@ -449,6 +453,7 @@ struct DifferentialValueLimits: Equatable {
 	let traversalsPerProbe: Int
 	let traversalContextLength: Int?
 	let countsInstancesNotMet: Bool
+	let traversalsOfOneWrapperOnAPath: Int
 
 	/// These limits with `traversalContextLength`.
 	func tellingContextsApart(byCalls traversalContextLength: Int?) -> Self {
@@ -457,6 +462,7 @@ struct DifferentialValueLimits: Equatable {
 			traversalsPerProbe: traversalsPerProbe,
 			traversalContextLength: traversalContextLength,
 			countsInstancesNotMet: countsInstancesNotMet,
+			traversalsOfOneWrapperOnAPath: traversalsOfOneWrapperOnAPath,
 		)
 	}
 }
@@ -1431,7 +1437,7 @@ enum DifferentialValueOracle {
 		import \(describerModuleName)
 		\(imports)
 
-		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), traversalContextLength: \(limits.traversalContextLength.map(String.init) ?? "nil"))
+		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), traversalContextLength: \(limits.traversalContextLength.map(String.init) ?? "nil"), traversalsOfOneWrapperOnAPath: \(limits.traversalsOfOneWrapperOnAPath))
 		\(probeCalls)
 
 		"""
@@ -1651,11 +1657,13 @@ enum DifferentialValueOracle {
 		///   - probeTimeLimitInSeconds: How long each probe may run before `SIGALRM` stops the process.
 		///   - traversalsPerProbe: How many wrappers each probe traverses at most.
 		///   - traversalContextLength: How many calls above a wrapper tell its meetings apart (`DifferentialValueLimits`).
-		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, traversalContextLength: Int?) {
+		///   - traversalsOfOneWrapperOnAPath: How many times one path follows a wrapper of one owner type and property.
+		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, traversalContextLength: Int?, traversalsOfOneWrapperOnAPath: Int) {
 			moduleQualifiers = (["Swift", "SafeDI"] + moduleNames).map { "\($0)." }
 			self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 			self.traversalsPerProbe = traversalsPerProbe
 			self.traversalContextLength = traversalContextLength
+			self.traversalsOfOneWrapperOnAPath = traversalsOfOneWrapperOnAPath
 			writesToStandardOutput = true
 			Self.letTheAlarmStopTheProcess()
 		}
@@ -1678,6 +1686,7 @@ enum DifferentialValueOracle {
 			probeTimeLimitInSeconds = 0
 			traversalsPerProbe = 0
 			traversalContextLength = describer.traversalContextLength
+			traversalsOfOneWrapperOnAPath = describer.traversalsOfOneWrapperOnAPath
 			writesToStandardOutput = false
 		}
 
@@ -1957,6 +1966,7 @@ enum DifferentialValueOracle {
 		private let probeTimeLimitInSeconds: UInt32
 		private let traversalsPerProbe: Int
 		private let traversalContextLength: Int?
+		private let traversalsOfOneWrapperOnAPath: Int
 		/// Each context the current probe traversed a wrapper in: the last calls above it, then its own.
 		private var traversedContexts = Set<[String]>()
 		/// The labels that lead to what the current probe is about.
@@ -2089,11 +2099,14 @@ enum DifferentialValueOracle {
 			"\(call) by \(labelsSinceLastCall.joined(separator: "."))"
 		}
 
-		/// Why a wrapper met as `call` is not traversed: it is being traversed twice on the path already, or the probe's
-		/// traversals are spent, which the oracle finds by the line's end, `DescribedLine.spentTraversalsSuffix`.
+		/// Why a wrapper met as `call` is not traversed: it is being traversed as often on the path already as a path may
+		/// (`DifferentialValueLimits.traversalsOfOneWrapperOnAPath`), or the probe's traversals are spent, which the oracle
+		/// finds by the line's end, `DescribedLine.spentTraversalsSuffix`.
 		private func reasonNotToTraverse(_ call: String, verb: String) -> String? {
-			if callsOnPath.filter({ $0 == call }).count >= 2 {
-				"\(call) is being \(verb) twice on this path"
+			let traversals = callsOnPath.indices.filter { callsOnPath[$0] == call }
+			let goesRoundOneLoop = traversals.count >= 2 && callsOnPath[traversals[traversals.count - 2]..<traversals[traversals.count - 1]] == callsOnPath[traversals[traversals.count - 1]...]
+			return if traversals.count >= traversalsOfOneWrapperOnAPath || (traversals.count >= 2 && !goesRoundOneLoop) {
+				"\(call) is being \(verb) \(traversals.count == 2 ? "twice" : "\(traversals.count) times") on this path"
 			} else if traversalsLeft <= 0 {
 				isDescribingHandedArguments
 					? "\#(DescribedLine.spentHandedArgumentTraversals)"

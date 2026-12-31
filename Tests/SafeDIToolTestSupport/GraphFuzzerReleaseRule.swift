@@ -20,57 +20,19 @@
 
 import Foundation
 
-/// A kind of difference from the older release that no code a person writes can see, since it lies in code only SafeDI
-/// writes. Where one rule or more explains every difference of a graph, release acceptance judges the graph as equal and
-/// notes the rules (`GraphFuzzerReleaseAnnotation`), without a list that names it.
-///
-/// Every rule asks the same of the graph besides what it explains, each time the graph is judged:
-/// - Each difference is one of a probe that calls what only generated code calls, `__safeDI_mock` or an initializer whose
-///   labels begin with `__safeDI_`. One of a probe that calls what a person calls, or of the order in which the objects
-///   are created, is explained by no rule. A lazily instantiated wrapper’s instance that is only created later is no
-///   difference here, as in every graph (`DifferentialValueComparison.differencesBeyondLaterLazyInstances`).
-/// - Each type such a probe calls also has a probe that calls it as a person does, and that one builds the same.
-/// - The older release offers no parameter to a person that this tree doesn’t (`GraphFuzzerReleaseVerdict.lostParameters`).
-/// - All of it holds for the graph with the properties of each type in reverse order too (`fixture(reversingPropertiesOf:)`).
-///
-/// A difference is explained at each place where the values differ, so a graph is refused whose first round meets a rule
-/// and whose second doesn’t.
+/// A kind of difference from the older release that release acceptance accepts by what the finished app does, without a list
+/// that names the graph. Where one explains every difference of a graph, the graph is judged as equal and notes the rule
+/// (`GraphFuzzerReleaseAnnotation`).
 enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
-	/// Generated code hands a place’s builder a value more than the older release’s does. A value less, or another one, isn’t
-	/// explained. The rule doesn’t say that the added value is the right one.
-	case builderIsHandedAnotherValueToo = "builder-is-handed-another-value-too"
+	/// A mock builds other values than the older release’s, and they are those of the finished app
+	/// (`GraphFuzzerReleaseAcceptance.mocksMatchFinishedApps(of:graph:probes:corpus:older:current:filesToDelete:)`).
+	case mockMatchesFinishedApp = "mock-matches-finished-app"
 
-	/// The rules in force: none until the maintainer has confirmed them. A graph that only a rule not in force would explain
-	/// stays class F.
-	static let inForce = Set<GraphFuzzerReleaseRule>()
+	/// The rules in force.
+	static let inForce = Set(allCases)
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		lhs.rawValue < rhs.rawValue
-	}
-
-	/// The rules among `rules` that together explain every one of `differences`, or `nil` where a difference is left that none
-	/// of them explains or the graph’s other probes don’t vouch for it.
-	/// - Parameters:
-	///   - differences: The comparison's, with those it leaves out beside samples of different places.
-	///   - probes: Every probe the comparison ran.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func explaining(
-		_ differences: [DifferentialValueDifference],
-		among rules: Set<GraphFuzzerReleaseRule>,
-		probes: [DifferentialValueProbe],
-	) -> Set<GraphFuzzerReleaseRule>? {
-		let typesAPersonCalls = Set(probes.map(\.name).filter { !isCalledByGeneratedCodeAlone(probe: $0) }.map(calledType(ofProbe:)))
-		var explaining = Set<GraphFuzzerReleaseRule>()
-		for difference in differences {
-			guard isCalledByGeneratedCodeAlone(probe: difference.probe),
-			      typesAPersonCalls.contains(calledType(ofProbe: difference.probe)),
-			      let rule = rules.sorted().first(where: { $0.explains(difference) })
-			else {
-				return nil
-			}
-			explaining.insert(rule)
-		}
-		return explaining
 	}
 
 	/// The graph of `fixture` with the properties SafeDI reads of each type in reverse order. Each stands on a line of its own.
@@ -94,28 +56,48 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 		})
 	}
 
-	// MARK: Private
-
+	/// The graph of `fixture` in which every type that a declaration instantiates by name, and no declaration builds, is
+	/// `@Instantiable` and takes nothing, unless it declares an initializer: the drawn classes `Unbuildable0` and
+	/// `Unbuildable1`, which a mock takes as parameters and no app can hold until something builds them.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private func explains(_ difference: DifferentialValueDifference) -> Bool {
-		switch self {
-		case .builderIsHandedAnotherValueToo:
-			// The builder's first argument is `handed0`, and the values it holds stand beneath it, one line for each.
-			guard difference.knownRight == Self.absent, difference.feature != Self.absent else { return false }
-			return difference.path.suffix(2).contains { $0.wholeMatch(of: #/handed\d+/#) != nil }
+	static func fixture(completing fixture: GraphFuzzerFixture) -> GraphFuzzerFixture {
+		let model = GraphFuzzerMockMirrorModel(fixture: fixture)
+		let instantiatedTypeNames = Set(model.types.values.flatMap(\.dependencies).filter { dependency in
+			switch dependency.source {
+			case .instantiated:
+				true
+			case .received, .aliased, .forwarded:
+				false
+			}
+		}.map { GraphFuzzerMirrorTypes.instantiatedType(of: $0.property.type) })
+		let undeclaredTypeNames = instantiatedTypeNames.filter { model.scopeTypeName(of: $0) == nil }
+		return GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: fixture.swiftFileContent.map { content in
+			let lines = content.components(separatedBy: "\n")
+			return lines.indices.flatMap { index -> [String] in
+				let line = lines[index]
+				guard let match = line.wholeMatch(of: #/public final class (\w+)(?:: (.+?))? \{(\})?/#),
+				      undeclaredTypeNames.contains(String(match.1)),
+				      match.3 != nil || !lines[index...].prefix(while: { $0 != "}" }).contains(where: { $0.contains("init(") })
+				else { return [line] }
+				let conformances = ["Instantiable"] + [match.2].compactMap { $0.map(String.init) }
+				return ["@Instantiable", "public final class \(match.1): \(conformances.joined(separator: ", ")) {", "\tpublic init() {}"] + (match.3 == nil ? [] : ["}"])
+			}.joined(separator: "\n")
+		})
+	}
+
+	/// The type whose mock a person calls in `probe`, or `nil` where the probe calls anything else: a root, or a mock that only
+	/// generated code calls.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	static func mockedType(ofProbe probe: String) -> String? {
+		probe.prefixMatch(of: #/(\w+)\.mock\(/#).map { String($0.1) }
+	}
+
+	/// Whether `difference` is a value of the older release’s that this tree’s mock leaves out, which no rule accepts: a value a
+	/// test sets may not get lost, even where the finished app has none.
+	static func leavesOutAValue(_ difference: DifferentialValueDifference) -> Bool {
+		func isMissing(_ line: String) -> Bool {
+			line == "(absent)" || line == "nil" || line.hasSuffix(": nil")
 		}
-	}
-
-	/// What a difference says of a path that has no such node.
-	private static let absent = "(absent)"
-
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func isCalledByGeneratedCodeAlone(probe: String) -> Bool {
-		probe.contains(#/^[\w.]+?(\.__safeDI_mock\(|\(__safeDI_)/#)
-	}
-
-	/// The type whose initializer or mock the probe calls: `Screen` of `Screen(badge: …)` and of `Screen.mock()`.
-	private static func calledType(ofProbe probe: String) -> Substring {
-		probe.prefix { $0 != "(" && $0 != "." }
+		return isMissing(difference.feature) && !isMissing(difference.knownRight)
 	}
 }

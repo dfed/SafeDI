@@ -280,6 +280,9 @@ struct GraphFuzzerMockMirrorModel {
 			let mockName = types[name]?.customMockName ?? "mock"
 			types[name]?.handWrittenMock = handWrittenMocks.first { $0.name == mockName && $0.returnTypeName == name }
 		}
+		for (name, labels) in Self.initializerLabelsByTypeName(in: fixture) {
+			types[name]?.initializerLabels = labels
+		}
 		self.types = types
 		self.typeOrder = typeOrder
 		var scopeTypeNameByType = [String: String]()
@@ -388,6 +391,8 @@ struct GraphFuzzerMockMirrorModel {
 		var generatesMock: Bool
 		var isExtension: Bool
 		let additionalTypes: [String]
+		/// The labels of the class's or actor's first initializer, in its order: empty for an extension.
+		var initializerLabels = [String]()
 		/// The parameters of an extension's `instantiate(…)`, each as declared.
 		var instantiateParameters = [String]()
 		/// Whether the model holds only a `mockOnly` declaration of the type.
@@ -469,6 +474,24 @@ struct GraphFuzzerMockMirrorModel {
 					.map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
 			}
 		}
+	}
+
+	/// The labels of the first initializer of each class and actor of `fixture`, which the draw writes on one line as
+	/// `public init(<parameters>) {`.
+	private static func initializerLabelsByTypeName(in fixture: GraphFuzzerFixture) -> [String: [String]] {
+		var labelsByTypeName = [String: [String]]()
+		for content in fixture.swiftFileContent {
+			var typeName: String?
+			for line in content.split(separator: "\n") {
+				if let match = line.prefixMatch(of: #/(?:public )?(?:final class|actor) (\w+)/#) {
+					typeName = String(match.1)
+				} else if let currentTypeName = typeName, let match = line.wholeMatch(of: #/\t(?:public )?init\((.*)\) \{\}?/#) {
+					labelsByTypeName[currentTypeName] = GraphFuzzerOracle.topLevelParameters(String(match.1)).compactMap { $0.split(separator: ":").first?.split(separator: " ").first.map(String.init) }
+					typeName = nil
+				}
+			}
+		}
+		return labelsByTypeName
 	}
 
 	/// Each static method of `fixture` written on one line as `static func <name>(<parameters>) -> <Type> {`.
@@ -1361,18 +1384,17 @@ extension GraphFuzzerMockMirrorModel {
 			}
 		}
 		// A mocked type's generated `mock()` calls through to its hand-written mock, passing what that mock takes, so the
-		// mirror calls the same method.
+		// mirror calls the same method. A method and an initializer take their arguments in an order of their own, which a graph
+		// with its properties reversed keeps.
+		let argumentsByLabel = Dictionary(uniqueKeysWithValues: zip(mockedType.dependencies.map(\.property.label), arguments))
 		let construction: String
 		if let handWrittenMock = mockedType.handWrittenMock {
-			var handWrittenMockArguments = [String]()
-			for (dependency, argument) in zip(mockedType.dependencies, arguments) where handWrittenMock.parameterLabels.contains(dependency.property.label) {
-				handWrittenMockArguments.append(argument)
-			}
-			construction = "\(typeName).\(handWrittenMock.name)(\(handWrittenMockArguments.joined(separator: ", ")))"
+			construction = "\(typeName).\(handWrittenMock.name)(\(handWrittenMock.parameterLabels.compactMap { argumentsByLabel[$0] }.joined(separator: ", ")))"
 		} else if mockedType.isExtension {
 			construction = "\(typeName).instantiate(\(arguments.joined(separator: ", ")))"
 		} else {
-			construction = "\(typeName)(\(arguments.joined(separator: ", ")))"
+			let argumentsInOrder = mockedType.initializerLabels.compactMap { argumentsByLabel[$0] }
+			construction = "\(typeName)(\((argumentsInOrder.count == arguments.count ? argumentsInOrder : arguments).joined(separator: ", ")))"
 		}
 		return .success(GraphFuzzerMockMirror(
 			mockedTypeName: typeName,
@@ -2231,6 +2253,46 @@ struct GraphFuzzerValueOraclePlan {
 	/// a `pinnedPlacePair`. It is no root of the graph, whose mock the value oracle would make: a root's mock rejects
 	/// `PinHost`'s tree by design. It sorts after every type name of the graph, as a mirror's does.
 	static let pinnedPlaceRootName = "ZPinRoot"
+
+	/// `probe`, which calls `mockedType`’s mock of another graph, beside the mirror of the same mock in this one, which declares
+	/// types that the other leaves for the mock to take: each argument that this graph’s mock takes too is the sample its mirror
+	/// forwards, and each of the others the new object the mirror builds. `nil` where this graph has no mirror that sets the
+	/// same optional values, or a type can’t be made with nothing.
+	func finishedAppProbe(for probe: DifferentialValueProbe, ofMockedType mockedType: String, mockFile: String) -> DifferentialValueProbe? {
+		let overridesLabel = "safeDIOverrides:"
+		let nameParts = probe.name.components(separatedBy: overridesLabel)
+		let setLabels = nameParts.count == 2 ? Set(nameParts[1].split(whereSeparator: { " ():".contains($0) }).map(String.init)) : []
+		func label(ofArgument argument: String) -> String {
+			String(argument.prefix { $0 != ":" })
+		}
+		guard let mirror = (setLabels.isEmpty ? mirrors : mirrorsHandingOptionalValues).first(where: { $0.mockedTypeName == mockedType }),
+		      Set(mirror.optionalValueArguments.map(label(ofArgument:))) == setLabels
+		else { return nil }
+		let takenArguments = Dictionary(uniqueKeysWithValues: mirror.mockArguments.map { (label(ofArgument: $0), $0) })
+		var arguments = [String]()
+		for parameter in GraphFuzzerMockOverrides.requiredParameters(mockFile) {
+			if let argument = takenArguments[parameter.label] {
+				arguments.append(argument)
+			} else {
+				let type = parameter.type.contains("@autoclosure") ? GraphFuzzerSampleValues.functionSignature(of: parameter.type)?.returnType : parameter.type
+				guard let type else { return nil }
+				let builtType = GraphFuzzerMirrorTypes.instantiatedType(of: type)
+				guard GraphFuzzerMockMirrorModel(fixture: fixture).types[builtType]?.dependencies.isEmpty == true else { return nil }
+				if builtType == type {
+					arguments.append("\(parameter.label): \(type)()")
+				} else if GraphFuzzerMirrorTypes.lazilyInstantiatedInstanceType(of: type) == builtType {
+					arguments.append("\(parameter.label): \(type) { \(builtType)() }")
+				} else {
+					return nil
+				}
+			}
+		}
+		guard takenArguments.count + arguments.count(where: { !mirror.mockArguments.contains($0) }) == arguments.count else { return nil }
+		if !mirror.optionalValueArguments.isEmpty {
+			arguments.append("\(overridesLabel) .init(\(mirror.optionalValueArguments.joined(separator: ", ")))")
+		}
+		return DifferentialValueProbe(name: probe.name, expression: "\(mockedType).mock(\(arguments.joined(separator: ", ")))", knownRightExpression: mirror.knownRightExpression)
+	}
 
 	/// The value-oracle fixture: `fixture`, or the same graph drawn storing every parameter, with `generateMock: true`
 	/// on every root and the mirrors' files after the graph's own, and, in the fixture the comparator compiles, the file

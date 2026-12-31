@@ -445,8 +445,8 @@ enum GraphFuzzerReleaseAnnotation: String, CaseIterable, Comparable, Sendable {
 	/// This tree's generated code draws a warning the older release's did not, and its values differ too: class F, which
 	/// a corpus that compares values past such a warning reports over E.
 	case newGeneratedWarning = "new-generated-warning"
-	/// The graph differs from the older release, and a rule explains it (`GraphFuzzerReleaseRule`): class B.
-	case builderIsHandedAnotherValueToo = "builder-is-handed-another-value-too"
+	/// The graph's mocks differ from the older release's and agree with the finished app (`GraphFuzzerReleaseRule`): class B.
+	case mockMatchesFinishedApp = "mock-matches-finished-app"
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		lhs.rawValue < rhs.rawValue
@@ -951,7 +951,7 @@ enum GraphFuzzerReleaseAcceptance {
 				}
 				let comparedVerdict = Self.verdict(verdict, comparing: result)
 				let fixture = try corpus.fixture(forSeed: seed)
-				if case let .success(comparison) = result, let explaining = try await rulesExplaining(comparison, ofGraphWith: comparedVerdict, fixture: fixture, corpus: corpus, probes: probes, older: older, current: current, among: rules, filesToDelete: &filesToDelete) {
+				if case let .success(comparison) = result, let explaining = try await rulesExplaining(comparison, ofGraphWith: comparedVerdict, fixture: fixture, graph: graph, corpus: corpus, probes: probes, older: older, current: current, among: rules, filesToDelete: &filesToDelete) {
 					verdicts.append((seed, Self.verdict(comparedVerdict, explainedBy: explaining)))
 				} else {
 					verdicts.append((seed, comparedVerdict))
@@ -996,11 +996,16 @@ enum GraphFuzzerReleaseAcceptance {
 
 	/// The rules that explain every difference of a graph, in the order its properties are declared in and in the reverse one,
 	/// or `nil` where they don't, or where the graph is a break for another reason too.
+	///
+	/// Each difference must be one of a mock that a person calls, and none may be a value that this tree leaves out
+	/// (`GraphFuzzerReleaseRule.leavesOutAValue(_:)`). The mocks that differ, in either order, must then match the finished app
+	/// in both.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func rulesExplaining(
 		_ comparison: DifferentialValueComparison,
 		ofGraphWith verdict: GraphFuzzerReleaseVerdict,
 		fixture: GraphFuzzerFixture,
+		graph: DifferentialValueGraph,
 		corpus: GraphFuzzerReleaseAcceptanceCorpus,
 		probes: [DifferentialValueProbe],
 		older: GraphFuzzerRelease,
@@ -1008,24 +1013,98 @@ enum GraphFuzzerReleaseAcceptance {
 		among rules: Set<GraphFuzzerReleaseRule>,
 		filesToDelete: inout [URL],
 	) async throws -> Set<GraphFuzzerReleaseRule>? {
-		guard !rules.isEmpty, verdict.isBreakOfValuesAlone,
-		      let explaining = GraphFuzzerReleaseRule.explaining(comparison.differencesBeyondLaterLazyInstances, among: rules, probes: probes)
-		else {
-			return nil
+		/// The probes that differ, or `nil` where one of the differences is of a kind that no finished app can speak for.
+		func namesOfDifferingMockProbes(_ comparison: DifferentialValueComparison) -> Set<String>? {
+			let differences = comparison.differencesBeyondLaterLazyInstances
+			guard differences.allSatisfy({ GraphFuzzerReleaseRule.mockedType(ofProbe: $0.probe) != nil && !GraphFuzzerReleaseRule.leavesOutAValue($0) }) else { return nil }
+			return Set(differences.map(\.probe))
 		}
+		guard rules.contains(.mockMatchesFinishedApp), verdict.isBreakOfValuesAlone, let differing = namesOfDifferingMockProbes(comparison) else { return nil }
 		let reversed = GraphFuzzerReleaseRule.fixture(reversingPropertiesOf: fixture)
-		guard reversed != fixture else { return explaining }
-		let (reversedClassification, reversedGraph) = try await classification(of: reversed, corpus: corpus, older: older, current: current, filesToDelete: &filesToDelete)
-		guard case let .comparesValues(reversedVerdict, reversedProbes) = reversedClassification, let reversedGraph else { return nil }
-		let limits = DifferentialValueLimits.isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: false))
-		guard case let .success(reversedComparison) = try await DifferentialValueOracle.compare(graphs: [reversedGraph], limits: limits, filesToDelete: &filesToDelete)?.first?.result else { return nil }
-		let comparedVerdict = Self.verdict(reversedVerdict, comparing: .success(reversedComparison))
-		switch comparedVerdict.verdictClass {
-		case .valuesAgree where comparedVerdict.lostParameters.isEmpty, .valuesDiffer where comparedVerdict.isBreakOfValuesAlone:
-			return GraphFuzzerReleaseRule.explaining(reversedComparison.differencesBeyondLaterLazyInstances, among: rules, probes: reversedProbes).map(explaining.union)
-		case .valuesAgree, .valuesDiffer, .olderReleaseRejects, .currentRejects, .currentDoesNotCompile, .currentDrawsNewGeneratedWarning, .currentTraps, .valuesNotCompared:
-			return nil
+		var compared = [(fixture: fixture, graph: graph, probes: probes)]
+		var differingInEitherOrder = differing
+		if reversed != fixture {
+			let (reversedClassification, reversedGraph) = try await classification(of: reversed, corpus: corpus, older: older, current: current, filesToDelete: &filesToDelete)
+			guard case let .comparesValues(reversedVerdict, reversedProbes) = reversedClassification, let reversedGraph else { return nil }
+			let limits = DifferentialValueLimits.isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: false))
+			guard case let .success(reversedComparison) = try await DifferentialValueOracle.compare(graphs: [reversedGraph], limits: limits, filesToDelete: &filesToDelete)?.first?.result else { return nil }
+			let comparedVerdict = Self.verdict(reversedVerdict, comparing: .success(reversedComparison))
+			switch comparedVerdict.verdictClass {
+			case .valuesAgree where comparedVerdict.lostParameters.isEmpty, .valuesDiffer where comparedVerdict.isBreakOfValuesAlone:
+				guard let differingReversed = namesOfDifferingMockProbes(reversedComparison) else { return nil }
+				differingInEitherOrder.formUnion(differingReversed)
+				compared.append((reversed, reversedGraph, reversedProbes))
+			case .valuesAgree, .valuesDiffer, .olderReleaseRejects, .currentRejects, .currentDoesNotCompile, .currentDrawsNewGeneratedWarning, .currentTraps, .valuesNotCompared:
+				return nil
+			}
 		}
+		for (fixture, graph, probes) in compared {
+			guard differingInEitherOrder.isSubset(of: probes.map(\.name)),
+			      try await mocksMatchFinishedApps(of: fixture, graph: graph, probes: probes.filter { differingInEitherOrder.contains($0.name) }, corpus: corpus, older: older, current: current, filesToDelete: &filesToDelete)
+			else { return nil }
+		}
+		return [.mockMatchesFinishedApp]
+	}
+
+	/// How far a mock is compared with its finished app: seven calls of each builder on a path, the first value and six rounds of
+	/// a loop of builders.
+	static let finishedAppLimits = DifferentialValueLimits(probeTimeLimitInSeconds: 300, traversalsPerProbe: 200_000, traversalsOfOneWrapperOnAPath: 7)
+
+	/// Whether each mock that `probes` call builds, with this tree’s generated code, what the finished app builds in its place.
+	///
+	/// The finished app is `fixture` with what nothing builds made buildable (`GraphFuzzerReleaseRule.fixture(completing:)`),
+	/// and the root that builds the mocked type beside what its mock builds, a mirror of the value oracle’s
+	/// (`GraphFuzzerMockMirror`). Both releases generate it, and it is compiled and run each time: no stored output is read.
+	/// Where it can’t be built, a mirror is missing, a builder can’t be opened or a probe spends its traversals, nothing
+	/// matches.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	static func mocksMatchFinishedApps(
+		of fixture: GraphFuzzerFixture,
+		graph: DifferentialValueGraph,
+		probes: [DifferentialValueProbe],
+		corpus: GraphFuzzerReleaseAcceptanceCorpus,
+		older: GraphFuzzerRelease,
+		current: GraphFuzzerRelease,
+		filesToDelete: inout [URL],
+	) async throws -> Bool {
+		switch corpus {
+		case .base, .baseLarge:
+			break
+		case .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
+			// The value oracle’s mirrors read graphs of one module.
+			return false
+		}
+		let completed = GraphFuzzerReleaseRule.fixture(completing: fixture)
+		guard case let .compiled(completedFiles, _, _) = try await run(current, over: completed, filesToDelete: &filesToDelete).outcome else { return false }
+		let plan = GraphFuzzerValueOraclePlan(fixture: completed, generatedFiles: completedFiles, storingFixture: completed)
+		guard plan.modelFailures.isEmpty else { return false }
+		let mockFiles = graph.feature.modules.map(\.generatedFiles).reduce(into: [:]) { $0.merge($1) { first, _ in first } }
+		var pairedProbes = [DifferentialValueProbe]()
+		for probe in probes {
+			guard let mockedType = GraphFuzzerReleaseRule.mockedType(ofProbe: probe.name),
+			      let mockFile = mockFiles[mockedType + "+SafeDIMock.swift"],
+			      let pairedProbe = plan.finishedAppProbe(for: probe, ofMockedType: mockedType, mockFile: mockFile)
+			else { return false }
+			pairedProbes.append(pairedProbe)
+		}
+		let app = plan.valueOracleFixture(storingEveryParameter: false)
+		for release in [current, older] {
+			guard case let .compiled(appFiles, _, compilation) = try await run(release, over: app, filesToDelete: &filesToDelete).outcome, compilation.exitCode == 0 else { return false }
+			let finishedApp = DifferentialValueGraph(
+				name: "\(graph.name), mocks beside the finished app",
+				feature: graph.feature,
+				knownRight: DifferentialValuePath(modules: DifferentialValuePath(fixture: app, generatedFiles: appFiles).modules, runtimeSource: release.runtimeSource),
+				probes: pairedProbes,
+				samples: plan.forwardedPropertiesSamples,
+				creationOrderScope: plan.creationOrderScope,
+				keepsDescriptions: false,
+			)
+			guard case let .success(comparison) = try await DifferentialValueOracle.compare(graphs: [finishedApp], limits: finishedAppLimits, memo: nil, filesToDelete: &filesToDelete)?.first?.result,
+			      comparison.differencesBeyondLaterLazyInstances.isEmpty,
+			      comparison.unopenedBuilderTypes.isEmpty
+			else { return false }
+		}
+		return true
 	}
 
 	/// The verdict on a graph every difference of which `rules` explain: B, with a note of each rule.
@@ -1035,8 +1114,8 @@ enum GraphFuzzerReleaseAcceptance {
 		verdict.details = ""
 		verdict.annotations += rules.sorted().map { rule in
 			switch rule {
-			case .builderIsHandedAnotherValueToo:
-				.builderIsHandedAnotherValueToo
+			case .mockMatchesFinishedApp:
+				.mockMatchesFinishedApp
 			}
 		}
 		return verdict
