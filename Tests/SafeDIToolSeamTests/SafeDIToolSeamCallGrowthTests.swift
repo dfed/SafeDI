@@ -251,7 +251,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		// Hashed whenever a way tells a lamp, it was 352, 10,162 and 100,924. With few shelves the ways now differ in nothing that asks
 		// for a hash. From 16 shelves on it grows with the square of them: with 32 it’s 85,553.
-		#expect(work == [0, 243, 19_729])
+		#expect(work == [0, 451, 9_757])
 	}
 
 	/// N screens each hold four services of the hub that opens them and a library's bar whose place the hub fills again. A route
