@@ -570,7 +570,7 @@ extension DependencyTreeGenerator {
 				return StoredSeamSignature(seamType: seamType, signature: signature)
 			}
 		}
-		let storedBodySteps = storesBodySteps ? StoredBodySteps(of: bodies, in: world.declarations) : nil
+		let storedBodySteps = try storesBodySteps ? StoredBodySteps(of: bodies, in: world.declarations, calling: libraryTypesWithSteps(among: foreignSeamRoots.keys)) : nil
 		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
 			unreachableOpenPlaces += openPlacesNotReached(ofLibrary: generated.seamRoot.signature, lacking: bodies.levelsLacking(atRoot: rootTypes.count - generatedSeams.count + index))

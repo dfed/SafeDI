@@ -31,8 +31,8 @@ public struct StoredBodySteps: Equatable, Sendable {
 		self.numbers = numbers
 	}
 
-	/// The steps of a module whose library types lead to no place that another module can fill, and leave none empty. Each of them hands on
-	/// what its caller hands it, so whoever follows a value has nothing to read there.
+	/// The steps of a module whose library types lead to no place that another module can fill, leave none empty, and call no library type
+	/// with steps of its own. Each of them hands on what its caller hands it, so whoever follows a value has nothing to read there.
 	public static let none = StoredBodySteps(names: [], numbers: [])
 
 	/// Every label, type and level that `numbers` refers to, by its position.
@@ -47,16 +47,20 @@ struct MalformedBodySteps: Error {}
 
 extension StoredBodySteps {
 	/// What the bodies of the library types of `module` do, of which nothing is listed where no body leads to a place.
-	init(of module: TypeBodies, in declarations: TypeFactsModuleDeclarations) {
-		self = if module.bodies.contains(where: { !$0.levelUses.isEmpty || $0.items.contains(where: \.isLeftEmpty) }) || module.libraries.values.contains(where: { !$0.enumsByKey.isEmpty }) {
-			StoredBodySteps(BodySteps(of: module, in: declarations))
+	///
+	/// A type that fills every place of the library it calls has none itself, but a loop between the two can still hand a fill a wrong value,
+	/// and only an app that calls it is checked for that. So the steps are listed there too.
+	/// - Parameter libraryTypesWithSteps: The library types of other modules whose own modules list steps, or don't say.
+	init(of module: TypeBodies, in declarations: TypeFactsModuleDeclarations, calling libraryTypesWithSteps: Set<String>) {
+		self = if !libraryTypesWithSteps.isEmpty || module.bodies.contains(where: { !$0.levelUses.isEmpty || $0.items.contains(where: \.isLeftEmpty) }) || module.libraries.values.contains(where: { !$0.enumsByKey.isEmpty }) {
+			StoredBodySteps(BodySteps(of: module, in: declarations), calling: libraryTypesWithSteps)
 		} else {
 			.none
 		}
 	}
 
 	/// The steps of the bodies that the library types of `steps` reach.
-	init(_ steps: BodySteps) {
+	init(_ steps: BodySteps, calling libraryTypesWithSteps: Set<String>) {
 		var bodiesReached = [Int]()
 		var positionByBody = [Int: Int]()
 		func reach(_ body: Int) {
@@ -77,7 +81,10 @@ extension StoredBodySteps {
 			reach(body.placeBuilder)
 			next += 1
 		}
-		guard bodiesReached.contains(where: { steps.bodies[$0].leadsToPlace || steps.bodies[$0].leavesPlaceEmpty }) else {
+		let hasSteps = bodiesReached.lazy.map { steps.bodies[$0] }.contains { body in
+			body.leadsToPlace || body.leavesPlaceEmpty || body.kind == .libraryCall && libraryTypesWithSteps.contains(steps.names[body.type])
+		}
+		guard hasSteps else {
 			self = .none
 			return
 		}

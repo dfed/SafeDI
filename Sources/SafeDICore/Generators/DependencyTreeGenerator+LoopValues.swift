@@ -149,6 +149,21 @@ extension DependencyTreeGenerator {
 		return followed
 	}
 
+	/// Of the library types `types` of other modules, those whose modules list steps, or whose steps this run doesn't read.
+	func libraryTypesWithSteps(among types: some Collection<TypeDescription>) throws -> Set<String> {
+		var hasStepsByModule = [String: Bool]()
+		return try Set(types.filter { type in
+			guard let library = seams.foreignSeams[type], let moduleName = library.declaringModule.moduleName, let storedBodySteps = library.storedBodySteps else { return true }
+			if let hasSteps = hasStepsByModule[moduleName] {
+				return hasSteps
+			} else {
+				let hasSteps = try storedBodySteps() != .none
+				hasStepsByModule[moduleName] = hasSteps
+				return hasSteps
+			}
+		}.map(\.asSource))
+	}
+
 	/// The steps of the app's own bodies, `ownSteps`, followed by those of each library module that they call, by themselves or through another
 	/// one, in the order in which the calls meet them. `nil` where two modules declare a library type of one name, which the steps can't tell apart.
 	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], moduleNames: [String], typesWithoutPlaces: Set<String>)? {
