@@ -237,9 +237,9 @@ extension SeamPlacesDrafts {
 		// of each label counts, so the ways to a place are read with what each tells anew (`SeamSignature.Hole.waysToldAnew`):
 		// the declarations a further way repeats would be listed once for every way.
 		var caseHolesByKeyByCall = [VariantID: [String: [SeamSignature.Hole]]]()
-		func standsFor(_ entry: FillEntry) -> (waysToldAnew: [SeamSignature.Hole], fields: [SeamSignature.Hole.Field]) {
+		func standsFor(_ entry: FillEntry) -> (waysToldAnew: [SeamSignature.Hole], fields: [SeamSignature.Hole.Field], isForWholeCase: Bool) {
 			let hole = entry.hole
-			guard hole.enumPlace != nil else { return ([hole], hole.fields) }
+			guard hole.enumPlace != nil else { return ([hole], hole.fields, false) }
 			let scope = node(of: entry.call.variant).scope
 			let caseHolesByKey = caseHolesByKeyByCall[entry.call.variant] ?? {
 				var caseHolesByKey = [String: [SeamSignature.Hole]]()
@@ -249,12 +249,12 @@ extension SeamPlacesDrafts {
 				caseHolesByKeyByCall[entry.call.variant] = caseHolesByKey
 				return caseHolesByKey
 			}()
-			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields) }
+			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields, false) }
 			// A value the called type only hands on on one way can be one that a type beneath it makes on another. The entry
 			// declares the value made, whichever way the called type declares first, so a fill that can’t be handed it is
 			// reported (`SeamSiteWalk.callsPassingUpPlaces(…)`).
 			let caseFields = CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:])
-			return (places.flatMap(\.waysToldAnew).map(\.hole), caseFields.fields.map { caseFields.fieldsMadeBeneathByLabel[$0.property.label] ?? $0 })
+			return (places.flatMap(\.waysToldAnew).map(\.hole), caseFields.fields.map { caseFields.fieldsMadeBeneathByLabel[$0.property.label] ?? $0 }, true)
 		}
 		var fieldsBoundAboveLevelsByCall = [VariantID: [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]]()
 		func fieldsBoundAbovePlace(of entry: FillEntry) -> [SeamSignature.Hole.Field] {
@@ -266,7 +266,7 @@ extension SeamPlacesDrafts {
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {
 			let hole = entry.hole
 			let calledType = world.typeTable[Int(entry.fill.calledType)]
-			let (waysToldAnew, fields) = standsFor(entry)
+			let (waysToldAnew, fields, isForWholeCase) = standsFor(entry)
 			GenerationWork.record(waysToldAnew.reduce(0) { $0 + $1.uncarriedDeclarations.count }, by: .listingLabelsOutOfReach)
 			var declarations = [SeamSignature.Places.Declaration]()
 			// Kept for the module's run, a list for every place a call fills, so it is given the room one way needs and no more.
@@ -298,7 +298,9 @@ extension SeamPlacesDrafts {
 			// A way that hands on the caller’s own value, which is there only if available, leaves every way with no more than that, if
 			// more than one type binds the label above the place. The levels of a value that one type alone binds are each opened in the
 			// round that reads them, or the called library type tells of it (`SeamValuesLeftOutOfLevels`).
-			let levelFields = fieldsBoundAbovePlace(of: entry)
+			// The levels above the place are the same for each fill of a case, so the one that stands for all of them tells what they
+			// hold. Told for each fill, it was work for each way times the labels of all.
+			let levelFields = isForWholeCase ? fieldsBoundAbovePlace(of: entry) : []
 			var labelsBound = Set<String>()
 			let labelsBoundByFurtherTypes = Set(GenerationWork.taking(levelFields, by: .listingLabelsOutOfReach).map(\.property.label).filter { !labelsBound.insert($0).inserted })
 			let fieldsHeldOptionallyByLabel = readsDeferredFieldsFromStruct && waysToldAnew.count > 1 ? Dictionary(waysToldAnew.flatMap(\.fields).filter { field in field.isDeferredParameter && field.property.typeDescription.isOptional && labelsBoundByFurtherTypes.contains(field.property.label) }.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first }) : [:]

@@ -665,7 +665,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfWindows)
 		}
-		#expect(steps == [[3_490, 9_350, 29_038], [6_416, 17_268, 53_468], [12_820, 34_424, 105_184]])
+		#expect(steps == [[3_482, 9_334, 29_006], [6_408, 17_252, 53_436], [12_812, 34_408, 105_152]])
 	}
 
 	/// Each `Gate` builds the library type `Shed`, which opens the first of the shelves. Each `Shelf` binds lamps and holds a place,
@@ -680,7 +680,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for (gateCount, shelfCount, lampCount) in [(2, 4, 2), (4, 4, 2), (8, 4, 2), (2, 8, 2), (2, 16, 2), (2, 16, 4), (2, 16, 8)] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.throughGatesOverShelves(gateCount: gateCount, shelfCount: shelfCount, lampCount: lampCount).modules(reversed: false)))
 		}
-		#expect(steps == [4_951, 16_715, 61_671, 16_863, 62_575, 65_255, 70_615])
+		#expect(steps == [4_949, 16_713, 61_669, 16_861, 62_573, 65_253, 70_613])
 	}
 
 	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
