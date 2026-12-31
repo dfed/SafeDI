@@ -493,30 +493,21 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_storesPlan_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
-		let paneBuilders = (0..<3).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
-		let modules = [
-			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
-			import SafeDI
-
-			public protocol Gate: AnyObject, Sendable {}
-
-			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let side: Side"] + paneBuilders))
-
-			\(Self.type("Side", properties: paneBuilders))
-
-			\((0..<3).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
-			"""]),
-			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
-			import Kit
-			import SafeDI
-
-			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
-
-			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
-			"""], dependencies: ["Kit"]),
-		]
+		let modules = Self.panesOnTwoWays(count: 3)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Page"])
+	}
+
+	/// The library as above: while the record is made, the file's way to each pane tells that `Side` is not on it, so the places are
+	/// read back once. Read back twice, a wide library took half again as long to generate.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachPlaceBackOnce_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
+		var work = [Int]()
+		for count in [4, 8, 16] {
+			try await work.append(workReadingRecords(in: Array(Self.panesOnTwoWays(count: count).prefix(1))))
+		}
+		#expect(work == [814, 2_482, 8_320])
 	}
 
 	/// The two libraries’ circles share labels. `Cart` opens its search in a `@Sendable` function, while the mock of `Hall` leads into
@@ -2163,6 +2154,32 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		return modules.map { module in
 			ModuleFixture(name: module.name, packageName: "shop", swiftFileContentByFilePath: ["\(module.name).swift": (module.dependencies + ["SafeDI"]).map { "import \($0)\n" }.joined() + "\n" + module.declarations], dependencies: module.dependencies)
 		}
+	}
+
+	/// A library whose `Page` opens `count` panes itself and through `Side`, each with a place, beneath an app that fills them.
+	private static func panesOnTwoWays(count: Int) -> [ModuleFixture] {
+		let paneBuilders = (0..<count).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
+		return [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let side: Side"] + paneBuilders))
+
+			\(Self.type("Side", properties: paneBuilders))
+
+			\((0..<count).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
+			"""]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
+			"""], dependencies: ["Kit"]),
+		]
 	}
 
 	/// How much is read of the records that the files hold, or made of them, while every module of `modules` is generated.

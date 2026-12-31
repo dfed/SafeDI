@@ -250,13 +250,16 @@ extension DependencyTreeGenerator {
 			unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
 		}
 		let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: builders, mockDefaults: flatParameterMockDefaults)
+		let plan = publicFacts.plan(ofRoot: position, instantiable: instantiable, names: names, parameters: parameters)
+		let guardTypeName = plan.guardTypeName
+		unbuilt.publicMockGuardTypeName = guardTypeName
 		return NamedMockRoot(
 			unbuilt: unbuilt,
 			publicMock: NamedMockRoot.PublicMock(
 				parameters: parameters,
 				enclosingTypeFindings: publicFacts.enclosingTypeFindings(of: instantiable),
 				omittedParameters: publicFacts.omittedRequiredParameters(ofRoot: position, instantiable: instantiable, parameters: parameters),
-				plan: publicFacts.plan(ofRoot: position, instantiable: instantiable, names: names, parameters: parameters),
+				plan: plan.namingItsGuard(guardTypeName),
 			),
 		)
 	}
