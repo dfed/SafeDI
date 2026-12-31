@@ -91,6 +91,13 @@ enum SourceRule: String, CaseIterable {
 	/// module's mocks beside its trees. Work runs one after another, or in a task group; a site where no task-local scope
 	/// opens while the child runs is waived with why.
 	case asyncLet
+	/// A collection call in the macros that traps on a position past the collection's end: `insert(_:at:)`,
+	/// `remove(at:)` or `index(_:offsetBy:)`. What a macro reads is what an adopter is typing, mistakes included, so a
+	/// position computed from it can lie past the end, and the trap shows in place of SafeDI's error. A position that is
+	/// the collection's own `startIndex` or `endIndex` is always inside an insertion's range. The rule sees neither a
+	/// subscript nor `removeFirst()`, `removeLast()` and the calls that take a range, and it reads only the macros: the
+	/// generator's positions index the arrays it built them from.
+	case uncheckedPosition
 	/// `String`, `Property` or `TypeDescription` named in a fold of the per-type facts (`OrderedGraph.swift`, `ReadsFromAbove.swift`, `SiblingOrder.swift`, `TypeFactsColumns.swift`, `TypeFactsDrawnFills.swift`, `TypeFactsVariants.swift`, `TypeFactsOutcomes.swift`): a fold
 	/// works on a world's 32-bit IDs and bit sets, and only building the graph, spelling code and wording a message
 	/// touch a model of the source so a fold keeps no reference-counted value in its loops. A reader fold that still reads
@@ -168,6 +175,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		case .taskLocalFunction, .syncTaskLocalScopeInAsync:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
+		case .uncheckedPosition:
+			path.hasPrefix("Sources/SafeDIMacros/")
 		case .typeFactsFoldModelName:
 			[
 				"Sources/SafeDICore/Generators/TypeFacts/OrderedGraph.swift",
@@ -441,6 +450,12 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 			let memberName = memberAccess.declName.baseName
 			record(.stringScan, at: memberName, "`\(memberName.text)` reads every character of its text, and a generator’s code runs per place or per node: go over UTF-8 bytes (`GeneratedCodeText`), or waive a site that runs a bounded number of times with why")
 		}
+		if let memberAccess = node.calledExpression.as(MemberAccessExprSyntax.self),
+		   Self.trapsPastTheEnd(memberAccess.declName.baseName.text, arguments: node.arguments)
+		{
+			let memberName = memberAccess.declName.baseName
+			record(.uncheckedPosition, at: memberName, "`\(memberName.text)` traps on a position past the end, and a macro reads code with mistakes in it: append in order instead, or waive the site with what keeps the position inside")
+		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text {
 			if calledName == "Date", node.arguments.isEmpty {
 				record(.outsideRead, at: node.calledExpression, Self.outsideReadMessage(naming: "Date()"))
@@ -469,6 +484,20 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 			record(.taskGroupTupleElement, at: elementType, "a task group whose element is a tuple miscompiles in release builds of Swift 6.3 and 6.4: return a struct")
 		}
 		return .visitChildren
+	}
+
+	/// Whether a call of the member `name` with `arguments` traps when the position it is given lies past the end of the
+	/// collection it is called on.
+	private static func trapsPastTheEnd(_ name: String, arguments: LabeledExprListSyntax) -> Bool {
+		switch (name, arguments.last?.label?.text) {
+		case ("insert", "at"):
+			// `startIndex` and `endIndex` are positions anything can be inserted at.
+			!["startIndex", "endIndex"].contains(arguments.last?.expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text)
+		case ("remove", "at"), ("index", "offsetBy"):
+			true
+		default:
+			false
+		}
 	}
 
 	/// Whether `call` is awaited: an `await` holds it within its statement, or begins the unfolded sequence that holds it
