@@ -62,6 +62,7 @@ public actor DependencyTreeGenerator {
 	///     out only what another module's library types ask for has none.
 	///   - adviceTrial: What a generator that only tries an error’s advice does with places left `nil`
 	///     (`namingPlacesLeftNilByAdvice(of:)`), and `nil` for any other, which generates code.
+	///   - discardedError: The error of a run over the same inputs that this one follows, or `nil` for the first.
 	///   - storedSeamSignaturesByModuleName: The signatures of modules whose library types this one’s trees can call, which
 	///     are read rather than computed. Only that trial has any beside what `seams` holds.
 	public init(
@@ -81,10 +82,12 @@ public actor DependencyTreeGenerator {
 		unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation> = [],
 		ownsRoots: Bool = true,
 		adviceTrial: AdviceTrial? = nil,
+		discardedError: (any Error)? = nil,
 		storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]] = [:],
 	) {
 		self.ownsRoots = ownsRoots
 		self.adviceTrial = adviceTrial
+		hasFollowedValuesInVain = (discardedError as? DependencyTreeGeneratorError)?.isOfValueThatLoopWalkCanProveRight == true
 		self.storedSeamSignaturesByModuleName = storedSeamSignaturesByModuleName
 		self.unreadImports = unreadImports
 		self.unfulfilledReceiveLocations = unfulfilledReceiveLocations
@@ -621,6 +624,9 @@ public actor DependencyTreeGenerator {
 	private let ownsRoots: Bool
 	/// See `init`.
 	let adviceTrial: AdviceTrial?
+	/// Whether an earlier run over the same inputs has followed the values through the loops and left an error about them
+	/// (`rootsWhoseValuesAreRight(among:in:of:foreignSeamRoots:)`).
+	let hasFollowedValuesInVain: Bool
 	/// See `init`.
 	let storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]]
 	/// The generator's one ID space: every map it freezes interns its records' values here, so that every ID a tree or a

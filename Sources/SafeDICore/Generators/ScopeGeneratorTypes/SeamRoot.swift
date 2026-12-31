@@ -53,6 +53,10 @@ struct SeamRoot: Sendable {
 	/// (`TypeFactsGraph.propertiesStartingLast(in:)`). The bodies of the tree build in this order, so a value that the signature
 	/// lists for a place is made before the place. Empty for a seam of another module, whose tree this run doesn't write.
 	var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
+	/// Whether this run settled the signature together with all of its module's, and no call of theirs left a place `nil` to settle.
+	/// The module's bodies are then made from these seam roots, and its signatures aren't settled a second time
+	/// (`DependencyTreeGenerator.bodiesOfLibraries(ofModule:declaring:seeing:calling:)`).
+	var isSettledLeavingNoPlaceNil = false
 
 	/// A builder of an initializer that is kept beside the one that takes them all.
 	struct BuilderBesideFulfillersLevels: Sendable {

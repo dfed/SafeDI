@@ -23,7 +23,7 @@
 /// Follows every value from the app's root through the bodies of its modules (`BodySteps`), as the code would run, and beside it what
 /// the types on the way declare. A round that meets a state met before ends there, so the walk ends though the app's loops don't.
 ///
-/// It only ever says yes. What it can't follow, a value that isn't the nearest one, and one that is the nearest in the declared order of the
+/// It only ever says yes. What it can't follow, code that Swift rejects, a value that isn't the nearest one, and one that is the nearest in the declared order of the
 /// properties alone all end it with `Unproven`, and the error that asked stays (`DependencyTreeGenerator.rootsWhoseValuesAreRight(among:in:declarations:foreignSeamRoots:)`).
 struct LoopValueWalk {
 	/// Why the walk says nothing: a value is wrong, or the walk can't tell.
@@ -34,7 +34,7 @@ struct LoopValueWalk {
 	static let stepLimit = 200_000
 
 	/// A value as the walk sees it: which one it is, never what it is.
-	private indirect enum Value {
+	indirect private enum Value {
 		case none
 		/// A value of its own, with the family of properties that can name it (`familyByKey`).
 		case cell(Int, family: Int)
@@ -139,6 +139,10 @@ struct LoopValueWalk {
 	private let levelsHeldByCase: [String: [[String]]]
 	/// The properties that a rename joins are one family: a value of one of them can stand where another is asked for.
 	private let familyByKey: [String: Int]
+	/// Whether Swift would reject the app's code for a value that it leaves out, on a way that no value takes too.
+	private let leavesOutRequiredValue: Bool
+	/// Whether the code of a library would hand on other values if its properties had another order (`BodySteps.offersLevelsWithFewerValues`).
+	private let dependsOnPropertyOrder: Bool
 	/// The keys that some type receives. No other property is anyone's nearest value.
 	private let keysReceived: Set<String>
 
@@ -153,6 +157,8 @@ struct LoopValueWalk {
 
 	init(records: [BodySteps], typesBuilt: Set<String>) {
 		self.records = records
+		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
+		dependsOnPropertyOrder = records.contains(where: \.offersLevelsWithFewerValues)
 		self.typesBuilt = typesBuilt
 		var rootByType = [String: BodyIndex]()
 		var levelsHeldByCase = [String: [[String]]]()
@@ -214,6 +220,7 @@ struct LoopValueWalk {
 	/// Follows every value of the app from the root whose body has the index `root`.
 	/// - Throws: `Unproven` unless each is the nearest one.
 	mutating func follow(root: Int) throws {
+		guard !leavesOutRequiredValue, !dependsOnPropertyOrder else { throw Unproven() }
 		let index = BodyIndex(record: 0, body: root)
 		try open(Context(index, rows: [Value](repeating: .none, count: body(at: index).rowCount)), forwarded: nil, declaredAbove: [:])
 		while let (context, declaredAbove) = queue.popLast() {
@@ -608,7 +615,7 @@ struct LoopValueWalk {
 	}
 
 	/// What an owner of a level hands on when the level's place builder is called: what that call itself is handed isn't known before.
-	private indirect enum Later {
+	indirect private enum Later {
 		/// The row of this index of the closure that is this deep.
 		case argument(depth: Int, row: Int)
 		case known(Value)
@@ -646,8 +653,9 @@ struct LoopValueWalk {
 			state.cellsByFamily[family, default: []] += [-1 - 2 * number(of: key) - (nearest.isByOrder ? 1 : 0), cell]
 		}
 		var isNew = statesSeen.insert([shape]).inserted
+		// Counted before the loop, whose order changes between runs.
+		try countSteps(state.cellsByFamily.values.reduce(0) { $0 + $1.count })
 		for (family, cells) in state.cellsByFamily {
-			try countSteps(cells.count)
 			// Which cells are the same is all that counts, so each is numbered by where it stands first.
 			var numberByCell = [Int: Int]()
 			var standing = [shape, family]
@@ -713,7 +721,7 @@ struct LoopValueWalk {
 		if let owner = context.owner {
 			state.structure.append(-9)
 			let placeBuilder = body(at: BodyIndex(record: context.index.record, body: body(of: context).placeBuilder))
-			try addWhatIsReadLater(of: owner.context, after: owner.call, handing: [owner.call: (0 ..< placeBuilder.rowCount).map { .argument(depth: 0, row: $0) }], depth: 0, to: &state)
+			try addWhatIsReadLater(of: owner.context, after: owner.call, handing: [owner.call: (0..<placeBuilder.rowCount).map { .argument(depth: 0, row: $0) }], depth: 0, to: &state)
 		}
 	}
 
@@ -749,7 +757,7 @@ struct LoopValueWalk {
 			if body(at: called).placeBuilder >= 0 {
 				var handed = handed
 				let placeBuilder = body(at: BodyIndex(record: called.record, body: body(at: called).placeBuilder))
-				handed[next] = (0 ..< placeBuilder.rowCount).map { .argument(depth: depth + 1, row: $0) }
+				handed[next] = (0..<placeBuilder.rowCount).map { .argument(depth: depth + 1, row: $0) }
 				try addWhatIsReadLater(of: owner, after: next, handing: handed, depth: depth + 1, to: &state)
 			}
 		}

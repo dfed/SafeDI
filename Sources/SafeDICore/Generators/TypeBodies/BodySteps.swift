@@ -19,8 +19,7 @@
 // SOFTWARE.
 
 /// What the bodies of one module (`TypeBodies`) do with the values that they are handed, with nothing of how it is spelled: enough
-/// for `LoopValueWalk` to follow each value of an app through the code of its modules. A library's run writes its own into its module
-/// info file (`stored`), since the app's run doesn't make the bodies of another module.
+/// for `LoopValueWalk` to follow each value of an app through the code of its modules.
 struct BodySteps: Sendable {
 	/// Where a body finds a value (`TypeBody.Answer`).
 	enum Answer: Sendable {
@@ -118,6 +117,8 @@ struct BodySteps: Sendable {
 		let item: Int
 		let body: Int
 		let answers: [Answer]
+		/// Whether the call hands `nil` where some type beneath requires a value, which Swift rejects wherever its type isn't optional.
+		let leavesOutRequiredValue: Bool
 	}
 
 	/// What a member of a level that the code makes returns (`TypeBody.MadeLevel`).
@@ -185,6 +186,9 @@ struct BodySteps: Sendable {
 	let roots: [String: Int]
 	/// The keys of the levels that each case of a level holds, by the level's key.
 	let levelsHeldByCase: [String: [[String]]]
+	/// Whether a library's `@Sendable` level offers a place's levels with fewer values than its plain one does. Which of the two a function
+	/// of the library takes depends on the order of the properties, so an app that is right with the one can be wrong with the other.
+	let offersLevelsWithFewerValues: Bool
 }
 
 extension BodySteps {
@@ -202,7 +206,9 @@ extension BodySteps {
 			}
 		}
 		var levelsHeldByCase = [String: [[String]]]()
+		var scopeEnumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
 		func add(_ scopeEnum: SeamSignature.ScopeEnum) {
+			scopeEnumsByKey[scopeEnum.key] = scopeEnum
 			levelsHeldByCase[scopeEnum.key.spelling] = scopeEnum.cases.map { $0.levelsHeld.map(\.spelling) }
 		}
 		for library in module.libraries.values {
@@ -260,7 +266,21 @@ extension BodySteps {
 					)
 				},
 				reads: body.reads.map { Read(answer: answer($0.answer), dependency: Int($0.dependency)) },
-				calls: body.calls.map { Call(item: Int($0.spot), body: Int($0.body), answers: $0.answers.map(answer)) },
+				calls: body.calls.map { call in
+					let answers = call.answers.map(answer)
+					return Call(
+						item: Int(call.spot),
+						body: Int(call.body),
+						answers: answers,
+						leavesOutRequiredValue: zip(answers, module.bodies[Int(call.body)].rows).contains { answer, row in
+							if case .nothing = answer {
+								row.isRequired
+							} else {
+								false
+							}
+						},
+					)
+				},
 				uses: body.levelUses.map { LevelUse($0, answer: answer($0.answer)) },
 				rowCount: body.rows.count,
 				placeBuilder: Int(body.placeBuilder),
@@ -274,7 +294,21 @@ extension BodySteps {
 				positionByBuilder: Dictionary(body.positionByBuilder.map { ($0.spelling, Int($1)) }) { first, _ in first },
 			))
 		}
-		self.init(bodies: bodies, roots: roots, levelsHeldByCase: levelsHeldByCase)
+		let offersLevelsWithFewerValues = scopeEnumsByKey.values.contains { scopeEnum in
+			!scopeEnum.key.isSendable && scopeEnumsByKey[scopeEnum.key.ofSendableFamily]?.handsFewerValues(than: scopeEnum) == true
+		}
+		self.init(bodies: bodies, roots: roots, levelsHeldByCase: levelsHeldByCase, offersLevelsWithFewerValues: offersLevelsWithFewerValues)
+	}
+}
+
+extension SeamSignature.ScopeEnum {
+	/// Whether a case of this enum hands on fewer values than the case of the same name of `plainEnum`, the enum of the same places.
+	fileprivate func handsFewerValues(than plainEnum: Self) -> Bool {
+		let labelsByCase = Dictionary(cases.map { ($0.name, Set($0.values?.fields.map(\.property.label) ?? [])) }) { first, _ in first }
+		return plainEnum.cases.contains { plainCase in
+			guard let values = plainCase.values, let labels = labelsByCase[plainCase.name] else { return false }
+			return values.fields.contains { !labels.contains($0.property.label) }
+		}
 	}
 }
 

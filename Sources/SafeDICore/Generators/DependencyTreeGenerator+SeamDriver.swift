@@ -159,7 +159,8 @@ extension DependencyTreeGenerator {
 		func settle(_ module: ReachedForeignModule, as computation: SeamSignatureComputation) {
 			computedModules.insert(module.moduleName)
 			errors += computation.errors
-			for (seamType, seamRoot) in computation.seamRoots where !computation.failedSeams.contains(seamType) {
+			for (seamType, var seamRoot) in computation.seamRoots where !computation.failedSeams.contains(seamType) {
+				seamRoot?.isSettledLeavingNoPlaceNil = computation.placesLeftNil.isEmpty
 				seamRootsByModuleName[module.moduleName, default: [:]][seamType] = .some(seamRoot)
 			}
 		}
@@ -1041,7 +1042,12 @@ extension DependencyTreeGenerator {
 		} else {
 			try await computeForeignSeamRoots()
 		}
-		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(construction: .foreignModule(typesReached: Self.typesReachable(fromRoots: Set(generatedSeamTypes), in: typeDescriptionToFulfillingInstantiableMap)), foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof())
+		let settledSeamRoots = knownSeamRoots.filter { generatedSeamTypes.contains($0.key) }
+		let (seamRoots, placesLeftNilToSettle) = if settledSeamRoots.count == generatedSeamTypes.count, settledSeamRoots.values.contains(where: { $0?.isSettledLeavingNoPlaceNil == true }) {
+			(foreignSeamRoots.merging(settledSeamRoots) { _, settled in settled }, PlacesLeftNilByType())
+		} else {
+			try await computeSeamRoots(construction: .foreignModule(typesReached: Self.typesReachable(fromRoots: Set(generatedSeamTypes), in: typeDescriptionToFulfillingInstantiableMap)), foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof())
+		}
 		var typeFacts = TypeFactsModuleSet()
 		let world = try await seamWorldLeavingRefusedPlacesNil(of: seamRoots, foreignSeamRoots: foreignSeamRoots, unreadTypeComment: nil, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts).world
 		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })

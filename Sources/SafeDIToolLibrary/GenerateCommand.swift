@@ -329,7 +329,7 @@ public struct Generate: AsyncParsableCommand {
 		GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
-		var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: false, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
+		var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: false, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, discardedError: error, locatorInputs: &locatorInputs)
 		output.errorOfDiscardedRunThatReadStoredBlocks = error
 		return output
 	}
@@ -337,8 +337,9 @@ public struct Generate: AsyncParsableCommand {
 	/// See `generate(buildLog:)`. Reads the seam signatures module infos carry when `readsStoredSeamSignatures`, and sets
 	/// `readStoredSeamSignatures` once it reads one; reads the projections beside the files beneath when
 	/// `readsModuleProjections`, and sets `readModuleProjections` once it reads one; and sets `locatorInputs` once it has
-	/// read the module info files whose declarations its diagnostics can name.
-	private func generate(buildLog: BuildLog, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool, readsModuleProjections: Bool, readModuleProjections: inout Bool, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
+	/// read the module info files whose declarations its diagnostics can name. `discardedError` is what a run over the same inputs threw
+	/// before this one, so that this run doesn’t follow again what that one followed.
+	private func generate(buildLog: BuildLog, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool, readsModuleProjections: Bool, readModuleProjections: inout Bool, discardedError: (any Error)? = nil, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
 		if swiftSourcesFilePath == nil, include.isEmpty {
 			throw ValidationError("Must provide 'swift-sources-file-path' or '--include'.")
 		}
@@ -591,7 +592,7 @@ public struct Generate: AsyncParsableCommand {
 			readsScanCache: initialModuleIsFromCache,
 		)
 		guard let resolvedSwiftManifest, GenerateSkip.isAdmitted(by: self, manifest: manifest), let toolIdentity = GenerateSkip.settings?.toolIdentity else {
-			return try await generate(from: inputs, ownFilesReadLog: nil, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures)
+			return try await generate(from: inputs, ownFilesReadLog: nil, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures, discardedError: discardedError)
 		}
 		let recordPath = GenerateSkip.recordPath(forManifestPath: resolvedSwiftManifest)
 		let digest = GenerateSkip.Digest(of: inputs, command: self, toolIdentity: toolIdentity)
@@ -611,7 +612,7 @@ public struct Generate: AsyncParsableCommand {
 		// A run that fails, or is stopped, from here on leaves no record, so the run after it generates.
 		GenerateSkip.Record.remove(atPath: recordPath)
 		let ownFilesReadLog = GenerateSkip.OwnFilesReadLog()
-		let output = try await generate(from: inputs, ownFilesReadLog: ownFilesReadLog, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures)
+		let output = try await generate(from: inputs, ownFilesReadLog: ownFilesReadLog, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures, discardedError: discardedError)
 		if let writtenOutputs = output.writtenOutputs {
 			// Written last, once every output is.
 			await GenerateSkip.Record(
@@ -627,7 +628,7 @@ public struct Generate: AsyncParsableCommand {
 	/// See `generate(buildLog:)`: every step after the module is assembled, which reads of the run before it only `inputs`,
 	/// beside the command’s options.
 	/// - Parameter ownFilesReadLog: Learns what the run reads of its module's own files, for a run the skip admits.
-	private func generate(from inputs: GenerationInputs, ownFilesReadLog: GenerateSkip.OwnFilesReadLog?, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool) async throws -> Output {
+	private func generate(from inputs: GenerationInputs, ownFilesReadLog: GenerateSkip.OwnFilesReadLog?, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool, discardedError: (any Error)?) async throws -> Output {
 		let module = inputs.module
 		let dependentModuleInfoFiles = inputs.dependentModuleInfoFiles
 		let dependentModuleInfo = inputs.dependentModuleInfo
@@ -809,6 +810,7 @@ public struct Generate: AsyncParsableCommand {
 				viewInstantiablesByModuleName: Dictionary(grouping: viewOnlyDeclarations, by: \.moduleName).mapValues { $0.flatMap(\.instantiables) },
 				viewPlainTypeDeclarations: viewOnlyDeclarations.flatMap(\.plainTypeDeclarations),
 				viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
+				discardedError: discardedError,
 			)
 		}
 		let generator = makeGenerator()
