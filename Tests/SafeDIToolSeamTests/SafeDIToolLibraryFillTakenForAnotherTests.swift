@@ -159,7 +159,7 @@ struct SafeDIToolLibraryFillTakenForAnotherTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
 		// The advice that the error gives is tried on trees built once more, which looks for the loops again.
-		#expect(steps == [969, 1_493, 2_541])
+		#expect(steps == [695, 1_135, 2_015])
 	}
 
 	// MARK: Apps
