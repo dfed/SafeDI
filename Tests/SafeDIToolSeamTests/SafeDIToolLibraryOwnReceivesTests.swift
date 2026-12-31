@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-@testable import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
 /// A loop of a library’s plain builders leads through one `SendableInstantiator`, so SafeDI builds some of the plain types in
