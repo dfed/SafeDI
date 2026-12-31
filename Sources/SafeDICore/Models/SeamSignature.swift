@@ -459,7 +459,7 @@ public struct SeamSignature: Sendable {
 				))
 			}
 
-			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription? = nil, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool = false) {
+			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription? = nil, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool = false, isBuildableAboveSeam: Bool = false, labelsHeldAboveSeam: Set<String> = []) {
 				storage = Storage(Values(
 					property: property,
 					declaringType: declaringType,
@@ -468,6 +468,8 @@ public struct SeamSignature: Sendable {
 					builtAfter: builtAfter,
 					reason: reason,
 					isBoundFromCallersArgument: isBoundFromCallersArgument,
+					isBuildableAboveSeam: isBuildableAboveSeam,
+					labelsHeldAboveSeam: labelsHeldAboveSeam,
 				))
 			}
 
