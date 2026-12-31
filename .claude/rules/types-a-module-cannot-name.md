@@ -1,6 +1,8 @@
 ---
 paths:
   - "Sources/SafeDIToolLibrary/InstantiableResolution.swift"
+  - "Sources/SafeDICore/Generators/NamesHiddenByModule.swift"
+  - "Tests/**/*TypeNamedLikeAppType*.swift"
   - "Sources/SafeDICore/Models/{TypeAccessProof,TypeDescription,InstantiableStruct}.swift"
   - "Tests/**/*HiddenTypeName*.swift"
   - "Tests/**/*DuplicateTypeName*.swift"
@@ -19,3 +21,11 @@ A `fulfillingAdditionalTypes` claim names a type apart from the declaration that
 A name stays whole, and so stays the duplicate error, when: two declarations remain the viewer can name; the viewer's name is unknown (the Xcode project plugin), since `viewer.moduleName` is `nil`; a declaration the viewer cannot name is a seam or has a public mock, because `SeamResolution.foreignSeams`, `foreignDeclarationsSeenByModule` and `seamRoots` key those by the type each module sees, so one key would hold two modules' signatures; the spelling is another type's key; the claim is not a named type (`qualified` returns `nil`); a hidden declaration is a claim and the viewer can name another declaration that means a different type by the name (an app's own `Store` beside a hidden claim of `Base`'s `public` `Store`), since a third module's mention of the protocol, left as written, would resolve to that other declaration; or another module may mean a declaration told apart, or the declaring module cannot settle what it means (above). The duplicate error says the rule (`nameRule`, with the seam clause when a seam or public mock is among them).
 
 An access error about a construction of a distinguished type leads with the remedy that keeps it out of this module (a public mock of its seam, or a seam), since widening both types would make them compete, and offers no fix-it (`constructedTypeDeclaredName`). `query needs` takes no viewer: it has no emitting module, and `--include` directories record no package, so such types stay the duplicate error there.
+
+## A library’s name that the app’s own type hides
+
+A module may declare a type of the name that another module’s declaration writes: a class `Den` in the app, and `any Den` in a type of `Plans`, which means the protocol `Plans.Den`. In the app’s generated code the bare name is the app’s class. `NamesHiddenByModule` marks such a name in every declaration of another module that the run reads (`TypeDescription.hidden`): in the declarations before the graph is built, in stored seam signatures and public mock plans as they are decoded (`BinaryReader.readTypeDescription`), and in the declarations a computed signature is built from. A plan of a public mock, which another generator of the run computes, is marked for the caller’s module (`namesHiddenByCaller`). Whose type is meant follows from the module that wrote the name (`DeclaredTypeNames.moduleName(declaring:writtenInModuleNamed:reading:)`), never from its spelling. A mark is never stored: another module reads the name alone.
+
+- **The mark changes spelling only.** `==`, `hash`, `<`, the interned classes and identifiers read the name inside it, so nothing that is fulfilled, received or renamed changes.
+- **A value that the app’s own declarations give is spelled as they spell it** (`TypeBodies.spellRowsAsDeclared()`): one function may hand it to the app’s type and to the library’s, and the app’s type takes no other. A row that another module’s declaration gives too keeps the library’s name, since the value may be any type of the protocol. A mock’s override closures name the library’s type.
+- **The module is written only where the bare name can’t compile**: after `any` or before a member type, where the app’s type is one SafeDI knows as a class, a struct, an actor or an enum, and one module alone can have declared the library’s type. Everywhere else the name stays as it was, so code that compiled stays the same. That leaves out a library whose module has the name of a type (`Plans.Plans`), where `Plans.Den` would be a member of the type, an app’s typealias of a class, whose target SafeDI doesn’t resolve, an app’s type that no `@Instantiable` declaration mentions, and a library’s type that the module declaring it doesn’t mention.
