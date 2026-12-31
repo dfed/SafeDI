@@ -81,7 +81,6 @@ extension LevelsRecord {
 								)
 							},
 							memberValuesTypeName: enumCase.memberValuesTypeName,
-							fillsPlaceNeverAskedForBefore: enumCase.fillsPlaceNeverAskedForBefore,
 							isLevelSentToActor: enumCase.isLevelSentToActor,
 						)
 					},
@@ -707,7 +706,6 @@ extension LevelsRecord.Level {
 					kind: .place(mappedPlace(member, place)),
 					values: member.values,
 					memberValuesTypeName: member.memberValuesTypeName,
-					fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore,
 					isLevelSentToActor: member.isLevelSentToActor,
 				)
 			},

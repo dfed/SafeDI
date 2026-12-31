@@ -134,7 +134,6 @@ extension LevelsRecord.Member: BinarySchemaMember {
 				BinaryLayoutField("kind", \.kind),
 				BinaryLayoutField("values", \.values),
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
-				BinaryLayoutField("fillsPlaceNeverAskedForBefore", \.fillsPlaceNeverAskedForBefore),
 				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
 			],
 			unwrittenProperties: [],
@@ -149,7 +148,6 @@ extension LevelsRecord.Member: BinarySchemaMember {
 			kind: reader.read(),
 			values: reader.readOptional(flaggedIn: &fieldFlags) as SeamSignature.ScopeEnum.Values?,
 			memberValuesTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
-			fillsPlaceNeverAskedForBefore: fieldFlags.next(),
 			isLevelSentToActor: fieldFlags.next(),
 		)
 		try fieldFlags.finish()
@@ -163,7 +161,6 @@ extension LevelsRecord.Member: BinarySchemaMember {
 		writer.write(kind)
 		writer.writeOptional(values, flaggedIn: &fieldFlags)
 		writer.writeOptional(memberValuesTypeName, flaggedIn: &fieldFlags)
-		fieldFlags.append(fillsPlaceNeverAskedForBefore)
 		fieldFlags.append(isLevelSentToActor)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}

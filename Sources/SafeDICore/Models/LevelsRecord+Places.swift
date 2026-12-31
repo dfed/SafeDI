@@ -212,7 +212,7 @@ private struct LevelsRecordReader {
 					case let .fill(innerKey, innerType, key, type, isIndirect):
 						kind = .fill(innerKey: innerKey, innerEnumType: innerType, enumKey: key, enumType: type, isIndirect: isIndirect)
 					}
-					var enumCase = SeamSignature.ScopeEnum.Case(storing: member.name, kind: kind, values: member.values, memberValuesTypeName: member.memberValuesTypeName, fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore)
+					var enumCase = SeamSignature.ScopeEnum.Case(storing: member.name, kind: kind, values: member.values, memberValuesTypeName: member.memberValuesTypeName)
 					enumCase.property = member.property
 					enumCase.isLevelSentToActor = member.isLevelSentToActor
 					return enumCase

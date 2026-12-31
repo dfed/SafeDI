@@ -72,7 +72,6 @@ extension SeamSignature: BinarySchemaMember {
 				BinaryLayoutField("builders", \.builders),
 				BinaryLayoutField("scopeEnums", \.scopeEnums),
 				BinaryLayoutField("typesDeclaredEscaping", \.typesDeclaredEscaping),
-				BinaryLayoutField("isOfModuleWithRequiredPlaceBeneathFulfillersLevel", \.isOfModuleWithRequiredPlaceBeneathFulfillersLevel),
 				BinaryLayoutField("holeTypesEmptyInLaterRounds", \.holeTypesEmptyInLaterRounds),
 			],
 			unwrittenProperties: ["callShapeOfAllButHoles", "guardTypeName"],
@@ -89,7 +88,6 @@ extension SeamSignature: BinarySchemaMember {
 			builders: reader.read(),
 			scopeEnums: reader.read(),
 			typesDeclaredEscaping: reader.read(),
-			isOfModuleWithRequiredPlaceBeneathFulfillersLevel: reader.read(),
 			holeTypesEmptyInLaterRounds: reader.read() as [HoleType]?,
 		)
 	}
@@ -103,7 +101,6 @@ extension SeamSignature: BinarySchemaMember {
 		writer.write(builders)
 		writer.write(scopeEnums)
 		writer.write(typesDeclaredEscaping)
-		writer.write(isOfModuleWithRequiredPlaceBeneathFulfillersLevel)
 		writer.write(holeTypesEmptyInLaterRounds)
 	}
 }
@@ -1429,7 +1426,6 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("kind", \.kind),
 				BinaryLayoutField("values", \.values),
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
-				BinaryLayoutField("fillsPlaceNeverAskedForBefore", \.fillsPlaceNeverAskedForBefore),
 				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
 				BinaryLayoutField("isLevelInPlaceTakenByActor", \.isLevelInPlaceTakenByActor),
 			],
@@ -1443,7 +1439,6 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 			kind: reader.read(),
 			values: reader.read() as SeamSignature.ScopeEnum.Values?,
 			memberValuesTypeName: reader.read() as String?,
-			fillsPlaceNeverAskedForBefore: reader.read(),
 		)
 		isLevelSentToActor = try reader.read()
 		isLevelInPlaceTakenByActor = try reader.read()
@@ -1454,7 +1449,6 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 		writer.write(kind)
 		writer.write(values)
 		writer.write(memberValuesTypeName)
-		writer.write(fillsPlaceNeverAskedForBefore)
 		writer.write(isLevelSentToActor)
 		writer.write(isLevelInPlaceTakenByActor)
 	}

@@ -1528,7 +1528,7 @@ struct RootCode {
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
-			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: index) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
+			writing: commentsOnObjectsShared(by: index) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
 		)
 	}
 
@@ -1561,19 +1561,6 @@ struct RootCode {
 					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
 			}
 			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, have `\(object)` instantiate its own, or make the value’s type `Sendable`\(keepsDeclaredWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : "")."
-		}
-	}
-
-	/// Names each place of `scopeEnum` that `call` hands `nil` though a type of the module fulfills it, and says why
-	/// (`SeamCall.reasonsLeftNil`).
-	private static func commentsOnPlacesLeftNil(by call: SeamCall, in scopeEnum: SeamSignature.ScopeEnum?) -> [String] {
-		guard !call.reasonsLeftNil.isEmpty else { return [] }
-		return (scopeEnum?.cases ?? []).compactMap { enumCase in
-			enumCase.placeSites.lazy.compactMap { site in
-				call.calledBuilders.holeBySite[site].flatMap { hole in
-					call.reasonsLeftNil[hole.fillCaseKey].map { "// `\(hole.property.label)` of `\(hole.ownerType.asSource)` is `nil`: \($0)" }
-				}
-			}.first
 		}
 	}
 

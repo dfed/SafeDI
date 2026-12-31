@@ -86,11 +86,6 @@ struct ConstructionScope: Sendable {
 		record.labelsSomeInnerRouteLacksBySite
 	}
 
-	/// See `ScopeRecord.labelsNotHandedToFillBySite`.
-	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded] {
-		record.labelsNotHandedToFillBySite
-	}
-
 	/// See `ScopeRecord.publicMockCallFillStructBindingIDs`.
 	var publicMockCallFillStructBindingIDs: [ScopeRecord.FillStructBindingIDs] {
 		record.publicMockCallFillStructBindingIDs

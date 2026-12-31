@@ -96,7 +96,6 @@ extension TypeFactsGraph {
 		let propertyFactsOfNodes: TypeFactsPropertyFacts
 		let handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]
 		let aliasHiddenColumnCount: Int
-		let placesLeftNil: [PlaceOfCallLeftNil]
 		let receives: TypeFactsReceives
 		let siblingOrderReceives: SiblingOrderReceives
 		let rootLevelReceives: TypeFactsReceives?
@@ -317,7 +316,6 @@ extension TypeFactsGraph {
 		// The labels each seam call's fill binds from the site's struct but reads of the caller's scope on some route, which
 		// hide nothing from the caller (`ScopeGenerator.FillStructBindingLabels.hiddenLabels`), by the fill's edge.
 		var fillCallerReadLabelsByEdge = [Int32: Set<String>]()
-		var placesLeftNil = [PlaceOfCallLeftNil]()
 		if fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
 			fillRows = nil
@@ -344,7 +342,7 @@ extension TypeFactsGraph {
 				}
 			}
 			// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller.
-			var (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byLabel: fillStructBindingLabelsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
+			let (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byLabel: fillStructBindingLabelsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
 			func rows(_ idsByEdge: [Int32: [Int32]]) -> BitRows {
 				BitRows(rowCount: graph.edgeCount, space: propertySpace) { edge, insert in
 					for id in idsByEdge[Int32(edge)] ?? [] {
@@ -371,117 +369,10 @@ extension TypeFactsGraph {
 				).rows
 				return (required, onlyIfAvailable)
 			}
-			var hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
-			var rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
-			// A fill that reads a label it isn’t handed is an error, and a place that SafeDI 2.4.6 never asked for stays `nil`
-			// where its fill is one or leads to one (`PlacesLeftNil`), so all its fill reads is hidden from the caller. Found
-			// here and not from the findings (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`), because every module that
-			// calls a library type works out that type's signature, and only the type's own module judges its fills. Every fill is
-			// judged by the reads as they are with every fill made, as the findings are; what a fill left out would read is
-			// hidden from the fills around it by the second fold.
-			let boundRows = rows(boundIDsByEdge)
-			// The labels each fill's tree reads, once however many places the type fills.
-			var labelsReadByTarget = [Int32: (required: Set<String>, onlyIfAvailable: Set<String>)]()
-			var comparedLabelCount = 0
-			func labelsRead(byTarget target: Int32) -> (required: Set<String>, onlyIfAvailable: Set<String>) {
-				if let known = labelsReadByTarget[target] {
-					return known
-				} else {
-					let required = rowsIncludingFills.required.columns(inRow: Int(target)).map { propertyValues[Int($0)].label }
-					let onlyIfAvailable = rowsIncludingFills.onlyIfAvailable.columns(inRow: Int(target)).map { propertyValues[Int($0)].label }
-					comparedLabelCount += required.count + onlyIfAvailable.count
-					let labels = (required: Set(required), onlyIfAvailable: Set(onlyIfAvailable))
-					labelsReadByTarget[target] = labels
-					return labels
-				}
-			}
-			// What each fill's tree reads of each label, once however many places the type fills.
-			var readsByLabelByTarget = [Int32: [String: [(id: Int32, property: Property, isRequired: Bool)]]]()
-			func readsByLabel(byTarget target: Int32) -> [String: [(id: Int32, property: Property, isRequired: Bool)]] {
-				if let known = readsByLabelByTarget[target] {
-					return known
-				} else {
-					let required = rowsIncludingFills.required.columns(inRow: Int(target)).map { ($0, true) }
-					let onlyIfAvailable = rowsIncludingFills.onlyIfAvailable.columns(inRow: Int(target)).map { ($0, false) }
-					comparedLabelCount += required.count + onlyIfAvailable.count
-					let reads = Dictionary(grouping: (required + onlyIfAvailable).map { id, isRequired in (id: id, property: propertyValues[Int(id)], isRequired: isRequired) }, by: \.property.label)
-					readsByLabelByTarget[target] = reads
-					return reads
-				}
-			}
-			/// The labels of `notHanded` for which the tree of an edge's fill is refused: those it requires, and those other than
-			/// `ownLabel` that it reads only if available in a form that the ways which don't hand them bind. The smaller set is looked
-			/// up in the other, so that a place that lacks many labels costs no more than what its fill reads.
-			func labelsRefusing(_ notHanded: SeamSignature.Hole.LabelsNotHanded, atEdge edge: Int32, butOnlyIfAvailable ownLabel: String) -> Set<String> {
-				let labels = notHanded.labels
-				func read(_ readLabels: Set<String>) -> Set<String> {
-					comparedLabelCount += min(readLabels.count, labels.count)
-					return readLabels.count < labels.count ? readLabels.intersection(labels) : labels.intersection(readLabels)
-				}
-				let target = graph.edgeTargets[Int(edge)]
-				let readLabels = labelsRead(byTarget: target)
-				let labelsRequired = read(readLabels.required)
-				return labelsRequired.union(read(readLabels.onlyIfAvailable).filter { label in
-					guard label != ownLabel, !labelsRequired.contains(label) else { return false }
-					let reads = readsByLabel(byTarget: target)[label] ?? []
-					comparedLabelCount += reads.count
-					return reads.contains { !$0.isRequired && notHanded.refuses(onlyIfAvailableReadOf: $0.property) }
-				})
-			}
-			/// Whether the tree of an edge's fill reads a label in a form that the field of `hole` doesn't give it. A place that
-			/// carries no label costs nothing.
-			func readsAnotherForm(atEdge edge: Int32, than hole: SeamSignature.Hole) -> Bool {
-				hole.refusesFill { label in
-					comparedLabelCount += 1
-					return (readsByLabel(byTarget: graph.edgeTargets[Int(edge)])[label] ?? []).compactMap { id, property, isRequired in
-						// A fill that reads the place it builds only if available is handed `nil` for it, as inline.
-						guard isRequired || ScopeGenerator.isBuilder(hole.property) || !hole.builds(property) else { return nil }
-						return (property, isRequired, handedMemoByLabelByEdge[edge]?[label] != nil && boundRows.contains(id, inRow: Int(edge)))
-					}
-				}
-			}
-			// The forms are looked at only where some place can stay `nil`, since none of a fill's reads is hidden elsewhere.
-			let somePlaceCanStayNil = fillsOfCalls.contains(where: \.fillsPlaceBuiltOnlyIfAvailable)
-			let edgesOfRefusedFills = fillsOfCalls.flatMap { $0.edgesOfRefusedFills(fillReads: { !labelsRefusing($0, atEdge: $1, butOnlyIfAvailable: $2).isEmpty }) { edge, hole in somePlaceCanStayNil && readsAnotherForm(atEdge: edge, than: hole) } }
-			let edgesThatCanStayNil = edgesOfRefusedFills.isEmpty ? [] : Set(fillsOfCalls.flatMap { $0.edgesOfPlacesThatCanStayNil() }.map(Int.init))
-			if !edgesThatCanStayNil.isEmpty {
-				var edgesByTarget = [Int: [Int]]()
-				for (edge, target) in graph.edgeTargets.enumerated() {
-					edgesByTarget[Int(target), default: []].append(edge)
-				}
-				GenerationWork.record(graph.edgeCount, by: .findingPlacesLeftNil)
-				func steps(leadingTo refused: [Int]) -> [(step: Int, refused: Int)] {
-					PlacesLeftNil.steps(
-						for: refused,
-						stepsInto: { edgesByTarget[$0] ?? [] },
-						source: graph.source(ofEdge:),
-						canStayNil: edgesThatCanStayNil.contains,
-					)
-				}
-				let stepsLeftNil = steps(leadingTo: edgesOfRefusedFills.map(Int.init))
-				let makesRefusedFills = fillsOfCalls.contains { $0.scope.seamCall?.makesRefusedFills == true }
-				for (step, _) in stepsLeftNil where !makesRefusedFills {
-					let target = Int(graph.edgeTargets[step])
-					hiddenFromCallerIDsByEdge[Int32(step), default: []] += rowsIncludingFills.required.columns(inRow: target) + rowsIncludingFills.onlyIfAvailable.columns(inRow: target)
-				}
-				let edgesLeftNil = Set(stepsLeftNil.map(\.step))
-				// The steps that lead to a fill that is an error. What such a place stays `nil` for isn’t what its own fill reads.
-				let edgesLeadingToRefusedFills = makesRefusedFills ? Set(steps(leadingTo: edgesOfRefusedFills.map(Int.init).filter { !edgesThatCanStayNil.contains($0) }).map(\.step)) : []
-				func labelsNotHanded(atEdge edge: Int32, of hole: SeamSignature.Hole, lacking labels: SeamSignature.Hole.LabelsNotHanded) -> Set<String>? {
-					guard makesRefusedFills, !edgesLeadingToRefusedFills.contains(Int(edge)), !readsAnotherForm(atEdge: edge, than: hole) else { return nil }
-					return labelsRefusing(labels, atEdge: edge, butOnlyIfAvailable: hole.property.label)
-				}
-				placesLeftNil = fillsOfCalls.flatMap { call in
-					call.placesLeftNil(atEdges: edgesLeftNil, builtType: { nodes[Int(graph.edgeTargets[$0])].scope.instantiable.concreteInstantiable }, labelsNotHanded: labelsNotHanded)
-				}
-				if !makesRefusedFills {
-					hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
-					rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
-				}
-			}
-			GenerationWork.record(comparedLabelCount, by: .findingPlacesLeftNil)
+			let hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
+			let rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
 			requiredIncludingFillsRows = rowsIncludingFills.required
-			fillRows = (boundRows, hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
+			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
 		}
 		// What only the calls of other modules' public mocks receive, and what they pass, folded as `onlyIfAvailableRows`
 		// folds every receive only if available: the receives of the calls, and those of every other receiver, apart.
@@ -820,7 +711,7 @@ extension TypeFactsGraph {
 		}
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
 		let rootLevelSiblingOrderReceives = (leavesOutForwarded.first == true ? receivesWithoutForwarded : receivesWithForwarded).flatMap(applyingRootLevelPins) ?? rootLevelReceives
-		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, placesLeftNil: placesLeftNil, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives, mockRootPins: mockRootPins)
+		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives, mockRootPins: mockRootPins)
 	}
 
 	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller

@@ -539,16 +539,6 @@ extension SeamSiteWalk {
 		let orderedCalls = calls.sorted { first, second in
 			first.route.map(\.level.edge).lexicographicallyPrecedes(second.route.map(\.level.edge))
 		}
-		// What a call beneath a place left `nil` passes up is never built, so no declaration on the way to it is one that a caller’s
-		// fill could miss.
-		var casesLeftNil = [TypeDescription: Set<String>]()
-		for place in world.placesLeftNil {
-			casesLeftNil[place.calledType, default: []].insert(place.fillCaseKey)
-		}
-		func isLeftNil(_ step: SeamSiteWalkStep) -> Bool {
-			guard case .fill = step.kind, let hole = walk.filledHole(ofEdge: step.level) else { return false }
-			return casesLeftNil[instantiable(of: step.level.variant).concreteInstantiable]?.contains(hole.fillCaseKey) == true
-		}
 		var reentryMemo = givenWalk.reentryMemo
 		var passingUp = [DependencyTreeGenerator.CallPassingUpPlaces]()
 		var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
@@ -727,7 +717,6 @@ extension SeamSiteWalk {
 				areLevelsHandedOn: areLevelsHandedOn,
 				areFieldsOfPlacesHandedOn: areFieldsOfPlacesHandedOn,
 				forwardedToCall: forwardedToCall,
-				isBeneathPlaceLeftNil: !casesLeftNil.isEmpty && met.route.contains(where: isLeftNil),
 				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
 				fillContexts: fillContexts,
 				closedOnScopes: closedOnScopes,

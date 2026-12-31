@@ -60,10 +60,6 @@ public actor DependencyTreeGenerator {
 	///     (`receivedValueSupplies()`); `generate` passes none, and reports every one.
 	///   - ownsRoots: Whether the declarations' `isRoot` types are roots of this generator's trees. A generator made to work
 	///     out only what another module's library types ask for has none.
-	///   - adviceTrial: What a generator that only tries an error’s advice does with places left `nil`
-	///     (`namingPlacesLeftNilByAdvice(of:)`), and `nil` for any other, which generates code.
-	///   - storedSeamSignaturesByModuleName: The signatures of modules whose library types this one’s trees can call, which
-	///     are read rather than computed. Only that trial has any beside what `seams` holds.
 	public init(
 		importStatements: [ImportStatement],
 		mockImportStatements: [ImportStatement],
@@ -80,12 +76,8 @@ public actor DependencyTreeGenerator {
 		viewDeclaringModules: [TypeDescription: ViewDeclaringModule] = [:],
 		unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation> = [],
 		ownsRoots: Bool = true,
-		adviceTrial: AdviceTrial? = nil,
-		storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]] = [:],
 	) {
 		self.ownsRoots = ownsRoots
-		self.adviceTrial = adviceTrial
-		self.storedSeamSignaturesByModuleName = storedSeamSignaturesByModuleName
 		self.unreadImports = unreadImports
 		self.unfulfilledReceiveLocations = unfulfilledReceiveLocations
 		self.viewInstantiablesByModuleName = viewInstantiablesByModuleName
@@ -394,27 +386,18 @@ public actor DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		let trees: DependencyTrees?
-		do {
-			trees = try await buildsDependencyTrees
-				? dependencyTrees(
-					unreadTypeComment: seamsUnreadTypeComment,
-					ownAccessProof: ownAccessProof,
-					drawsTrees: request.generatesDOTTree,
-					endOfTreesWalk: request.endOfTreesWalk,
-				)
-				: nil
-		} catch let error as DependencyTreeGeneratorError {
-			throw await namingPlacesLeftNilByAdvice(of: error)
-		}
+		let trees = try await buildsDependencyTrees
+			? dependencyTrees(
+				unreadTypeComment: seamsUnreadTypeComment,
+				ownAccessProof: ownAccessProof,
+				drawsTrees: request.generatesDOTTree,
+				endOfTreesWalk: request.endOfTreesWalk,
+			)
+			: nil
 		// The checks run in this task, not the one that plans the code: their walks are as deep as the trees, and a task
 		// frees the memory its frames took when it ends, which on a deep module took as long as releasing the trees.
 		if request.generatesDependencyTrees, let trees {
-			do {
-				try await validateBeforeGeneratingCode(of: trees.roots, fillFindingsFromFacts: trees.fillFindingsFromFacts)
-			} catch let error as DependencyTreeGeneratorError {
-				throw await namingPlacesLeftNilByAdvice(of: error)
-			}
+			try await validateBeforeGeneratingCode(of: trees.roots, fillFindingsFromFacts: trees.fillFindingsFromFacts)
 		}
 		// The roots' plans generate in a child task while the warnings and the DOT graph are made from the same trees.
 		// The mocks are made only once the trees are released, so a module's root trees and its mock trees are never held
@@ -619,10 +602,6 @@ public actor DependencyTreeGenerator {
 	/// it. Empty but for `query graph`'s generator of a graph whose only errors are such dependencies.
 	let unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation>
 	private let ownsRoots: Bool
-	/// See `init`.
-	let adviceTrial: AdviceTrial?
-	/// See `init`.
-	let storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]]
 	/// The generator's one ID space: every map it freezes interns its records' values here, so that every ID a tree or a
 	/// construction memo compares means one value however many maps and tables the generator makes. Only the generator's
 	/// serial code reaches it.
@@ -766,11 +745,6 @@ public actor DependencyTreeGenerator {
 		/// What the trees of the module's roots hand each receive, where a query reads that alone, which lays no root out: then
 		/// `roots` is empty.
 		var receivedValueSupplies: ReceivedValueSupplies?
-		/// The calls of library types that hand a place `nil` though a type of the module would fill it, which the trial of an
-		/// error’s advice reads (`namingPlacesLeftNilByAdvice(of:)`).
-		var callsLeavingPlacesNil = [SeamCall]()
-		/// What the fills of those places are refused for, where the trial asks and judged them before leaving them out.
-		var errorOfPlacesLeftNil: DependencyTreeGeneratorError?
 	}
 
 	/// A root of a module with seams whose world answers the findings of its fills in place of its tree.
@@ -808,8 +782,6 @@ public actor DependencyTreeGenerator {
 		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var receivedValueSupplies: ReceivedValueSupplies?
-		var callsLeavingPlacesNil = [SeamCall]()
-		var errorOfPlacesLeftNil: DependencyTreeGeneratorError?
 		let rootScopeGenerators: [RootScopeInfo]
 		// The module's type facts, built in this serial phase and frozen before any root's code is planned.
 		var typeFacts = TypeFactsModuleSet()
@@ -914,8 +886,6 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 				unreachableOpenPlaces = seamWorldRoots.unreachableOpenPlaces
-				callsLeavingPlacesNil = seamWorldRoots.callsLeavingPlacesNil
-				errorOfPlacesLeftNil = seamWorldRoots.errorOfPlacesLeftNil
 				// A label the inline world already reports is reported as it reports it.
 				loopLabelsHandedInOneForm = seamWorldRoots.loopLabelsHandedInOneForm.filter { label in
 					!inlineForeignSeamUnpassableCycleLabels.contains { $0.builtType == label.builtType && $0.receiver.property.label == label.receiver.property.label }
@@ -934,8 +904,6 @@ public actor DependencyTreeGenerator {
 		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder)
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
 		dependencyTrees.receivedValueSupplies = receivedValueSupplies
-		dependencyTrees.callsLeavingPlacesNil = callsLeavingPlacesNil
-		dependencyTrees.errorOfPlacesLeftNil = errorOfPlacesLeftNil
 		return dependencyTrees
 	}
 
@@ -956,8 +924,7 @@ public actor DependencyTreeGenerator {
 		valuesTiersOmit: [Int: [ScopeGenerator.SeamTierOmission]] = [:],
 	) async throws -> [RootScopeInfo] {
 		// Made once for all the roots, which only name those they call.
-		let writesCode = adviceTrial == nil
-		let functionsDeclaredOnce = try !writesCode ? [:] : Dictionary(
+		let functionsDeclaredOnce = try Dictionary(
 			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies, writtenAs: ProductionTypeCodeForm()).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
 			uniquingKeysWith: { first, _ in first },
 		)
@@ -985,7 +952,7 @@ public actor DependencyTreeGenerator {
 		}
 		return try await BoundedConcurrency.map(runs, width: min(width, runCount)) { [jobs, declaredTypeNames] run, _ in
 			try WrittenRoots(roots: jobs[run].map { job in
-				try Self.rootTree(writtenFor: job, bodies: bodies, functionsDeclaredOnce: functionsDeclaredOnce, declaredTypeNames: declaredTypeNames, findsCaptures: findsCaptures, writesCode: writesCode)
+				try Self.rootTree(writtenFor: job, bodies: bodies, functionsDeclaredOnce: functionsDeclaredOnce, declaredTypeNames: declaredTypeNames, findsCaptures: findsCaptures)
 			})
 		}.flatMap(\.roots)
 	}
@@ -995,26 +962,12 @@ public actor DependencyTreeGenerator {
 	///   - functionsDeclaredOnce: The functions the module's file declares once for all its roots, by name.
 	///   - declaredTypeNames: The names the modules SafeDI read declare types by.
 	///   - findsCaptures: Whether the root's `@Sendable` functions can capture a wrapper that is not `Sendable`.
-	///   - writesCode: Whether the code is read. Otherwise the root holds only what its checks read.
-	private static func rootTree(writtenFor job: RootWritingJob, bodies: TypeBodies, functionsDeclaredOnce: [String: FunctionDeclaredOncePerModule], declaredTypeNames: DeclaredTypeNames, findsCaptures: Bool, writesCode: Bool) throws -> RootScopeInfo {
+	private static func rootTree(writtenFor job: RootWritingJob, bodies: TypeBodies, functionsDeclaredOnce: [String: FunctionDeclaredOncePerModule], declaredTypeNames: DeclaredTypeNames, findsCaptures: Bool) throws -> RootScopeInfo {
 		let root = job.root
 		let scope = root.scope
 		var reads = RootReads(root: job.body, in: bodies)
 		if findsCaptures, reads.mayCaptureNonSendableWrapper() {
 			reads.leaveOutParametersThatEveryCallHandsNil()
-		}
-		func written(as code: String, fulfillers: Set<FulfillerImports.Fulfiller>) -> RootScopeInfo {
-			RootScopeInfo(
-				typeDescription: root.typeDescription,
-				instantiable: scope.instantiable,
-				sourceFilePath: job.sourceFilePath,
-				built: .nodeRecords(NodeRecordsLayout(code: code)),
-				fulfillers: fulfillers,
-				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
-				seamTierOmissions: job.seamTierOmissions,
-				unpassableCycleLabels: [],
-				dotGraph: job.dotGraph,
-			)
 		}
 		var typesOfValues = RootCode.TypesOfValues(namedInFileOf: scope.instantiable, declaredTypeNames: declaredTypeNames, module: bodies)
 		reads.readWhereBound { value in
@@ -1028,8 +981,6 @@ public actor DependencyTreeGenerator {
 		let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
 		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 			throw mismatch
-		} else if !writesCode {
-			return written(as: "", fulfillers: [])
 		} else {
 			var rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
 			// The lines written to be compared are those declared, so they are written as the code below is.
@@ -1053,7 +1004,17 @@ public actor DependencyTreeGenerator {
 			} else {
 				try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: rootCode.body()) ?? ""
 			}
-			var written = written(as: code, fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(reading: &typesOfValues)) { $0.formUnion($1.fulfillers) })
+			var written = RootScopeInfo(
+				typeDescription: root.typeDescription,
+				instantiable: scope.instantiable,
+				sourceFilePath: job.sourceFilePath,
+				built: .nodeRecords(NodeRecordsLayout(code: code)),
+				fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(reading: &typesOfValues)) { $0.formUnion($1.fulfillers) },
+				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
+				seamTierOmissions: job.seamTierOmissions,
+				unpassableCycleLabels: [],
+				dotGraph: job.dotGraph,
+			)
 			// In the order the root's calls reach them, which follows the order properties are declared in.
 			written.functionsDeclaredOncePerModule = rootCode.namesOfFunctionsDeclaredOncePerModule.compactMap { functionsDeclaredOnce[$0] }
 			return written

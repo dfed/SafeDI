@@ -612,33 +612,19 @@ public struct GenerationWork: Sendable {
 		/// Once for each type that a route leads through, each step of the tree that builds it (`stepsBuildingAgain(_:)`).
 		/// No step where a library fills no other's place.
 		case findingTypesWithLevel
-		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
-		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
-		/// a library type that the module fills places of, and once a module for each library type called on a way to the error.
-		/// And, for a library type's own tree, the ways that its code led to a
+		/// Finding, for a library type's own tree, the ways that its code led to a
 		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
 		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
 		/// Also what the check for a place lost in some property order asks (`TypesReadingFromAbove`): for each property of a type
 		/// on a loop, those that wait for it, each with the properties that read it. That grows with the square of one type's
 		/// properties where each reads the one before.
 		case findingPlacesAskedForBefore
-		/// Finding which places built only if available stay `nil`, because their fill is an error or leads to one
-		/// (`PlacesLeftNil`): each label the tree of a type that fills a place reads, once a world for each such type, and for each
-		/// place the labels it lacks or those its fill reads, whichever are fewer (`FillsOfCall.edgesOfRefusedFills(fillReads:)`);
-		/// and where a fill is an error, each edge of the world and each step of the walk up from it, once a world. Where the module’s own judge finds one,
-		/// also each place of a finding: once where it is recorded, if its fill closes a cycle, and once where its call is told to
-		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
+		/// Finding which filled places a later round of a loop finds empty, whatever the module builds for them
+		/// (`DependencyTreeGenerator.filledPlacesEmptyInLaterRounds(in:foreignSeamRoots:)`): each such place with the steps of its way.
 		case findingPlacesLeftNil
-
-		/// Finding whether SafeDI 2.4.6 refused a module for a loop of library types (`LoopsRefusedBefore`): each value that a plain
-		/// type builds and each place of a library type beneath the module’s trees, once; and for each label that a library type of
-		/// such a loop receives, each step of the loop once, and each fill that a call from outside the loop meets first; and each
-		/// level of a library type whose place is filled by one that passes a place up, once. A fixed number of times a module.
-		case findingLoopsRefusedBefore
 		/// Settling the signatures of library types that call one another (`DependencyTreeGenerator.settleLoop`): each type of the
 		/// loop, once each time that it is read. The number of times doesn't grow with a ring of library types that fill each
-		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while
-		/// another one is made (`FillsRefusedInTurn`).
+		/// other's places.
 		case settlingLoopsOfLibraryTypes
 		/// Reading the types that library types which call one another build, to settle their signatures
 		/// (`DependencyTreeGenerator.settleLoop`): each type once for each time that a library type of the loop whose tree holds it
@@ -848,10 +834,6 @@ public struct GenerationWork: Sendable {
 		/// (`SeamBuilderParameters.PresentedPlace`): each field and label once for the way that tells of it, but none that a way
 		/// holds as the first does.
 		case listingLabelsOfPresentedWays
-
-		/// Looking for the level of a library type that fills a place and is filled itself, in every library type that a run reads
-		/// (`SeamSignature.hasRequiredPlaceBeneathFulfillersLevel`): each case of each level that its signature lists once.
-		case lookingForFulfillersLevels
 
 		/// Finding the labels of the values a library type's initializer takes that its code reads
 		/// (`RootCode.labelsReadOfForwarded()`), where it takes one in a wrapper: each such value that the root's own body reads or

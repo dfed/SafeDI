@@ -136,19 +136,6 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		set { updateFields { $0.dependencies = newValue } }
 	}
 
-	/// This declaration once it declares `receive` and its initializer takes it, in place of its own declaration of that label
-	/// where it has one.
-	func declaring(_ receive: Dependency) -> Instantiable {
-		var instantiable = self
-		if let position = dependencies.firstIndex(where: { $0.property.label == receive.property.label }) {
-			instantiable.dependencies[position] = receive
-		} else {
-			instantiable.dependencies.append(receive)
-		}
-		instantiable.initializer = initializer?.taking(receive.property)
-		return instantiable
-	}
-
 	/// The declaration type of the Instantiable’s concrete type.
 	public var declarationType: DeclarationType {
 		storage.fields.declarationType

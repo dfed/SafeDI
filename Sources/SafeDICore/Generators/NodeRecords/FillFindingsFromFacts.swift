@@ -166,26 +166,6 @@ enum FillFindingsFromFacts {
 		}
 	}
 
-	/// Which fills of `roots` are errors, judged as one, and one reason for each: of every case the first label with a finding
-	/// alone, where `reportedInPlaceOfTrees(ofRoots:in:callerModule:compilesGeneratedMocks:declaredTypeNames:)` finds every
-	/// label of every root. It is asked first, since most errors it finds go away with the places left `nil` for them
-	/// (`PlacesLeftNil`), and an app can hide as many labels from each fill as it has values.
-	///
-	/// Where `readsFillsMadeAgain` is `false`, a fill is judged without what the fills that calls inside it make again receive of
-	/// the values its place leaves out (`FillTrees.reads(_:addingLeftOutReadsBeneath:filling:declaredByFills:in:work:)`), and
-	/// `readsFillsMadeAgain` of the answer says whether any fill had such a value, without which both answers are the same.
-	static func refusedFills(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, readsFillsMadeAgain: Bool, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> (recorded: Recorded?, readsFillsMadeAgain: Bool) {
-		let reachingUnforwardedErasure = declarations(reaching: unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames), in: world)
-		var routes: Routes?
-		var declaredByFills = DeclaredByFillsMemo(readsFillsMadeAgain: readsFillsMadeAgain)
-		let recorded = recorded(ofEach: [roots.filter { !reachingUnforwardedErasure.contains($0) }], waysNamedIn: &declaredByFills) { starts, declaredByFills in
-			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, extent: .firstFindingOfEachCase, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
-			GenerationWork.record(judged.work, by: .readingFillTrees)
-			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
-		}.compactMap(\.self).first
-		return (recorded, declaredByFills.hasReadFillsMadeAgain)
-	}
-
 	/// Whether the fills of each of `roots` have a finding, in their order: which roots
 	/// `reportedInPlaceOfTrees(ofRoots:in:callerModule:compilesGeneratedMocks:declaredTypeNames:)` answers findings for. The
 	/// roots are judged as one, and one walk up from the calls with findings tells whose they are, so the work grows with
@@ -283,9 +263,6 @@ enum FillFindingsFromFacts {
 	private enum JudgementExtent {
 		/// Every finding, merged as the tree's check merges a root's.
 		case everyFinding
-		/// Of every case the first label with a finding in the fill alone or, where none has one, the first finding of each label,
-		/// merged alike.
-		case firstFindingOfEachCase
 		/// Whether there is a finding: the walk ends at the first.
 		case firstFinding
 		/// The calls whose fills have a finding (`Judgement.Judged.callsWithFindings`): each is left at its first, and no
@@ -394,7 +371,7 @@ enum FillFindingsFromFacts {
 				let receivedLabels = labelsReceivedBySite
 				let onlyFirstOfEachCase = switch extent {
 				case .everyFinding: false
-				case .firstFindingOfEachCase, .firstFinding, .callsWithFindings: true
+				case .firstFinding, .callsWithFindings: true
 				}
 				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, isPublicMockCall: isPublicMockCall, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] ?? (sitesLeftNil.contains($0) ? [] : nil) })
 				// Only the findings of cases nested by type hold a `placeInsideFillOfCaseOfBothRootEnums`.
@@ -403,7 +380,7 @@ enum FillFindingsFromFacts {
 				for finding in findings {
 					callsWithFindings.append(call)
 					switch extent {
-					case .everyFinding, .firstFindingOfEachCase:
+					case .everyFinding:
 						merge.record(finding)
 					case .firstFinding:
 						return .judged(.init(findings: [finding], seamTreeReceives: seamTreeReceives, callsWithFindings: callsWithFindings, work: work))
@@ -708,15 +685,6 @@ enum FillFindingsFromFacts {
 	/// reads what it declares, and the call's own judgement reads its fills, so a call nested k deep was made again at
 	/// each of the k calls around it.
 	private struct DeclaredByFillsMemo {
-		init(readsFillsMadeAgain: Bool = true) {
-			self.readsFillsMadeAgain = readsFillsMadeAgain
-		}
-
-		/// Whether a fill is judged for what the fills that calls inside it make again receive of the values its place leaves out.
-		let readsFillsMadeAgain: Bool
-		/// Whether some fill was judged for such a value.
-		var hasReadFillsMadeAgain = false
-
 		private var callFillsByCall = [DeclarationID: ScopeGeneratorUnderConstruction.CallFills]()
 		private var declaredByCall = [DeclarationID: [DeclarationID: Set<Property>]]()
 
@@ -1063,7 +1031,7 @@ enum FillFindingsFromFacts {
 			work: inout Int,
 		) -> DependencyTreeGenerator.FillTreeReads {
 			// A fill whose tree holds no call that passes fills takes none of them again.
-			guard declaredByFills.readsFillsMadeAgain, openTreeByFill[fill]?.callsPassingFills.isEmpty == false else { return reads }
+			guard openTreeByFill[fill]?.callsPassingFills.isEmpty == false else { return reads }
 			GenerationWork.record(hole.uncarriedDeclarations.count, by: .findingReadsOfValuesPlacesLeaveOut)
 			var propertiesLeftOut = Set<Property>()
 			let labelsLeftOut = Set(hole.uncarriedDeclarations.map(\.property.label))
@@ -1080,7 +1048,6 @@ enum FillFindingsFromFacts {
 				propertiesLeftOut = levelsByHoleType[hole.holeType, default: LevelsToPlaces(ofCallTaking: calledBuilders, holeType: hole.holeType)].propertiesNotHanded(among: propertiesLeftOut, at: hole)
 				guard !propertiesLeftOut.isEmpty else { return reads }
 			}
-			declaredByFills.hasReadFillsMadeAgain = true
 			let widenedTree = WidenedTree(number: reads.number, properties: propertiesLeftOut)
 			if let made = readsByWidenedTree[widenedTree] {
 				return made

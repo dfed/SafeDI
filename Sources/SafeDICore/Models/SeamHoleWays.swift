@@ -503,7 +503,7 @@ extension SeamSignature.Hole {
 	/// The labels no fill of the place can be handed on some way to it, in whatever form its tree reads them: a declaration
 	/// on that way binds the label, and the place carries no field of it there, or its field is another declaration's. A fill
 	/// whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`), unless it reads it only if available and
-	/// nothing on those ways gives it one (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). A value a public mock binds from
+	/// nothing on those ways gives it one (`bindsNothing(forOnlyIfAvailableReadOf:among:besides:)`). A value a public mock binds from
 	/// its caller's argument is not one: the caller's own can be the same value.
 	var labelsNoFillIsHandedOnSomeWay: LabelsNotHanded {
 		var labels = Set<String>()
@@ -564,25 +564,9 @@ extension SeamSignature.Hole {
 			}
 		}
 
-		var isEmpty: Bool {
-			boundByLabel.isEmpty
-		}
-
-		var labels: Set<String> {
-			Set(boundByLabel.keys)
-		}
-
 		/// By label, what the ways that hand no value of it bind.
 		var propertiesByLabel: [String: Set<Property>] {
 			boundByLabel.mapValues { Set($0) }
-		}
-
-		/// Whether a type that receives `property` only if available is refused: a declaration on a way that hands no value of the
-		/// label would give it one. Where none would, the type is handed `nil`, as in one module: the nearest declaration of a label
-		/// hides those above it whatever its type, and one above it that would give the type a value is an error of its own there
-		/// (`DependencyTreeGenerator.validatePropertiesAreFulfillable`).
-		func refuses(onlyIfAvailableReadOf property: Property) -> Bool {
-			boundByLabel[property.label]?.contains { ScopeGenerator.provides($0, aFormReadBy: property) } == true
 		}
 
 		/// Adds `label`, which a way that binds `properties` hands no value of.
@@ -621,7 +605,9 @@ extension SeamSignature.Hole {
 	}
 
 	/// Whether nothing that the place's own way binds of the label of `property`, carried or not, gives a type that receives it
-	/// only if available a value, so that the type is handed `nil` (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`).
+	/// only if available a value. The type is then handed `nil`, as in one module: the nearest declaration of a label
+	/// hides those above it whatever its type, and one above it that would give the type a value is an error of its own there
+	/// (`DependencyTreeGenerator.validatePropertiesAreFulfillable`).
 	/// - Parameter values: What the place holds of the label (`valuesByLabel(fieldsBoundByFill:)`).
 	/// - Parameter calledCopyDeclarations: What calls inside the fills of the library's call leave uncarried of the label.
 	func bindsNothing(forOnlyIfAvailableReadOf property: Property, among values: ValuesOfLabel, besides calledCopyDeclarations: [UncarriedDeclaration]) -> Bool {
@@ -639,46 +625,6 @@ extension SeamSignature.Hole {
 	func isNearerThanFields(_ declaration: UncarriedDeclaration) -> Bool {
 		guard !declaration.isBoundFromCallersArgument, case let .boundByPassingUpSeam(_, _, place) = declaration.reason else { return false }
 		return !place.isPresentation(of: self)
-	}
-
-	/// Whether a fill of the place is refused on some way to it because its tree reads a label in a form that the place's
-	/// field of that label doesn't give it. The labels no form of which it can be handed are
-	/// `labelsNoFillIsHandedOnSomeWay`.
-	/// - Parameter readsOfLabel: What the fill's tree reads of a label from above it, each read with whether the tree requires
-	///   it and whether a memo that some route hands the fill in the field's place gives it. None of a label it doesn't read.
-	func refusesFill(readsOfLabel: (_ label: String) -> [(property: Property, isRequired: Bool, isGivenByMemo: Bool)]) -> Bool {
-		func refuses(fields: [Field], hidden declarationsHiddenByFields: [DeclarationHiddenByField], uncarried uncarriedDeclarations: [UncarriedDeclaration]) -> Bool {
-			// Most fills read each label as its field gives it, so the lists are read again only for a label one reads otherwise.
-			var otherReads = [String: [(property: Property, isRequired: Bool)]]()
-			var labelsLookedAt = Set<String>()
-			for field in fields {
-				let label = field.property.label
-				guard labelsLookedAt.insert(label).inserted else { continue }
-				let reads = readsOfLabel(label).filter { !$0.isGivenByMemo && !field.provides($0.property) }
-				if !reads.isEmpty {
-					otherReads[label] = reads.map { ($0.property, $0.isRequired) }
-				}
-			}
-			guard !otherReads.isEmpty else { return false }
-			func byLabelReadOtherwise<Fact>(_ facts: [Fact], _ label: (Fact) -> String) -> [String: [Fact]] {
-				Dictionary(grouping: facts.filter { otherReads[label($0)] != nil }, by: label)
-			}
-			let fieldsByLabel = byLabelReadOtherwise(fields, \.property.label)
-			let hiddenByLabel = byLabelReadOtherwise(declarationsHiddenByFields, \.property.label)
-			let uncarriedByLabel = byLabelReadOtherwise(uncarriedDeclarations, \.property.label)
-			return otherReads.contains { label, reads in
-				let fields = fieldsByLabel[label] ?? []
-				return reads.contains { property, isRequired in
-					guard !fields.contains(where: { $0.provides(property) }) else { return false }
-					return isRequired && fields.contains { $0.holdsOnlyOptionally(property) }
-						|| declarationHiddenByField(providing: property, fields: fields, hidden: hiddenByLabel[label] ?? [], uncarried: uncarriedByLabel[label] ?? []) != nil
-						|| fields.first?.originOfParameter(unableToTake: property, onlyIfAvailable: !isRequired) != nil
-				}
-			}
-		}
-		return refuses(fields: fields, hidden: declarationsHiddenByFields, uncarried: uncarriedDeclarations)
-			|| factsOfOtherWays.contains { refuses(fields: $0.fields, hidden: $0.declarationsHiddenByFields, uncarried: $0.uncarriedDeclarations) }
-			|| waysFromOtherRoot.contains { $0.refusesFill(readsOfLabel: readsOfLabel) }
 	}
 
 	/// Whether `property`, which a type in a fill's tree receives, is the one the fill builds, or its instance.

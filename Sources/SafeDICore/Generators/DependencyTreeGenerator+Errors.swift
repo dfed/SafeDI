@@ -33,9 +33,6 @@ extension DependencyTreeGenerator {
 		/// Reported at each receive in a fill's tree, or each repeat of a property on a seam's path in it, that the fill
 		/// cannot give inline's value, with a note at the declaration inline would read. See `FillFinding`.
 		case fillFindings([FillFinding])
-		/// Errors whose advice, followed alone, leaves places `nil`, with what the last of them says of those
-		/// (`DependencyTreeGenerator.namingPlacesLeftNilByAdvice(of:)`).
-		case errorsLeavingPlacesNil([DependencyTreeGeneratorError], advice: String)
 		/// Reported at each `@Instantiated` declaration in the tree of a seam whose module SafeDI does not know that no
 		/// production declaration fulfills. See `HoleInSeamOfUnnamedModule`.
 		case holesInSeamsOfUnnamedModule([HoleInSeamOfUnnamedModule])
@@ -128,14 +125,6 @@ extension DependencyTreeGenerator {
 		/// Errors that validations independent of one another found – those of different roots, for example – each
 		/// reported as it would be alone, in source order. See `reportingAll(of:)`.
 		case independentErrors([DependencyTreeGeneratorError])
-
-		/// `diagnostics`, whose last error also says `advice`.
-		private static func sourceDiagnostics(_ diagnostics: [SourceDiagnostic], whoseLastErrorAlsoSays advice: String) -> [SourceDiagnostic] {
-			let lastError = diagnostics.lastIndex { $0.severity == .error }
-			return diagnostics.enumerated().map { index, diagnostic in
-				index == lastError ? SourceDiagnostic(severity: diagnostic.severity, location: diagnostic.location, message: "\(diagnostic.message) \(advice)") : diagnostic
-			}
-		}
 
 		/// An error reporting every one of `errors`, or `nil` when there are none. The errors are reported in source
 		/// order, so neither which are reported nor their order depends on the order of the validations that found
@@ -336,8 +325,6 @@ extension DependencyTreeGenerator {
 				holes
 					.map(\.sourceDiagnostic)
 					.sorted(by: SourceDiagnostic.precedesInSourceOrder)
-			case let .errorsLeavingPlacesNil(errors, advice):
-				Self.sourceDiagnostics(errors.flatMap(\.sourceDiagnostics), whoseLastErrorAlsoSays: advice)
 			case let .fillFindings(fillFindings):
 				FillFinding.inSourceOrder(fillFindings)
 					.flatMap(\.sourceDiagnostics)

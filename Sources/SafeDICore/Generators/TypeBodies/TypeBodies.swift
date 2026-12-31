@@ -483,7 +483,7 @@ struct TypeBodies: Sendable {
 		/// The place the call fills at each site, and what fills it. A case finds its fill by its site, never by how its enum
 		/// is spelled: a library's file can name one level a carrier where it lists the place, and not where it lists the enum.
 		let fillsBySite: [SeamSignature.Hole.Site: (declaration: Int, hole: SeamSignature.Hole)]
-		/// The hole types whose places the call's module fills, or gives `nil` (`SeamCall.reasonsLeftNil`).
+		/// The hole types whose places the call's module fills.
 		let filledHoleTypes: Set<SeamSignature.HoleType>
 		/// The hole types some fill of which leads to an open place of the library whose own tree makes the call.
 		let holeTypesLeadingToOpenPlaces: Set<SeamSignature.HoleType>
@@ -1497,15 +1497,14 @@ struct TypeBodies: Sendable {
 
 	/// Whether `enumCase` is a place that nothing fills though the module holds a type for it: the member would hand the
 	/// library `nil`, which is right only at a place the call holds and that no declaration the module reaches fulfills. Where
-	/// a type on the way to an only-if-available place is in a module this one doesn't list, SafeDI can't follow the way, so the
-	/// place stays empty and the app builds. A required place there is reported with the module to list
-	/// (`validateRootsFillEveryHole`). The work grows with the length of the way to each place nothing fills.
+	/// a type on the way to a place is in a module this one doesn't list, SafeDI can't follow the way: the place is reported with
+	/// the module to list (`validateRootsFillEveryHole`). The work grows with the length of the way to each place nothing fills.
 	private func isLeftUnfilled(_ enumCase: SeamSignature.ScopeEnum.Case, by call: SeamCall, places: CallPlaces, steps: inout Int) -> Bool {
 		guard !enumCase.placeSites.isEmpty, places.fill(of: enumCase) == nil else { return false }
 		let holes = enumCase.placeSites.compactMap { call.calledBuilders.holeBySite[$0] }
 		steps += holes.reduce(0) { $0 + 1 + $1.typesToOwner.count }
 		return holes.isEmpty || holes.contains { hole in
-			call.reasonsLeftNil[hole.fillCaseKey] == nil && DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { instantiables.declaration(of: $0) != nil }
+			DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { instantiables.declaration(of: $0) != nil }
 		}
 	}
 
@@ -1836,7 +1835,7 @@ struct TypeBodies: Sendable {
 			holes: calledBuilders.holes,
 			enumsByKey: calledBuilders.enumsByKey,
 			fillsBySite: fillsBySite,
-			filledHoleTypes: Set(fillsBySite.values.map(\.hole.holeType)).union(declarations.graph.nodes[declaration].scope.seamCall?.holeTypesLeftNil ?? []),
+			filledHoleTypes: Set(fillsBySite.values.map(\.hole.holeType)),
 			holeTypesLeadingToOpenPlaces: Set(fillsBySite.values.filter { waysToPlaces?.leadsToPlace[$0.declaration] == true }.map(\.hole.holeType)),
 			builtTypeByHoleType: builtTypeByHoleType,
 			casesInPlaceOrder: casesInPlaceOrder,

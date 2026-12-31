@@ -83,20 +83,9 @@ extension DependencyTreeGenerator {
 	/// generated signature equals its own initializer's (see `computeSeamRoots(foreignSeamRoots:)`), computed once per
 	/// run, before the inlined trees are validated: a module info this run lacks is then reported with its remedy, rather
 	/// than as the dependencies that module's declarations would have fulfilled.
-	/// - Parameter foreignSeamRootsReached: The signatures of the seams this module's trees reach, where those of every other
-	///   library type the module sees are asked for besides (`seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots:)`).
-	func computeForeignSeamRoots(besides foreignSeamRootsReached: [TypeDescription: ScopeGenerator.SeamRoot?]? = nil) async throws -> [TypeDescription: ScopeGenerator.SeamRoot?] {
+	func computeForeignSeamRoots() async throws -> [TypeDescription: ScopeGenerator.SeamRoot?] {
 		// Kept by the module that declares the seam: a module that doesn't see it can declare a type of its name.
-		var seamRootsByModuleName = storedSeamSignaturesByModuleName.mapValues { storedSignatures in
-			storedSignatures.reduce(into: [TypeDescription: ScopeGenerator.SeamRoot?]()) { seamRoots, stored in
-				seamRoots[stored.seamType] = .some(stored.signature.map { ScopeGenerator.SeamRoot(signature: $0) })
-			}
-		}
-		for (seamType, seamRoot) in foreignSeamRootsReached ?? [:] {
-			if let moduleName = seams.foreignSeams[seamType]?.declaringModule.moduleName {
-				seamRootsByModuleName[moduleName, default: [:]][seamType] = .some(seamRoot)
-			}
-		}
+		var seamRootsByModuleName = [String: [TypeDescription: ScopeGenerator.SeamRoot?]]()
 		func seamRoots(of seams: [TypeDescription: SeamResolution.ForeignSeam]) -> [TypeDescription: ScopeGenerator.SeamRoot?] {
 			seams.reduce(into: [:]) { seamRoots, seam in
 				if let moduleName = seam.value.declaringModule.moduleName, let seamRoot = seamRootsByModuleName[moduleName]?[seam.key] {
@@ -131,16 +120,11 @@ extension DependencyTreeGenerator {
 			let reachedModuleNames = Set(typesReached.compactMap { instantiables[$0].flatMap { foreignSeams[$0.concreteInstantiable]?.declaringModule.moduleName } }).subtracting([moduleName].compactMap(\.self))
 			return foreignModulesByName.filter { reachedModuleNames.contains($0.moduleName) }.sorted { $0.moduleName < $1.moduleName }
 		}
-		// A module is computed whole, so one whose every seam has a root here is done.
-		var computedModules = Set(foreignModulesByName.filter { module in module.seams.allSatisfy { seamRootsByModuleName[module.moduleName]?[$0.type] != nil } }.map(\.moduleName))
+		var computedModules = Set<String>()
 		// The types that each module's roots and library types reach among the declarations it sees, listed on its first visit.
 		var typesReachedByModuleName = [String: Set<TypeDescription>]()
 		var visibleDeclarationsByModuleName = [String: SeamResolution.VisibleDeclarations]()
-		// The modules whose library types left a place `nil`, with what was settled so: whether they may is known once every
-		// library type they see has its signature.
-		var computationsLeavingPlaceNil = [String: SeamSignatureComputation]()
-		let rootsOfReach = foreignSeamRootsReached == nil ? reachableTypeDescriptions : Set(seams.foreignSeams.keys)
-		var modulesToCompute = Array(foreignModules(amongTypesReached: Self.typesReachable(fromRoots: rootsOfReach, in: typeDescriptionToFulfillingInstantiableMap), in: typeDescriptionToFulfillingInstantiableMap, seenBy: nil).filter { !computedModules.contains($0.moduleName) }.reversed())
+		var modulesToCompute = Array(foreignModules(amongTypesReached: reachableTypeDescriptions, in: typeDescriptionToFulfillingInstantiableMap, seenBy: nil).reversed())
 		// The stored signatures of the modules this module's trees reach are decoded side by side, each once, before the
 		// loop reads them: decoding is most of reading a module info file, and the loop runs one module at a time.
 		let modulesWithStoredSignatures = modulesToCompute.compactMap { module in
@@ -156,13 +140,6 @@ extension DependencyTreeGenerator {
 			),
 			uniquingKeysWith: { first, _ in first },
 		)
-		func settle(_ module: ReachedForeignModule, as computation: SeamSignatureComputation) {
-			computedModules.insert(module.moduleName)
-			errors += computation.errors
-			for (seamType, seamRoot) in computation.seamRoots where !computation.failedSeams.contains(seamType) {
-				seamRootsByModuleName[module.moduleName, default: [:]][seamType] = .some(seamRoot)
-			}
-		}
 		while let module = modulesToCompute.last {
 			guard !computedModules.contains(module.moduleName) else {
 				modulesToCompute.removeLast()
@@ -220,16 +197,6 @@ extension DependencyTreeGenerator {
 			}
 			let seenSeams = seams.resolution(seenByModuleNamed: module.moduleName)
 			let seenSeamRoots = seamRoots(of: seenSeams.foreignSeams)
-			let isSettledWithoutPlacesLeftNil: Bool
-			if let computation = computationsLeavingPlaceNil[module.moduleName] {
-				isSettledWithoutPlacesLeftNil = Self.leavesNoPlaceNil(calling: seenSeamRoots.values)
-				if !isSettledWithoutPlacesLeftNil {
-					settle(module, as: computation)
-					continue
-				}
-			} else {
-				isSettledWithoutPlacesLeftNil = false
-			}
 			// A module info a build wrote holds seams that module's own run validated from the declarations it saw,
 			// which this run reads the same way; one from a run that failed, or that was given other declarations,
 			// can hold a tree this run cannot build, which is reported with the other seam errors.
@@ -240,7 +207,6 @@ extension DependencyTreeGenerator {
 				in: visible.instantiables,
 				plainTypeDeclarations: visible.plainTypeDeclarations,
 				fixedSignatures: seenSeamRoots.compactMapValues(\.self),
-				leavesNoPlaceNil: isSettledWithoutPlacesLeftNil,
 				callerModule: moduleSeam.declaringModule,
 				seams: seenSeams,
 				// Another module's own run checks its constructions; whether that check reports a call is not known
@@ -258,13 +224,10 @@ extension DependencyTreeGenerator {
 				},
 				internerSpace: internerSpace,
 			)
-			if computation.leavesPlaceNil {
-				computationsLeavingPlaceNil[module.moduleName] = computation
-				modulesToCompute.append(contentsOf: foreignModules(amongTypesReached: Self.typesReachable(fromRoots: Set(seenSeams.foreignSeams.keys), in: visible.instantiables), in: visible.instantiables, seenBy: module.moduleName)
-					.filter { !computedModules.contains($0.moduleName) && computationsLeavingPlaceNil[$0.moduleName] == nil }
-					.reversed())
-			} else {
-				settle(module, as: computation)
+			computedModules.insert(module.moduleName)
+			errors += computation.errors
+			for (seamType, seamRoot) in computation.seamRoots where !computation.failedSeams.contains(seamType) {
+				seamRootsByModuleName[module.moduleName, default: [:]][seamType] = .some(seamRoot)
 			}
 		}
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
@@ -276,13 +239,12 @@ extension DependencyTreeGenerator {
 	/// The signature of each seam this module generates or calls, by concrete type, or `nil` for a seam whose
 	/// generated signature would equal its own initializer's – one with no `@Instantiated` or aliased dependency and
 	/// no pass-through – which is built with that initializer wherever a tree reaches it, as any other type is, and
-	/// whose file holds no code. With them, the places that the seams of a component left `nil` to settle
-	/// (`settleLoop`), which every call of the module gives `nil`. Computed once per run, from the signatures of the foreign seams, `foreignSeamRoots`, and
+	/// whose file holds no code. Computed once per run, from the signatures of the foreign seams, `foreignSeamRoots`, and
 	/// over the proof of every type's access the public mock context reads too, `ownAccessProof`.
-	private func computeSeamRoots(construction: SignatureConstruction, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], ownAccessProof: OwnAccessProof) async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], placesLeftNil: PlacesLeftNilByType) {
+	private func computeSeamRoots(construction: SignatureConstruction, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], ownAccessProof: OwnAccessProof) async throws -> [TypeDescription: ScopeGenerator.SeamRoot?] {
 		var seamRoots = foreignSeamRoots
 		GenerationLayerObservation.record(.seamSignatures(ofModule: seams.currentModule.moduleName, inCallersView: false), inRunOf: seams.currentModule.moduleName)
-		var ownComputation = try await Self.seamSignatures(
+		let ownComputation = try await Self.seamSignatures(
 			forSeams: generatedSeamTypes,
 			construction: construction,
 			in: typeDescriptionToFulfillingInstantiableMap,
@@ -295,25 +257,6 @@ extension DependencyTreeGenerator {
 			internerSpace: internerSpace,
 			builtInlineSeamComment: { [seams] in Self.builtInlineSeamComment(for: $0, seams: seams) },
 		)
-		// Whether the module sees a library type that lets no place stay `nil` is asked only once one did.
-		var leavesNoPlaceNil = false
-		if ownComputation.leavesPlaceNil, let proof = ownComputation.proof, try await seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: foreignSeamRoots) {
-			leavesNoPlaceNil = true
-			ownComputation = try await Self.seamSignatures(
-				forSeams: generatedSeamTypes,
-				construction: construction,
-				in: typeDescriptionToFulfillingInstantiableMap,
-				plainTypeDeclarations: plainTypeDeclarations,
-				fixedSignatures: seamRoots.compactMapValues(\.self),
-				leavesNoPlaceNil: true,
-				callerModule: seams.currentModule,
-				seams: seams,
-				checkingModule: emittingModuleToCheck,
-				proof: { proof },
-				internerSpace: internerSpace,
-				builtInlineSeamComment: { [seams] in Self.builtInlineSeamComment(for: $0, seams: seams) },
-			)
-		}
 		var errors = ownComputation.errors
 		// Each generated seam is computed again over the declarations its callers see, when those differ from this
 		// run's (under the target graph, a directory the configuration adds). A seam whose call shape – what a call depends on, and the guard hashes: each parameter's label, type,
@@ -334,7 +277,6 @@ extension DependencyTreeGenerator {
 				in: callersVisibleInstantiables,
 				plainTypeDeclarations: seams.callersVisiblePlainTypeDeclarations,
 				fixedSignatures: seamRoots.compactMapValues(\.self),
-				leavesNoPlaceNil: leavesNoPlaceNil,
 				callerModule: seams.currentModule,
 				seams: seams,
 				checkingModule: emittingModuleToCheck,
@@ -387,7 +329,7 @@ extension DependencyTreeGenerator {
 		for (seamType, seamRoot) in ownComputation.seamRoots {
 			seamRoots[seamType] = seamRoot
 		}
-		return (seamRoots, Self.reasonsLeftNil(ofPlaces: ownComputation.placesLeftNil))
+		return seamRoots
 	}
 
 	/// The parameters of `ownSignature` a seam's callers would not pass as this run declares them: those
@@ -523,12 +465,11 @@ extension DependencyTreeGenerator {
 		ownAccessProof: OwnAccessProof,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace], callsLeavingPlacesNil: [SeamCall], errorOfPlacesLeftNil: DependencyTreeGeneratorError?) {
-		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(construction: .ownSeams(validationPassed), foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
-		let (world, hasRefusedFills, errorOfPlacesLeftNil) = try await seamWorldLeavingRefusedPlacesNil(of: seamRoots, foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
-		let judgements = hasRefusedFills ? fillJudgements(in: world) : [FillFindingsFromFacts.Recorded?](repeating: nil, count: world.roots.count)
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace]) {
+		let seamRoots = try await computeSeamRoots(construction: .ownSeams(validationPassed), foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
+		let world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, typeFacts: &typeFacts)
+		let judgements = fillJudgements(in: world)
 		let (generatedSeams, rootScopesToGenerate, rootTypes, roots, placeWays) = (world.generatedSeams, world.rootScopesToGenerate, world.rootTypes, world.roots, world.placeWays)
-		// Made once the places left `nil` are known, since only the code written reads them.
 		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
@@ -565,9 +506,9 @@ extension DependencyTreeGenerator {
 		}
 		// A fill that is an error already names the same place where a `@Sendable` function builds the round.
 		if refused.isEmpty {
-			unreachableOpenPlaces += try await filledPlacesEmptyInLaterRounds(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
+			unreachableOpenPlaces += try await filledPlacesEmptyInLaterRounds(in: world, foreignSeamRoots: foreignSeamRoots)
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces, world.callsLeavingPlacesNil, errorOfPlacesLeftNil)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces)
 	}
 
 	/// Of `reachableTypes`, those that spell a seam of another module whose signature takes a builder, sorted: one look-up for
@@ -580,48 +521,6 @@ extension DependencyTreeGenerator {
 		return reachableTypes.filter { type in
 			typeDescriptionToFulfillingInstantiableMap[type].map { seamsTakingABuilder.contains($0.concreteInstantiable) } ?? false
 		}.sorted()
-	}
-
-	/// Why each call of a library type hands `nil` at a case that a type of the module would fill, by the type called and the
-	/// case (`SeamCall.reasonsLeftNil`).
-	private typealias PlacesLeftNilByType = [TypeDescription: [String: String]]
-
-	/// `places`, which the module's library types left `nil` to settle, with what the generated code says of each.
-	private static func reasonsLeftNil(ofPlaces places: [PlaceOfCallLeftNil]) -> PlacesLeftNilByType {
-		var reasonsLeftNil = PlacesLeftNilByType()
-		for place in places {
-			reasonsLeftNil[place.calledType, default: [:]][place.fillCaseKey] = "`\(place.fulfillingType.asSource)` leads back to a library type whose own places, once filled, read a value that isn’t handed to it here."
-		}
-		return reasonsLeftNil
-	}
-
-	/// Whether a module that sees the library types of `seamRoots`, its own among them, leaves no place `nil` where filling it is
-	/// an error: the module of one of them has a required place beneath a fulfiller’s own level or a loop that SafeDI 2.4.6 refused
-	/// (`PlacesLeftNil`).
-	private static func leavesNoPlaceNil(calling seamRoots: some Sequence<ScopeGenerator.SeamRoot?>) -> Bool {
-		seamRoots.contains { $0?.signature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel == true }
-	}
-
-	/// `leavesNoPlaceNil(calling:)` of every library type of another module that this one sees, those that no tree of the module
-	/// reaches included: SafeDI 2.4.6 gave the required place `nil`, so no build that holds such a library compiled, whether or
-	/// not a tree calls it, and none relies on a place left `nil` here. Also `true` where the generator only asks which errors
-	/// stand behind such places (`AdviceTrial.reportingPlacesLeftNil`).
-	private func seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Bool {
-		if adviceTrial == .reportingPlacesLeftNil {
-			true
-		} else {
-			try await Self.leavesNoPlaceNil(calling: computeForeignSeamRoots(besides: foreignSeamRoots).values)
-		}
-	}
-
-	/// Whether no place of `world` stays `nil` where filling it is an error: SafeDI 2.4.6 built no app with this module, for one of
-	/// its own fills (`ValuesNeverHandedBefore`), a loop of library types (`LoopsRefusedBefore`) or a library type that it sees.
-	private func leavesNoPlaceNil(in world: SeamWorld, calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Bool {
-		if ValuesNeverHandedBefore.areRequired(byFillsIn: world.scopes.compactMap { type, scope in type == scope.instantiable.concreteInstantiable ? scope : nil }) || holdsLoopRefusedBefore(world, calling: seamRoots) {
-			true
-		} else {
-			try await seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: foreignSeamRoots)
-		}
 	}
 
 	/// The roots and library types of a module, with what the judge of their fills and their bodies are made from.
@@ -639,172 +538,12 @@ extension DependencyTreeGenerator {
 		let roots: [RootToWrite]
 		/// The ways to the places of the library types called.
 		let placeWays: SeamPlaceWays
-		/// Each scope that the bodies are made from, a library type's as its call, under every type it fulfills.
-		let scopes: [TypeDescription: Scope]
-
-		/// The calls that hand a place `nil` though a type of the module would fill it, in the order of the types called.
-		var callsLeavingPlacesNil: [SeamCall] {
-			scopes
-				.filter { type, scope in type == scope.instantiable.concreteInstantiable && scope.seamCall?.reasonsLeftNil.isEmpty == false }
-				.sorted { $0.key < $1.key }
-				.compactMap(\.value.seamCall)
-		}
 	}
 
-	/// The places that the calls of library types hand `nil`, since filling them is one of the errors `refusedFills` holds or leads
-	/// to one: those built only if available that SafeDI 2.4.6 never asked for, and gave `nil` in an app it built (`PlacesLeftNil`). Each
-	/// is named by the type called, so another library type's place of the same type is filled.
-	///
-	/// Deliberate gap (item 143 of the 2.4.8 list): one module builds an outer place that stays `nil` here for an inner one, and
-	/// can hand the inner one its value.
-	private func placesLeftNil(for refusedFills: FillFindingsFromFacts.Recorded, in scopes: [TypeDescription: Scope], of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> PlacesLeftNilByType {
-		guard scopes.values.contains(where: { $0.seamCall?.leavesNoPlaceNil == false }) else { return [:] }
-		let ways = WaysThroughScopes(scopes.keys.sortedBySpelling().compactMap { type in
-			scopes[type].flatMap { type == $0.instantiable.concreteInstantiable ? $0 : nil }
-		})
-		func step(ofFillOf hole: SeamSignature.Hole) -> Int? {
-			ways.stepByPlace[hole.passedUpRoute.first?.declaringType ?? hole.scopeSeamType]?[hole.fillCaseKey]
-		}
-		// A place whose fill loses a value that each round makes anew stays an error, whatever else is wrong with its fill: `nil` would
-		// drop it from every round without a word, and the message names the one line that brings the value there.
-		var stepsThatStayErrors = Set<Int>()
-		for finding in refusedFills.findings where finding.losesValueOfRoundBehindSendableBuilder {
-			let filledPlaces = finding.filledPlaces
-			GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
-			stepsThatStayErrors.formUnion(filledPlaces.compactMap { step(ofFillOf: $0.hole) })
-		}
-		// Each fill that is an error, by its step, with its findings.
-		var refused = [Int]()
-		var findingsByRefusedStep = [Int: [(finding: DependencyTreeGeneratorError.FillFinding, place: DependencyTreeGeneratorError.FillFinding.FilledPlace)]]()
-		for finding in refusedFills.findings {
-			let filledPlaces = finding.filledPlaces
-			GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
-			for place in filledPlaces {
-				if let step = step(ofFillOf: place.hole), !stepsThatStayErrors.contains(step) {
-					if findingsByRefusedStep[step] == nil {
-						refused.append(step)
-					}
-					findingsByRefusedStep[step, default: []].append((finding, place))
-				}
-			}
-		}
-		// What each called library type's tree receives, in the order of `labelsReceived(beneath:)`.
-		var labelsReceivedByType = [TypeDescription: [String]]()
-		var messageByRefusedStep = [Int: String]()
-		func message(ofRefusedStep step: Int) -> String? {
-			if let message = messageByRefusedStep[step] {
-				return message
-			} else {
-				guard let findings = findingsByRefusedStep[step], var named = findings.first else { return nil }
-				// A call lists the values that only types beneath the library type receive by label, so of several that it passes on
-				// the comment names the one that the library's tree receives first.
-				if let type = named.finding.receive?.type, seamRoots[type] != nil {
-					let findingsByLabel = Dictionary(findings.compactMap { named in
-						named.finding.receive.flatMap { $0.type == type ? ($0.label, named) : nil }
-					}, uniquingKeysWith: { first, _ in first })
-					if findingsByLabel.count > 1 {
-						let labelsReceived = labelsReceivedByType[type] ?? labelsReceived(beneath: type)
-						labelsReceivedByType[type] = labelsReceived
-						named = labelsReceived.lazy.compactMap { findingsByLabel[$0] }.first ?? named
-					}
-				}
-				let message = named.finding.message(naming: named.place)
-				messageByRefusedStep[step] = message
-				return message
-			}
-		}
-		var placesLeftNil = PlacesLeftNilByType()
-		for (step, refusedStep) in ways.stepsLeftNil(for: refused, calling: seamRoots) {
-			if let (calledType, hole) = ways.steps[step].place, let message = message(ofRefusedStep: refusedStep) {
-				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = step == refusedStep ? message : "what fulfills it leads to a place that nothing can fill. \(message)"
-			}
-		}
-		return placesLeftNil
-	}
-
-	/// Whether the trees of the module's roots and library types hold a loop that SafeDI 2.4.6 refused (`LoopsRefusedBefore`).
-	private func holdsLoopRefusedBefore(_ world: SeamWorld, calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> Bool {
-		LoopsRefusedBefore.areHeld(
-			byTreesOf: world.rootTypes.compactMap { typeDescriptionToFulfillingInstantiableMap[$0] },
-			in: typeDescriptionToFulfillingInstantiableMap,
-			calling: seamRoots,
-		)
-	}
-
-	/// The labels that the types of `libraryType`'s tree receive, in the order in which a walk of the tree first meets them: each
-	/// type's in declaration order, before those of the types it builds.
-	private func labelsReceived(beneath libraryType: TypeDescription) -> [String] {
-		var labels = [String]()
-		var visitedTypes = Set<TypeDescription>()
-		var typesToVisit = [libraryType]
-		while let type = typesToVisit.popLast() {
-			guard visitedTypes.insert(type).inserted, let dependencies = typeDescriptionToFulfillingInstantiableMap[type]?.dependencies else { continue }
-			GenerationWork.record(1 + dependencies.count, by: .findingPlacesLeftNil)
-			for dependency in dependencies {
-				switch dependency.source {
-				case .received:
-					labels.append(dependency.property.label)
-				case let .aliased(fulfillingProperty, _, _):
-					labels.append(fulfillingProperty.label)
-				case .instantiated, .forwarded:
-					continue
-				}
-			}
-			typesToVisit += dependencies.filter(\.isInstantiated).map(\.asInstantiatedType).reversed()
-		}
-		return labels
-	}
-
-	/// The module's roots and library types, whose calls hand `nil` at `placesLeftNilToSettle` and at each place whose fill is an
-	/// error that SafeDI 2.4.6 left `nil` (`placesLeftNil(for:in:of:)`), and whether a fill of theirs can be an error. The trial
-	/// of an error’s advice also gets what the fills of those places are refused for (`DependencyTrees.errorOfPlacesLeftNil`).
-	private func seamWorldLeavingRefusedPlacesNil(
-		of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
-		foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
-		unreadTypeComment: UnreadTypeComment?,
-		leavingNil placesLeftNilToSettle: PlacesLeftNilByType,
-		typeFacts: inout TypeFactsModuleSet,
-	) async throws -> (world: SeamWorld, hasRefusedFills: Bool, errorOfPlacesLeftNil: DependencyTreeGeneratorError?) {
-		var world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
-		// Asked only once a place is about to stay `nil`, since it reads library types that no tree of the module reaches.
-		var leavesNoPlaceNil = false
-		if world.scopes.values.contains(where: { $0.seamCall?.reasonsLeftNil.isEmpty == false }), try await self.leavesNoPlaceNil(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots) {
-			leavesNoPlaceNil = true
-			world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavesNoPlaceNil: true, leavingNil: [:], typeFacts: &typeFacts)
-		}
-		let (refusedAtFirst, readsFillsMadeAgain) = refusedFills(in: world, readsFillsMadeAgain: true)
-		guard let refusedAtFirst else { return (world, false, nil) }
-		// A fill that is an error only for what a fill made again inside it reads leaves no place `nil`: the app would lose the
-		// place without a word, or an error that another fill has.
-		let refusedOtherwise = readsFillsMadeAgain ? refusedFills(in: world, readsFillsMadeAgain: false).recorded : refusedAtFirst
-		let placesRefused = if let refusedFills = refusedOtherwise {
-			placesLeftNil(for: refusedFills, in: world.scopes, of: seamRoots)
-		} else {
-			PlacesLeftNilByType()
-		}
-		if !placesRefused.isEmpty, !leavesNoPlaceNil {
-			leavesNoPlaceNil = try await self.leavesNoPlaceNil(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
-		}
-		var errorOfPlacesLeftNil: DependencyTreeGeneratorError?
-		if !placesRefused.isEmpty, !leavesNoPlaceNil {
-			// The world still holds every fill, unless a library type of the module left a place `nil` as it was settled.
-			if adviceTrial != nil, placesLeftNilToSettle.isEmpty {
-				errorOfPlacesLeftNil = .fillFindings(Self.fillFindings(of: fillJudgements(in: world).compactMap { $0.map(FillFindingsSource.facts) }, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks))
-			}
-			// Judged again with those places left out, a run reports only what stays an error. No further place can come to
-			// be refused, since each fill left is judged as it was.
-			let placesLeftNil = placesLeftNilToSettle.merging(placesRefused) { toSettle, refused in toSettle.merging(refused) { reason, _ in reason } }
-			world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNil, typeFacts: &typeFacts)
-		}
-		return (world, true, errorOfPlacesLeftNil)
-	}
-
-	/// The module's roots and library types, whose calls hand `nil` at `placesLeftNil`.
+	/// The module's roots and library types.
 	private func seamWorld(
 		of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 		unreadTypeComment: UnreadTypeComment?,
-		leavesNoPlaceNil knownToLeaveNoPlaceNil: Bool = false,
-		leavingNil placesLeftNil: PlacesLeftNilByType,
 		typeFacts: inout TypeFactsModuleSet,
 	) throws -> SeamWorld {
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
@@ -816,8 +555,6 @@ extension DependencyTreeGenerator {
 			reachableTypeDescriptions: Self.typesBuilt(beneath: validatedRootInstantiables, calling: seamRoots, within: reachableTypeDescriptions, in: typeDescriptionToFulfillingInstantiableMap),
 			seamRoots: seamRoots,
 			placeWays: placeWays,
-			leavesNoPlaceNil: knownToLeaveNoPlaceNil || Self.leavesNoPlaceNil(calling: seamRoots.values),
-			leavingNil: placesLeftNil,
 		)
 		// A root that calls a seam whose builder it cannot fill is reported before any tree is generated.
 		try Self.validateRootsFillEveryHole(
@@ -871,15 +608,7 @@ extension DependencyTreeGenerator {
 			rootTypes: rootTypes,
 			roots: roots,
 			placeWays: placeWays,
-			scopes: seamScopeMap,
 		)
-	}
-
-	/// The fills of `world` that are errors, each with one reason, or `nil` where none is, with or without those that are errors
-	/// only for what a fill made again inside them reads, and whether any fill was judged for that.
-	private func refusedFills(in world: SeamWorld, readsFillsMadeAgain: Bool) -> (recorded: FillFindingsFromFacts.Recorded?, readsFillsMadeAgain: Bool) {
-		let (refusedFills, readsFillsMadeAgain) = FillFindingsFromFacts.refusedFills(ofRoots: world.declarations.roots.map(DeclarationID.init), in: world.declarations.fillJudgeWorld, readsFillsMadeAgain: readsFillsMadeAgain, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
-		return (FillFindingsFromFacts.Recorded.namingShortestWays(in: [refusedFills], readFrom: world.placeWays).compactMap(\.self).first, readsFillsMadeAgain)
 	}
 
 	/// The findings of the fills of each root of `world`, or `nil` for a root without findings.
@@ -925,10 +654,8 @@ extension DependencyTreeGenerator {
 	/// module does (`holeTypesEmptyInLaterRounds(ofModule:declaring:seeing:calling:)`): once for each module, and only where the
 	/// library type reaches a dependency loop.
 	///
-	/// SafeDI 2.4.6 left the same `nil`, so an app that it built stays as it is: only one that it never built is refused
-	/// (`leavesNoPlaceNil(in:calling:foreignSeamRoots:)`). That is asked first, so for an app that it built no library's
-	/// declarations are resolved again.
-	private func filledPlacesEmptyInLaterRounds(in world: SeamWorld, calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> [DependencyTreeGeneratorError.UnreachableOpenPlace] {
+	/// SafeDI 2.4.6 left the same `nil` without a word.
+	private func filledPlacesEmptyInLaterRounds(in world: SeamWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> [DependencyTreeGeneratorError.UnreachableOpenPlace] {
 		// The library types that hold each place, with the first type that fills it: the one that declares it and each on the way
 		// up to this module's call.
 		var fills = [(library: TypeDescription, hole: SeamSignature.Hole, location: Dependency.DeclarationLocation?)]()
@@ -946,10 +673,7 @@ extension DependencyTreeGenerator {
 			// A module's seams are read from one declaration of each, so every map that holds one holds the same.
 			foreignSeams.merge(declarations.seams) { first, _ in first }
 		}
-		// Asked only where a loop may be met, since it reads library types that no tree of the module reaches.
-		guard Self.mayReachLoop(fromRoots: Set(fills.map(\.library)), in: typeDescriptionToFulfillingInstantiableMap),
-		      try await leavesNoPlaceNil(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
-		else { return [] }
+		guard Self.mayReachLoop(fromRoots: Set(fills.map(\.library)), in: typeDescriptionToFulfillingInstantiableMap) else { return [] }
 		var holeTypesByLibrary = foreignSeamRoots.compactMapValues { $0?.signature.holeTypesEmptyInLaterRounds.map(Set.init) }
 		var modulesAsked = Set<String>()
 		var places = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
@@ -1038,9 +762,9 @@ extension DependencyTreeGenerator {
 		} else {
 			try await computeForeignSeamRoots()
 		}
-		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(construction: .foreignModule(typesReached: Self.typesReachable(fromRoots: Set(generatedSeamTypes), in: typeDescriptionToFulfillingInstantiableMap)), foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof())
+		let seamRoots = try await computeSeamRoots(construction: .foreignModule(typesReached: Self.typesReachable(fromRoots: Set(generatedSeamTypes), in: typeDescriptionToFulfillingInstantiableMap)), foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof())
 		var typeFacts = TypeFactsModuleSet()
-		let world = try await seamWorldLeavingRefusedPlacesNil(of: seamRoots, foreignSeamRoots: foreignSeamRoots, unreadTypeComment: nil, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts).world
+		let world = try seamWorld(of: seamRoots, unreadTypeComment: nil, typeFacts: &typeFacts)
 		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
 		return bodies.holeTypesEmptyInLaterRounds
 	}
@@ -1163,7 +887,6 @@ extension DependencyTreeGenerator {
 		in instantiables: [TypeDescription: Instantiable],
 		plainTypeDeclarations: [PlainTypeDeclaration],
 		fixedSignatures: [TypeDescription: ScopeGenerator.SeamRoot],
-		leavesNoPlaceNil knownToLeaveNoPlaceNil: Bool = false,
 		callerModule: ModuleIdentity,
 		seams: SeamResolution,
 		checkingModule: EmittingModule?,
@@ -1173,7 +896,7 @@ extension DependencyTreeGenerator {
 		isolation _: isolated (any Actor)? = #isolation,
 	) async throws -> SeamSignatureComputation {
 		let seamInstantiables = seamTypes.sorted().compactMap { instantiables[$0] }.filter(\.generatesDependencyTree)
-		guard !seamInstantiables.isEmpty else { return SeamSignatureComputation(seamRoots: [:], errors: [], failedSeams: [], placesLeftNil: [], leavesPlaceNil: false, proof: nil) }
+		guard !seamInstantiables.isEmpty else { return SeamSignatureComputation(seamRoots: [:], errors: [], failedSeams: [], proof: nil) }
 		// One proof of every type's access over `instantiables`, which every seam of the computation reads, made only when
 		// the computation has a seam.
 		let proof = makeProof()
@@ -1196,7 +919,6 @@ extension DependencyTreeGenerator {
 				builtInlineSeamComment: builtInlineSeamComment,
 				placeWays: nil,
 				selfContainedTypes: selfContainedTypes,
-				leavesNoPlaceNil: false,
 				callsMade: &callsMade,
 			)
 		}
@@ -1311,13 +1033,8 @@ extension DependencyTreeGenerator {
 				reachedSeamTypes: reachedSeamTypes,
 			))
 		}
-		// The library types that these reach. What the module sees besides is read only where a place would stay `nil`, by the
-		// caller of this function (`knownToLeaveNoPlaceNil`).
-		let calledFixedSignatures: [ScopeGenerator.SeamRoot?] = Set(plans.flatMap(\.reachedSeamTypes)).map { fixedSignatures[$0] }
-		let leavesNoPlaceNil = knownToLeaveNoPlaceNil || Self.leavesNoPlaceNil(calling: calledFixedSignatures)
 		let context = SeamComponentContext(
 			construction: construction,
-			leavesNoPlaceNil: leavesNoPlaceNil,
 			instantiables: instantiables,
 			selfContainedTypes: selfContainedTypes,
 			ownSeamTypes: ownSeamTypes,
@@ -1344,9 +1061,6 @@ extension DependencyTreeGenerator {
 		// Made only when a level runs on more than one task: each task freezes its passes in an ID space of its own.
 		var base: FrozenScopeMap.Base?
 		var settledComponents = [Int: SettledSeamComponent]()
-		// The places that the levels before left `nil` to settle, by the type called: a component that would fill one too reads
-		// the final signatures alone, which don't tell that the place is `nil`.
-		var placesLeftNil = [TypeDescription: [PlaceOfCallLeftNil]]()
 		// Every level holds a component: one is in a level after the first only for a component it reaches in the level
 		// before. A component's computation throws only an error no pass reports, which no input is known to reach (every
 		// error a pass meets is a `SourceLocatedError`, which the pass reports); the level's earliest such component in
@@ -1369,13 +1083,7 @@ extension DependencyTreeGenerator {
 					GenerationWork.record(fulfillers.count, by: .findingFulfillersOfPlaces)
 					return fulfillers.contains { plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
 				}
-				// The component can spell what fills a place as any type it fulfills. Looked for by its own name alone, a place was
-				// missing here and came back from whichever other component the same task settled with it (`settle(together:)`), so
-				// what the initializer asks for followed the number of tasks.
-				let placesReachedLeftNil = placesLeftNil.isEmpty ? [] : plan.reachedSeamTypes.flatMap { placesLeftNil[$0] ?? [] }.filter { place in
-					instantiables[place.fulfillingType].map { !plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) } == true
-				}
-				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills, placesLeftNil: placesReachedLeftNil)
+				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills)
 			}
 			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share, where the
 			// components have enough to go through for each task (`stepsPerTask`): they read the shared scopes and records and
@@ -1403,9 +1111,6 @@ extension DependencyTreeGenerator {
 			}
 			for (input, settled) in zip(inputs, settledInputs) {
 				settledComponents[input.plan.index] = settled
-				for place in settled.placesLeftNil {
-					placesLeftNil[place.calledType, default: []].append(place)
-				}
 				for (seamType, seamRoot) in settled.seamRoots {
 					seamRoots[seamType] = seamRoot
 					knownSeamRoots[seamType] = .some(seamRoot)
@@ -1423,36 +1128,7 @@ extension DependencyTreeGenerator {
 		for (seamType, seamRoot) in zip(seamTypesInOrder, markedSeamRoots) {
 			seamRoots[seamType] = seamRoot
 		}
-		let hasRequiredPlaceBeneathFulfillersLevel = leavesNoPlaceNil
-			|| markedSeamRoots.contains { $0?.signature.hasRequiredPlaceBeneathFulfillersLevel == true }
-			|| LoopsRefusedBefore.areHeld(byTreesOf: seamInstantiables, in: instantiables, calling: fixedSignatures.mapValues(\.self).merging(seamRoots) { _, own in own })
-		if hasRequiredPlaceBeneathFulfillersLevel, !leavesNoPlaceNil, (markedSeamRoots + calledFixedSignatures).contains(where: { $0?.signature.hasPlaceThatCanStayNil == true }) {
-			// Only a settled signature tells that a library type passes up a required place beneath a fulfiller’s own level. The
-			// others may have been settled with places left `nil`, so all are settled once more without: twice at most, and only in
-			// a module that has such a place and none of whose dependencies does.
-			return try await seamSignatures(
-				forSeams: seamTypes,
-				construction: construction,
-				in: instantiables,
-				plainTypeDeclarations: plainTypeDeclarations,
-				fixedSignatures: fixedSignatures,
-				leavesNoPlaceNil: true,
-				callerModule: callerModule,
-				seams: seams,
-				checkingModule: checkingModule,
-				proof: { proof },
-				internerSpace: internerSpace,
-				builtInlineSeamComment: builtInlineSeamComment,
-			)
-		}
-		if hasRequiredPlaceBeneathFulfillersLevel {
-			for case let (seamType, seamRoot?) in seamRoots {
-				var signature = seamRoot.signature
-				signature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel = true
-				seamRoots[seamType] = seamRoot.with(signature: signature)
-			}
-		}
-		return SeamSignatureComputation(seamRoots: seamRoots, errors: errors, failedSeams: failedSeams, placesLeftNil: placesLeftNil.keys.sorted().flatMap { placesLeftNil[$0] ?? [] }, leavesPlaceNil: !hasRequiredPlaceBeneathFulfillersLevel && settledComponents.values.contains(where: \.leavesPlaceNil), proof: proof)
+		return SeamSignatureComputation(seamRoots: seamRoots, errors: errors, failedSeams: failedSeams, proof: proof)
 	}
 
 	/// One strongly connected component of a module's seams, as `seamSignatures` plans its computation.
@@ -1478,8 +1154,6 @@ extension DependencyTreeGenerator {
 		/// Whether the component calls a library type with a place whose fulfilling type its own trees don't reach, so that it
 		/// passes the place on. Beside a component that reaches the type it would fill it, so it settles alone.
 		let passesOnWhatAnotherFills: Bool
-		/// The places that the levels before left `nil` to settle and that the component would fill.
-		let placesLeftNil: [PlaceOfCallLeftNil]
 		/// What the component's passes go through: the types its trees reach, and the places of the library types they call. No
 		/// step takes less than one of either, and a component that reaches a hundred types counts as much as fifty that
 		/// reach two each.
@@ -1491,8 +1165,6 @@ extension DependencyTreeGenerator {
 	/// What every component of one computation reads alike.
 	private struct SeamComponentContext: Sendable {
 		let construction: SignatureConstruction
-		/// Whether no place stays `nil` where filling it is an error (`SeamCall.leavesNoPlaceNil`).
-		let leavesNoPlaceNil: Bool
 		let instantiables: [TypeDescription: Instantiable]
 		/// The types whose trees no pass reads (`selfContainedTypes(in:)`).
 		let selfContainedTypes: Set<TypeDescription>
@@ -1516,14 +1188,6 @@ extension DependencyTreeGenerator {
 		let seamRoots: [(TypeDescription, ScopeGenerator.SeamRoot?)]
 		let errors: [DependencyTreeGeneratorError]
 		let failedSeams: Set<TypeDescription>
-		/// The places of a loop that stay `nil` though what the loop settled to doesn't tell so (`settleLoop`).
-		let placesLeftNil: [PlaceOfCallLeftNil]
-		/// The places beside those that the last pass found to stay `nil`, each once.
-		let placesFoundNil: [PlaceOfCallLeftNil]
-		/// Whether a call of the seams’ trees gives a place `nil` that a type fulfills.
-		let leavesPlaceNil: Bool
-		/// Whether the last pass changed a seam's signature.
-		let changedInitializers: Bool
 	}
 
 	/// What one task of a level settled, in its components' order.
@@ -1581,71 +1245,16 @@ extension DependencyTreeGenerator {
 
 	/// Settles a component of seams that call one another.
 	///
-	/// A place stays `nil` where its fill is an error, and then nothing asks for what the fill reads. But what a fill reads can
-	/// be what makes another fill of the loop an error, and what it asked for can go on asking for itself round the loop. So
-	/// the component is never settled while places come and go. It is settled as if every fill were made, which finds each
-	/// place whose fill can be an error, and then with those places `nil` from the first pass on, which finds the fills that are
-	/// errors whatever the others ask for. `FillsRefusedInTurn` works out what follows from these for the rest, and settling
-	/// checks it. Where it isn’t right, the first step is repeated with the places `nil` that are errors in any case and finds
-	/// fewer, until both agree. A place that is still in doubt then stays `nil`, as SafeDI 2.4.6 left it: its fill is an error only
-	/// while another one in doubt is made. Each step only adds parameters, so what it finds depends on no order.
-	///
 	/// A seam with an error keeps the signature it had, so where the seams are read one at a time, which of them have an error
 	/// depends on which was read first. A loop with an error is therefore settled again, each pass reading its seams from what
 	/// the pass before found, but only those that read something which changed in it.
 	private static func settleLoop(_ input: SeamComponentInput, context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> SettledSeamComponent {
-		let settled = try settleLoop(input, readingSeamsTogether: false, context: context, baseFrozenScopeMap: baseFrozenScopeMap)
+		let settled = try settle(together: [input], isLoop: true, readsSeamsOneByOne: true, context: context, baseFrozenScopeMap: baseFrozenScopeMap)[0]
 		return if settled.errors.isEmpty {
 			settled
 		} else {
-			try settleLoop(input, readingSeamsTogether: true, context: context, baseFrozenScopeMap: baseFrozenScopeMap)
+			try settle(together: [input], isLoop: true, context: context, baseFrozenScopeMap: baseFrozenScopeMap)[0]
 		}
-	}
-
-	private static func settleLoop(_ input: SeamComponentInput, readingSeamsTogether: Bool, context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> SettledSeamComponent {
-		func settle(makingRefusedFills: Bool, startingFrom settledBefore: SettledSeamComponent? = nil, leavingNil placesLeftNil: [PlaceOfCallLeftNil] = []) throws -> SettledSeamComponent {
-			try Self.settle(together: [input], isLoop: true, readsSeamsOneByOne: !readingSeamsTogether && settledBefore == nil, makingRefusedFills: makingRefusedFills, startingFrom: settledBefore, leavingNil: placesLeftNil, context: context, baseFrozenScopeMap: baseFrozenScopeMap)[0]
-		}
-		let settledWithEveryFill = try settle(makingRefusedFills: true)
-		func placesInDoubt(leavingNil refusedPlaces: [PlaceOfCallLeftNil]) throws -> [PlaceOfCallLeftNil] {
-			guard !refusedPlaces.isEmpty else { return settledWithEveryFill.placesFoundNil }
-			return refusedPlaces + (try settle(makingRefusedFills: true, leavingNil: refusedPlaces)).placesFoundNil
-		}
-		var places = settledWithEveryFill.placesFoundNil
-		guard !places.isEmpty else { return settledWithEveryFill }
-		var settled = try settle(makingRefusedFills: false, leavingNil: places)
-		var confirmed = try settle(makingRefusedFills: false, startingFrom: settled)
-		if confirmed.changedInitializers {
-			let placesLeft = FillsRefusedInTurn(
-				placesInDoubt: places,
-				refusedPlaces: confirmed.placesFoundNil,
-				seamRoots: input.knownSeamRoots.merging(settledWithEveryFill.seamRoots) { _, settled in settled },
-				loopTypes: input.plan.seams,
-				instantiables: context.instantiables,
-				fulfillingType: { Self.fulfillingInstantiable(of: $0, in: context.instantiables)?.concreteInstantiable },
-			).placesThatStayNil
-			if placesLeft.count < places.count {
-				let settledInTurn = try settle(makingRefusedFills: false, leavingNil: placesLeft)
-				let confirmedInTurn = try settle(makingRefusedFills: false, startingFrom: settledInTurn)
-				guard confirmedInTurn.changedInitializers else { return confirmedInTurn }
-				guard try !Self.arePlacesTheSame(placesInDoubt(leavingNil: confirmedInTurn.placesFoundNil), placesLeft) else { return settledInTurn }
-			}
-		}
-		while confirmed.changedInitializers {
-			let placesFound = try placesInDoubt(leavingNil: confirmed.placesFoundNil)
-			guard placesFound.count < places.count else { return settled }
-			places = placesFound
-			settled = try settle(makingRefusedFills: false, leavingNil: places)
-			confirmed = try settle(makingRefusedFills: false, startingFrom: settled)
-		}
-		return confirmed
-	}
-
-	private static func arePlacesTheSame(_ first: [PlaceOfCallLeftNil], _ second: [PlaceOfCallLeftNil]) -> Bool {
-		func fillCaseKeysByCalledType(_ places: [PlaceOfCallLeftNil]) -> [TypeDescription: Set<String>] {
-			Dictionary(grouping: places, by: \.calledType).mapValues { Set($0.map(\.fillCaseKey)) }
-		}
-		return fillCaseKeysByCalledType(first) == fillCaseKeysByCalledType(second)
 	}
 
 	/// A component as the passes of its group settle it.
@@ -1671,7 +1280,6 @@ extension DependencyTreeGenerator {
 		/// How often what callers copy from a signature had changed before it.
 		let changesBefore: Int
 		let error: DependencyTreeGeneratorError?
-		let placesLeftNil: [PlaceOfCallLeftNil]
 
 		/// Whether nothing that it read has changed since, so that another reading would find the same.
 		func isCurrent(after changes: [TypeDescription: Int]) -> Bool {
@@ -1707,10 +1315,7 @@ extension DependencyTreeGenerator {
 	///   - isLoop: Whether `inputs` is one component whose seams call one another (`settleLoop`).
 	///   - readsSeamsOneByOne: Whether a pass reads each seam of that component after those it calls, from what it found of them, and
 	///     not from what the pass before found.
-	///   - makingRefusedFills: Whether what a fill reads that is an error is asked for too, though its place stays `nil`.
-	///   - settledBefore: What was settled before, from which every seam is read once more.
-	///   - placesLeftNil: The places that stay `nil` whether or not their fills are errors.
-	private static func settle(together inputs: [SeamComponentInput], isLoop: Bool = false, readsSeamsOneByOne: Bool = false, makingRefusedFills: Bool = false, startingFrom settledBefore: SettledSeamComponent? = nil, leavingNil placesLeftNil: [PlaceOfCallLeftNil] = [], context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> [SettledSeamComponent] {
+	private static func settle(together inputs: [SeamComponentInput], isLoop: Bool = false, readsSeamsOneByOne: Bool = false, context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> [SettledSeamComponent] {
 		var knownSeamRoots = [TypeDescription: ScopeGenerator.SeamRoot?]()
 		var ownScopeEnums = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
 		for input in inputs {
@@ -1718,14 +1323,7 @@ extension DependencyTreeGenerator {
 			knownSeamRoots.merge(input.knownSeamRoots) { first, _ in first }
 			ownScopeEnums.merge(input.ownScopeEnums) { first, _ in first }
 		}
-		for (seamType, seamRoot) in settledBefore?.seamRoots ?? [] {
-			knownSeamRoots[seamType] = .some(seamRoot)
-			for scopeEnum in seamRoot.map(Self.ownScopeEnums(of:)) ?? [] {
-				ownScopeEnums[scopeEnum.key] = scopeEnum
-			}
-		}
-		// A component settles in a fixed point in which every input to `seamRoot` only grows, since the places that stay
-		// `nil` are the same in every pass (`settleLoop`): a tree built with more parameters in scope receives no less from
+		// A component settles in a fixed point in which every input to `seamRoot` only grows: a tree built with more parameters in scope receives no less from
 		// outside it, each label's form only strengthens (`X?` received only if available, then a required `X?`, `X`, a
 		// wrapper), a parameter that stops being received only if available never is again, and the receivers of each
 		// parameter only accumulate. Nothing else a pass finds feeds the next: an alias bound from a parameter that may be
@@ -1748,7 +1346,7 @@ extension DependencyTreeGenerator {
 		var components = inputs.map { input in
 			SettlingComponent(
 				plan: input.plan,
-				seamRoots: Dictionary(input.plan.seams.map { ($0.concreteInstantiable, input.knownSeamRoots[$0.concreteInstantiable] ?? nil) }, uniquingKeysWith: { first, _ in first }).merging(settledBefore?.seamRoots.map { ($0.0, $0.1) } ?? []) { _, settled in settled },
+				seamRoots: Dictionary(input.plan.seams.map { ($0.concreteInstantiable, input.knownSeamRoots[$0.concreteInstantiable] ?? nil) }, uniquingKeysWith: { first, _ in first }),
 				// A component of one seam that does not reach itself settles after its first pass: the pass that would
 				// confirm it reads nothing the first pass changed. In a test, the confirming pass runs anyway and must find
 				// the same signature (`SeamSignatureObservation.confirmsSkippedPasses`).
@@ -1763,21 +1361,15 @@ extension DependencyTreeGenerator {
 		// A reading of one library type calls all the others, of which only those read since have a new signature.
 		var callsMade = SeamCallsMade()
 		var pass = 0
-		let reasonsLeftNil = Self.reasonsLeftNil(ofPlaces: inputs.flatMap(\.placesLeftNil) + placesLeftNil)
-		// The places that the last pass left `nil` beside those, each once.
-		var placesLeftNilByLastPass = [PlaceOfCallLeftNil]()
-		// What a pass finds to stay `nil` stays so in the passes after it, since the places only grow.
-		var leavesPlaceNil = !reasonsLeftNil.isEmpty
 		// What each library type of a loop was last read from.
 		var lastReadings = [TypeDescription: LibraryTypeReading]()
 		// The change at which anything that callers copy from each library type’s signature changed last, in the order of all
 		// changes.
 		var changes = [TypeDescription: Int]()
 		var changeCount = 0
-		// Each library type of a loop is read alone, and again only once something that it read has changed.
-		let readsEachSeamAlone = isLoop && settledBefore == nil
-		// What the trees of such a component can build.
-		let typesOfComponent = readsEachSeamAlone ? Set(components[0].plan.reachableTypeDescriptions.compactMap { productionInstantiable(fulfilling: $0, in: context.instantiables)?.concreteInstantiable }) : []
+		// Each library type of a loop is read alone, and again only once something that it read has changed. What the trees of
+		// such a component can build.
+		let typesOfComponent = isLoop ? Set(components[0].plan.reachableTypeDescriptions.compactMap { productionInstantiable(fulfilling: $0, in: context.instantiables)?.concreteInstantiable }) : []
 		while true {
 			for index in components.indices where !components[index].isSettled && pass == Self.seamSignatureComputationLimit(forComponentOf: components[index].plan.component.count) {
 				// A component holds at least one seam, so the first by location exists.
@@ -1797,27 +1389,12 @@ extension DependencyTreeGenerator {
 				components[index].skipsConfirmingPass = false
 			}
 			// Seams that call one another are read one at a time, each after those it calls, so that a pass takes what a seam asks
-			// for all the way round their loop, not one call further. Each such component settles alone (`groups(of:context:)`). The
-			// pass after `settledBefore` reads all of them from what was settled, as every pass of a loop with an error reads them
-			// from what the pass before found, so that the answer depends on no order.
-			let seamsReadTogether: [[(component: Int, seam: Instantiable)]] = if readsEachSeamAlone {
+			// for all the way round their loop, not one call further. Each such component settles alone (`groups(of:context:)`). Every
+			// pass of a loop with an error reads them from what the pass before found, so that the answer depends on no order.
+			let seamsReadTogether: [[(component: Int, seam: Instantiable)]] = if isLoop {
 				(readsSeamsOneByOne ? components[0].plan.seamsCalledFirst : components[0].plan.seams).map { [(0, $0)] }
 			} else {
 				[componentsOfPass.flatMap { index in components[index].plan.seams.map { (component: index, seam: $0) } }]
-			}
-			placesLeftNilByLastPass = []
-			var positionsInLastPass = [TypeDescription: [String: Int]]()
-			func addPlacesLeftNil(_ places: [PlaceOfCallLeftNil]) {
-				for place in places where reasonsLeftNil[place.calledType]?[place.fillCaseKey] == nil {
-					if let position = positionsInLastPass[place.calledType]?[place.fillCaseKey] {
-						// One fill serves every call’s place of a case, and reads each label that one of them doesn’t hand it.
-						let labelsOfOtherCalls = placesLeftNilByLastPass[position].labelsNotHanded
-						placesLeftNilByLastPass[position].labelsNotHanded = place.labelsNotHanded.flatMap { labelsOfOtherCalls?.union($0) }
-					} else {
-						positionsInLastPass[place.calledType, default: [:]][place.fillCaseKey] = placesLeftNilByLastPass.count
-						placesLeftNilByLastPass.append(place)
-					}
-				}
 			}
 			// What was read and isn’t handed to the seams read next yet, with the types of which callers copy something else.
 			var seamsFound = [(component: Int, seam: Instantiable)]()
@@ -1847,29 +1424,26 @@ extension DependencyTreeGenerator {
 				seamsFound = []
 			}
 			for seamsRead in seamsReadTogether {
-				if readsEachSeamAlone, let lastReading = lastReadings[seamsRead[0].seam.concreteInstantiable], lastReading.isCurrent(after: changes) {
+				if isLoop, let lastReading = lastReadings[seamsRead[0].seam.concreteInstantiable], lastReading.isCurrent(after: changes) {
 					// It would be found again as it was, with the same error.
 					if let error = lastReading.error {
 						passErrors[0, default: [:]][seamsRead[0].seam.concreteInstantiable] = error
 					}
-					addPlacesLeftNil(lastReading.placesLeftNil)
 					continue
 				}
-				let typesBuilt = readsEachSeamAlone ? Self.typesBuilt(beneath: seamsRead[0].seam, calling: knownSeamRoots, among: typesOfComponent, leavingOutTreesOf: context.selfContainedTypes, in: context.instantiables) : []
+				let typesBuilt = isLoop ? Self.typesBuilt(beneath: seamsRead[0].seam, calling: knownSeamRoots, among: typesOfComponent, leavingOutTreesOf: context.selfContainedTypes, in: context.instantiables) : []
 				let changesBefore = changeCount
-				let typesRead = readsEachSeamAlone
+				let typesRead = isLoop
 					? typesBuilt.union([seamsRead[0].seam.concreteInstantiable])
 					: componentsOfPass.dropFirst().reduce(into: components[componentsOfPass[0]].plan.reachableTypeDescriptions) { $0.formUnion(components[$1].plan.reachableTypeDescriptions) }
 				if isLoop {
 					GenerationWork.record(typesRead.count, by: .readingTypesOfLoopsOfLibraryTypes)
 				}
-				let (readings, placesLeftNilByPass, leavesPlacesThatLeadToRequiredOnesNil) = Self.seamReadings(
+				let readings = Self.seamReadings(
 					of: seamsRead,
 					reaching: typesRead,
 					knownSeamRoots: knownSeamRoots,
 					ownScopeEnums: ownScopeEnums,
-					leavingNil: reasonsLeftNil,
-					makingRefusedFills: makingRefusedFills,
 					context: context,
 					baseFrozenScopeMap: baseFrozenScopeMap,
 					recordFacts: &passRecordFacts,
@@ -1906,18 +1480,15 @@ extension DependencyTreeGenerator {
 						passErrors[index, default: [:]][seamType] = .sourceLocated(error)
 					}
 				}
-				addPlacesLeftNil(placesLeftNilByPass)
-				leavesPlaceNil = leavesPlaceNil || leavesPlacesThatLeadToRequiredOnesNil || !placesLeftNilByPass.isEmpty
 				if isLoop {
 					GenerationWork.record(readings.count, by: .settlingLoopsOfLibraryTypes)
 				}
-				if readsEachSeamAlone {
+				if isLoop {
 					let seamType = seamsRead[0].seam.concreteInstantiable
 					lastReadings[seamType] = LibraryTypeReading(
 						librariesRead: Self.librariesRead(byBuilding: typesBuilt, calling: knownSeamRoots, in: context.instantiables),
 						changesBefore: changesBefore,
 						error: passErrors[0]?[seamType],
-						placesLeftNil: placesLeftNilByPass,
 					)
 				}
 				seamsFound += seamsRead
@@ -1927,9 +1498,6 @@ extension DependencyTreeGenerator {
 				}
 			}
 			handOnWhatWasFound()
-			if settledBefore != nil {
-				components[0].isSettled = true
-			}
 			for index in componentsOfPass {
 				let errorsBySeam = passErrors[index] ?? [:]
 				let errors = errorsBySeam.isEmpty ? [] : components[index].plan.seams.compactMap { errorsBySeam[$0.concreteInstantiable] }
@@ -1966,10 +1534,6 @@ extension DependencyTreeGenerator {
 				seamRoots: component.plan.seams.map { ($0.concreteInstantiable, component.seamRoots[$0.concreteInstantiable] ?? nil) },
 				errors: component.errorsOfLastPass,
 				failedSeams: component.failedSeamsOfLastPass,
-				placesLeftNil: placesLeftNil,
-				placesFoundNil: placesLeftNilByLastPass,
-				leavesPlaceNil: leavesPlaceNil,
-				changedInitializers: component.changed,
 			)
 		}
 	}
@@ -2019,21 +1583,17 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Reads the signature of each of `seams`, which one pass reads from the signatures `knownSeamRoots` holds, in the order
-	/// given: each step for every seam before the next step. With them, the places that the seams' trees leave `nil` because
-	/// filling them is an error, beside those of `placesLeftNil`, and whether they leave places `nil` whose fills lead to required
-	/// ones.
+	/// given: each step for every seam before the next step.
 	private static func seamReadings(
 		of seams: [(component: Int, seam: Instantiable)],
 		reaching reachableTypeDescriptions: Set<TypeDescription>,
 		knownSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 		ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum],
-		leavingNil placesLeftNil: PlacesLeftNilByType,
-		makingRefusedFills: Bool,
 		context: SeamComponentContext,
 		baseFrozenScopeMap: FrozenScopeMap,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 		callsMade: inout SeamCallsMade,
-	) -> (readings: [SeamReading], placesLeftNil: [PlaceOfCallLeftNil], leavesPlacesThatLeadToRequiredOnesNil: Bool) {
+	) -> [SeamReading] {
 		recordFacts.removeAll()
 		let instantiables = context.instantiables
 		let declaredTypeNames = context.declaredTypeNames
@@ -2050,9 +1610,6 @@ extension DependencyTreeGenerator {
 			builtInlineSeamComment: context.builtInlineSeamComment,
 			placeWays: nil,
 			selfContainedTypes: context.selfContainedTypes,
-			leavesNoPlaceNil: context.leavesNoPlaceNil,
-			leavingNil: placesLeftNil,
-			makingRefusedFills: makingRefusedFills,
 			callsMade: &callsMade,
 		)
 		let scopeInstantiables = scopeMap.mapValues(\.instantiable)
@@ -2087,13 +1644,11 @@ extension DependencyTreeGenerator {
 		// One world holds the trees of the pass's seams side by side, so its tables are set up once for the pass: each tree has
 		// its own declarations, which no other seam's root reaches.
 		let undecided = readings.indices.filter { readings[$0].found == nil }
-		var placesLeftNilByWorld = [PlaceOfCallLeftNil]()
 		if !undecided.isEmpty {
 			let roots = undecided.enumerated().map { tree, index in
 				TypeFactsDeclaration(scope: readings[index].constructionScope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false).inTree(Int32(tree))
 			}
 			let world = TypeFactsGraph(roots: roots, forMockGeneration: false, hasRoot: true, recordFacts: &recordFacts)
-			placesLeftNilByWorld = world.placesLeftNil
 			let readsFromAbove = ReadsOfSubtrees(of: world)
 			for (tree, index) in undecided.enumerated() {
 				let view = SeamFactsView(world: world, tree: world.tree(ofRoot: tree))
@@ -2152,13 +1707,6 @@ extension DependencyTreeGenerator {
 			)
 			reading.siteWalk = siteWalk
 		}
-		// The places each call hands `nil` because their fill leads to a required one: no initializer takes a builder for them.
-		let placesLeadingToRequiredOnes = Set(scopeMap.values).flatMap { scope -> [PlaceLeftNil] in
-			guard let seamCall = scope.seamCall, !seamCall.reasonsLeftNil.isEmpty else { return [] }
-			return seamCall.holes.filter { seamCall.reasonsLeftNil[$0.fillCaseKey] != nil }.map {
-				PlaceLeftNil(ownerType: scope.instantiable.concreteInstantiable, property: $0.property, site: $0.site, holeTypeNamedBefore: nil, accessCause: nil)
-			}
-		}
 		// The builders that take them.
 		func shapeBuilders(of reading: inout SeamReading) {
 			guard let world = reading.world, var siteWalk = reading.siteWalk, let reads = reading.reads, let parameters = reading.parameters, !reading.holes.isEmpty else { return }
@@ -2176,12 +1724,12 @@ extension DependencyTreeGenerator {
 					holeTypesLeftNil: Set(placesLeftNil.compactMap(\.holeTypeNamedBefore)),
 				)
 			}
-			reading.shapedBuilders = shaped(leavingOut: placesLeadingToRequiredOnes)
+			reading.shapedBuilders = shaped(leavingOut: [])
 			if !reading.shapedBuilders.placesLeftNil.isEmpty {
 				// The seam's widest initializer can't take a builder for these, so they stay `nil`, as they were in SafeDI 2.4.6, and
 				// the builders are shaped again without them.
 				reading.placesLeftNil = reading.shapedBuilders.placesLeftNil
-				reading.shapedBuilders = shaped(leavingOut: placesLeadingToRequiredOnes + reading.placesLeftNil)
+				reading.shapedBuilders = shaped(leavingOut: reading.placesLeftNil)
 			}
 			reading.siteWalk = siteWalk
 		}
@@ -2241,7 +1789,7 @@ extension DependencyTreeGenerator {
 			seamRoot.propertiesStartingLast = reading.propertiesStartingLast
 			reading.found = .success(seamRoot)
 		}
-		return (readings, placesLeftNilByWorld, !placesLeadingToRequiredOnes.isEmpty)
+		return readings
 	}
 
 	/// Hands the overlay oracle (`ScopeTableObservation.overlayOracle`), where a test sets it, what the test compares by key:
@@ -2273,11 +1821,6 @@ extension DependencyTreeGenerator {
 		let seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]
 		let errors: [DependencyTreeGeneratorError]
 		let failedSeams: Set<TypeDescription>
-		/// The places that the seams' components left `nil` to settle, in type order.
-		let placesLeftNil: [PlaceOfCallLeftNil]
-		/// Whether a call of the seams’ trees gives a place `nil` that a type fulfills. A module that sees a library type of a
-		/// module with a required place beneath a fulfiller’s own level is then settled again without (`PlacesLeftNil`).
-		let leavesPlaceNil: Bool
 		/// The proof of every type's access the computation read, which says what a parameter's access depends on.
 		/// `nil` when the computation has no seam, which builds no proof.
 		let proof: TypeAccessProof?
@@ -2620,8 +2163,6 @@ extension DependencyTreeGenerator {
 		reachableTypeDescriptions: Set<TypeDescription>,
 		seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 		placeWays: SeamPlaceWays,
-		leavesNoPlaceNil: Bool,
-		leavingNil placesLeftNil: PlacesLeftNilByType,
 	) -> [TypeDescription: Scope] {
 		var callsMade = SeamCallsMade()
 		return Self.createSeamScopeMapping(
@@ -2634,8 +2175,6 @@ extension DependencyTreeGenerator {
 			checkingModule: emittingModuleToCheck,
 			builtInlineSeamComment: { self.builtInlineSeamComment(for: $0) },
 			placeWays: placeWays,
-			leavesNoPlaceNil: leavesNoPlaceNil,
-			leavingNil: placesLeftNil,
 			callsMade: &callsMade,
 		)
 	}
@@ -2679,8 +2218,6 @@ extension DependencyTreeGenerator {
 	///   - placeWays: The ways to the places the calls fill, where each call holds one place per case of the seam's enums
 	///     (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`), or `nil` where a call holds every place the seam's
 	///     signature lists.
-	///   - leavesNoPlaceNil: Whether no call leaves a place `nil` where filling it is an error (`SeamCall.leavesNoPlaceNil`).
-	///   - placesLeftNil: The places that each call hands `nil` though a type fulfills them.
 	///   - callsMade: The calls made before for the same caller, of seams whose signatures haven’t changed since.
 	private static func createSeamScopeMapping(
 		in instantiables: [TypeDescription: Instantiable],
@@ -2693,9 +2230,6 @@ extension DependencyTreeGenerator {
 		builtInlineSeamComment: (Instantiable) -> String?,
 		placeWays: SeamPlaceWays?,
 		selfContainedTypes: Set<TypeDescription> = [],
-		leavesNoPlaceNil: Bool,
-		leavingNil placesLeftNil: PlacesLeftNilByType = [:],
-		makingRefusedFills: Bool = false,
 		callsMade: inout SeamCallsMade,
 	) -> [TypeDescription: Scope] {
 		GenerationWork.record(reachableTypeDescriptions.count, by: .listingTypesBeneathLibraryTypes)
@@ -2736,7 +2270,7 @@ extension DependencyTreeGenerator {
 				// or a public mock; from outside that package the generated code does not compile (row 4b's B4.10b,
 				// M8.35b): a stated limit, never pinned.
 				let unreachableTierIsReported = reachedTier == nil && checkingModule != nil
-				var seamCall = callsMade.call(of: instantiable.concreteInstantiable) {
+				let seamCall = callsMade.call(of: instantiable.concreteInstantiable) {
 					let handed = signature.placesHandedToCallers(onePlacePerCase: placeWays != nil)
 					return SeamCall(
 						parameters: signature.parameters(ofTierAt: tier),
@@ -2757,9 +2291,6 @@ extension DependencyTreeGenerator {
 						callerPackageName: callerModule.packageName,
 					)
 				}
-				seamCall.reasonsLeftNil = placesLeftNil[instantiable.concreteInstantiable] ?? [:]
-				seamCall.leavesNoPlaceNil = leavesNoPlaceNil
-				seamCall.makesRefusedFills = makingRefusedFills
 				scope = Scope(instantiable: leafInstantiable, builtInlineSeamComment: builtInlineSeamComment(leafInstantiable), seamCall: seamCall)
 			} else {
 				scope = Scope(instantiable: instantiable, builtInlineSeamComment: builtInlineSeamComment(instantiable))
@@ -2776,8 +2307,7 @@ extension DependencyTreeGenerator {
 				// A call fills each builder with the type that fulfills the hole in these declarations, or, when none does,
 				// passes up the builder of the seam whose tree makes the call (a root's tree cannot: an error).
 				let fulfillments = seamCall.holes.map { hole -> (type: TypeDescription, scope: Scope)? in
-					guard seamCall.reasonsLeftNil[hole.fillCaseKey] == nil,
-					      let fulfillingInstantiable = Self.fulfillingInstantiable(of: hole, in: instantiables),
+					guard let fulfillingInstantiable = Self.fulfillingInstantiable(of: hole, in: instantiables),
 					      let fulfillingScope = typeDescriptionToScopeMap[fulfillingInstantiable.concreteInstantiable]
 					else { return nil }
 					return (fulfillingInstantiable.concreteInstantiable, fulfillingScope)
@@ -2794,9 +2324,6 @@ extension DependencyTreeGenerator {
 				Self.populatePropertiesToGenerate(of: scope, from: typeDescriptionToScopeMap, instantiables: instantiables, callerModule: callerModule)
 			}
 		}
-		if !leavesNoPlaceNil {
-			Self.leaveNilPlacesThatLeadToRequiredOnes(in: scopes, calling: seamRoots)
-		}
 		// Which labels each fill reads only if available, once every scope's tree is complete, for a place whose fields hold a
 		// `LazilyInstantiated`: a fill takes such a wrapper optionally where the caller hands it
 		// (`Scope.Fill.optionalLazilyInstantiatedLabels`). No other fill's parameters depend on it, so no other fill is walked.
@@ -2811,63 +2338,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return typeDescriptionToScopeMap
-	}
-
-	/// Leaves each place `nil` that is built only if available, that SafeDI 2.4.6 never asked for, and whose fill leads to a
-	/// required place that no type of the module fulfills (`PlacesLeftNil`). SafeDI 2.4.6 gave the outer place `nil`, so its
-	/// caller was never asked for the required one, and an app that can’t fill it was built. A place built only if available
-	/// needs none of this: a caller that can’t fill it hands `nil`. Nor does a module that leaves no place `nil`
-	/// (`SeamCall.leavesNoPlaceNil`): there the caller is asked for the required place, and an app that can’t fill it gets the
-	/// error.
-	///
-	/// Deliberate gap (items 143 and 149 of the 2.4.8 list): a caller that can fill the required place gets `nil` too, where one
-	/// module builds both.
-	private static func leaveNilPlacesThatLeadToRequiredOnes(in scopes: [Scope], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) {
-		let fillsPlaceBuiltOnlyIfAvailable = scopes.contains { scope in
-			scope.holeArguments.contains { argument in
-				if case let .fill(hole, _) = argument {
-					hole.builtType.isOptional
-				} else {
-					false
-				}
-			}
-		}
-		guard fillsPlaceBuiltOnlyIfAvailable else { return }
-		// Each required place with the scope that leads to it, and its `Hole` where that scope is a call.
-		var requiredPlaces = [(scope: Int, hole: SeamSignature.Hole?, ownerType: TypeDescription, property: Property)]()
-		for (index, scope) in scopes.enumerated() {
-			for case let .passUp(hole) in scope.holeArguments where !hole.builtType.isOptional {
-				requiredPlaces.append((index, hole, hole.ownerType, hole.property))
-			}
-			for case let .hole(property, _, _) in scope.propertiesToGenerate where !property.typeDescription.isOptional {
-				requiredPlaces.append((index, nil, scope.instantiable.concreteInstantiable, property))
-			}
-		}
-		GenerationWork.record(scopes.reduce(0) { $0 + $1.holeArguments.count + $1.propertiesToGenerate.count }, by: .findingPlacesLeftNil)
-		guard !requiredPlaces.isEmpty else { return }
-		var ways = WaysThroughScopes(scopes)
-		var requiredPlaceByStep = [Int: (ownerType: TypeDescription, property: Property)]()
-		for (scope, hole, ownerType, property) in requiredPlaces {
-			requiredPlaceByStep[ways.addStep(outOf: scope, passingUp: hole.map { (scopes[scope].instantiable.concreteInstantiable, $0) })] = (ownerType, property)
-		}
-		var scopesLeavingPlacesNil = Set<Int>()
-		for (step, requiredStep) in ways.stepsLeftNil(for: requiredPlaceByStep.keys.sorted(), calling: seamRoots) {
-			guard let (_, hole) = ways.steps[step].place, let requiredPlace = requiredPlaceByStep[requiredStep] else { continue }
-			let source = ways.steps[step].source
-			scopesLeavingPlacesNil.insert(source)
-			scopes[source].seamCall?.reasonsLeftNil[hole.fillCaseKey] = "what fulfills it leads to `\(requiredPlace.ownerType.asSource)`’s `\(requiredPlace.property.asSource)`, which no type SafeDI can see here fulfills."
-		}
-		for scope in scopesLeavingPlacesNil.map({ scopes[$0] }) {
-			let reasonsLeftNil = scope.seamCall?.reasonsLeftNil ?? [:]
-			scope.holeArguments = scope.holeArguments.map { argument in
-				if case let .fill(filled, _) = argument, reasonsLeftNil[filled.fillCaseKey] != nil {
-					.passUp(filled)
-				} else {
-					argument
-				}
-			}
-			GenerationWork.record(scope.holeArguments.count, by: .findingPlacesLeftNil)
-		}
 	}
 
 	/// Fills `scope.propertiesToGenerate` from `typeDescriptionToScopeMap`, as `createTypeDescriptionToScopeMapping`

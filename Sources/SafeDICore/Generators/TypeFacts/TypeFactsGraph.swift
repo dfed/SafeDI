@@ -264,9 +264,6 @@ struct TypeFactsGraph: Sendable {
 	private struct Fields: Sendable {
 		let cycleIDs: [CycleID]
 		let aliasHiddenColumnCount: Int
-		/// The places whose fills the world asks its caller nothing for, since filling them is an error or leads to one
-		/// (`PlacesLeftNil`).
-		let placesLeftNil: [PlaceOfCallLeftNil]
 		let readColumn: [Int32]
 		let readOffsets: [Int32]
 		let labelColumn: [Int32]
@@ -408,7 +405,6 @@ struct TypeFactsGraph: Sendable {
 			let ownEscapingTypeColumn = receiveColumns.ownEscapingTypeColumn
 			let ownEscapingTypeOffsets = receiveColumns.ownEscapingTypeOffsets
 			aliasHiddenColumnCount = receiveColumns.aliasHiddenColumnCount
-			placesLeftNil = receiveColumns.placesLeftNil
 
 			let moduleDeclarationIDs = ids.moduleDeclarationIDs(of: nodes)
 			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, carrierEdges: walk.carrierEdges, forMockGeneration: forMockGeneration, hasRoot: hasRoot, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
@@ -654,11 +650,6 @@ struct TypeFactsGraph: Sendable {
 	/// tests costs less than a hook threaded through `GenerationWork` for one number.
 	var aliasHiddenColumnCount: Int {
 		storage.fields.aliasHiddenColumnCount
-	}
-
-	/// The places left `nil` (`Fields.placesLeftNil`).
-	var placesLeftNil: [PlaceOfCallLeftNil] {
-		storage.fields.placesLeftNil
 	}
 
 	/// Each node's reads from above, in increasing read ID, one run per node at `readOffsets`: what `reads(of:)` slices.
@@ -3892,54 +3883,6 @@ struct FillsOfCall {
 			bindingIDsByEdge[edge] = bindingIDs
 		}
 		return bindingIDsByEdge
-	}
-
-	/// The positions of the edges of the fills that are errors, because their tree reads a label they are not handed
-	/// (`ScopeRecord.labelsNotHandedToFillBySite`). One fill serves every place of a case, so what holds for one of them holds
-	/// for all.
-	/// - Parameters:
-	///   - fillReads: Whether the tree of an edge's fill requires one of `labels` from above it, or reads one other than
-	///     `ownLabel` only if available that the ways which don't hand it bind for that read.
-	///   - readsAnotherForm: Whether the tree of an edge's fill reads a label in a form that the hole's field of it doesn't give
-	///     (`SeamSignature.Hole.refusesFill(readsOfLabel:)`).
-	func edgesOfRefusedFills(fillReads: (_ labels: SeamSignature.Hole.LabelsNotHanded, _ edge: Int32, _ ownLabel: String) -> Bool, readsAnotherForm: (_ edge: Int32, _ hole: SeamSignature.Hole) -> Bool) -> [Int32] {
-		guard !isPublicMockCall else { return [] }
-		let labelsNotHandedToFillBySite = scope.labelsNotHandedToFillBySite
-		var refusedCaseKeys = Set<String>()
-		for (edge, hole) in fillEdges {
-			// A fill that reads the place it builds only if available is handed `nil` for it, as inline, and is made.
-			if labelsNotHandedToFillBySite[hole.site].map({ fillReads($0, edge, hole.property.label) }) == true || readsAnotherForm(edge, hole) {
-				refusedCaseKeys.insert(hole.fillCaseKey)
-			}
-		}
-		return refusedCaseKeys.isEmpty ? [] : fillEdges.filter { refusedCaseKeys.contains($0.hole.fillCaseKey) }.map(\.edge)
-	}
-
-	/// Whether the call fills a place built only if available, so that one can stay `nil`.
-	var fillsPlaceBuiltOnlyIfAvailable: Bool {
-		!isPublicMockCall && scope.seamCall?.leavesNoPlaceNil != true && fillEdges.contains { $0.hole.builtType.isOptional }
-	}
-
-	/// The positions of the edges of the fills whose place can stay `nil` (`SeamSignature.SitesBefore.canStayNil(_:)`). Read only
-	/// where a fill is an error, so a world without one walks no level of the libraries it calls.
-	func edgesOfPlacesThatCanStayNil() -> [Int32] {
-		guard !isPublicMockCall, scope.seamCall?.leavesNoPlaceNil != true, let calledBuilders else { return [] }
-		let sites = SeamSignature.sitesBefore(ofPlacesReachedFrom: calledBuilders.builders, enumsByKey: calledBuilders.enumsByKey)
-		return fillEdges.filter { sites.canStayNil($0.hole) }.map(\.edge)
-	}
-
-	/// The places filled at `edges`, whose targets `builtType` names. `labelsNotHanded` finds which of the labels that the fill
-	/// of a hole isn’t handed its tree reads (`PlaceOfCallLeftNil.labelsNotHanded`).
-	func placesLeftNil(atEdges edges: Set<Int>, builtType: (_ edge: Int) -> TypeDescription, labelsNotHanded: (_ edge: Int32, _ hole: SeamSignature.Hole, _ labels: SeamSignature.Hole.LabelsNotHanded) -> Set<String>?) -> [PlaceOfCallLeftNil] {
-		let labelsNotHandedToFillBySite = scope.labelsNotHandedToFillBySite
-		return fillEdges.filter { edges.contains(Int($0.edge)) }.map { edge, hole in
-			PlaceOfCallLeftNil(
-				calledType: scope.instantiable.concreteInstantiable,
-				fillCaseKey: hole.fillCaseKey,
-				fulfillingType: builtType(Int(edge)),
-				labelsNotHanded: labelsNotHanded(edge, hole, labelsNotHandedToFillBySite[hole.site] ?? .init()),
-			)
-		}
 	}
 
 	/// The fields and labels that a call's fills bind their structs with, by the edge's position
