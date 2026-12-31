@@ -1868,6 +1868,23 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(work[2] - work[1] < 6 * (work[1] - work[0]), "\(work)")
 	}
 
+	/// The libraries as above, all of whose screens declare a `gate` and a `token` of their own. A mock tells each place beneath it
+	/// which of them the place lacks, and looks each up among those of its label once. Compared with one another, they took seventeen
+	/// times as many steps for twice the libraries.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksUpEachDeclarationOnce_whenEveryScreenBeneathAPlaceDeclaresItsLabel() async throws {
+		var steps = [Int]()
+		for libraryCount in [4, 8, 16] {
+			let count = GenerationWorkCount(of: [.comparingDeclarationsOfPresentingCalls])
+			try await GenerationWork.$observer.withValue(count.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.chainOfCircles(count: libraryCount, sharesLabels: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			steps.append(count.elementCount)
+		}
+		#expect(steps == [639, 5733, 47745])
+	}
+
 	/// The check that a file's record says what the plan does stops at the first place of which it says less, wherever it is: `Stand`
 	/// opens a row of four stalls, in a plain and in a `@Sendable` function, and the plan is one of a `Stand` whose first or last
 	/// stall makes a `lamp` more than the record knows of.
