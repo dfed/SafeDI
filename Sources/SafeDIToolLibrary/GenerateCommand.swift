@@ -279,7 +279,7 @@ public struct Generate: AsyncParsableCommand {
 		// would print the lines of a file that has changed since.
 		var locatorInputs: DiagnosticLocator.Inputs?
 		do {
-			var output = try await generateReadingStoredBlocksFirst(buildLog: buildLog, readsStoredBlocks: true, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
+			var output = try await generateReadingStoredBlocksFirst(buildLog: buildLog, readsStoredBlocks: ProcessInfo.processInfo.environment["SAFEDI_TRIAL"] == nil || ProcessInfo.processInfo.environment["SAFEDI_TRIAL_STEPS"] != nil, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
 			var locator = DiagnosticLocator(inputs: locatorInputs)
 			output.warnings = warningsMayBeReplayedFromCache ? output.warnings : locator.locating(output.warnings)
 			return output
@@ -306,7 +306,7 @@ public struct Generate: AsyncParsableCommand {
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
 		do {
-			var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: moduleProjectionsBesideModuleInfo, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
+			var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: readsStoredBlocks && moduleProjectionsBesideModuleInfo, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
 			output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
 			return output
 		} catch is ModuleProjectionInsufficiency {

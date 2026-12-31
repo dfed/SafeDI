@@ -40,9 +40,21 @@ extension SeamSiteWalk {
 			let call: DeclarationID
 			let route: [SeamSiteWalkStep]
 			var reused: [(fill: Int32, hole: SeamSignature.Hole?)]
+			/// Whether the route leads through a scope that the walk visited before, on another way.
+			var leadsThroughScopeVisitedBefore = false
+		}
+		// The scopes in the order the walk enters and leaves them, with what it meets there, for the ways that lead to one again.
+		enum MetOnWalk {
+			case scope(visit: Int, step: SeamSiteWalkStep?)
+			case endOfScope
+			/// A call that enters fills again, by its position in `reentries`.
+			case reentry(Int)
+			case scopeVisitedBefore(step: SeamSiteWalkStep, firstVisit: Int)
 		}
 		var calls = [MetCall]()
 		var reentries = [MetReentry]()
+		var met = [MetOnWalk.scope(visit: walk.visit, step: nil)]
+		var scopesVisitedAgain = Set<Int>()
 		// The walk hands the fills one call enters again one after another, then leaves the call.
 		var isAtLastReentry = false
 		while let event = walk.next() {
@@ -54,16 +66,120 @@ extension SeamSiteWalk {
 				if isAtLastReentry {
 					reentries[reentries.count - 1].reused.append((reusedFill, walk.reenteredHole))
 				} else {
+					met.append(.reentry(reentries.count))
 					reentries.append(MetReentry(call: call, route: walk.route, reused: [(reusedFill, walk.reenteredHole)]))
 				}
 				isAtLastReentry = true
+			case .enter:
+				met.append(.scope(visit: walk.visit, step: walk.route.last))
 			case .leave:
 				isAtLastReentry = false
-			case .place, .enter, .visitedBefore:
+				met.append(.endOfScope)
+			case let .visitedBefore(step, firstVisit):
+				met.append(.scopeVisitedBefore(step: step, firstVisit: firstVisit))
+				scopesVisitedAgain.insert(firstVisit)
+			case .place:
 				break
 			}
 		}
 		guard !calls.isEmpty else { return [] }
+
+		/// Whether `fill` is one of the call that `step` leaves.
+		func isFill(_ fill: Int32, ofCallLeftBy step: SeamSiteWalkStep) -> Bool {
+			let declaration = world.declaration(of: step.level.variant)
+			let edgeOffset = Int32(world.graph.edgeOffset(of: Int(declaration)))
+			return (edgeOffset..<edgeOffset + Int32(world.edgeFacts(from: declaration).count)).contains(world.fills[Int(fill)].edge)
+		}
+		/// Whether a `@Sendable` function that `step` opens, or that the fill it leads into is handed to, takes no value along.
+		func losesValues(_ step: SeamSiteWalkStep) -> Bool {
+			step.opensSendableFunction || step.isFill && walk.filledHole(ofEdge: step.level)?.property.propertyType.isSendable == true
+		}
+		/// A fill that a call beneath a scope enters again, and whether a `@Sendable` function stands between.
+		struct FillEnteredAgain: Hashable, Comparable {
+			let fill: Int32
+			let isBehindSendableFunction: Bool
+
+			static func < (first: FillEnteredAgain, second: FillEnteredAgain) -> Bool {
+				(first.fill, first.isBehindSendableFunction ? 1 : 0) < (second.fill, second.isBehindSendableFunction ? 1 : 0)
+			}
+		}
+		/// The first way found from a scope to a call that enters a fill again: the step to the scope beneath with its visit, or
+		/// `nil` where the scope is the call's own.
+		struct WayToReentry {
+			let beneath: (step: SeamSiteWalkStep, visit: Int, entered: FillEnteredAgain)?
+			let reentry: Int
+		}
+		/// The ways to a call that enters a fill again through a scope that the walk visited before. What such a way declares is
+		/// hidden from the fill too. One way from each scope that leads to a visited one is enough for each fill, on each side of a
+		/// `@Sendable` function: only the scopes above it are its own.
+		func reentriesThroughScopesVisitedBefore() -> [MetReentry] {
+			guard !scopesVisitedAgain.isEmpty, !reentries.isEmpty else { return [] }
+			var further = [MetReentry]()
+			// By visit of a scope at or beneath one that is visited again, the first way to a call that enters each fill around it
+			// again, by the declaration whose call the fill is of.
+			var waysToReentries = [Int: [DeclarationID: [FillEnteredAgain: WayToReentry]]]()
+			var fillsToldByVisit = [Int: Set<FillEnteredAgain>]()
+			var route = [SeamSiteWalkStep]()
+			var scopes = [(visit: Int, isVisitedAgain: Bool)]()
+			// How many fills on the route are of a call of each declaration.
+			var fillsOnRoute = [DeclarationID: Int]()
+			func add(_ way: WayToReentry, to entered: FillEnteredAgain, ofCallOf filled: DeclarationID, from scope: (visit: Int, isVisitedAgain: Bool)) {
+				if scope.isVisitedAgain, waysToReentries[scope.visit]?[filled]?[entered] == nil {
+					waysToReentries[scope.visit, default: [:]][filled, default: [:]][entered] = way
+				}
+			}
+			for metOnWalk in met {
+				switch metOnWalk {
+				case let .scope(visit, step):
+					scopes.append((visit, scopes.last?.isVisitedAgain == true || scopesVisitedAgain.contains(visit)))
+					guard let step else { continue }
+					route.append(step)
+					if step.isFill {
+						fillsOnRoute[world.declaration(of: step.level.variant), default: 0] += 1
+					}
+				case let .reentry(position):
+					guard let scope = scopes.last, scope.isVisitedAgain else { continue }
+					for (fill, _) in GenerationWork.taking(reentries[position].reused, by: .gatheringHiddenValuesOfFills) {
+						guard let step = route.last(where: { $0.isFill && isFill(fill, ofCallLeftBy: $0) }) else { continue }
+						add(WayToReentry(beneath: nil, reentry: position), to: FillEnteredAgain(fill: fill, isBehindSendableFunction: false), ofCallOf: world.declaration(of: step.level.variant), from: scope)
+					}
+				case .endOfScope:
+					guard let left = scopes.popLast(), let step = route.popLast(), let above = scopes.last else { continue }
+					let declaration = world.declaration(of: step.level.variant)
+					if step.isFill {
+						fillsOnRoute[declaration, default: 0] -= 1
+					}
+					guard above.isVisitedAgain, let ways = waysToReentries[left.visit] else { continue }
+					let losesValues = losesValues(step)
+					for (filled, waysToFills) in ways where !(step.isFill && filled == declaration) {
+						for (entered, way) in GenerationWork.taking(waysToFills, by: .gatheringHiddenValuesOfFills).sorted(by: { $0.key < $1.key }) {
+							add(WayToReentry(beneath: (step, left.visit, entered), reentry: way.reentry), to: FillEnteredAgain(fill: entered.fill, isBehindSendableFunction: entered.isBehindSendableFunction || losesValues), ofCallOf: filled, from: above)
+						}
+					}
+				case let .scopeVisitedBefore(step, firstVisit):
+					guard let above = scopes.last, let ways = waysToReentries[firstVisit] else { continue }
+					let losesValues = losesValues(step)
+					for (filled, waysToFills) in ways.sorted(by: { $0.key < $1.key }) where fillsOnRoute[filled, default: 0] > 0 {
+						for (entered, way) in GenerationWork.taking(waysToFills, by: .gatheringHiddenValuesOfFills).sorted(by: { $0.key < $1.key }) {
+							let enteredFromAbove = FillEnteredAgain(fill: entered.fill, isBehindSendableFunction: entered.isBehindSendableFunction || losesValues)
+							add(WayToReentry(beneath: (step, firstVisit, entered), reentry: way.reentry), to: enteredFromAbove, ofCallOf: filled, from: above)
+							guard fillsToldByVisit[above.visit, default: []].insert(enteredFromAbove).inserted else { continue }
+							var routeToCall = route + [step]
+							var next = way.beneath
+							while let beneath = next {
+								routeToCall.append(beneath.step)
+								next = waysToReentries[beneath.visit]?[filled]?[beneath.entered]?.beneath
+							}
+							GenerationWork.record(routeToCall.count, by: .gatheringHiddenValuesOfFills)
+							let reentry = reentries[way.reentry]
+							further.append(MetReentry(call: reentry.call, route: routeToCall, reused: reentry.reused.filter { $0.fill == entered.fill }, leadsThroughScopeVisitedBefore: true))
+						}
+					}
+				}
+			}
+			return further
+		}
+		reentries += reentriesThroughScopesVisitedBefore()
 
 		/// The target node of the edge `level` names.
 		func target(of level: SeamPlacesLevelID) -> TypeFactsDeclaration {
@@ -220,49 +336,63 @@ extension SeamSiteWalk {
 		/// it leaves the fulfiller. `nil` where the walk knows no hole of a fill.
 		func typeDeclarations(along route: ArraySlice<SeamSiteWalkStep>) -> [SeamSignature.Hole.UncarriedDeclaration]? {
 			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
-			for step in route {
-				switch step.kind {
-				case .property, .fill:
-					let built = instantiable(of: step.level.variant)
-					for dependency in built.dependencies {
-						switch dependency.source {
-						case .instantiated, .aliased, .forwarded:
-							declarations.append(SeamSignature.Hole.UncarriedDeclaration(
-								property: dependency.property,
-								declaringType: built.concreteInstantiable,
-								declarationLocation: dependency.declarationLocation,
-								builtAfter: nil,
-								reason: .other,
-							))
-						case .received:
-							continue
-						}
-					}
-					guard case .fill = step.kind else { continue }
-					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
-					// What the type receives and hands its place is no declaration of its own (`declarations(boundByLevel:…)`): it comes
-					// from above the call.
-					// A fill binds every field from its struct but one bound from a deferred parameter, which it reads from the
-					// caller's scope, unless the place is passed up from a seam the filled seam calls
-					// (`ScopeGenerator.structBindings(ofFillOf:…)`).
-					let readsDeferredFieldsFromStruct = filledHole.innerSeamType != nil
-					let declaredByFill = filledHole.uncarriedDeclarations.map { ($0.property, $0.declaringType, $0.declarationLocation, $0.parameterTakingType) }
-						+ filledHole.fields.filter { !$0.isSeamParameter && (readsDeferredFieldsFromStruct || !$0.isDeferredParameter) }.map { ($0.property, $0.declaringType, $0.declarationLocation, $0.parameterTakingType) }
-					for declaration in declaredByFill {
-						declarations.append(SeamSignature.Hole.UncarriedDeclaration(
-							property: declaration.0,
-							declaringType: declaration.1,
-							declarationLocation: declaration.2,
-							parameterTakingType: declaration.3,
-							builtAfter: nil,
-							reason: .other,
-						))
-					}
-				case .filled:
-					continue
-				}
+			for step in route where step.kind != .filled {
+				declarations += declarationsOfType(leftBy: step)
+				guard step.isFill else { continue }
+				guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
+				declarations += declarationsUncarried(by: filledHole) + declarationsOfFields(boundByFillOf: filledHole)
 			}
 			return declarations
+		}
+		/// What the type that `step` leaves declares itself.
+		func declarationsOfType(leftBy step: SeamSiteWalkStep) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			let built = instantiable(of: step.level.variant)
+			return built.dependencies.compactMap { dependency in
+				switch dependency.source {
+				case .instantiated, .aliased, .forwarded:
+					SeamSignature.Hole.UncarriedDeclaration(
+						property: dependency.property,
+						declaringType: built.concreteInstantiable,
+						declarationLocation: dependency.declarationLocation,
+						builtAfter: nil,
+						reason: .other,
+					)
+				case .received:
+					nil
+				}
+			}
+		}
+		/// What `filledHole`’s place does not carry to its fill.
+		func declarationsUncarried(by filledHole: SeamSignature.Hole) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			filledHole.uncarriedDeclarations.map { declaration in
+				SeamSignature.Hole.UncarriedDeclaration(
+					property: declaration.property,
+					declaringType: declaration.declaringType,
+					declarationLocation: declaration.declarationLocation,
+					parameterTakingType: declaration.parameterTakingType,
+					builtAfter: nil,
+					reason: .other,
+				)
+			}
+		}
+		/// The fields that a fill of `filledHole` binds from the place’s struct.
+		func declarationsOfFields(boundByFillOf filledHole: SeamSignature.Hole) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			// What the type receives and hands its place is no declaration of its own (`declarations(boundByLevel:…)`): it comes
+			// from above the call.
+			// A fill binds every field from its struct but one bound from a deferred parameter, which it reads from the
+			// caller's scope, unless the place is passed up from a seam the filled seam calls
+			// (`ScopeGenerator.structBindings(ofFillOf:…)`).
+			let readsDeferredFieldsFromStruct = filledHole.innerSeamType != nil
+			return filledHole.fields.filter { !$0.isSeamParameter && (readsDeferredFieldsFromStruct || !$0.isDeferredParameter) }.map { field in
+				SeamSignature.Hole.UncarriedDeclaration(
+					property: field.property,
+					declaringType: field.declaringType,
+					declarationLocation: field.declarationLocation,
+					parameterTakingType: field.parameterTakingType,
+					builtAfter: nil,
+					reason: .other,
+				)
+			}
 		}
 
 		// Each call's fills, the edges of its declaration that are fills, in the order the tree's walk of the fills' trees
@@ -337,11 +467,69 @@ extension SeamSiteWalk {
 			let forwardedToPlaces: [SeamSignature.Hole.UncarriedDeclaration]
 			/// Whether the call is, or stands inside, a `@Sendable` function that the fill opens.
 			let isBehindSendableFunction: Bool
+			/// Where the path leads through a scope that the walk visited before, what the levels on it hand on to the call: no
+			/// `@Sendable` function stands between. Of the first way, all declarations count as lost.
+			let declarationsHandedOn: [SeamSignature.Hole.UncarriedDeclaration]
 		}
 		// In a library type whose N fills each build it again, the N³ or more routes to such calls lead through N paths: each
 		// path is read once, and hidden from each fill once, where a copy for each route grew with the routes times the fills.
 		var paths = [PathToReenteringCall]()
 		var pathByKey = [[Int]: Int]()
+		/// What declares values on a further way to a call.
+		struct DeclaringOnFurtherWay: Hashable {
+			enum Kind: Hashable {
+				case type(DeclarationID)
+				/// A place that a fill fills, by what it does not carry.
+				case place(ObjectIdentifier)
+				case fieldsOfPlace(ObjectIdentifier)
+			}
+
+			let kind: Kind
+			let fillEnteredAgain: [Int32]
+			let call: DeclarationID
+			let caller: DeclarationID
+			let isHandedOn: Bool
+		}
+		// N further ways through one type with N values each read all of them, so each value is told once for the fills it is hidden
+		// from, and a further way reads what the ways before it left: what types nearer to the call declare again.
+		var untoldByDeclaring = [DeclaringOnFurtherWay: [SeamSignature.Hole.UncarriedDeclaration]]()
+		/// What the types that the steps of `route`, a further way to `reentry`’s call, leave declare, the nearest of each label and
+		/// each once: what the way loses at a `@Sendable` function that a later step opens, and what its levels hand on. Inside that
+		/// function, what fills a place still has the place’s fields.
+		func declarationsOnFurtherWay(_ route: ArraySlice<SeamSiteWalkStep>, of reentry: MetReentry) -> (lost: [SeamSignature.Hole.UncarriedDeclaration], handedOn: [SeamSignature.Hole.UncarriedDeclaration]) {
+			var lost = [SeamSignature.Hole.UncarriedDeclaration]()
+			var handedOn = [SeamSignature.Hole.UncarriedDeclaration]()
+			var labelsDeclaredNearer = Set<String>()
+			guard let caller = route.last.map({ world.declaration(of: $0.level.variant) }) else { return ([], []) }
+			let fillEnteredAgain = reentry.reused.map(\.fill)
+			var isHandedOn = true
+			func tell(_ kind: DeclaringOnFurtherWay.Kind, _ declarations: () -> [SeamSignature.Hole.UncarriedDeclaration]) {
+				let declaring = DeclaringOnFurtherWay(kind: kind, fillEnteredAgain: fillEnteredAgain, call: reentry.call, caller: caller, isHandedOn: isHandedOn)
+				let untold = GenerationWork.taking(untoldByDeclaring[declaring] ?? declarations(), by: .gatheringHiddenValuesOfFills)
+				let told = untold.filter { !labelsDeclaredNearer.contains($0.property.label) }
+				untoldByDeclaring[declaring] = told.isEmpty ? untold : untold.filter { labelsDeclaredNearer.contains($0.property.label) }
+				labelsDeclaredNearer.formUnion(told.map(\.property.label))
+				if isHandedOn {
+					handedOn += told
+				} else {
+					lost += told
+				}
+			}
+			for step in route.reversed() where step.kind != .filled {
+				if step.isFill, let filledHole = walk.filledHole(ofEdge: step.level) {
+					tell(.fieldsOfPlace(filledHole.identity)) { declarationsOfFields(boundByFillOf: filledHole) }
+					if filledHole.property.propertyType.isSendable {
+						isHandedOn = false
+					}
+					tell(.place(filledHole.identity)) { declarationsUncarried(by: filledHole) }
+				}
+				if step.opensSendableFunction {
+					isHandedOn = false
+				}
+				tell(.type(world.declaration(of: step.level.variant))) { declarationsOfType(leftBy: step) }
+			}
+			return (lost, handedOn)
+		}
 		/// The path in `reentry`'s route from the root of the fill at `fillPosition`, which fills `hole`, to its call, the one
 		/// `callProperty` builds, by its position in `paths`, or `nil` where the facts do not give the path.
 		func path(of reentry: MetReentry, under callProperty: Property, fromFillAt fillPosition: Int, filling hole: SeamSignature.Hole) -> Int? {
@@ -354,6 +542,8 @@ extension SeamSiteWalk {
 			var key = [Int(reentry.call), Int(bitPattern: hole.identity), hasScopeAbove ? Int(world.declaration(of: reentry.route[callStep - 1].callee)) : -1, pathRoute.count]
 			let isBehindSendableFunction = reentry.route[(fillPosition + 1)...].contains(where: \.opensSendableFunction)
 			key.append(isBehindSendableFunction ? 1 : 0)
+			// Of a further way, the steps that open a `@Sendable` function tell what it hands on, to the one fill it’s hidden from.
+			key += reentry.leadsThroughScopeVisitedBefore ? reentry.reused.map { Int($0.fill) } + pathRoute.map { $0.opensSendableFunction ? 1 : 0 } : [-1]
 			if let levels {
 				key += pathRoute.map { Int(world.declaration(of: $0.level.variant)) }
 				key += levels.map { places.places.levels[$0].declarationList }
@@ -374,7 +564,10 @@ extension SeamSiteWalk {
 				return known
 			} else {
 				var declarationsOnPath = [SeamSignature.Hole.UncarriedDeclaration]()
-				if hasScopeAbove {
+				var declarationsHandedOn = [SeamSignature.Hole.UncarriedDeclaration]()
+				if hasScopeAbove, reentry.leadsThroughScopeVisitedBefore {
+					(declarationsOnPath, declarationsHandedOn) = declarationsOnFurtherWay(pathRoute, of: reentry)
+				} else if hasScopeAbove {
 					guard let bound = declarations(boundAlong: pathRoute, startsAtRoot: false) ?? typeDeclarations(along: pathRoute).map({ [.init(declarations: $0)] }) else { return nil }
 					var labels = Set<String>()
 					declarationsOnPath = bound.flatMap(\.declarations).filter { labels.insert($0.property.label).inserted }
@@ -388,6 +581,7 @@ extension SeamSiteWalk {
 					declarations: declarationsOnPath,
 					forwardedToPlaces: forwardedToPlaces,
 					isBehindSendableFunction: isBehindSendableFunction,
+					declarationsHandedOn: declarationsHandedOn,
 				))
 				return paths.count - 1
 			}
@@ -506,16 +700,19 @@ extension SeamSiteWalk {
 		/// leave uncarried. Each path comes with whether its call passes them for the place they fill.
 		func hiddenOnPaths(_ paths: [(path: PathToReenteringCall, leadsToOwnPlace: Bool)]) -> DependencyTreeGenerator.FillReentryHidings {
 			var hidden = DependencyTreeGenerator.FillReentryHidings()
-			GenerationWork.record(paths.reduce(0) { $0 + $1.path.declarations.count + $1.path.forwardedToPlaces.count + $1.path.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
+			GenerationWork.record(paths.reduce(0) { $0 + $1.path.declarations.count + $1.path.declarationsHandedOn.count + $1.path.forwardedToPlaces.count + $1.path.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
 			for (path, leadsToOwnPlace) in paths {
 				if !leadsToOwnPlace {
-					for declaration in path.declarations {
+					for declaration in path.declarations + path.declarationsHandedOn {
 						hidden.declarationsOnPathsToOtherPlaces[declaration.property.label, default: []].append(declaration)
 					}
 				} else if let callingType = path.callingType {
 					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam, isMadeByFill: false)
 					for declaration in path.declarations {
 						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, isReceived: false, call: call, canBeDeclaredBeforeCall: false))
+					}
+					for declaration in path.declarationsHandedOn {
+						hidden.declarationsHandedOnByLevels[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: true, isReceived: false, call: call, canBeDeclaredBeforeCall: false))
 					}
 				}
 				for declaration in path.forwardedToPlaces {
@@ -596,12 +793,16 @@ extension SeamSiteWalk {
 			var labelsHandedByPlaces = [String: DependencyTreeGenerator.HandedByPlaces]()
 			var isFillBeforeSendableFunction = false
 			var isStepBeforeSendableFunction = false
+			var isSendableFunctionBeneath = false
 			for step in met.route.reversed() {
 				switch step.kind {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
+					if filledHole.property.propertyType.isSendable {
+						isSendableFunctionBeneath = true
+					}
 					let hidden = hiddenPosition(ofFill: fill)
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, labelsHandedByPlaces: labelsHandedByPlaces, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, filling: filledHole, on: walk), hiddenPosition: hidden))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, labelsHandedByPlaces: labelsHandedByPlaces, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, filling: filledHole, on: walk), isLeftThroughSendableFunction: isSendableFunctionBeneath, hiddenPosition: hidden))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
 						labelsHandedByPlaces[property.label] = nil
@@ -616,6 +817,9 @@ extension SeamSiteWalk {
 						}
 					}
 				case .property, .filled:
+					if step.kind == .property, step.opensSendableFunction {
+						isSendableFunctionBeneath = true
+					}
 					for binding in world.worldBindings(of: Int(world.declaration(of: step.callee))) {
 						declaredBeneath.insert(world.labelTexts[Int(binding.label)])
 						labelsHandedByPlaces[world.labelTexts[Int(binding.label)]] = nil

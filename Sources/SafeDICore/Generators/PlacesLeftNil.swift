@@ -245,8 +245,12 @@ extension Scope {
 /// stands beside the loop, such as a porch at another place of the room. SafeDI hands each round its own values now, so the
 /// module is built. No app relies on a place that stays `nil` beside such a loop (`PlacesLeftNil`).
 ///
-/// Of such loops only what SafeDI 2.4.6 is sure to have refused counts: a label that a step on the way back to a type hands on, where a
-/// loop is entered at that type, or a loop within that one is.
+/// Only what SafeDI 2.4.6 is sure to have refused counts: a label that a step on the way back to a type hands on, or that a type
+/// on that way which isn’t a library type declares, where a loop is entered at that type, or a loop within that one is.
+///
+/// The same goes for a library type that a screen holds and that stands again beneath another place of that screen, below a type
+/// that isn’t a library type and declares the label: SafeDI 2.4.6 made the builder once, at the screen
+/// (`typeReadsLabelBetweenCallsBefore`).
 ///
 /// Nor did SafeDI 2.4.6 build a module that fills a library type’s place with another library type that passes a place of its own
 /// up, where both take a plain builder for the place and SafeDI 2.4.6 made the first type’s level without the second’s: in a
@@ -281,7 +285,7 @@ enum LoopsRefusedBefore {
 		let loops = steps.loops(without: [])
 		let isWithoutPlace = steps.fillWithoutPlaceBefore(loops: loops)
 		let isTakenForAnother = !isWithoutPlace && steps.fillTakenForOneAroundBefore()
-		return isWithoutPlace || isTakenForAnother || steps.levelIsNamedWithoutCarrierBefore(loops: loops) || steps.typeReadsLabelOfWayRound(loops: loops) || steps.typeReadsLabelOfWayRoundInCalledTree()
+		return isWithoutPlace || isTakenForAnother || steps.levelIsNamedWithoutCarrierBefore(loops: loops) || steps.typeReadsLabelOfWayRound(loops: loops) || steps.typeReadsLabelBetweenCallsBefore() || steps.typeReadsLabelOfWayRoundInCalledTree()
 	}
 
 	/// The types that a module's trees build, with the steps between them. A library type leads only to what fills its places.
@@ -294,6 +298,8 @@ enum LoopsRefusedBefore {
 			/// The library type whose own tree holds the place, where this one passes it up and the module’s trees lead to that one
 			/// elsewhere too.
 			var typeHoldingPlace: Int?
+			/// Whether SafeDI 2.4.6 asked for the place. It never looked at what fills any other.
+			let wasAskedForBefore: Bool
 
 			/// Whether the place opens what fills it inside a `@Sendable` function.
 			var isInSendableFunction: Bool {
@@ -357,10 +363,11 @@ enum LoopsRefusedBefore {
 					signatureByLibraryType[type] = signature
 					let plainPlaces = Set(signature.builders.lazy.filter { !$0.enumKey.isSendable && !$0.leadsOnlyThroughFulfillersLevels }.map(\.enumKey.holeType))
 					visitedStepCount += signature.builders.count
+					let sitesBefore = signature.holes.contains { $0.builtType.isOptional } ? signature.sitesBefore() : nil
 					fillsByType.append(signature.holes.compactMap { hole in
 						visitedStepCount += 1
 						if let fulfiller = DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) {
-							return Fill(hole: hole, labelsHandedOn: Set(hole.fieldsOfEveryWay.map(\.property.label)), target: index(of: fulfiller))
+							return Fill(hole: hole, labelsHandedOn: Set(hole.fieldsOfEveryWay.map(\.property.label)), target: index(of: fulfiller), wasAskedForBefore: sitesBefore?.canStayNil(hole) != true)
 						} else {
 							if plainPlaces.contains(hole.holeType) {
 								typesPassingUpPlainPlace.insert(type)
@@ -385,6 +392,18 @@ enum LoopsRefusedBefore {
 					fillsByType[type][index].typeHoldingPlace = holder == type ? nil : holder
 				}
 			}
+			var typesLookedAtBefore = typesBuiltByRoots
+			var typesToVisit = Array(typesBuiltByRoots)
+			while let type = typesToVisit.popLast() {
+				visitedStepCount += builtByType[type].count + fillsByType[type].count
+				for builtType in builtByType[type].union(fillsByType[type].filter(\.wasAskedForBefore).map(\.target)) where typesLookedAtBefore.insert(builtType).inserted {
+					typesToVisit.append(builtType)
+				}
+			}
+			labelsDeclaredBefore = types.indices.map { type in
+				builtByType[type].isEmpty || !typesLookedAtBefore.contains(type) ? [] : labelsBound[type]
+			}
+			typesNeverLookedAtBefore = Set(types.indices).subtracting(typesLookedAtBefore)
 		}
 
 		/// Whether SafeDI 2.4.6 took a fill inside another one for the other. Both fill one place of a library type: the outer one for a
@@ -524,9 +543,9 @@ enum LoopsRefusedBefore {
 		}
 
 		/// Whether what fills a place of a library type that a loop is entered at reads a label that a step on the loop’s way back to
-		/// that type hands on and the place doesn’t. SafeDI 2.4.6 made the builder of the place once, before the way round, and reported
-		/// the label as one declared on the path to the call that opens the library type again. It never did for a step in a
-		/// `@Sendable` function.
+		/// that type hands on, or a type there that isn’t a library type declares, and the place doesn’t hand on. SafeDI 2.4.6 made the
+		/// builder of the place once, before the way round, and reported the label as one declared on the path to the call that opens the
+		/// library type again. It never did for a library type’s step in a `@Sendable` function.
 		///
 		/// A loop within the loop counts as well: one that is left without the types that the outer loop is entered at, or without
 		/// those that every way into it by one step passes.
@@ -536,7 +555,7 @@ enum LoopsRefusedBefore {
 		mutating func typeReadsLabelOfWayRound(loops: [Int]) -> Bool {
 			let labelsLackedByType = labelsLackedAtPlaces(loops: loops)
 			guard let whole = loopsToAsk(leavingOut: [], labelsLackedByType: labelsLackedByType), !whole.typesMetFirst.isEmpty else { return false }
-			guard !typeReadsLabelOfLastStep(in: whole) else { return true }
+			guard !typeReadsLabelOfLastStep(in: whole, labelsLackedByType: labelsLackedByType) else { return true }
 			let withoutTypesMetFirst = loopsToAsk(leavingOut: whole.typesMetFirst, labelsLackedByType: labelsLackedByType)
 			guard withoutTypesMetFirst.map({ typeReadsLabelOfWayRound(in: $0, labelsLackedByType: labelsLackedByType) }) != true else { return true }
 			// The first type asked settles most loops.
@@ -595,6 +614,68 @@ enum LoopsRefusedBefore {
 				holeTypesByType[type] = holeTypes
 			}
 			return placesLackLabelRead(of: labelsByType, atOnly: holeTypesByType, endingAt: [])
+		}
+
+		/// Whether what fills a place of a library type reads a label that a type above that one declares, where a library type further
+		/// up passes the place up from a call of its own. SafeDI 2.4.6 handed every call in what fills the other places of that one the
+		/// builder that it made for the first, and reported the label as one declared on the path between the two.
+		///
+		/// Only what lies between two such calls is looked at.
+		mutating func typeReadsLabelBetweenCallsBefore() -> Bool {
+			var typesPassingUpByHolder = [Int: Set<Int>]()
+			for (type, fills) in fillsByType.enumerated() where !typesNeverLookedAtBefore.contains(type) {
+				visitedStepCount += fills.count
+				for typeHoldingPlace in fills.compactMap(\.typeHoldingPlace) {
+					typesPassingUpByHolder[typeHoldingPlace, default: []].insert(type)
+				}
+			}
+			guard !typesPassingUpByHolder.isEmpty else { return false }
+			let labelsLackedByType = labelsLackedAtPlaces(of: labelsDeclaredBefore.reduce(into: []) { $0.formUnion($1) })
+			var stepsInto = [[(type: Int, typeHoldingPlace: Int?)]](repeating: [], count: types.count)
+			for type in types.indices {
+				visitedStepCount += builtByType[type].count + fillsByType[type].count
+				for builtType in builtByType[type] {
+					stepsInto[builtType].append((type, nil))
+				}
+				for fill in fillsByType[type] {
+					stepsInto[fill.target].append((type, fill.typeHoldingPlace))
+				}
+			}
+			// Library types whose places the same types pass up share a walk.
+			let holdersByTypesPassingUp = Dictionary(grouping: typesPassingUpByHolder.keys.sorted(), by: { typesPassingUpByHolder[$0, default: []] })
+			return holdersByTypesPassingUp.values.sorted { $0[0] < $1[0] }.contains { holders in
+				let typesPassingUp = typesPassingUpByHolder[holders[0], default: []]
+				// Up from each library type to the types that declare a label it lacks, and on from those to one that passes its place up. Only
+				// a call of the library type itself doesn’t count there, so two library types tell of any others that come the same way.
+				var holdersByLabelByType = [Int: [String: Set<Int>]]()
+				var holdersBeneathDeclarationByType = [Int: Set<Int>]()
+				var typesToVisit: [(type: Int, holder: Int, labels: Set<String>?)] = holders.map { ($0, $0, labelsLackedByType[$0]) }
+				func isNew(_ holder: Int, in holders: inout Set<Int>) -> Bool {
+					holders.count < 2 && holders.insert(holder).inserted
+				}
+				while let (type, holder, labels) = typesToVisit.popLast() {
+					for step in stepsInto[type] {
+						visitedStepCount += 1 + (labels?.count ?? 0)
+						if typesPassingUp.contains(step.type) {
+							if labels == nil, step.typeHoldingPlace != holder {
+								return true
+							}
+						} else if let labels {
+							let labelsToVisit = labels.filter { isNew(holder, in: &holdersByLabelByType[step.type, default: [:]][$0, default: []]) }
+							let labelsAbove = labelsToVisit.subtracting(labelsBound[step.type])
+							if !labelsAbove.isEmpty {
+								typesToVisit.append((step.type, holder, labelsAbove))
+							}
+							if !labelsToVisit.isDisjoint(with: labelsDeclaredBefore[step.type]), isNew(holder, in: &holdersBeneathDeclarationByType[step.type, default: []]) {
+								typesToVisit.append((step.type, holder, nil))
+							}
+						} else if isNew(holder, in: &holdersBeneathDeclarationByType[step.type, default: []]) {
+							typesToVisit.append((step.type, holder, nil))
+						}
+					}
+				}
+				return false
+			}
 		}
 
 		/// The ways from outside a loop to one of its types that come by the same last step.
@@ -707,6 +788,20 @@ enum LoopsRefusedBefore {
 		/// The labels handed on by some step of a loop that a place of each type lacks and what fills it reads.
 		private mutating func labelsLackedAtPlaces(loops: [Int]) -> [Set<String>] {
 			var labelsHandedOnInLoops = Set<String>()
+			for type in types.indices {
+				visitedStepCount += builtByType[type].count + fillsByType[type].count
+				if builtByType[type].contains(where: { loops[$0] == loops[type] }) {
+					labelsHandedOnInLoops.formUnion(labelsDeclaredBefore[type])
+				}
+				for fill in fillsByType[type] where !fill.isInSendableFunction && loops[fill.target] == loops[type] {
+					labelsHandedOnInLoops.formUnion(fill.labelsHandedOn)
+				}
+			}
+			return labelsLackedAtPlaces(of: labelsHandedOnInLoops)
+		}
+
+		/// The labels of those given that a place of each type lacks and what fills it reads.
+		private mutating func labelsLackedAtPlaces(of labels: Set<String>) -> [Set<String>] {
 			var typesBuilding = [[Int]](repeating: [], count: types.count)
 			var fillsByTarget = [[(type: Int, fill: Fill)]](repeating: [], count: types.count)
 			for type in types.indices {
@@ -716,13 +811,10 @@ enum LoopsRefusedBefore {
 				}
 				for fill in fillsByType[type] {
 					fillsByTarget[fill.target].append((type, fill))
-					if !fill.isInSendableFunction, loops[fill.target] == loops[type] {
-						labelsHandedOnInLoops.formUnion(fill.labelsHandedOn)
-					}
 				}
 			}
 			// The labels that the tree of each type reads from above it, each followed up to the types that bind it or hand it on.
-			var labelsReadByType = types.indices.map { Set(labelsReceived(by: $0)).intersection(labelsHandedOnInLoops) }
+			var labelsReadByType = types.indices.map { Set(labelsReceived(by: $0)).intersection(labels) }
 			var labelsLackedByType = [Set<String>](repeating: [], count: types.count)
 			var labelsToVisit = labelsReadByType.enumerated().flatMap { type, labels in labels.map { (type: type, label: $0) } }
 			while let (type, label) = labelsToVisit.popLast() {
@@ -757,6 +849,19 @@ enum LoopsRefusedBefore {
 			visitedStepCount += parts.visitedStepCount
 			var sourceByLabelByPart = [Int: [String: Source]]()
 			var partsByType = [Set<Int>](repeating: [], count: types.count)
+			let labelsLacked = labelsLackedByType.reduce(into: Set<String>()) { $0.formUnion($1) }
+			for type in builtByType.indices {
+				let partsOfSteps = Set(builtByType[type].filter { loops[$0] == loops[type] }.map { parts.part(ofStepFrom: type, to: $0) })
+				guard !partsOfSteps.isEmpty else { continue }
+				let labels = labelsDeclaredBefore[type].intersection(labelsLacked)
+				visitedStepCount += partsOfSteps.count * labels.count
+				for part in partsOfSteps {
+					for label in labels {
+						// It has no place of its own, so any place that lacks the label is another type’s.
+						sourceByLabelByPart[part, default: [:]][label] = .stepsOfManyTypes
+					}
+				}
+			}
 			for (type, fills) in fillsByType.enumerated() {
 				for fill in fills where loops[fill.target] == loops[type] {
 					let part = parts.part(ofStepFrom: type, to: fill.target)
@@ -786,17 +891,26 @@ enum LoopsRefusedBefore {
 
 		/// The same for loops that are left without some types.
 		private mutating func typeReadsLabelOfWayRound(in loopsToAsk: LoopsToAsk, labelsLackedByType: [Set<String>]) -> Bool {
-			typeReadsLabelOfLastStep(in: loopsToAsk) || typeReadsLabelOfEarlierStep(in: loopsToAsk, labelsLackedByType: labelsLackedByType)
+			typeReadsLabelOfLastStep(in: loopsToAsk, labelsLackedByType: labelsLackedByType) || typeReadsLabelOfEarlierStep(in: loopsToAsk, labelsLackedByType: labelsLackedByType)
 		}
 
 		/// The same for the labels that the last step of a way round hands each type a loop is entered at.
-		private mutating func typeReadsLabelOfLastStep(in loopsToAsk: LoopsToAsk) -> Bool {
+		private mutating func typeReadsLabelOfLastStep(in loopsToAsk: LoopsToAsk, labelsLackedByType: [Set<String>]) -> Bool {
 			let loops = loopsToAsk.loops
 			var labelsByType = [Int: Set<String>]()
 			for (type, fills) in fillsByType.enumerated() {
 				visitedStepCount += fills.count
 				for fill in fills where !fill.isInSendableFunction && loopsToAsk.typesMetFirst.contains(fill.target) && loops[fill.target] == loops[type] {
 					labelsByType[fill.target, default: []].formUnion(fill.labelsHandedOn)
+				}
+			}
+			// What a type that isn’t a library type declares, SafeDI 2.4.6 reported in a `@Sendable` function too.
+			for (type, builtTypes) in builtByType.enumerated() {
+				visitedStepCount += builtTypes.count
+				for builtType in builtTypes where loopsToAsk.typesMetFirst.contains(builtType) && loops[builtType] == loops[type] {
+					let labels = labelsDeclaredBefore[type].intersection(labelsLackedByType[builtType])
+					visitedStepCount += labels.count
+					labelsByType[builtType, default: []].formUnion(labels)
 				}
 			}
 			// A way round ends where it meets a type that stands above it.
@@ -817,6 +931,7 @@ enum LoopsRefusedBefore {
 
 		/// The labels that a place of the type lacks and a step hands on somewhere on a way round to it, but for the type’s own steps to
 		/// others, with the types that every way round passes. A step in a `@Sendable` function doesn’t count. A way passes a type once.
+		/// What a type on the way that isn’t a library type declares counts as handed on by each of its steps, `@Sendable` or not.
 		private mutating func waysRound(backTo typeAsked: Int, in loopsToAsk: LoopsToAsk, labelsLackedByType: [Set<String>]) -> (labelsHandedOn: Set<String>, typesOnEveryWay: Set<Int>) {
 			let types = loopsToAsk.typesByLoop[loopsToAsk.loops[typeAsked], default: []]
 			let nodeByType = Dictionary(types.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
@@ -828,6 +943,10 @@ enum LoopsRefusedBefore {
 					if !labels.isEmpty, let target = nodeByType[fill.target] {
 						stepsToAsk.append((node, target, labels))
 					}
+				}
+				let labelsDeclared = labelsDeclaredBefore[type].intersection(labelsLackedByType[typeAsked])
+				if !labelsDeclared.isEmpty {
+					stepsToAsk += builtByType[type].compactMap { nodeByType[$0] }.sorted().map { (node, $0, labelsDeclared) }
 				}
 				return builtByType[type].union(fillsByType[type].map(\.target)).compactMap { nodeByType[$0] }.sorted()
 			}
@@ -938,6 +1057,10 @@ enum LoopsRefusedBefore {
 		private var types = [Instantiable]()
 		/// The labels that each type binds for what it builds.
 		private var labelsBound = [Set<String>]()
+		/// Those that a type declares for what it builds where it isn’t a library type and SafeDI 2.4.6 looked at it.
+		private var labelsDeclaredBefore = [Set<String>]()
+		/// The types that stand only beneath places that SafeDI 2.4.6 never asked for.
+		private var typesNeverLookedAtBefore = Set<Int>()
 		/// What the types without a signature build themselves, by the type.
 		private var builtByType = [Set<Int>]()
 		/// What fills the places of each library type.

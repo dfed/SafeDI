@@ -62,8 +62,10 @@ struct SeamValuesTakenIntoFills {
 		guard !typesReachedByLabel.isEmpty else { return }
 		for position in holes.indices where Self.canTakeValues(holes[position]) {
 			let hole = holes[position]
+			// TRIAL: what no way to the place carries, none takes along.
+			let labelsOfFields = Set(hole.fields.map(\.property.label) + hole.factsOfOtherWays.flatMap(\.fields).map(\.property.label))
 			func isTakenAlong(_ label: String) -> Bool {
-				typesReachedByLabel[label]?.contains(hole.ownerType) == true
+				labelsOfFields.contains(label) && typesReachedByLabel[label]?.contains(hole.ownerType) == true
 			}
 			holes[position].leaveOutReenterings(ofLabels: isTakenAlong)
 			func declarationsLeft(of declarations: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {

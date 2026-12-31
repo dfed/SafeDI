@@ -84,6 +84,7 @@ struct SeamPlacesCycleParameters {
 				isFieldOfSeamParameter: false,
 				fillFieldHiding: nil,
 				buildability: nil,
+				isToldByCalledType: false,
 			)
 		}
 	}
@@ -121,6 +122,7 @@ struct SeamPlacesCycleParameters {
 				isFieldOfSeamParameter: false,
 				fillFieldHiding: nil,
 				buildability: nil,
+				isToldByCalledType: false,
 			)
 		}
 	}

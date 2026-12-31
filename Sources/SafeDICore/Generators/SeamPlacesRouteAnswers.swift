@@ -72,9 +72,10 @@ extension SeamSignature.Places {
 					indices = indices.filter { !declarations[$0].isCycleParameter || $0 == firstParameter }.flatMap { $0 == firstParameter ? taken : [$0] }
 				}
 				for index in indices {
-					if case let .handedByLevelsAlone(_, place) = declarations[index].reason, !siteOpensSendableFunction, lastOpening.map({ $0 < position || $0 == position && !place.property.propertyType.isSendable }) != false {
+					if case let .handedByLevelsAlone(_, place) = declarations[index].reason, !declarations[index].isToldByCalledType, !siteOpensSendableFunction, lastOpening.map({ $0 < position || $0 == position && !place.property.propertyType.isSendable }) != false {
 						// The place’s builder is made in the round that opens it, and what fills it reads the levels of that round. Where the
 						// called library opens the last `@Sendable` function on its way to a plain place, that round’s levels are opened inside it.
+						// Where the called library says itself that its place lacks the value, no level holds it for what fills that place.
 						continue
 					}
 					let label = numbers[index]

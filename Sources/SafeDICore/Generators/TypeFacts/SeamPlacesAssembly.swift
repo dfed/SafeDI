@@ -287,6 +287,7 @@ extension SeamPlacesDrafts {
 					isFieldOfSeamParameter: false,
 					fillFieldHiding: nil,
 					buildability: nil,
+					isToldByCalledType: true,
 				))
 			}
 			// Of one way alone, no field is a declaration that way lacks.
@@ -329,6 +330,7 @@ extension SeamPlacesDrafts {
 					isFieldOfSeamParameter: field.isSeamParameter,
 					fillFieldHiding: field.isSeamParameter ? .init(calledSeam: calledType, receivingSeam: hole.scopeSeamType) : nil,
 					buildability: nil,
+					isToldByCalledType: false,
 				))
 				labels.insert(field.property.label)
 			}
@@ -354,6 +356,7 @@ extension SeamPlacesDrafts {
 						isFieldOfSeamParameter: false,
 						fillFieldHiding: nil,
 						buildability: nil,
+						isToldByCalledType: false,
 					))
 				}
 			}

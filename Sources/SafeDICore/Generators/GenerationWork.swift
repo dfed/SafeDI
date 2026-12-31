@@ -143,6 +143,9 @@ public struct GenerationWork: Sendable {
 		/// level along without a case for it, and the steps beneath the loops once
 		/// (`SeamLoopsThroughFills.typesLosing(_:onLoopsOf:leadingTo:levels:)`).
 		case findingValuesOfLaterRounds
+		/// Telling a type’s own places of the values that ways to them without a level of their own give anew
+		/// (`SeamCycleReentryMemo.tellReentriesOfWaysWithoutPlace(to:of:among:scopeEnums:root:in:)`): each value of each such way, once.
+		case tellingValuesOfWaysWithoutLevel
 		/// Finding which values of a seam's loops the levels of some round leave out (`SeamValuesLeftOutOfLevels`): the steps of
 		/// the seam's tree and what its types bind once, then each step between two levels once for every 64 declarations among
 		/// which one of the two levels leaves a value out, and again where a loop brings its level a further value.
@@ -215,7 +218,9 @@ public struct GenerationWork: Sendable {
 		/// and what each type from the call to that hole is called with
 		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`); then, once per hole and what is
 		/// hidden from it, each label that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
-		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here.
+		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here. And finding the
+		/// further ways to such calls, through a scope that another way enters first: at each scope, the fills that a call beneath
+		/// it enters again, and each step of the way that is told of one of them.
 		case gatheringHiddenValuesOfFills
 		/// Making what the calls inside a fill hide from it as an error names it, for the labels that some place reads
 		/// (`HiddenFromFill.OfLabel`): one for each declaration of the label on the way to each of those calls. A place whose
@@ -885,6 +890,10 @@ public struct GenerationWork: Sendable {
 		/// Finding which levels a library reaches more than once (`TypeBodies.levelsReachedAgain(of:in:)`), once for each library
 		/// a module calls: each arrow from a level to one it leads to, to find the loops and once more behind them.
 		case findingLibraryLevelsReachedAgain
+		/// Following the values of an app through the bodies of its modules (`LoopValueWalk`), before an error that they can prove wrong:
+		/// each value read, each body opened, and what tells a state from those met before. At most
+		/// `LoopValueWalk.stepLimit` for a run, and 0 for one without such an error.
+		case followingValuesThroughLoops
 	}
 
 	/// The step that did the work.
