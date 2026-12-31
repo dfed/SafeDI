@@ -516,10 +516,10 @@ extension BodySteps {
 			w.list(b.dependencies) { w, d in
 				w.string(d.label); w.string(d.type)
 				switch d.source {
-				case .instantiated: w.int((d.isBuilder ? 4 : 0) + 8 * d.wrapper)
-				case .received: w.int((d.isBuilder ? 5 : 1) + 8 * d.wrapper)
-				case let .renamed(from): w.int((d.isBuilder ? 6 : 2) + 8 * d.wrapper); w.string(from)
-				case .forwarded: w.int((d.isBuilder ? 7 : 3) + 8 * d.wrapper)
+				case .instantiated: w.int((d.isBuilder ? 4 : 0) + 8 * d.wrapper + (d.isOptional ? 64 : 0))
+				case .received: w.int((d.isBuilder ? 5 : 1) + 8 * d.wrapper + (d.isOptional ? 64 : 0))
+				case let .renamed(from): w.int((d.isBuilder ? 6 : 2) + 8 * d.wrapper + (d.isOptional ? 64 : 0)); w.string(from)
+				case .forwarded: w.int((d.isBuilder ? 7 : 3) + 8 * d.wrapper + (d.isOptional ? 64 : 0))
 				}
 			}
 			names(&w, b.forwardedLabels); ints(&w, b.forwardedDependencies)
@@ -591,7 +591,7 @@ extension BodySteps {
 			let dependencies = r.list { r -> Dependency in
 				let label = r.string(); let type = r.string(); let source = r.int()
 				let from: Dependency.Source = switch source & 3 { case 0: .instantiated; case 1: .received; case 2: .renamed(from: r.string()); default: .forwarded }
-				return Dependency(label: label, type: type, isBuilder: source & 4 != 0, wrapper: source >> 3, source: from)
+				return Dependency(label: label, type: type, isBuilder: source & 4 != 0, wrapper: (source >> 3) & 7, source: from, isOptional: source & 64 != 0)
 			}
 			let forwardedLabels = names(&r); let forwardedDependencies = ints(&r)
 			let items = r.list { r -> Item in

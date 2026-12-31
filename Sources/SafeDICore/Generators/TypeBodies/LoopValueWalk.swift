@@ -143,6 +143,24 @@ struct LoopValueWalk {
 		let isByOrder: Bool
 		/// The wrapper that it is declared with (`BodySteps.Dependency.wrapper`).
 		let wrapper: Int
+		/// Whether that wrapper can be `nil`, so that nobody gets its instance.
+		let isOptionalWrapper: Bool
+
+		init(value: Value, declaredAs dependency: BodySteps.Dependency) {
+			self.init(value: value, isByOrder: false, wrapper: dependency.wrapper, isOptionalWrapper: dependency.wrapper != 0 && dependency.isOptional)
+		}
+
+		init(value: Value, isByOrder: Bool, wrapper: Int, isOptionalWrapper: Bool) {
+			self.value = value
+			self.isByOrder = isByOrder
+			self.wrapper = wrapper
+			self.isOptionalWrapper = isOptionalWrapper
+		}
+
+		/// Whether `dependency` gets `nil` from this declaration, whose wrapper isn't the one that it asks for.
+		func isOfOtherForm(than dependency: BodySteps.Dependency) -> Bool {
+			dependency.wrapper == 0 ? isOptionalWrapper : wrapper != dependency.wrapper
+		}
 	}
 
 	/// The app's own bodies first, then those of each library module.
@@ -486,7 +504,7 @@ struct LoopValueWalk {
 		let keys = keysByBody[context.index.record][context.index.body]
 		var declared = declaredAbove
 		for ((value, dependency), keys) in zip(zip(values, dependencies), keys) where keys.keyAbove == nil && keysReceived.contains(keys.key) {
-			declared[keys.key] = Nearest(value: value, isByOrder: false, wrapper: dependency.wrapper)
+			declared[keys.key] = Nearest(value: value, declaredAs: dependency)
 		}
 		for ((value, dependency), number) in zip(zip(values, dependencies), keys) {
 			switch dependency.source {
@@ -495,7 +513,7 @@ struct LoopValueWalk {
 				// A rename of a property that the type itself declares reads that one.
 				let isOfOwnProperty = keyAbove != number.key && keys.contains { $0.keyAbove == nil && $0.key == keyAbove }
 				let nearest = (isOfOwnProperty ? declared : declaredAbove)[keyAbove]
-				let isOfOtherWrapper = value.isNone && dependency.wrapper != 0 && nearest.map { $0.wrapper != dependency.wrapper } ?? true
+				let isOfOtherWrapper = value.isNone && nearest?.isOfOtherForm(than: dependency) == true
 				if trial, !isOfOtherWrapper, !value.isSame(as: nearest?.value ?? .none) {
 					let kind = if case .level = value {
 						"LEVEL"
@@ -513,7 +531,7 @@ struct LoopValueWalk {
 					guard nearest?.isByOrder != true, value.isSame(as: nearest?.value ?? .none) else { throw Unproven() }
 				}
 				if keyAbove != number.key {
-					declared[number.key] = Nearest(value: value, isByOrder: false, wrapper: dependency.wrapper)
+					declared[number.key] = Nearest(value: value, declaredAs: dependency)
 				}
 			case .instantiated:
 				guard !value.isNone || !typesBuilt.contains(dependency.type) else {
@@ -538,7 +556,7 @@ struct LoopValueWalk {
 		for (sibling, dependency) in body.items.map(\.dependency).enumerated() where sibling != item && !boundFirst.contains(sibling) {
 			if let key = key(ofDependency: dependency, in: index), let nearest = beneath[key], !nearest.value.isSame(as: declaredAbove[key]?.value ?? .none) {
 				// Of two that need each other, SafeDI builds one first and gives it nothing of the other, as in a single module.
-				beneath[key] = body.items[item].leftNil.contains(sibling) ? Nearest(value: .none, isByOrder: false, wrapper: nearest.wrapper) : Nearest(value: nearest.value, isByOrder: true, wrapper: nearest.wrapper)
+				beneath[key] = body.items[item].leftNil.contains(sibling) ? Nearest(value: .none, isByOrder: false, wrapper: nearest.wrapper, isOptionalWrapper: nearest.isOptionalWrapper) : Nearest(value: nearest.value, isByOrder: true, wrapper: nearest.wrapper, isOptionalWrapper: nearest.isOptionalWrapper)
 			}
 		}
 		let dependency = body.dependencies[body.items[item].dependency]
@@ -899,7 +917,7 @@ struct LoopValueWalk {
 		numberByStructure[state.structure] = shape
 		for (key, nearest) in declaredAbove.sorted(by: { $0.key < $1.key }) {
 			guard case let .cell(cell, family) = nearest.value else { continue }
-			state.cellsByFamily[family, default: []] += [-1 - 16 * key - 2 * nearest.wrapper - (nearest.isByOrder ? 1 : 0), cell]
+			state.cellsByFamily[family, default: []] += [-1 - 32 * key - (nearest.isOptionalWrapper ? 16 : 0) - 2 * nearest.wrapper - (nearest.isByOrder ? 1 : 0), cell]
 		}
 		var isNew = statesSeen.insert([shape]).inserted
 		// Counted before the loop, whose order changes between runs.
