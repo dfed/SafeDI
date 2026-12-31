@@ -109,6 +109,9 @@ extension SeamSignature.Hole {
 			}
 		}
 		joined.factsOfOtherWays = factsOfOtherWays
+		if !joined.hidesWayWithoutValue, ways.contains(where: \.hole.hidesWayWithoutValue) {
+			joined.hidesWayWithoutValue = true
+		}
 		return joined
 	}
 
@@ -331,6 +334,14 @@ extension SeamSignature.Hole {
 		/// Those that some way to the place holds a field of and another tells nothing of.
 		var ofFieldsSomeWayLacks: Set<String> {
 			ofFields.subtracting(onEveryWay)
+		}
+
+		/// Whether some way lacks one of `labels` and nothing here says so: a fill of the place then reads the value as one that
+		/// each way hands it, or as one that no way has.
+		func hidesWay(without labels: Set<String>) -> Bool {
+			labels.contains { label in
+				!onSomeWay.contains(label) || ofFields.contains(label) && onEveryWay.contains(label)
+			}
 		}
 
 		/// Those that some way to the place tells of and another doesn’t.

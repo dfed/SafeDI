@@ -388,13 +388,17 @@ enum FillFindingsFromFacts {
 						labelsReceivedBySite[site] = receivedLabels
 					}
 				}
+				let placeBuilt = { (fillKey: String) in
+					fillEdges.first { $0.key == fillKey }.flatMap { firstPlaceBuilt(inFillAt: $0.target, enclosingKeys: keysInsideCall, in: world) }
+				}
 				let receivedLabels = labelsReceivedBySite
 				let onlyFirstOfEachCase = switch extent {
 				case .everyFinding: false
 				case .firstFindingOfEachCase, .firstFinding, .callsWithFindings: true
 				}
 				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, isPublicMockCall: isPublicMockCall, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] ?? (sitesLeftNil.contains($0) ? [] : nil) })
-				let findings = findingsOfCasesNestedByType(filledBy: scope, passing: world.holeArguments(of: call), entries: entries, labelsReceivedBySite: labelsReceivedBySite)
+				// Only the findings of cases nested by type hold a `placeInsideFillOfCaseOfBothRootEnums`.
+				let findings = findingsOfCasesNestedByType(filledBy: scope, passing: world.holeArguments(of: call), entries: entries, labelsReceivedBySite: labelsReceivedBySite, firstPlaceBuilt: placeBuilt, callerModule: callerModule)
 					+ DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, onlyFirstOfEachCase: onlyFirstOfEachCase, seamTreeReceives: &seamTreeReceives)
 				for finding in findings {
 					callsWithFindings.append(call)

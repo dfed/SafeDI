@@ -233,8 +233,8 @@ public struct SeamSignature: Sendable {
 	/// site is its own hole, with its own builder and scope struct, never grouped with another site of the property.
 	public struct Hole: Codable, Equatable, Sendable {
 		/// A value holding each stored property as given, which a module info file reads back.
-		public init(storing ownerType: TypeDescription, declaringModuleNames: [String], property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, sitePath: [Property], declaredSitePath: [DeclaredProperty], fillPropertyStack: [Property], fillConcreteTypeStack: [TypeDescription], builderLabel: String, narrowerTierBuilderLabels: [AccessLevel: String], internalName: String, scopeSeamType: TypeDescription, scopeSeamModule: ModuleIdentity, typesToOwner: [PathType], scopeTypeName: String, enumPlace: EnumPlace?, wrapperFunctionName: String?, fields: [Field], tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], factsOfOtherWays: [FactsOfOtherWay], innerSeamType: TypeDescription?, passedUpRoute: [DeclaredProperty], isSendable: Bool) {
-			storage = Storage(Fields(storing: ownerType, declaringModuleNames: declaringModuleNames, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, sitePath: sitePath, declaredSitePath: declaredSitePath, fillPropertyStack: fillPropertyStack, fillConcreteTypeStack: fillConcreteTypeStack, builderLabel: builderLabel, narrowerTierBuilderLabels: narrowerTierBuilderLabels, internalName: internalName, scopeSeamType: scopeSeamType, scopeSeamModule: scopeSeamModule, typesToOwner: typesToOwner, scopeTypeName: scopeTypeName, enumPlace: enumPlace, wrapperFunctionName: wrapperFunctionName, fields: fields, tierAccess: tierAccess, accessCause: accessCause, uncarriedDeclarations: uncarriedDeclarations, cycleReentryDeclarations: cycleReentryDeclarations, reenteringCallDeclarations: reenteringCallDeclarations, reenteringPlaceFields: reenteringPlaceFields, declarationsHiddenByFields: declarationsHiddenByFields, factsOfOtherWays: factsOfOtherWays, innerSeamType: innerSeamType, passedUpRoute: passedUpRoute, isSendable: isSendable))
+		public init(storing ownerType: TypeDescription, declaringModuleNames: [String], property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, sitePath: [Property], declaredSitePath: [DeclaredProperty], fillPropertyStack: [Property], fillConcreteTypeStack: [TypeDescription], builderLabel: String, narrowerTierBuilderLabels: [AccessLevel: String], internalName: String, scopeSeamType: TypeDescription, scopeSeamModule: ModuleIdentity, typesToOwner: [PathType], scopeTypeName: String, enumPlace: EnumPlace?, wrapperFunctionName: String?, fields: [Field], tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], factsOfOtherWays: [FactsOfOtherWay], hidesWayWithoutValue: Bool = false, innerSeamType: TypeDescription?, passedUpRoute: [DeclaredProperty], isSendable: Bool) {
+			storage = Storage(Fields(storing: ownerType, declaringModuleNames: declaringModuleNames, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, sitePath: sitePath, declaredSitePath: declaredSitePath, fillPropertyStack: fillPropertyStack, fillConcreteTypeStack: fillConcreteTypeStack, builderLabel: builderLabel, narrowerTierBuilderLabels: narrowerTierBuilderLabels, internalName: internalName, scopeSeamType: scopeSeamType, scopeSeamModule: scopeSeamModule, typesToOwner: typesToOwner, scopeTypeName: scopeTypeName, enumPlace: enumPlace, wrapperFunctionName: wrapperFunctionName, fields: fields, tierAccess: tierAccess, accessCause: accessCause, uncarriedDeclarations: uncarriedDeclarations, cycleReentryDeclarations: cycleReentryDeclarations, reenteringCallDeclarations: reenteringCallDeclarations, reenteringPlaceFields: reenteringPlaceFields, declarationsHiddenByFields: declarationsHiddenByFields, factsOfOtherWays: factsOfOtherWays, hidesWayWithoutValue: hidesWayWithoutValue, innerSeamType: innerSeamType, passedUpRoute: passedUpRoute, isSendable: isSendable))
 		}
 
 		/// A value in scope at the site, which the scope struct the builder is handed carries.
@@ -1173,7 +1173,7 @@ public struct SeamSignature: Sendable {
 		/// Every stored property of a hole, held once behind `Storage`, so that a copy of a hole retains one reference rather than
 		/// each of its many fields: shaping, emitting and storing builders copies holes many times over.
 		fileprivate struct Fields: Codable, Equatable, Sendable {
-			init(storing ownerType: TypeDescription, declaringModuleNames: [String], property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, sitePath: [Property], declaredSitePath: [DeclaredProperty], fillPropertyStack: [Property], fillConcreteTypeStack: [TypeDescription], builderLabel: String, narrowerTierBuilderLabels: [AccessLevel: String], internalName: String, scopeSeamType: TypeDescription, scopeSeamModule: ModuleIdentity, typesToOwner: [PathType], scopeTypeName: String, enumPlace: EnumPlace?, wrapperFunctionName: String?, fields: [Field], tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], factsOfOtherWays: [FactsOfOtherWay], innerSeamType: TypeDescription?, passedUpRoute: [DeclaredProperty], isSendable: Bool) {
+			init(storing ownerType: TypeDescription, declaringModuleNames: [String], property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, sitePath: [Property], declaredSitePath: [DeclaredProperty], fillPropertyStack: [Property], fillConcreteTypeStack: [TypeDescription], builderLabel: String, narrowerTierBuilderLabels: [AccessLevel: String], internalName: String, scopeSeamType: TypeDescription, scopeSeamModule: ModuleIdentity, typesToOwner: [PathType], scopeTypeName: String, enumPlace: EnumPlace?, wrapperFunctionName: String?, fields: [Field], tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], factsOfOtherWays: [FactsOfOtherWay], hidesWayWithoutValue: Bool = false, innerSeamType: TypeDescription?, passedUpRoute: [DeclaredProperty], isSendable: Bool) {
 				self.ownerType = ownerType
 				self.declaringModuleNames = declaringModuleNames
 				self.property = property
@@ -1202,6 +1202,7 @@ public struct SeamSignature: Sendable {
 				self.reenteringPlaceFields = reenteringPlaceFields
 				self.declarationsHiddenByFields = declarationsHiddenByFields
 				self.factsOfOtherWays = factsOfOtherWays
+				self.hidesWayWithoutValue = hidesWayWithoutValue
 				self.innerSeamType = innerSeamType
 				self.passedUpRoute = passedUpRoute
 				self.isSendable = isSendable
@@ -1348,6 +1349,9 @@ public struct SeamSignature: Sendable {
 			/// What the place holds of single labels on the other ways that lead to it (see `FactsOfOtherWay`). A copy a seam
 			/// passes up keeps them.
 			var factsOfOtherWays = [FactsOfOtherWay]()
+			/// Whether some way to a place filled around this one lacks a value, and the hole doesn’t say so. A copy a seam passes up
+			/// keeps it.
+			var hidesWayWithoutValue = false
 			/// The types that take a field of the hole as a parameter, where the hole is made of another way's facts
 			/// (`FactsOfOtherWay.typesTakingParameters`). Never stored.
 			var typesTakingParametersOnThisWay = [PathType]()
@@ -1764,6 +1768,18 @@ public struct SeamSignature: Sendable {
 			set {
 				var fields = storage.fields
 				fields.factsOfOtherWays = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// Whether the place lies inside the fill of another library’s place, some way to that place lacks a value that another way
+		/// has, and the hole doesn’t say so: what fills the hole would silently get `nil` or an outer value there. A copy a seam
+		/// passes up keeps it. It can go once `factsOfOtherWays` tells of such ways.
+		public internal(set) var hidesWayWithoutValue: Bool {
+			get { storage.fields.hidesWayWithoutValue }
+			set {
+				var fields = storage.fields
+				fields.hidesWayWithoutValue = newValue
 				storage = Storage(fields, keysOf: storage)
 			}
 		}
@@ -3230,6 +3246,7 @@ public struct SeamSignature: Sendable {
 			public let reenteringPlaceFields: Set<Property>
 			/// The same of each label whose facts another way to the place tells differently.
 			public let factsOfOtherWays: Set<FactsOfOtherWay>
+			public let hidesWayWithoutValue: Bool
 			/// The way from the seam to the place, which the module's file lists. A seam of a loop passes up the way of the seam it
 			/// calls, as that seam was read last.
 			public let passedUpRoute: [SeamSignature.Hole.DeclaredProperty]
@@ -3312,6 +3329,7 @@ public struct SeamSignature: Sendable {
 							reenteringPlaceFields: Set(facts.reenteringPlaceFields.map(\.carried.field.property)),
 						)
 					}),
+					hidesWayWithoutValue: hole.hidesWayWithoutValue,
 					passedUpRoute: hole.passedUpRoute,
 					typesToOwner: hole.typesToOwner,
 				)
