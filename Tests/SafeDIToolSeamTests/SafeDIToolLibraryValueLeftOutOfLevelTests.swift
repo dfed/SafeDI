@@ -139,6 +139,14 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		), reversed: reversed)
 	}
 
+	/// `Hall` opens the place in a `@Sendable` function itself and outside one through its `Room`, which makes a lamp, as a shop’s tab
+	/// opens a product’s page itself and through its list. Each has a level of its own, and only the `Room`’s lamp is on the loop.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenHallOpensPlaceInSendableFunctionBesideRoom(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.hallOpensPlaceBesideRoom, reversed: reversed)
+	}
+
 	/// `House`’s public mock leads round the same loop through what fills the place of `Room`’s public mock, and a test’s mock that
 	/// calls it is refused as the app is.
 	@Test(arguments: [false, true])
@@ -478,6 +486,18 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			],
 		)
 
+		/// `Hall` opens the place behind a `Sendable` builder, and holds a `Room` that makes a lamp and opens the place by a plain one.
+		static let hallOpensPlaceBesideRoom = app(
+			kit: [
+				("Room", ["@Instantiated(fulfilledByType: \"HatFill\") let hat: ErasedInstantiator<(), any Hat>", "@Instantiated let lamp: Lamp"]),
+				("Hall", ["@Instantiated(fulfilledByType: \"HatFill\") let hat: SendableErasedInstantiator<(), any Hat>", "@Instantiated let room: Room"]),
+			],
+			middle: [
+				("HatFill", ["@Instantiated let room: Room", "@Instantiated(fulfilledByType: \"VentFill\") let vent: ErasedInstantiator<(), any Vent>"]),
+				("House", ["@Instantiated let hall: Hall"]),
+			],
+		)
+
 		/// `Room` opens its `Shelf` through each of `count` nooks, each with a value of its own beside the lamp.
 		static func manyNooks(count: Int) -> LibraryOwnTreeApp {
 			app(
@@ -498,12 +518,12 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			)
 		}
 
-		/// The app of `Kit`’s and `Middle`’s types, each with its properties. `Room`, `House`, `Front` and `Back` are library types, or, where `isMock`,
-		/// types with public mocks whose trees only their own modules can build. The types of `low` are library types of a module beneath.
+		/// The app of `Kit`’s and `Middle`’s types, each with its properties. `Room`, `Hall`, `House`, `Front` and `Back` are library types, or, where
+		/// `isMock`, types with public mocks whose trees only their own modules can build. The types of `low` are library types of a module beneath.
 		static func app(low: [(type: String, properties: [String])] = [], kit: [(type: String, properties: [String])], middle: [(type: String, properties: [String])], isRemedied: Bool = false, readsOnlyIfAvailable: Bool = false, isMock: Bool = false) -> LibraryOwnTreeApp {
 			func declaration(_ name: String, _ properties: [String]) -> String {
 				let place = ["CapFill": "Cap", "EndFill": "End", "HatFill": "Hat", "VentFill": "Vent"][name].map { "any \($0)" }
-				let isLibraryType = ["Back", "Front", "House", "Room"].contains(name) || low.contains { $0.type == name }
+				let isLibraryType = ["Back", "Front", "Hall", "House", "Room"].contains(name) || low.contains { $0.type == name }
 				let text = SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: name == "Root", conformance: place.map { String($0.dropFirst("any ".count)) }, fulfilling: place.map { "(\($0))" }, properties)
 				guard isMock else { return text }
 				let isBuiltAnywhere = ["Lamp", "Room", "Root", "VentFill"].contains(name)
