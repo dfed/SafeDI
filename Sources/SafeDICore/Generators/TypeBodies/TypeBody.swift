@@ -1196,8 +1196,19 @@ struct TypeBody: Sendable {
 
 	/// One member of a level's function: what the library hands its case, which the case's fill or held level reads first.
 	struct Member: Sendable {
+		init(fields: [Property], handedWrappers: [HandedWrapper?], boundByPublicMockRoot: [Bool], labelsPassingWrappers: Set<String>, place: SeamSignature.Hole?) {
+			self.fields = fields
+			self.handedWrappers = handedWrappers
+			self.boundByPublicMockRoot = boundByPublicMockRoot
+			self.labelsPassingWrappers = labelsPassingWrappers
+			self.place = place
+			positionsByLabel = Dictionary(grouping: fields.indices, by: { fields[$0].label })
+		}
+
 		/// The values the library hands at the case, as the case's struct holds them, in its order.
 		let fields: [Property]
+		/// The indices of the fields of each label, in order: a fill can read as many labels as the case has fields.
+		let positionsByLabel: [String: [Int]]
 		/// The value each field wraps, where the field is a lazy wrapper a library makes around a value its caller hands it, by
 		/// the field's index: no type declares the wrapper.
 		let handedWrappers: [HandedWrapper?]
