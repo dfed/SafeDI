@@ -190,6 +190,15 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		try await compareWithOneModule(tree.app, reversed: reversed)
 	}
 
+	/// `Passage` of `Pages` opens a `Hall` in a `@Sendable` function, and the next `Room` beneath it leads to the next `Passage`. No
+	/// way leads to the level that this one opens its `Hall` with, so `Page` makes it for `Stair` and `Landing`, which `Hall` leads
+	/// through before it comes to the `Room`.
+	@Test(arguments: ["@Received let lamp: Lamp", "@Received(onlyIfAvailable: true) let lamp: Lamp?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenRootMakesTheLevelOfTypesBetweenTwoLibraries(lampOfPane: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appOfRoomBeneathStairs(lampOfPane: lampOfPane), reversed: reversed)
+	}
+
 	/// The way to a later round goes out of `Arch` through its place and into `Arch` again. The error for two builders of `West`
 	/// already covers the window, so no second one asks about the order.
 	@Test(arguments: [false, true])
@@ -245,6 +254,44 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
 		#expect(steps == [1_551, 4_155, 13_395, 48_003])
+	}
+
+	/// `Room` and `Hall` are library types of two modules, and the pane that `Passage` leaves open is the app’s.
+	private static func appOfRoomBeneathStairs(lampOfPane: String) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		var app = LibraryOwnTreeApp(
+			name: "room-beneath-stairs",
+			text: """
+			// module: Rooms package: shop
+			public protocol Door: Sendable {}
+			public protocol Window: Sendable {}
+			\(type.type("Lamp", []))
+			\(type.type("Nook", ["@Instantiated let door: any Door"]))
+			\(type.type("Room", isLibraryType: true, ["@Instantiated let nook: Instantiator<Nook>", "@Received let lamp: Lamp"]))
+			// module: Halls package: shop
+			import Rooms
+			\(type.type("Landing", ["@Instantiated let room: Room"]))
+			\(type.type("Stair", ["@Instantiated let landing: Instantiator<Landing>"]))
+			\(type.type("Hall", isLibraryType: true, ["@Instantiated let further: SendableInstantiator<Stair>", "@Instantiated let stair: Stair"]))
+			// module: Pages package: shop
+			import Halls
+			import Rooms
+			\(type.type("Passage", conformance: "Door", fulfilling: "Door", ["@Instantiated let hall: SendableInstantiator<Hall>", "@Instantiated let window: any Window", "@Received let lamp: Lamp"]))
+			\(type.type("Page", isLibraryType: true, ["@Instantiated let room: Instantiator<Room>"]))
+			// module: App package: shop
+			import Halls
+			import Pages
+			import Rooms
+			\(type.type("Pane", conformance: "Window", fulfilling: "Window", [lampOfPane]))
+			\(type.type("Root", isRoot: true, ["@Instantiated let page: Page", "@Instantiated let lamp: Lamp"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		app.dependsOnlyOnImports = true
+		return app
 	}
 
 	private static func appOfTwoDoors(isOfficeImportedInPantries: Bool) -> LibraryOwnTreeApp {

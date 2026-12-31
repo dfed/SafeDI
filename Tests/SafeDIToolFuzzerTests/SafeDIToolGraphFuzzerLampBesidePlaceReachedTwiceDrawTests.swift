@@ -119,13 +119,14 @@ struct SafeDIToolGraphFuzzerLampBesidePlaceReachedTwiceDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor’s batch judges.
-	private static let floorSeedCount: UInt64 = 210
+	private static let floorSeedCount: UInt64 = 230
 	private static let passedSeeds: Set<UInt64> = [
 		2, 4, 7, 8, 11, 14, 20, 22, 26, 28, 29, 30, 31, 32, 33, 39, 40, 46, 48, 51,
 		55, 57, 62, 63, 66, 67, 69, 70, 75, 76, 77, 79, 82, 83, 84, 87, 88, 92, 93, 95,
 		96, 98, 101, 102, 103, 107, 111, 112, 114, 115, 118, 122, 126, 128, 131, 146, 147, 148, 149, 150,
 		151, 153, 154, 155, 157, 158, 160, 161, 164, 165, 171, 172, 175, 176, 181, 183, 185, 186, 188, 189,
-		190, 193, 194, 195, 198, 200, 201, 202, 203, 205, 206, 208, 209,
+		190, 193, 194, 195, 198, 200, 201, 202, 203, 205, 206, 208, 209, 210, 211, 214, 215, 216, 217, 218,
+		219, 222, 223, 224, 225, 226, 227, 228, 229,
 	]
 	private static let draws = (0..<floorSeedCount).map(Drawing.draw(seed:))
 }

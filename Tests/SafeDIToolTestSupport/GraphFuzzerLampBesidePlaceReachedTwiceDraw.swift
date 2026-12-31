@@ -30,7 +30,7 @@
 ///
 /// From `firstSeedOfFamilies` on, the seeds take turns between three more families of apps (`Family`), whose fills or library
 /// types hold a `Sendable` builder on the way, which hands on no value of the type around it. The seeds from
-/// `firstSeedOfLampOfCaller` on draw a fourth.
+/// `firstSeedOfLampOfCaller` on draw a fourth, and those from `firstSeedOfLevelMadeByRoot` on a fifth.
 ///
 /// What each probe reads: on a random walk from `House` along what the types hold, whether each `BrassHandle` holds the lamp of
 /// the nearest type above that makes one. What SafeDI can’t hand a handle it has to refuse, so a graph is right or refused, and
@@ -63,6 +63,9 @@ enum GraphFuzzerLampBesidePlaceReachedTwiceDraw {
 	/// From this seed on, each seed draws `Family.lampOfCaller`.
 	static let firstSeedOfLampOfCaller: UInt64 = 180
 
+	/// From this seed on, each seed draws `Family.levelMadeByRoot`.
+	static let firstSeedOfLevelMadeByRoot: UInt64 = 210
+
 	/// What the seeds from `firstSeedOfFamilies` on draw.
 	enum Family: CaseIterable, Equatable {
 		/// The library types `Hall`, which makes a lamp, `Room` and now and then `Porch` fill one another’s builders, a module each,
@@ -79,6 +82,11 @@ enum GraphFuzzerLampBesidePlaceReachedTwiceDraw {
 		/// fill builds opens the `Hall` again. The library type `House` beside the fill takes the lamp of its caller for the other way:
 		/// a feature that opens a library’s documents, and a shared folder’s.
 		case lampOfCaller
+		/// The library type `Hall` leads to the place, and the fill opens the library type `Porch` of another module with a
+		/// `Sendable` builder. `Porch` leads to the next `Hall` through types that mostly make nothing, once itself and once through a
+		/// `Sendable` builder. No level that the `House` around them is handed leads to that round, so it makes one: a shop’s product
+		/// that opens the profile whose posts show products.
+		case levelMadeByRoot
 
 		static let drawnInTurn = [Family.frameOfLibrary, .twoWaysBehindGate, .placeInTwoFunctions]
 	}
@@ -162,12 +170,24 @@ enum GraphFuzzerLampBesidePlaceReachedTwiceDraw {
 		if seed < firstSeedOfFamilies {
 			drawLoop(seed: seed)
 		} else {
-			switch seed < firstSeedOfLampOfCaller ? Family.drawnInTurn[Int((seed - firstSeedOfFamilies) % UInt64(Family.drawnInTurn.count))] : .lampOfCaller {
+			switch family(ofSeed: seed) {
 			case .frameOfLibrary: drawFrameOfLibrary(seed: seed)
 			case .twoWaysBehindGate: drawTwoWaysBehindGate(seed: seed)
 			case .placeInTwoFunctions: drawPlaceInTwoFunctions(seed: seed)
 			case .lampOfCaller: drawLampOfCaller(seed: seed)
+			case .levelMadeByRoot: drawLevelMadeByRoot(seed: seed)
 			}
+		}
+	}
+
+	/// The family of a seed from `firstSeedOfFamilies` on.
+	private static func family(ofSeed seed: UInt64) -> Family {
+		if seed < firstSeedOfLampOfCaller {
+			Family.drawnInTurn[Int((seed - firstSeedOfFamilies) % UInt64(Family.drawnInTurn.count))]
+		} else if seed < firstSeedOfLevelMadeByRoot {
+			.lampOfCaller
+		} else {
+			.levelMadeByRoot
 		}
 	}
 
@@ -413,6 +433,51 @@ enum GraphFuzzerLampBesidePlaceReachedTwiceDraw {
 			seed: seed,
 			family: .lampOfCaller,
 			makers: .study,
+			doorForm: doorForm,
+			handleRequiresLamp: handleRequiresLamp,
+			formsOfWaysBack: [formOfWayBack],
+			modules: modules,
+			walks: walks(random: &random),
+			integration: random.percentChance(75) ? .moduleInfo : .swiftPackagePlugin,
+		)
+	}
+
+	private static func drawLevelMadeByRoot(seed: UInt64) -> Draw {
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let handleRequiresLamp = random.percentChance(50)
+		let hasStudy = random.percentChance(75)
+		let studyMakesLamp = random.percentChance(20)
+		let doorForm = random.element(of: [Form.value, .value, .value, .instantiator, .sendableInstantiator])
+		let formOfWayBack = random.element(of: [Form.sendableInstantiator, .sendableInstantiator, .sendableInstantiator, .instantiator])
+		func type(_ name: String, filling: String? = nil, isLibraryType: Bool = false, isRoot: Bool = false, _ members: [Member]) -> DrawnType {
+			DrawnType(name: name, filling: filling, isLibraryType: isLibraryType, isRoot: isRoot, members: random.percentChance(50) ? members.reversed() : members)
+		}
+		func held(_ name: String, label: String? = nil, through forms: [Form]) -> Member {
+			.type(label: label ?? name.lowercased(), name: name, form: random.element(of: forms))
+		}
+		let modules = [
+			DrawnModule(name: "Halls", protocols: ["Door", "Handle"], types: [
+				DrawnType(name: "Lamp"),
+				type("Nook", [.place(label: "door", fulfilling: "Door", filler: "OakDoor", form: doorForm)]),
+				type("Hall", isLibraryType: true, [held("Nook", through: [.instantiator, .instantiator, .value]), .receivedLamp(isOnlyIfAvailable: false)]),
+			]),
+			DrawnModule(name: "Houses", types: (hasStudy ? [type("Study", [held("Hall", through: [.value, .value, .instantiator])] + (studyMakesLamp ? [.lamp] : []))] : []) + [
+				type("Loft", [held(hasStudy ? "Study" : "Hall", through: [.instantiator, .instantiator, .value])]),
+				type("Porch", isLibraryType: true, [held("Loft", through: [.value, .value, .instantiator]), held("Loft", label: "furtherLoft", through: [.sendableInstantiator])]),
+			]),
+			DrawnModule(name: "Doors", types: [
+				type("OakDoor", filling: "Door", [.type(label: "porch", name: "Porch", form: formOfWayBack), .place(label: "handle", fulfilling: "Handle", filler: "BrassHandle", form: .value), .receivedLamp(isOnlyIfAvailable: false)]),
+				type("House", isLibraryType: true, [held("Hall", through: [.instantiator, .instantiator, .value])]),
+			]),
+			DrawnModule(name: "App", types: [
+				type("BrassHandle", filling: "Handle", [.receivedLamp(isOnlyIfAvailable: !handleRequiresLamp)]),
+				type("Root", isRoot: true, [.type(label: "house", name: "House", form: .value), .lamp]),
+			]),
+		]
+		return Draw(
+			seed: seed,
+			family: .levelMadeByRoot,
+			makers: .hall,
 			doorForm: doorForm,
 			handleRequiresLamp: handleRequiresLamp,
 			formsOfWaysBack: [formOfWayBack],

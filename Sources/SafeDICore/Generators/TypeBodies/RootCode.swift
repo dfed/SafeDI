@@ -2444,6 +2444,7 @@ struct RootCode {
 		let library = body.library.flatMap { module.libraries[$0] }
 		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
 		let functions = made.parts.enumerated().map { index, part in
+			let isCarrier = ReservedName.seamCarrier(ofEnum: part.scopeEnum.type) != nil
 			let type = library?.type(of: TypeBody.Level(keys: [part.scopeEnum.key] + [part.levelHeld].compactMap(\.self))) ?? part.scopeEnum.type
 			let members = zip(part.scopeEnum.cases, part.members).map { enumCase, member in
 				let value = switch member {
@@ -2453,7 +2454,8 @@ struct RootCode {
 						? "\(Self.nameOfFunctionMakingLevel(at: held))()"
 						: source(ofLevel: TypeBody.Level(keys: outerLevels + [made.parts[held].scopeEnum.key]), around: "\(Self.nameOfFunctionMakingLevel(at: held))()", in: body)
 				}
-				return "\(enumCase.name.spelledAsArgumentLabel): { \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: []))\(value) }"
+				let isLet = isCarrier && enumCase.isLetChildOfCarrier(inSendableEnum: part.scopeEnum.key.isSendable)
+				return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: []))\(value) }")
 			}
 			return "\(bodyIndent)func \(Self.nameOfFunctionMakingLevel(at: index))() -> \(type.asSource) {\n\(bodyIndent)\(ScopeGenerator.standardIndent).init(\(members.joined(separator: ", ")))\n\(bodyIndent)}"
 		}
