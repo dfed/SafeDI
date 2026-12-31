@@ -377,6 +377,10 @@ public final class LevelsRecordInFiles: Sendable {
 					keysBeneath.append(key)
 				}
 			}
+			// Its file holds them in their order.
+			for level in whole.additions.levels where level.key.seamType == ownType {
+				add(level.key)
+			}
 			whole.additions.builders.forEach { name($0.enumKey) }
 			var next = 0
 			while true {
