@@ -1388,6 +1388,7 @@ struct TypeBodies: Sendable {
 				handedWrappers: caseFacts.fields.map(\.handedWrapper),
 				boundByPublicMockRoot: caseFacts.fields.map(\.isBoundByPublicMockRoot),
 				labelsPassingWrappers: caseFacts.labelsPassingWrappers,
+				labelBeingMade: caseFacts.labelBeingMade,
 				place: place,
 			)
 			let property = place?.property ?? Self.memberProperty(label: enumCase.name, forming: level.key)
@@ -1589,6 +1590,7 @@ struct TypeBodies: Sendable {
 						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: isReachedAgain), isBoundByPublicMockRoot: field.isBoundByPublicMockRoot)
 					},
 					labelsPassingWrappers: labelsPassingWrappers.subtracting(labelsTakingWrappers),
+					labelBeingMade: enumCase.labelBeingMade,
 					loopParameters: valuesLoopsTake,
 					fill: fill,
 					held: Self.levelsHeld(by: enumCase, of: level, places: places, isInLibrarysOwnTree: library != nil).map { held in
@@ -2185,7 +2187,9 @@ struct TypeBodies: Sendable {
 				// What a level's function takes for what its places hold (`placeBuilder`) makes no call and no read.
 				lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: bindings, readsPastUnbound: forMockGeneration && (isRequired || answersPlacesAlone))
 			case .level:
-				if !fromHeldLevel, Self.readsPlaceBeingBuilt(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
+				if !fromHeldLevel && Self.readsPlaceBeingBuilt(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index])
+					|| Self.readsValueBeingMade(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index])
+				{
 					(TypeBody.Answer.nothing, ReadForm())
 				} else {
 					switch Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index]) {
@@ -3934,6 +3938,13 @@ struct TypeBodies: Sendable {
 		      place.property.label == value.property.label, !ScopeGenerator.isBuilder(place.property), !place.fields.contains(where: { $0.property.label == value.property.label })
 		else { return false }
 		return form(of: value, givenBy: place.property) != nil
+	}
+
+	/// Whether `value`, read at the member `spot` of a level's body, is a read only if available of the value in whose own tree
+	/// the member leads on, which finds nothing: the library declares the value nearer to the fill than whatever the call finds
+	/// under its label, and has not made it yet.
+	private static func readsValueBeingMade(_ value: TypeBody.ReadValue, isRequired: Bool, at spot: Int32, inLevel body: TypeBody) -> Bool {
+		!isRequired && body.members.indices.contains(Int(spot)) && body.members[Int(spot)].labelBeingMade == value.property.label
 	}
 
 	/// The form `declared` gives `value` in, or `nil` where it does not give it.
