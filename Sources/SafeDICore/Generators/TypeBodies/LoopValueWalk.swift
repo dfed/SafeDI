@@ -20,22 +20,52 @@
 
 import Foundation
 
-/// Whether every type of an app gets the values that the nearest types above it make, in each round of each loop.
+/// Which types of an app get another value than the nearest type above them makes, in any round of any loop.
 ///
-/// Follows every value from the app's root through the bodies of its modules (`BodySteps`), as the code would run, and beside it what
+/// Follows every value from the app's roots through the bodies of its modules (`BodySteps`), as the code would run, and beside it what
 /// the types on the way declare. A round that meets a state met before ends there, so the walk ends though the app's loops don't.
 ///
-/// It only ever says yes. What it can't follow, code that Swift rejects, a value that isn't the nearest one, and one that is the nearest in the declared order of the
-/// properties alone all end it with `Unproven`, and the error that asked stays (`DependencyTreeGenerator.rootsWhoseValuesAreRight(among:in:of:foreignSeamRoots:)`).
+/// Where it can't follow the code, it says so (`Outcome.followsEveryValue`) and calls nothing wrong there.
 struct LoopValueWalk {
-	/// Why the walk says nothing: a value is wrong, or the walk can't tell.
-	struct Unproven: Error { let line: Int; init(line: Int = #line) {
-		self.line = line
-	} }
+	/// A value that reaches a type otherwise than the types above it say.
+	struct WrongValue: Hashable {
+		enum Kind: Int {
+			/// The type gets the value of a type further out, or of an older round, and not the nearest one.
+			case another
+			/// The type gets `nil` though a type above it makes the value.
+			case missing
+			/// The type gets a value that no type above it makes for it.
+			case undeclared
+			/// The type's own place stays empty though the app has a type that fills it.
+			case emptyPlace
+		}
 
-	/// How many steps the walks of one run take at most, about a twentieth of a second. A loop of `n` libraries that hand one another a place
-	/// takes about `n` times as many as one library, and the largest of the apps this was measured on takes a tenth of the limit.
-	static let stepLimit = 200_000
+		let kind: Kind
+		/// The type that gets the value, and the label of its property.
+		let type: String
+		let label: String
+		/// The type of the value, or the one that the property names to fulfill it.
+		let valueType: String
+		/// The nearest type above that makes the value, where one does.
+		let declaringType: String?
+	}
+
+	/// What the walk found.
+	struct Outcome {
+		/// One for each property of a type, sorted by the type and the label.
+		let wrongValues: [WrongValue]
+		/// Whether the walk followed every value to the end. Where it didn't, `wrongValues` lists what it found before.
+		let followsEveryValue: Bool
+		/// Whether every type gets the nearest value, in every order of the properties, by code that Swift accepts.
+		let provesEveryValueRight: Bool
+	}
+
+	/// Why the walk can't follow a value further.
+	private struct Untold: Error {}
+
+	/// How many steps the walk takes at most for each root, about a twentieth of a second. A loop of `n` libraries that hand one another a
+	/// place takes about `n` times as many as one library, and the largest of the apps this was measured on takes a tenth of the limit.
+	static let stepLimitPerRoot = 200_000
 
 	/// How many reads the walk follows inside one another at most: a thread that generates code has a stack of half a megabyte on Apple
 	/// platforms, and each read takes about 6 KB of it in a debug build. The deepest of the apps this was measured on takes 11.
@@ -132,7 +162,7 @@ struct LoopValueWalk {
 		case fill(Context)
 
 		func asValue() throws -> Value {
-			guard case let .value(value) = self else { throw Unproven() }
+			guard case let .value(value) = self else { throw Untold() }
 			return value
 		}
 	}
@@ -148,12 +178,15 @@ struct LoopValueWalk {
 		let wrapper: Int
 		/// Whether that wrapper can be `nil`, so that nobody gets its instance.
 		let isOptionalWrapper: Bool
+		/// The body of the type that declares it.
+		let declaringBody: BodyIndex
 
 		static let none = -1
 		/// A level is nobody's value, so it's never the same as another.
 		static let level = -2
 
-		init(value: Value, declaredAs dependency: BodySteps.Dependency) {
+		init(value: Value, declaredAs dependency: BodySteps.Dependency, by declaringBody: BodyIndex) {
+			self.declaringBody = declaringBody
 			switch value {
 			case .none: (cell, family) = (Self.none, -1)
 			case let .cell(cell, family): (self.cell, self.family) = (cell, family)
@@ -170,6 +203,7 @@ struct LoopValueWalk {
 			self.isByOrder = isByOrder
 			wrapper = other.wrapper
 			isOptionalWrapper = other.isOptionalWrapper
+			declaringBody = other.declaringBody
 		}
 
 		/// This declaration, where only the order of the properties binds it first.
@@ -300,6 +334,9 @@ struct LoopValueWalk {
 
 	/// The app's own bodies first, then those of each library module.
 	private let records: [BodySteps]
+	/// The library types of the modules whose steps say that they lead to no place (`StoredBodySteps.none`): such a type hands on what its
+	/// caller hands it.
+	private let librariesWithoutPlaces: Set<String>
 	/// The types that the app can build, so that a property of one never stays `nil`.
 	private lazy var typesBuilt = typesBuiltByApp()
 	private let typesBuiltByApp: () -> Set<String>
@@ -325,44 +362,14 @@ struct LoopValueWalk {
 	private let keysReceived: Set<Int>
 
 	private(set) var stepCount = 0
-	/// TRIAL
-	var trial = false
-	var wrong = [String: Int]()
-	var unknown = [String: Int]()
+	private var stepLimit = 0
+	private var wrongValues = [PropertyOfType: WrongValue]()
+	/// Whether the code reads a level of a sibling that another order of the properties binds later.
 	private var readsLevelOfLaterSibling = false
 
-	var trialFlags: String {
-		(leavesOutRequiredValue ? "L" : "") + (dependsOnPropertyOrder ? "D" : "") + (readsLevelOfLaterSibling ? "O" : "")
-	}
-
-	/// TRIAL: forgets the root that was followed.
-	mutating func restart() {
-		stepCount = 0; wrong = [:]; unknown = [:]; readsLevelOfLaterSibling = false; lastIdentifier = 0; readDepth = 0; queue = []; structures = NumberedLists(); states = NumberedLists(); builders = NumberedLists(); cellByBuilder = []; numbering = CellNumbering()
-	}
-
-	mutating func trialFollow(root: Int) {
-		trial = true
-		func note(_: any Error, _ line: String) -> String {
-			"\(line)"
-		}
-		let index = BodyIndex(record: 0, body: root)
-		do {
-			try open(Context(index, rows: [Value](repeating: .none, count: body(at: index).rowCount)), forwarded: nil, declaredAbove: Declared())
-		} catch { unknown["root@\((error as? Unproven)?.line ?? 0)", default: 0] += 1 }
-		while let (context, declaredAbove) = queue.popLast() {
-			readDepth = 0
-			if stepCount > Self.stepLimit {
-				unknown["steps", default: 0] += 1; queue = []; return
-			}
-			do {
-				guard case let .built(called, call) = body(of: context).items[context.item].kind else { throw Unproven() }
-				let index = BodyIndex(record: context.index.record, body: called)
-				let rows = try answers(ofCall: call, in: context)
-				if try isNew(index, rows: rows, declaredAbove: declaredAbove) {
-					try open(Context(index, rows: rows), forwarded: nil, declaredAbove: declaredAbove)
-				}
-			} catch { unknown["\(name(body(of: context).type, in: context.index))@\((error as? Unproven)?.line ?? 0)", default: 0] += 1 }
-		}
+	private struct PropertyOfType: Hashable {
+		let type: String
+		let label: String
 	}
 
 	private var lastIdentifier = 0
@@ -379,8 +386,9 @@ struct LoopValueWalk {
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
 
-	init(records: [BodySteps], typesBuilt: @escaping () -> Set<String>) {
+	init(records: [BodySteps], librariesWithoutPlaces: Set<String>, typesBuilt: @escaping () -> Set<String>) {
 		self.records = records
+		self.librariesWithoutPlaces = librariesWithoutPlaces
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
 		typesBuiltByApp = typesBuilt
@@ -465,14 +473,14 @@ struct LoopValueWalk {
 
 	private mutating func countSteps(_ count: Int = 1) throws {
 		stepCount += count
-		guard stepCount <= Self.stepLimit else { throw Unproven() }
+		guard stepCount <= stepLimit else { throw Untold() }
 	}
 
 	/// Counts a read inside the one that is followed. Its caller leaves it with `readDepth -= 1`.
 	private mutating func enterRead() throws {
 		readDepth += 1
 		try countSteps()
-		guard readDepth <= Self.depthLimit else { throw Unproven() }
+		guard readDepth <= Self.depthLimit else { throw Untold() }
 	}
 
 	private func key(ofDependency dependency: Int, in index: BodyIndex) -> Int? {
@@ -487,19 +495,53 @@ struct LoopValueWalk {
 
 	// MARK: Following the app
 
-	/// Follows every value of the app from the root whose body has the index `root`.
-	/// - Throws: `Unproven` unless each is the nearest one.
-	mutating func follow(root: Int) throws {
-		guard !leavesOutRequiredValue, !dependsOnPropertyOrder else { throw Unproven() }
-		let index = BodyIndex(record: 0, body: root)
-		try open(Context(index, rows: [Value](repeating: .none, count: body(at: index).rowCount)), forwarded: nil, declaredAbove: Declared())
-		while let (context, declaredAbove) = queue.popLast() {
-			guard case let .built(called, call) = body(of: context).items[context.item].kind else { throw Unproven() }
-			let index = BodyIndex(record: context.index.record, body: called)
-			let rows = try answers(ofCall: call, in: context)
-			if try isNew(index, rows: rows, declaredAbove: declaredAbove) {
-				try open(Context(index, rows: rows), forwarded: nil, declaredAbove: declaredAbove)
+	/// Follows every value of the app from the roots whose bodies have the indices `roots`. All of them share the limit and the states met,
+	/// so what the walk says doesn't depend on which root comes first.
+	mutating func follow(roots: [Int]) -> Outcome {
+		stepLimit = Self.stepLimitPerRoot * roots.count
+		var followsEveryValue = true
+		for root in roots {
+			let index = BodyIndex(record: 0, body: root)
+			do {
+				try open(Context(index, rows: [Value](repeating: .none, count: body(at: index).rowCount)), forwarded: nil, declaredAbove: Declared())
+			} catch {
+				followsEveryValue = false
 			}
+		}
+		while stepCount <= stepLimit, let (context, declaredAbove) = queue.popLast() {
+			readDepth = 0
+			do {
+				guard case let .built(called, call) = body(of: context).items[context.item].kind else { throw Untold() }
+				let index = BodyIndex(record: context.index.record, body: called)
+				let rows = try answers(ofCall: call, in: context)
+				if try isNew(index, rows: rows, declaredAbove: declaredAbove) {
+					try open(Context(index, rows: rows), forwarded: nil, declaredAbove: declaredAbove)
+				}
+			} catch {
+				followsEveryValue = false
+			}
+		}
+		return Outcome(
+			wrongValues: wrongValues.values.sorted { ($0.type, $0.label) < ($1.type, $1.label) },
+			followsEveryValue: followsEveryValue,
+			provesEveryValueRight: followsEveryValue && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling,
+		)
+	}
+
+	/// Notes that the type of `context` gets a wrong value for its dependency `dependency`: once for each property, of the kind that
+	/// `WrongValue.Kind` lists first.
+	private mutating func note(_ kind: WrongValue.Kind, of dependency: BodySteps.Dependency, in context: Context, builtBy fulfillingType: Int? = nil, declaredBy nearest: Nearest? = nil) {
+		let property = PropertyOfType(type: name(body(of: context).type, in: context.index), label: name(dependency.key.label, in: context.index))
+		if let known = wrongValues[property], known.kind.rawValue <= kind.rawValue {
+			return
+		} else {
+			wrongValues[property] = WrongValue(
+				kind: kind,
+				type: property.type,
+				label: property.label,
+				valueType: name(fulfillingType ?? dependency.key.type, in: context.index),
+				declaringType: nearest.map { name(body(at: $0.declaringBody).type, in: $0.declaringBody) },
+			)
 		}
 	}
 
@@ -515,16 +557,13 @@ struct LoopValueWalk {
 		context.frame = frame
 		// The level of a sibling is only read where the sibling happens to be bound first.
 		for case let (reader, sibling)? in body.uses.map(\.levelOfSibling) where try !itemsBoundFirst(in: context.index)[reader].contains(sibling) {
-			if trial {
-				readsLevelOfLaterSibling = true; continue
-			}
-			throw Unproven()
+			readsLevelOfLaterSibling = true
 		}
-		if body.kind == .libraryCall {
+		if body.kind == .libraryCall, !librariesWithoutPlaces.contains(name(body.type, in: context.index)) {
 			try openLibraryType(calledIn: context, declaredAbove: declaredAbove)
 		} else {
 			let values = try valuesOfDependencies(in: context)
-			let declared = try declarationsBeneath(context, values: values, declaredAbove: declaredAbove)
+			let declared = declarationsBeneath(context, values: values, declaredAbove: declaredAbove)
 			for (item, dependency) in body.items.map(\.dependency).enumerated() where body.dependency(at: dependency)?.isMadeByItsType == true && !values[dependency].isNone {
 				// A type without properties has no value to compare, and nothing beneath it.
 				if case let .built(called, _) = body.items[item].kind, case let made = self.body(at: BodyIndex(record: context.index.record, body: called)), made.kind == .type, made.dependencies.isEmpty {
@@ -544,7 +583,7 @@ struct LoopValueWalk {
 			case let .item(item)?: try value(ofItem: item, in: context)
 			case let .read(read)?: try value(reads[read].answer, in: context)
 			case let .forwarded(position)?: context.forwarded[position]
-			case nil: throw Unproven()
+			case nil: throw Untold()
 			}
 		}
 	}
@@ -583,13 +622,13 @@ struct LoopValueWalk {
 	}
 
 	/// What the types that a type builds find declared above them, before what the order of its properties hides.
-	/// - Throws: `Unproven` where the type receives another value than the nearest one, or lacks one that the app can build.
-	private mutating func declarationsBeneath(_ context: Context, values: [Value], declaredAbove: Declared) throws -> Declared {
+	/// Notes each value of the type that isn't the nearest one, and each that it lacks though the app can build it.
+	private mutating func declarationsBeneath(_ context: Context, values: [Value], declaredAbove: Declared) -> Declared {
 		let dependencies = body(of: context).dependencies
 		let keys = keysByBody[context.index.record][context.index.body]
 		var declared = declaredAbove
 		for ((value, dependency), keys) in zip(zip(values, dependencies), keys) where keys.keyAbove == nil && keysReceived.contains(keys.key) {
-			declared[keys.key] = Nearest(value: value, declaredAs: dependency)
+			declared[keys.key] = Nearest(value: value, declaredAs: dependency, by: context.index)
 		}
 		for ((value, dependency), number) in zip(zip(values, dependencies), keys) {
 			switch dependency.source {
@@ -598,33 +637,20 @@ struct LoopValueWalk {
 				// A rename of a property that the type itself declares reads that one.
 				let isOfOwnProperty = keyAbove != number.key && keys.contains { $0.keyAbove == nil && $0.key == keyAbove }
 				let nearest = (isOfOwnProperty ? declared : declaredAbove)[keyAbove]
-				let isOfOtherWrapper = value.isNone && nearest?.isOfOtherForm(than: dependency) == true
-				let isNearest = value.isSame(as: nearest)
-				if trial, !isOfOtherWrapper, !isNearest {
-					let kind = if case .level = value {
-						"LEVEL"
-					} else if nearest?.isByOrder == true {
-						"ORDER"
-					} else if value.isNone {
-						"NIL"
-					} else if nearest == nil || nearest?.cell == Nearest.none {
-						"EXTRA"
+				// Where another form of the value is above, a type that takes it only if available gets `nil`, as in a single module.
+				if !value.isSame(as: nearest), !value.isNone || nearest?.isOfOtherForm(than: dependency) != true {
+					if let nearest, nearest.cell != Nearest.none {
+						note(value.isNone ? .missing : .another, of: dependency, in: context, declaredBy: nearest)
 					} else {
-						"OTHER"
+						note(.undeclared, of: dependency, in: context)
 					}
-					wrong["\(kind)\(dependency.isBuilder ? "-builder" : "") \(name(body(of: context).type, in: context.index)).\(name(dependency.key.label, in: context.index))", default: 0] += 1
-				} else if !trial, !isOfOtherWrapper {
-					guard nearest?.isByOrder != true, isNearest else { throw Unproven() }
 				}
 				if keyAbove != number.key {
-					declared[number.key] = Nearest(value: value, declaredAs: dependency)
+					declared[number.key] = Nearest(value: value, declaredAs: dependency, by: context.index)
 				}
 			case let .instantiated(by):
-				guard !value.isNone || !typesBuilt.contains(name(by ?? dependency.key.type, in: context.index)) else {
-					if trial {
-						wrong["PLACE \(name(body(of: context).type, in: context.index)).\(name(dependency.key.label, in: context.index))", default: 0] += 1; continue
-					}
-					throw Unproven()
+				if value.isNone, typesBuilt.contains(name(by ?? dependency.key.type, in: context.index)) {
+					note(.emptyPlace, of: dependency, in: context, builtBy: by)
 				}
 			case .forwarded:
 				break
@@ -706,7 +732,7 @@ struct LoopValueWalk {
 
 	/// Goes on in the module that declares the library type which the call that `context` is of builds.
 	private mutating func openLibraryType(calledIn context: Context, declaredAbove: Declared) throws {
-		guard let call = libraryCall(at: context.index) else { throw Unproven() }
+		guard let call = libraryCall(at: context.index) else { throw Untold() }
 		let reads = body(of: context).reads
 		let called = body(at: call.root)
 		var forwarded = [Value](repeating: .none, count: called.forwardedLabels.count)
@@ -787,11 +813,11 @@ struct LoopValueWalk {
 		case let .item(item): return try value(ofItem: item, in: context)
 		case let .forwarded(position): return context.forwarded[position]
 		case let .field(field):
-			guard context.fields.indices.contains(field) else { throw Unproven() }
+			guard context.fields.indices.contains(field) else { throw Untold() }
 			return context.fields[field]
 		case let .row(row): return context.rows[row]
 		case let .handed(call, row):
-			guard let handed = context.handed[call] else { throw Unproven() }
+			guard let handed = context.handed[call] else { throw Untold() }
 			return handed[row]
 		case let .level(use): return try found(byUse: use, in: context).asValue()
 		case .nothing: return .none
@@ -799,7 +825,7 @@ struct LoopValueWalk {
 	}
 
 	private mutating func value(ofItem index: Int, in context: Context) throws -> Value {
-		guard let frame = context.frame else { throw Unproven() }
+		guard let frame = context.frame else { throw Untold() }
 		if let value = frame.items[index] {
 			return value
 		}
@@ -808,7 +834,7 @@ struct LoopValueWalk {
 		let body = body(of: context)
 		guard !frame.isBeingRead[index] else {
 			// What a builder opens can be handed the builder itself, as two screens that lead to each other are. So its value is one of its own.
-			guard case .built = body.items[index].kind, body.dependency(at: body.items[index].dependency)?.isBuilder == true else { throw Unproven() }
+			guard case .built = body.items[index].kind, body.dependency(at: body.items[index].dependency)?.isBuilder == true else { throw Untold() }
 			let value = newCell(ofProperty: key(ofDependency: body.items[index].dependency, in: context.index))
 			frame.items[index] = value
 			return value
@@ -818,7 +844,7 @@ struct LoopValueWalk {
 		case .built: try cell(ofItem: index, in: context)
 		case let .alias(read): try self.value(body.reads[read].answer, in: context)
 		case let .place(use): try cell(ofItem: index, filledBy: found(byUse: use, in: context), in: context)
-		// A mock's own item has no value here, so whatever receives it is unproven.
+		// The walk follows no mock, whose own items have no value here.
 		case .unavailable, .ofMock: .none
 		}
 		guard let valueOfItsOwn = frame.items[index] else {
@@ -831,7 +857,7 @@ struct LoopValueWalk {
 	private mutating func cell(ofItem item: Int, filledBy found: Found, in context: Context) throws -> Value {
 		switch found {
 		case let .value(value):
-			guard value.isNone else { throw Unproven() }
+			guard value.isNone else { throw Untold() }
 			return .none
 		case let .fill(fill):
 			context.frame?.fills[item] = fill
@@ -848,7 +874,7 @@ struct LoopValueWalk {
 		let ownKey = key(ofDependency: body.items[item].dependency, in: context.index)
 		let family = ownKey.map { familyByKey[$0] } ?? -1
 		let opened = opened(item, in: context)
-		guard case let .built(builtBody, call) = self.body(of: opened).items[opened.item].kind else { throw Unproven() }
+		guard case let .built(builtBody, call) = self.body(of: opened).items[opened.item].kind else { throw Untold() }
 		let built = BodyIndex(record: opened.index.record, body: builtBody)
 		var values = try answers(ofCall: call, in: opened)
 		var handed = [family, built.record, built.body]
@@ -954,7 +980,7 @@ struct LoopValueWalk {
 	private mutating func member(_ position: Int, of value: Value, handing fields: [Value]) throws -> Found {
 		try countSteps()
 		guard !value.isNone else { return .value(.none) }
-		guard case let .level(level) = value else { throw Unproven() }
+		guard case let .level(level) = value else { throw Untold() }
 		switch level {
 		case let .formed(context):
 			let opened = context.copy()
@@ -962,15 +988,15 @@ struct LoopValueWalk {
 			opened.fields = fields
 			return try member(at: position, of: opened)
 		case let .around(key, value):
-			guard let levelsHeld = levelsHeldByCase[key], levelsHeld.indices.contains(position) else { throw Unproven() }
+			guard let levelsHeld = levelsHeldByCase[key], levelsHeld.indices.contains(position) else { throw Untold() }
 			return .value(levelsHeld[position].reversed().reduce(value) { .level(.around(key: $1, $0)) })
 		case let .made(index, use, part, from):
-			guard let members = body(at: index).uses[use].made?[part] else { throw Unproven() }
+			guard let members = body(at: index).uses[use].made?[part] else { throw Untold() }
 			switch members[position] {
 			case let .read(way): return try .value(follow(way, from: from))
 			case let .made(part, outer): return .value(self.level(ofKeys: outer[...], in: index, around: .level(.made(index, use: use, part: part, from: from))))
 			}
-		case .function: throw Unproven()
+		case .function: throw Untold()
 		}
 	}
 
@@ -997,7 +1023,7 @@ struct LoopValueWalk {
 		let rows = try answers(ofCall: index, in: context)
 		guard body(at: called).kind == .level else {
 			// The level's place builder: what made the level goes on with its next call, which reads what this one is handed.
-			guard let owner = context.owner, let next = callAfter(owner.call, in: owner.context) else { throw Unproven() }
+			guard let owner = context.owner, let next = callAfter(owner.call, in: owner.context) else { throw Untold() }
 			let inside = owner.context.copy()
 			inside.handed[owner.call] = rows
 			return try level(returnedByCall: next, in: inside)
@@ -1057,7 +1083,7 @@ struct LoopValueWalk {
 		try countSteps(state.structure.count)
 		let shape = structures.number(of: state.structure)
 		for (key, nearest) in declaredAbove.entries where nearest.cell >= 0 {
-			state.append(-1 - 32 * key - (nearest.isOptionalWrapper ? 16 : 0) - 2 * nearest.wrapper - (nearest.isByOrder ? 1 : 0), nearest.cell, ofFamily: nearest.family)
+			state.append(-1 - 128 * key - (nearest.isOptionalWrapper ? 64 : 0) - 2 * nearest.wrapper - (nearest.isByOrder ? 1 : 0), nearest.cell, ofFamily: nearest.family)
 		}
 		var isNew = shape.isNew
 		try countSteps(state.count)
@@ -1213,12 +1239,12 @@ struct LoopValueWalk {
 	private mutating func addWhatIsReadLater(of owner: Context, after index: Int, handing handed: [Int: [Later]], depth: Int, to state: inout State) throws {
 		defer { readDepth -= 1 }
 		try enterRead()
-		guard let next = callAfter(index, in: owner) else { throw Unproven() }
+		guard let next = callAfter(index, in: owner) else { throw Untold() }
 		let call = body(of: owner).calls[next]
 		let answers = try call.answers.map { try later($0, in: owner, handing: handed) }
 		let called = BodyIndex(record: owner.index.record, body: call.body)
 		if body(at: called).kind == .placeBuilder {
-			guard let outer = owner.owner else { throw Unproven() }
+			guard let outer = owner.owner else { throw Untold() }
 			try addWhatIsReadLater(of: outer.context, after: outer.call, handing: [outer.call: answers], depth: depth, to: &state)
 		} else {
 			state.structure += [-12, called.record, called.body]

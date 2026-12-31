@@ -62,8 +62,8 @@ struct BodySteps: Sendable {
 
 		let key: Key
 		let isOptional: Bool
-		/// The position of its wrapper among the kinds of property, 0 for none. A wrapper received only if available is `nil` where the
-		/// nearest declaration has another one or none.
+		/// Which wrapper holds the value, 0 for none: twice the position of the kind of property, and one more where what it wraps is
+		/// optional. A wrapper received only if available is `nil` where the nearest declaration has another one or none.
 		let wrapper: Int
 		let source: Source
 
@@ -410,11 +410,12 @@ extension BodySteps.Dependency {
 		case let .aliased(fulfillingProperty, _, _): .renamed(from: names.key(of: fulfillingProperty))
 		case .forwarded: .forwarded
 		}
+		let wrapsOptional = Self.isWrapperOfOptional(dependency.property.typeDescription.unwrapped)
 		self.init(
 			key: names.key(of: dependency.property),
 			// A wrapper of an optional hands on `nil` just as an optional wrapper does.
-			isOptional: dependency.property.typeDescription.isOptional || Self.isWrapperOfOptional(dependency.property.typeDescription),
-			wrapper: Property.PropertyType.allCases.firstIndex(of: dependency.property.propertyType) ?? 0,
+			isOptional: dependency.property.typeDescription.isOptional || wrapsOptional,
+			wrapper: 2 * (Property.PropertyType.allCases.firstIndex(of: dependency.property.propertyType) ?? 0) + (wrapsOptional ? 1 : 0),
 			source: source,
 		)
 	}
@@ -444,245 +445,5 @@ extension BodySteps.LevelUse {
 		isFunction = takesValuesOfFiller && use.valuesOfFunction == 0
 		valuesOfFunction = use.valuesOfFunction
 		callsWithForwarded = use.callsWithForwarded || use.structOfForwarded != nil
-	}
-}
-
-// TRIAL: a compact form.
-struct StepsWriter {
-	var bytes = [UInt8]()
-	var strings = [String: Int]()
-	mutating func int(_ value: Int) {
-		var rest = UInt64(bitPattern: Int64((value << 1) ^ (value >> 63)))
-		while rest > 127 {
-			bytes.append(UInt8(rest & 127) | 128); rest >>= 7
-		}
-		bytes.append(UInt8(rest))
-	}
-
-	mutating func string(_ value: String) {
-		if let index = strings[value] {
-			int(index); return
-		}
-		int(strings.count); strings[value] = strings.count
-		int(value.utf8.count); bytes += Array(value.utf8)
-	}
-
-	mutating func list<T>(_ values: [T], _ write: (inout StepsWriter, T) -> Void) {
-		int(values.count); for value in values {
-			write(&self, value)
-		}
-	}
-}
-
-struct StepsReader {
-	let bytes: [UInt8]
-	var at = 0
-	var strings = [String]()
-	init(_ bytes: [UInt8]) {
-		self.bytes = bytes
-	}
-
-	mutating func int() -> Int {
-		var result: UInt64 = 0; var shift: UInt64 = 0
-		while true {
-			let byte = bytes[at]; at += 1; result |= UInt64(byte & 127) << shift; shift += 7; if byte < 128 {
-				break
-			}
-		}
-		return Int(bitPattern: UInt(result >> 1)) ^ -Int(result & 1)
-	}
-
-	/// The position of a name among those read so far.
-	mutating func name() -> Int {
-		let index = int()
-		if index == strings.count {
-			let count = int(); strings.append(String(decoding: bytes[at..<at + count], as: UTF8.self)); at += count
-		}
-		return index
-	}
-
-	mutating func list<T>(_ read: (inout StepsReader) -> T) -> [T] {
-		let count = int(); var values = [T](); values.reserveCapacity(count); for _ in 0..<count {
-			values.append(read(&self))
-		}; return values
-	}
-}
-
-extension BodySteps {
-	func encoded() -> [UInt8] {
-		var w = StepsWriter()
-		func ints(_ w: inout StepsWriter, _ v: [Int]) {
-			w.list(v) { $0.int($1) }
-		}
-		let all = names
-		func names(_ w: inout StepsWriter, _ v: [Int]) {
-			w.list(v) { $0.string(all[$1]) }
-		}
-		func answer(_ w: inout StepsWriter, _ a: Answer) {
-			switch a {
-			case let .item(v): w.int(0); w.int(v)
-			case let .forwarded(v): w.int(1); w.int(v)
-			case let .field(v): w.int(2); w.int(v)
-			case let .row(v): w.int(3); w.int(v)
-			case let .handed(c, r): w.int(4); w.int(c); w.int(r)
-			case let .level(v): w.int(5); w.int(v)
-			case .nothing: w.int(6)
-			}
-		}
-		// Only what the library types reach.
-		var number = [Int: Int](); var order = [Int]()
-		func reach(_ i: Int) {
-			if i >= 0, number[i] == nil {
-				number[i] = order.count; order.append(i)
-			}
-		}
-		for (_, body) in roots.sorted(by: { all[$0.key] < all[$1.key] }) {
-			reach(body)
-		}
-		var next = 0
-		while next < order.count {
-			let body = bodies[order[next]]; next += 1
-			for item in body.items {
-				if case let .built(b, _) = item.kind {
-					reach(b)
-				}
-			}
-			for call in body.calls {
-				reach(call.body)
-			}
-			reach(body.placeBuilder)
-		}
-		func at(_ i: Int) -> Int {
-			number[i] ?? -1
-		}
-		w.int(entersLoopAtTwoTypes ? 1 : 0)
-		w.list(roots.sorted { all[$0.key] < all[$1.key] }) { $0.string(all[$1.key]); $0.int(at($1.value)) }
-		w.list(levelsHeldByCase.sorted { all[$0.key] < all[$1.key] }) { $0.string(all[$1.key]); $0.list($1.value) { names(&$0, $1) } }
-		w.list(order.map { bodies[$0] }) { w, b in
-			w.int(Kind.allCases.firstIndex(of: b.kind)!)
-			w.string(all[b.type])
-			w.list(b.dependencies) { w, d in
-				w.string(all[d.key.label]); w.string(all[d.key.type])
-				switch d.source {
-				case let .instantiated(by):
-					w.int((d.isBuilder ? 4 : 0) + 8 * d.wrapper + (d.isOptional ? 64 : 0) + (by == nil ? 0 : 128))
-					if let by {
-						w.string(all[by])
-					}
-				case .received: w.int((d.isBuilder ? 5 : 1) + 8 * d.wrapper + (d.isOptional ? 64 : 0))
-				case let .renamed(from): w.int((d.isBuilder ? 6 : 2) + 8 * d.wrapper + (d.isOptional ? 64 : 0) + (from.isBuilder ? 128 : 0)); w.string(all[from.label]); w.string(all[from.type])
-				case .forwarded: w.int((d.isBuilder ? 7 : 3) + 8 * d.wrapper + (d.isOptional ? 64 : 0))
-				}
-			}
-			names(&w, b.forwardedLabels); ints(&w, b.forwardedDependencies)
-			w.list(b.items) { w, i in
-				switch i.kind {
-				case let .built(b, c): w.int(0); w.int(at(b)); w.int(c)
-				case let .alias(r): w.int(1); w.int(r)
-				case let .place(u): w.int(2); w.int(u)
-				case .unavailable: w.int(3)
-				case .ofMock: w.int(4)
-				}
-				w.int(i.dependency); w.int(i.start); ints(&w, i.waitsFor); ints(&w, i.leftNil)
-			}
-			w.list(b.reads) { answer(&$0, $1.answer); $0.int($1.dependency) }
-			w.list(b.calls) { w, c in w.int(c.item); w.int(at(c.body)); w.list(c.answers) { answer(&$0, $1) }; w.int(c.leavesOutRequiredValue ? 1 : 0) }
-			w.list(b.uses) { w, u in
-				answer(&w, u.answer); ints(&w, u.way); w.int(u.member ?? -1)
-				w.int((u.made == nil ? 0 : 1) + (u.madeAround == nil ? 0 : 2) + (u.madeAroundMember == nil ? 0 : 4) + (u.isFunction ? 8 : 0) + (u.callsWithForwarded ? 32 : 0) + 64 * u.valuesOfFunction + (u.levelOfSibling == nil ? 0 : 16))
-				if let made = u.made {
-					w.list(made) { $0.list($1) { w, m in switch m { case let .read(way): w.int(0); ints(&w, way); case let .made(p, o): w.int(1); w.int(p); names(&w, o) } } }
-				}
-				if let around = u.madeAround {
-					names(&w, around)
-				}
-				if let around = u.madeAroundMember {
-					names(&w, around)
-				}
-				if let sibling = u.levelOfSibling {
-					w.int(sibling.reader); w.int(sibling.sibling)
-				}
-				w.int(u.levelsHeldInMade); w.int(u.levelsHeldByMember); ints(&w, u.fields); w.int(u.memberOfFillersLevel ?? -1)
-			}
-			w.int(b.rowCount); w.int(at(b.placeBuilder))
-			w.list(b.arguments) { $0.string(all[$1.label]); $0.int($1.read ?? -1) }
-			w.list(b.builders) { $0.string(all[$1.key]); $0.int($1.item) }
-			w.list(b.positionByBuilder) { $0.string(all[$1.key]); $0.int($1.position) }
-		}
-		return w.bytes
-	}
-
-	init(decoding bytes: [UInt8]) {
-		var r = StepsReader(bytes)
-		func ints(_ r: inout StepsReader) -> [Int] {
-			r.list { $0.int() }
-		}
-		func names(_ r: inout StepsReader) -> [Int] {
-			r.list { $0.name() }
-		}
-		func optional(_ v: Int) -> Int? {
-			v < 0 ? nil : v
-		}
-		func answer(_ r: inout StepsReader) -> Answer {
-			switch r.int() {
-			case 0: return .item(r.int())
-			case 1: return .forwarded(r.int())
-			case 2: return .field(r.int())
-			case 3: return .row(r.int())
-			case 4: let c = r.int(); return .handed(call: c, row: r.int())
-			case 5: return .level(use: r.int())
-			default: return .nothing
-			}
-		}
-		let two = r.int() == 1
-		let roots = r.list { r -> (Int, Int) in let s = r.name(); return (s, r.int()) }
-		let levels = r.list { r -> (Int, [[Int]]) in let s = r.name(); return (s, r.list { names(&$0) }) }
-		let bodies = r.list { r -> Body in
-			let kind = Kind.allCases[r.int()]
-			let type = r.name()
-			let dependencies = r.list { r -> Dependency in
-				let label = r.name(); let type = r.name(); let source = r.int()
-				let from: Dependency.Source = switch source & 3 { case 0: .instantiated(by: source & 128 != 0 ? r.name() : nil); case 1: .received; case 2: .renamed(from: Dependency.Key(label: r.name(), type: r.name(), isBuilder: source & 128 != 0)); default: .forwarded }
-				return Dependency(key: Dependency.Key(label: label, type: type, isBuilder: source & 4 != 0), isOptional: source & 64 != 0, wrapper: (source >> 3) & 7, source: from)
-			}
-			let forwardedLabels = names(&r); let forwardedDependencies = ints(&r)
-			let items = r.list { r -> Item in
-				let kind: Item.Kind
-				switch r.int() {
-				case 0: let b = r.int(); kind = .built(body: b, call: r.int())
-				case 1: kind = .alias(read: r.int())
-				case 2: kind = .place(use: r.int())
-				case 3: kind = .unavailable
-				default: kind = .ofMock
-				}
-				let dependency = r.int(); let start = r.int()
-				let waitsFor = ints(&r)
-				return Item(kind: kind, dependency: dependency, start: start, waitsFor: waitsFor, leftNil: ints(&r))
-			}
-			let reads = r.list { r -> Read in let a = answer(&r); return Read(answer: a, dependency: r.int()) }
-			let calls = r.list { r -> Call in let i = r.int(); let b = r.int(); let a = r.list { answer(&$0) }; return Call(item: i, body: b, answers: a, leavesOutRequiredValue: r.int() == 1) }
-			let uses = r.list { r -> LevelUse in
-				let a = answer(&r); let way = ints(&r); let member = optional(r.int()); let flags = r.int()
-				let made = flags & 1 == 0 ? nil : r.list { $0.list {
-					r -> MadeMember in if r.int() == 0 {
-						return .read(ints(&r))
-					}; let p = r.int(); return .made(part: p, outer: names(&r))
-				} }
-				let around = flags & 2 == 0 ? nil : names(&r)
-				let aroundMember = flags & 4 == 0 ? nil : names(&r)
-				var sibling: (reader: Int, sibling: Int)?
-				if flags & 16 != 0 {
-					let one = r.int(); sibling = (one, r.int())
-				}
-				let held = r.int(); let heldBy = r.int(); let fields = ints(&r)
-				return LevelUse(answer: a, way: way, member: member, made: made, madeAround: around, levelsHeldInMade: held, madeAroundMember: aroundMember, levelsHeldByMember: heldBy, fields: fields, memberOfFillersLevel: optional(r.int()), isFunction: flags & 8 != 0, valuesOfFunction: flags >> 6, callsWithForwarded: flags & 32 != 0, levelOfSibling: sibling)
-			}
-			let rowCount = r.int(); let placeBuilder = r.int()
-			let arguments = r.list { r -> Argument in let l = r.name(); return Argument(label: l, read: optional(r.int())) }
-			let builders = r.list { r -> Builder in let k = r.name(); return Builder(key: k, item: r.int()) }
-			let positions = r.list { r -> (key: Int, position: Int) in let k = r.name(); return (k, r.int()) }
-			return Body(kind: kind, type: type, dependencies: dependencies, forwardedLabels: forwardedLabels, forwardedDependencies: forwardedDependencies, items: items, reads: reads, calls: calls, uses: uses, rowCount: rowCount, placeBuilder: placeBuilder, arguments: arguments, builders: builders, positionByBuilder: positions)
-		}
-		self.init(bodies: bodies, roots: Dictionary(roots) { first, _ in first }, levelsHeldByCase: Dictionary(levels) { first, _ in first }, names: r.strings, entersLoopAtTwoTypes: two)
 	}
 }

@@ -18,8 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import Foundation
-
 extension DependencyTreeGenerator {
 	/// Whether two types make a value that a third receives, a type receives a value that its app needn't have, a place may stay empty, or a
 	/// type leads back to itself: without any of these, every type gets the one value there is.
@@ -108,88 +106,93 @@ extension DependencyTreeGenerator {
 		return taken < waitsFor.count
 	}
 
-	/// Those of the app's roots `roots` for which `LoopValueWalk` shows that every type gets the value of the nearest type above it.
-	///
-	/// The fill findings judge what a library's signature says is lost on some way round a loop, and can't tell whether an app ever goes
-	/// that way with another value. So before such an error is reported, the values are followed through the bodies that would be written.
-	/// A run that read a stored signature leaves the error, since `generate` runs again without them before it reports one: that run
-	/// settles the signatures of the other modules, which their bodies are made from.
-	/// Only a run with such an error makes the bodies of the other modules, as each module's own run does, from the declarations that it sees.
-	func rootsWhoseValuesAreRight(among roots: [Int], in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], trialRoots: [(Int, Bool)]) async throws -> Set<Int> {
-		let trialPath = ProcessInfo.processInfo.environment["SAFEDI_TRIAL"]
-		let clock = ProcessInfo.processInfo
-		let stepsFolder = ProcessInfo.processInfo.environment["SAFEDI_TRIAL_STEPS"]
-		if let stepsFolder, let trialPath, !generatedSeamTypes.isEmpty, let name = seams.currentModule.moduleName {
-			let start = clock.systemUptime
-			let steps = BodySteps(of: bodies, in: declarations).encoded()
-			try Data(steps).write(to: URL(fileURLWithPath: stepsFolder + "/" + name + ".steps"))
-			try "STORED\t\(name)\t\(steps.count)\t\(clock.systemUptime - start)\t\t\n".write(toFile: trialPath + ".lib." + name, atomically: false, encoding: .utf8)
-		}
-		let startOfFirst = clock.systemUptime
-		let firstQuestion = isAnyValueMadeOnTwoWays()
-		let timeOfFirst = clock.systemUptime - startOfFirst
-		if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_FIRST"] != nil, !firstQuestion {
-			try "SKIPPED\t\t0\t\(timeOfFirst)\t\t\n".write(toFile: trialPath ?? "/dev/null", atomically: false, encoding: .utf8)
-			return []
-		}
-		let startOfRecords = clock.systemUptime
-		guard !roots.isEmpty || (trialPath != nil && !trialRoots.isEmpty), stepsFolder != nil && trialPath != nil || !seams.readsStoredSignature else { return [] }
-		let librariesByModuleName = Dictionary(grouping: seams.foreignSeams.keys) { seams.foreignSeams[$0]?.declaringModule.moduleName }
-		let librariesOfModules = librariesByModuleName.sorted { ($0.key ?? "") < ($1.key ?? "") }.map(\.value)
-		// The first job, which names no library, lists what the app's own bodies do.
-		// safedi-source-rule: allow outsideRead — the processor count decides only how many modules' bodies are made at once; the result is in the order of the modules' names.
-		let records = try await BoundedConcurrency.map([[]] + librariesOfModules, width: ProcessInfo.processInfo.activeProcessorCount) { libraries, _ -> BodySteps in
-			if let stepsFolder, trialPath != nil, let library = libraries.min(), let name = self.seams.foreignSeams[library]?.declaringModule.moduleName {
-				return try BodySteps(decoding: Array(Data(contentsOf: URL(fileURLWithPath: stepsFolder + "/" + name + ".steps"))))
-			}
-			guard let library = libraries.min(), let foreignSeam = self.seams.foreignSeams[library] else { return BodySteps(of: bodies, in: declarations) }
-			return try await self.bodiesOfLibraries(ofModule: foreignSeam.declaringModule, declaring: Set(libraries), seeing: foreignSeam.visibleDeclarations(), calling: foreignSeamRoots).steps
-		}
-		let typesBuilt = { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) }
-		if let trialPath {
-			var lines = ""
-			let timeOfRecords = clock.systemUptime - startOfRecords
-			let start = clock.systemUptime
-			var walk = LoopValueWalk(records: records, typesBuilt: typesBuilt)
-			var right = Set<Int>()
-			var wrongPlaces = [String]()
-			for (root, refused) in trialRoots {
-				walk.restart()
-				walk.trialFollow(root: bodies.roots[root])
-				if !refused {
-					wrongPlaces += walk.wrong.keys.sorted()
-				} else if walk.wrong.isEmpty, walk.unknown.isEmpty, walk.trialFlags.isEmpty {
-					right.insert(root)
-				}
-				lines += "\(refused ? "REFUSED" : "BUILT")\t\(walk.trialFlags)\(firstQuestion ? "F" : "")\t\(walk.stepCount)\t\(clock.systemUptime - start) records \(timeOfRecords) first \(timeOfFirst)\t" + walk.wrong.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\t" + walk.unknown.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\n"
-			}
-			try lines.write(toFile: trialPath, atomically: false, encoding: .utf8)
-			if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_RULE"] != nil {
-				if !wrongPlaces.isEmpty {
-					throw TrialStop(description: "WALKSTOP " + wrongPlaces.joined(separator: ";"))
-				}
-				return right
-			}
-		}
-		guard !roots.isEmpty else { return [] }
-		var walk = LoopValueWalk(records: records, typesBuilt: typesBuilt)
+	/// What following the values of the app's roots found (`LoopValueWalk`).
+	struct FollowedValues {
+		/// The roots whose fills' findings aren't true: every type beneath them gets the value of the nearest type above it.
 		var rootsProvenRight = Set<Int>()
-		for root in roots {
-			do {
-				try walk.follow(root: bodies.roots[root])
-				rootsProvenRight.insert(root)
-			} catch is LoopValueWalk.Unproven {
-				// The root keeps its error.
-			}
+		/// The values that the code of the roots would hand on wrongly, without an error of another kind that says so.
+		var wrongValues = [LoopValueWalk.WrongValue]()
+	}
+
+	/// Follows the values of the app's roots, which are the first `rootCount` of the bodies' roots, through the bodies of the app and of the
+	/// libraries that it calls.
+	///
+	/// Each error about a library type's places judges one signature or one fill at a time. This judges the code of the whole app instead: it
+	/// shows that an error is false, and it finds what no such error sees. It asks nothing of an app in which no value could go wrong.
+	/// - Parameter refusedRoots: The roots whose fills have a finding that the walk can prove false.
+	/// - Parameter hasOtherErrors: Whether another root has a finding that it can't.
+	/// - Throws: `MissingBodySteps` where this run read stored signatures and a library's steps aren't stored beside them. `generate` runs again then,
+	///   computing both.
+	func followValues(ofRoots rootCount: Int, refusedRoots: Set<Int>, hasOtherErrors: Bool, in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> FollowedValues {
+		var followed = FollowedValues()
+		guard rootCount > 0, !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || !hasOtherErrors && isAnyValueMadeOnTwoWays(),
+		      let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
+		else { return followed }
+		let walk = LoopValueWalk(
+			records: libraries.records,
+			librariesWithoutPlaces: libraries.typesWithoutPlaces,
+			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
+		)
+		func outcome(ofRoots roots: [Int]) -> LoopValueWalk.Outcome {
+			var walk = walk
+			let outcome = walk.follow(roots: roots.map { bodies.roots[$0] })
+			GenerationWork.record(walk.stepCount, by: .followingValuesThroughLoops)
+			return outcome
 		}
-		GenerationWork.record(walk.stepCount, by: .followingValuesThroughLoops)
-		return rootsProvenRight
+		if !refusedRoots.isEmpty, outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight {
+			followed.rootsProvenRight = refusedRoots
+		}
+		if !hasOtherErrors, followed.rootsProvenRight.count == refusedRoots.count {
+			followed.wrongValues = outcome(ofRoots: Array(0..<rootCount)).wrongValues
+		}
+		return followed
+	}
+
+	/// The steps of the app's own bodies, `ownSteps`, followed by those of each library module that they call, by themselves or through another
+	/// one, in the order in which the calls meet them. `nil` where two modules declare a library type of one name, which the steps can't tell apart.
+	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], typesWithoutPlaces: Set<String>)? {
+		var records = [ownSteps]
+		var typesWithoutPlaces = Set<String>()
+		var moduleNameByType = [String: String]()
+		var modulesMet = Set<String>()
+		// The library types that each module's code sees, which name the module of each one that it calls.
+		var librariesToLookIn = [seams.foreignSeams]
+		var next = 0
+		while next < records.count {
+			let typesCalled = records[next].bodies.lazy.filter { $0.kind == .libraryCall }.map { records[next].names[$0.type] }
+			// A type may call another library type of its own module.
+			let ownTypes = Set(records[next].roots.keys.lazy.map { records[next].names[$0] })
+			let foreignTypes = Set(typesCalled).subtracting(ownTypes)
+			let libraries = librariesToLookIn[next].filter { foreignTypes.contains($0.key.asSource) }
+			for (type, library) in libraries.sorted(by: { $0.key < $1.key }) {
+				guard let moduleName = library.declaringModule.moduleName else { return nil }
+				if let known = moduleNameByType.updateValue(moduleName, forKey: type.asSource), known != moduleName {
+					return nil
+				}
+				guard modulesMet.insert(moduleName).inserted else { continue }
+				let declared = librariesToLookIn[next].filter { $0.value.declaringModule.moduleName == moduleName }
+				let stored = try library.storedBodySteps?()
+				if stored == StoredBodySteps.none {
+					typesWithoutPlaces.formUnion(declared.keys.lazy.map(\.asSource))
+				} else if let stored {
+					try records.append(stored.steps())
+					librariesToLookIn.append(seams.foreignDeclarations(seenByModuleNamed: moduleName).seams)
+				} else if seams.readsStoredSignature {
+					throw MissingBodySteps()
+				} else {
+					try await records.append(bodiesOfLibraries(ofModule: library.declaringModule, declaring: Set(declared.keys), seeing: library.visibleDeclarations(), calling: foreignSeamRoots).steps)
+					librariesToLookIn.append(seams.foreignDeclarations(seenByModuleNamed: moduleName).seams)
+				}
+			}
+			next += 1
+		}
+		return (records, typesWithoutPlaces)
 	}
 }
 
-struct TrialStop: Error, CustomStringConvertible, LocalizedError { let description: String; var errorDescription: String? {
-	description
-} }
+/// Why a run that read stored signatures can't follow the app's values: the steps of a library that the app calls through another module
+/// aren't among what it read (`ViewedModule`).
+struct MissingBodySteps: Error {}
 
 extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 	/// Whether the error holds a finding that `LoopValueWalk` can prove wrong, so that a run without stored signatures can generate the root.

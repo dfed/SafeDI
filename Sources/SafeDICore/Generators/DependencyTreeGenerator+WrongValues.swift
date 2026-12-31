@@ -1,0 +1,191 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+extension DependencyTreeGenerator {
+	/// One error for each of `wrongValues`, at the property that would get it, in their order.
+	func errors(ofWrongValues wrongValues: [LoopValueWalk.WrongValue]) -> [DependencyTreeGeneratorError] {
+		guard !wrongValues.isEmpty else { return [] }
+		let types = Dictionary(typeDescriptionToFulfillingInstantiableMap.values.lazy.map { ($0.concreteInstantiable.asSource, $0) }) { first, second in
+			(second.moduleName ?? "", second.sourceFilePath ?? "") < (first.moduleName ?? "", first.sourceFilePath ?? "") ? second : first
+		}
+		var search = MoveSearch(generator: self)
+		return wrongValues.map { value in
+			let dependency = types[value.type]?.dependencies.first { $0.property.label == value.label }
+			let fulfillingType = dependency.flatMap { typeDescriptionToFulfillingInstantiableMap[$0.asInstantiatedType] }
+			let movedType = if value.kind == .emptyPlace {
+				fulfillingType
+			} else {
+				types[value.type]
+			}
+			return .valueHandedWrongly(DependencyTreeGeneratorError.ValueHandedWrongly(
+				value: value,
+				property: dependency?.property,
+				fulfillingType: fulfillingType?.concreteInstantiable,
+				location: dependency?.declarationLocation,
+				move: movedType.flatMap { search.move(soThatLibraryBuilds: $0) },
+			))
+		}
+	}
+
+	/// Which types an app can move into a library’s module, so that the module’s own code hands them their values.
+	struct Move: Hashable {
+		/// The types, sorted.
+		let types: [TypeDescription]
+		let moduleName: String
+	}
+
+	/// Finds the moves that the errors of one run name. It reads each declaration of the app at most a few times, and gives up at a limit, so
+	/// an error costs no more than a fixed time in an app of any size. Only a run that fails makes one.
+	private struct MoveSearch {
+		init(generator: DependencyTreeGenerator) {
+			self.generator = generator
+			var buildersByType = [TypeDescription: Set<TypeDescription>]()
+			for instantiable in generator.typeDescriptionToFulfillingInstantiableMap.values {
+				for dependency in instantiable.dependencies where dependency.isInstantiated {
+					if let built = generator.typeDescriptionToFulfillingInstantiableMap[dependency.asInstantiatedType]?.concreteInstantiable {
+						buildersByType[built, default: []].insert(instantiable.concreteInstantiable)
+					}
+				}
+			}
+			self.buildersByType = buildersByType.mapValues { $0.sorted() }
+			moduleNameByPlainType = Dictionary(generator.plainTypeDeclarations.lazy.compactMap { declaration in
+				declaration.moduleName.map { (declaration.typeDescription, $0) }
+			}) { first, second in min(first, second) }
+		}
+
+		/// The move after which a library builds `type`, or a type that leads to it, by itself: of the first type at or above `type` that
+		/// fills a place of another module, with whatever that module can’t import. `nil` where no such type is found, or where a root of
+		/// the app would have to move.
+		mutating func move(soThatLibraryBuilds type: Instantiable) -> Move? {
+			if let known = moves[type.concreteInstantiable] {
+				return known
+			}
+			let move = foundMove(from: type.concreteInstantiable)
+			moves[type.concreteInstantiable] = .some(move)
+			return move
+		}
+
+		// MARK: Private
+
+		private static let typeLimit = 10_000
+
+		private let generator: DependencyTreeGenerator
+		private let buildersByType: [TypeDescription: [TypeDescription]]
+		private let moduleNameByPlainType: [TypeDescription: String]
+		private var moves = [TypeDescription: Move?]()
+		private var moduleNamesBeneath = [String: Set<String>]()
+		private var typeCount = 0
+
+		private mutating func foundMove(from type: TypeDescription) -> Move? {
+			var typesMet: Set = [type]
+			var toVisit = [type]
+			var next = 0
+			while next < toVisit.count, typeCount < Self.typeLimit {
+				let visited = toVisit[next]
+				next += 1
+				typeCount += 1
+				let builders = buildersByType[visited] ?? []
+				guard let moduleName = moduleName(of: visited) else { continue }
+				let placeModules = Set(builders.compactMap { self.moduleName(of: $0) }.filter { $0 != moduleName && modulesBeneath(moduleName).contains($0) })
+				if placeModules.isEmpty {
+					toVisit += builders.filter { typesMet.insert($0).inserted }
+				} else {
+					// The place of the library that sees the fewest modules is the one whose code no other library builds.
+					let lowest = placeModules.map { (count: modulesBeneath($0).count, name: $0) }.min { $0 < $1 }
+					return lowest.flatMap { moving(visited, toModuleNamed: $0.name) }
+				}
+			}
+			return nil
+		}
+
+		/// The move of `type` with each type that it names and that the module named `moduleName` can’t import, since its module imports that one.
+		private mutating func moving(_ type: TypeDescription, toModuleNamed moduleName: String) -> Move? {
+			var moved: Set = [type]
+			var toVisit = [type]
+			while let visited = toVisit.popLast() {
+				typeCount += 1
+				guard typeCount < Self.typeLimit else { return nil }
+				guard let instantiable = generator.typeDescriptionToFulfillingInstantiableMap[visited] else { continue }
+				guard !instantiable.isRoot else { return nil }
+				let typesNamed = instantiable.instantiableTypes.map(\.self) + instantiable.dependencies.flatMap { dependency in
+					TypeAccessProof.mentionedTypes(in: dependency.property.typeDescription) + [dependency.asInstantiatedType]
+				}
+				for named in typesNamed {
+					let named = generator.typeDescriptionToFulfillingInstantiableMap[named]?.concreteInstantiable == named ? named : named.withoutAny
+					if let declaringModule = self.moduleName(of: named), declaringModule != moduleName, modulesBeneath(declaringModule).contains(moduleName), moved.insert(named).inserted {
+						toVisit.append(named)
+					}
+				}
+			}
+			return Move(types: moved.sorted(), moduleName: moduleName)
+		}
+
+		private func moduleName(of type: TypeDescription) -> String? {
+			if let instantiable = generator.typeDescriptionToFulfillingInstantiableMap[type], instantiable.concreteInstantiable == type {
+				instantiable.moduleName ?? generator.seams.currentModule.moduleName
+			} else {
+				moduleNameByPlainType[type]
+			}
+		}
+
+		private mutating func modulesBeneath(_ moduleName: String) -> Set<String> {
+			if let known = moduleNamesBeneath[moduleName] {
+				return known
+			}
+			let names = generator.seams.moduleNamesBeneath(moduleName)
+			moduleNamesBeneath[moduleName] = names
+			return names
+		}
+	}
+}
+
+extension DependencyTreeGenerator.DependencyTreeGeneratorError {
+	/// A property whose type would get another value than the types above it say, where a library type of another module leads to it
+	/// (`LoopValueWalk`).
+	struct ValueHandedWrongly: Hashable {
+		let value: LoopValueWalk.WrongValue
+		/// The property, or `nil` where this run read no declaration of its type.
+		let property: Property?
+		/// The type that would fill the place, where the value is one.
+		let fulfillingType: TypeDescription?
+		let location: Dependency.DeclarationLocation?
+		let move: DependencyTreeGenerator.Move?
+
+		var sourceDiagnostics: [SourceDiagnostic] {
+			let type = "`\(value.type)`"
+			let property = "`\(property?.asSource ?? value.label)`"
+			let way = "on some way to \(type) through a library type of another module"
+			let fault = switch value.kind {
+			case .another, .missing:
+				"SafeDI cannot hand \(type) the \(property) that `\(value.declaringType ?? "")`, the nearest type above it that makes one, makes: \(way), it would get \(value.kind == .missing ? "`nil`" : "another one") instead."
+			case .undeclared:
+				"SafeDI cannot build \(type) as the types above it say: \(way), none of them makes \(property) for it, but it would get one from further out."
+			case .emptyPlace:
+				"SafeDI cannot build \(property) of \(type) everywhere: \(way), it would be `nil`, although `\(fulfillingType?.asSource ?? value.valueType)` fulfills it."
+			}
+			let remedy = move.map { move in
+				let names = move.types.map { "`\($0.asSource)`" }
+				let list = names.count > 2 ? "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")" : names.joined(separator: " and ")
+				return " One way to fix this is to move \(list) to module `\(move.moduleName)`, so that the code of that module builds \(names.count > 1 ? "them" : "it")."
+			}
+			return [SourceDiagnostic(severity: .error, location: location, message: fault + (remedy ?? ""))]
+		}
+	}
+}
