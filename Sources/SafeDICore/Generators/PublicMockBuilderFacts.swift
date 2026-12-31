@@ -163,11 +163,18 @@ extension DependencyTreeGenerator {
 		// A loop through what fills another public mock's place builds a place's owner again and hands on the caller's builder,
 		// which gets nothing of what the way round binds. As for a library, the levels that say so are known only from the
 		// builders, so the places are read once more, and only where there is such a loop.
-		if holdsLoopThroughFill {
+		//
+		// Known gap: a place built only if available can stay empty in a later round of the mock without an error, though the
+		// finished app fills it there. What a round binds is told to required places alone, or the mock of an app that is right
+		// would be refused. SafeDI 2.4.6 leaves the place empty too.
+		if holdsLoopThroughFill, holes.contains(where: { !$0.builtType.isOptional }) {
 			placesWalk.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: builders.scopeEnums, of: instantiable.concreteInstantiable, in: world)
-			holes = try readHoles()
-			placesWalk.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &holes, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
-			placesWalk.reentryMemo.tellValuesLeftOutOfLevels(to: &holes, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
+			var holesTold = try readHoles()
+			placesWalk.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &holesTold, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
+			placesWalk.reentryMemo.tellValuesLeftOutOfLevels(to: &holesTold, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
+			holes = zip(holes, holesTold).map { hole, told in
+				hole.builtType.isOptional ? hole : told
+			}
 			builders = shapedBuilders(namedApartFrom: [])
 		}
 		// The builders follow every other parameter, and each tier's are named apart from the parameters it takes, as the
