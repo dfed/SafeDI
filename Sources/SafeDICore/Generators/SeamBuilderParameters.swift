@@ -2563,38 +2563,18 @@ extension DependencyTreeGenerator {
 		let receivesNumber: Int
 	}
 
-	/// What the findings of a case nested by type read of the fill that generates its code: whether its tree reads a label,
-	/// as a receive it resolves outside the fill or a field a site in it carries, and the first place its tree builds or a
-	/// call in it passes up (`firstPlaceBuilt(inFill:)`).
-	struct EmittingFill {
-		let readsLabel: (String) -> Bool
-		let firstPlaceBuilt: () -> DependencyTreeGeneratorError.FillFinding.PlaceInsideFill?
-	}
-
 	/// The findings of the cases nested by type a call fills, each case's places in the order of the call's arguments, the
 	/// cases in the order of their first places, read from the tree (`findingsOfCasesNestedByType(filledBy:standingFor:callerModule:)`)
-	/// or from the world (`FillFindingsFromFacts`). A case whose code no fill generates has no findings.
-	static func findingsOfCasesNestedByType(caseKeys: [String], placesByCaseKey: [String: [SeamSignature.Hole]], emittingFillByCaseKey: [String: EmittingFill], callerModule: ModuleIdentity) -> [DependencyTreeGeneratorError.FillFinding] {
+	/// or from the world (`FillFindingsFromFacts`). `labelsReadByCaseKey` holds what the tree of the fill that generates a
+	/// case’s code reads: the labels it receives from outside the fill. A case whose code no fill generates has no findings.
+	static func findingsOfCasesNestedByType(caseKeys: [String], placesByCaseKey: [String: [SeamSignature.Hole]], labelsReadByCaseKey: [String: Set<String>]) -> [DependencyTreeGeneratorError.FillFinding] {
 		var findings = [DependencyTreeGeneratorError.FillFinding]()
 		for caseKey in caseKeys {
-			guard let places = placesByCaseKey[caseKey], let firstPlace = places.first, let emittingFill = emittingFillByCaseKey[caseKey] else { continue }
+			guard let places = placesByCaseKey[caseKey], let firstPlace = places.first, let labelsRead = labelsReadByCaseKey[caseKey] else { continue }
 			let irreconcilableFields = ScopeGenerator.irreconcilableFields(of: places)
 			for label in irreconcilableFields.keys.sorted() {
-				guard let fields = irreconcilableFields[label], emittingFill.readsLabel(label) else { continue }
+				guard let fields = irreconcilableFields[label], labelsRead.contains(label) else { continue }
 				findings.append(.init(hole: firstPlace, kind: .fieldFormsDifferBetweenPlaces(label: label, fields: fields, seamModule: firstPlace.scopeSeamModule)))
-			}
-			// The fill takes the scope value the inner seam handed it (`Scope.Fill.innerScopeParameter`), which the dispatchers
-			// that lead to the case pass on: a dispatcher both root enums reach could pass only one root enum's value. It takes
-			// that value where its tree builds a place or a call that passes one up, which the walk finds, whatever kind of place
-			// the call is to the place graph: a fulfilling call made in a `@Sendable` fill is a plain place there
-			// (`SeamDeclarationGraph.placeHolding`), and its fill is reached from both root enums all the same.
-			if Set(places.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1, let place = emittingFill.firstPlaceBuilt() {
-				// The case's places are of a builder of either root enum, so the message names both, whichever the call presents first.
-				findings.append(.init(
-					hole: firstPlace,
-					kind: .placeInsideFillOfCaseOfBothRootEnums(place: place, callerModule: callerModule, seamModule: firstPlace.scopeSeamModule),
-					mergedPlaces: DependencyTreeGeneratorError.FillFinding.eachPlaceOnce(places.map(SeamSignature.Hole.UncarriedDeclaration.PresentedPlace.init)),
-				))
 			}
 		}
 		return findings
@@ -3298,18 +3278,6 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			/// The production twin reports `parameterReceivedInAnotherForm` there, so the calling mock reports at the same sites:
 			/// the mocked type's declaration, with a note at each of `receivers`, the field's, then the reader.
 			case publicMockHandsOptionalWrapperOfRequiredValue(label: String, field: SeamSignature.Hole.Field, receivers: [SeamError.Receiver], remedy: SeamError.LabelCollisionRemedy, mockedTypeDeclarationLocation: Dependency.DeclarationLocation?)
-			/// The places of the hole's case, nested by type, are reached from both the inner seam's plain root enum and its
-			/// `@Sendable` one, and the one fill of the case builds `place`, a place `callerModule` cannot fill, or passes one up,
-			/// whose case would carry the scope value of either root enum.
-			case placeInsideFillOfCaseOfBothRootEnums(place: PlaceInsideFill, callerModule: ModuleIdentity, seamModule: ModuleIdentity)
-		}
-
-		/// A place a fill's tree builds: the type that declares it, and the property.
-		struct PlaceInsideFill {
-			let ownerType: TypeDescription
-			let property: Property
-			let instantiatedType: TypeDescription
-			let declarationLocation: Dependency.DeclarationLocation?
 		}
 
 		let hole: SeamSignature.Hole
@@ -3343,8 +3311,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				true
 			case .fieldFormsDifferBetweenPlaces,
 			     .parameterReceivedInAnotherForm,
-			     .publicMockHandsOptionalWrapperOfRequiredValue,
-			     .placeInsideFillOfCaseOfBothRootEnums:
+			     .publicMockHandsOptionalWrapperOfRequiredValue:
 				false
 			}
 		}
@@ -3369,8 +3336,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				receivers.last.map { ($0.declaringType, label) }
 			case .leftNilOnCycleReentry,
 			     .closesCycleInSeamTree,
-			     .fieldFormsDifferBetweenPlaces,
-			     .placeInsideFillOfCaseOfBothRootEnums:
+			     .fieldFormsDifferBetweenPlaces:
 				nil
 			}
 		}
@@ -3488,8 +3454,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				fillAncestors.first?.builtType ?? closingType
 			case .fieldFormsDifferBetweenPlaces,
 			     .parameterReceivedInAnotherForm,
-			     .publicMockHandsOptionalWrapperOfRequiredValue,
-			     .placeInsideFillOfCaseOfBothRootEnums:
+			     .publicMockHandsOptionalWrapperOfRequiredValue:
 				nil
 			}
 		}
@@ -3960,8 +3925,6 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				"parameterReceivedInAnotherForm"
 			case .publicMockHandsOptionalWrapperOfRequiredValue:
 				"publicMockHandsOptionalWrapperOfRequiredValue"
-			case .placeInsideFillOfCaseOfBothRootEnums:
-				"placeInsideFillOfCaseOfBothRootEnums"
 			}
 		}
 
@@ -4536,13 +4499,6 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				return [
 					SourceDiagnostic(severity: .error, location: mockedTypeDeclarationLocation, message: "SafeDI cannot fill \(namedBuilders) in a call of \(seamName)’s mock: its tree receives `\(label)` as \(SeamError.receivedForms(of: receivers)), so the mock hands the builder only `\(field.property.asSource)`, which holds no value where its caller passes none. \(SeamError.labelCollisionRemedyText(seamName: seamName, label: label, remedy: remedy))"),
 				] + SeamError.receiverNotes(receivers)
-			case let .placeInsideFillOfCaseOfBothRootEnums(place, callerModule, seamModule):
-				let placeDescription = "`\(place.ownerType.asSource)`’s `\(place.property.asSource)`"
-				let placeRemedy = SeamAccessExplanation.fulfillRemedy(fulfilling: place.instantiatedType, seamModuleName: callerModule.moduleName, effect: nil)
-				return [
-					SourceDiagnostic(severity: .error, location: place.declarationLocation ?? hole.declarationLocation, message: "SafeDI fills every place of \(namedBuilders) with one function, whose tree builds \(placeDescription), which no type that \(module(callerModule)) can see fulfills. \(seamName) builds `\(hole.ownerType.asSource)` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, \(placeRemedy), or \(SeamAccessExplanation.moveRemedy(movingTypesThatFulfill: [hole.instantiatedType], toSeamModuleName: seamModule.moduleName))."),
-					SourceDiagnostic(severity: .note, location: hole.declarationLocation, message: "`\(hole.ownerType.asSource)` instantiates `\(hole.property.asSource)` here."),
-				]
 			}
 		}
 	}

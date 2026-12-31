@@ -3633,6 +3633,21 @@ struct CalledBuilders: Sendable {
 			}
 		}
 		self.builderKeyByReachedPlace = builderKeyByReachedPlace
+		// Only a hole type with a plain and a `@Sendable` builder has a case that both lead to.
+		var builderKeysByCase = [String: [SeamSignature.ScopeEnum.Key]]()
+		for (index, hole) in holes.enumerated() {
+			guard let keys = builderKeysByHoleType[hole.holeType], keys.count > 1 else { continue }
+			let ways = [hole] + hole.waysFromOtherRoot
+			for key in keys where builderKeysByCase[hole.fillCaseKey]?.contains(key) != true && reach.reaches(holeAt: index, from: key) {
+				// The library’s plain and `@Sendable` root enums hold the same enums nested by type, so either reaches a place that
+				// only the other’s builder leads to: the place says which one does. A place that a deeper library hands up says it of
+				// that library’s builders, so its fill keeps the first builder alone.
+				if ways.contains(where: { $0.scopeSeamType == key.seamType && SeamSignature.ScopeEnum.rootKey(of: $0).isSendable == key.isSendable }) {
+					builderKeysByCase[hole.fillCaseKey, default: []].append(key)
+				}
+			}
+		}
+		self.builderKeysByCase = builderKeysByCase
 	}
 
 	let holes: [SeamSignature.Hole]
@@ -3707,6 +3722,19 @@ struct CalledBuilders: Sendable {
 	func keyOfFirstBuilderReaching(_ hole: SeamSignature.Hole) -> SeamSignature.ScopeEnum.Key? {
 		builderKeyByReachedPlace[ReachedPlace(site: hole.site, holeType: hole.holeType)]
 	}
+
+	/// The enum keys of the builders of `hole`'s hole type that lead to a place of its case, the first of `hole`'s own first
+	/// (`keyOfFirstBuilderReaching(_:)`): the plain and the `@Sendable` one, where the called library builds the type that
+	/// declares the place both inside and outside a `@Sendable` function.
+	func keysOfBuildersReaching(caseOf hole: SeamSignature.Hole) -> [SeamSignature.ScopeEnum.Key] {
+		let first = keyOfFirstBuilderReaching(hole).map { [$0] } ?? []
+		guard let keys = builderKeysByCase[hole.fillCaseKey] else { return first }
+		return first + keys.filter { !first.contains($0) }
+	}
+
+	/// The enum keys of the builders that lead to a place of each case (`SeamSignature.Hole.fillCaseKey`), in builder order, of
+	/// the hole types with more than one builder: one look at each builder of a place's hole type, of which there are two.
+	private let builderKeysByCase: [String: [SeamSignature.ScopeEnum.Key]]
 
 	/// A site a builder of a hole type reaches.
 	private struct ReachedPlace: Hashable {
