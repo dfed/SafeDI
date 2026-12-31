@@ -504,8 +504,11 @@ extension DependencyTreeGenerator.ParameterReads {
 			}
 			var structBoundColumns = [[Int32]]()
 			structBoundColumns.reserveCapacity(graph.graph.edgeCount)
+			var hiddenFromCallerColumns = [[Int32]]()
+			hiddenFromCallerColumns.reserveCapacity(graph.graph.edgeCount)
 			for edge in 0..<graph.graph.edgeCount {
 				structBoundColumns.append(graph.propertiesBoundFromScopeStruct(atEdge: edge).map { column(of: $0.label) })
+				hiddenFromCallerColumns.append(graph.propertiesHiddenFromCaller(atEdge: edge).map { column(of: $0.label) })
 			}
 			let columnCount = texts.count
 			let own = BitRows(rowCount: nodes.count, columnCount: columnCount) { index, insert in
@@ -518,11 +521,15 @@ extension DependencyTreeGenerator.ParameterReads {
 				structBoundColumns[edge].forEach(insert)
 			}
 			GenerationWork.record(texts.count, by: .readingParameterLabelsOfFacts)
-			GenerationWork.record(texts.count + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount, by: .sizingWorldFoldColumns)
+			let hiddenFromCallerAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: columnCount) { edge, insert in
+				hiddenFromCallerColumns[edge].forEach(insert)
+			}
+			GenerationWork.record(texts.count + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount + hiddenFromCallerAtEdge.columnCount, by: .sizingWorldFoldColumns)
 			self.texts = texts
 			boundColumnsByNode = boundColumns
 			structBoundColumnsByEdge = structBoundColumns
 			self.hiddenAtEdge = hiddenAtEdge
+			self.hiddenFromCallerAtEdge = hiddenFromCallerAtEdge
 			reads = ReadsFromAbove(graph: graph.graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge)
 		}
 
@@ -558,6 +565,12 @@ extension DependencyTreeGenerator.ParameterReads {
 		/// site's struct.
 		func edge(_ edge: Int, bindsFromScopeStruct column: Int32) -> Bool {
 			hiddenAtEdge.contains(column, inRow: edge)
+		}
+
+		/// Whether the fill along `edge` hides its reads of the label at `column` from the caller. It binds more labels than these: one
+		/// that some way to the place lacks is still read of the caller there.
+		func edge(_ edge: Int, hidesFromCaller column: Int32) -> Bool {
+			hiddenFromCallerAtEdge.contains(column, inRow: edge)
 		}
 
 		/// The labels a node's own declaration reads, as `TypeFactsGraph`'s own reads of it name them.
@@ -604,11 +617,12 @@ extension DependencyTreeGenerator.ParameterReads {
 		private let structBoundColumnsByEdge: [[Int32]]
 		private let reads: ReadsFromAbove
 		private let hiddenAtEdge: BitRows
+		private let hiddenFromCallerAtEdge: BitRows
 	}
 
 	/// Each label a call of a nested seam in `graph`'s tree passes a parameter the called tier takes `@Sendable`
 	/// (`SeamSignature.Parameter.deferral`), where no node on the route from the root to the call binds it and no fill on
-	/// that route binds it from its site's struct: the called seam reads it inside a `@Sendable` function, wherever the
+	/// that route hides it from the caller: the called seam reads it inside a `@Sendable` function, wherever the
 	/// tree calls it. The call's own bindings are its type's, which its parameters are not read beneath. Every edge is
 	/// followed, a fill's and one that opens a function included, as `receivers(in:of:instantiables:)` visits every scope;
 	/// a visit is a node with the labels the nodes and fills above it bind, of those its subtree reads from above, and the
@@ -634,7 +648,7 @@ extension DependencyTreeGenerator.ParameterReads {
 				let target = graph.graph.edgeTargets[edge]
 				let labelsOfTarget = readsBeneathFills.labels(of: target)
 				var targetBoundLabels = Set<Int32>()
-				for label in labelsOfTarget where boundLabels.contains(label) || readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
+				for label in labelsOfTarget where boundLabels.contains(label) || readsBeneathFills.edge(edge, hidesFromCaller: label) {
 					targetBoundLabels.insert(label)
 				}
 				pending.append(Visit(node: target, boundLabels: targetBoundLabels))
@@ -699,7 +713,7 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// Each label `graph`'s tree reads inside a `@Sendable` function: one its subtree beneath an edge that opens such a
 	/// function (`TypeFactsEdge.opens`), or whose target a cycle made `@Sendable` (`buildsTargetInSendableFunction(atEdge:)`,
 	/// as the tree counts a child's `ScopeGenerator.buildsInSendableFunction`), reads from above it, where no node on the
-	/// route from the root to the edge binds it and, for a fill's edge, the fill does not bind it from its site's struct. A route is walked only in plain code:
+	/// route from the root to the edge binds it and, for a fill's edge, the fill does not hide it from the caller. A route is walked only in plain code:
 	/// beneath such an edge, what the subtree reads from above it already holds every read beneath. A fill that is no
 	/// `@Sendable` function is entered as any type is, since its body reads the seam's parameter itself, in the form the
 	/// types beneath it need. A visit is a node with the labels the nodes and fills above it bind, of those its subtree
@@ -723,11 +737,11 @@ extension DependencyTreeGenerator.ParameterReads {
 				// inside a `SendableInstantiator`'s builder that builds the seam again and passes the fill on
 				// (`TypeFactsFill.buildsInSendableFunction`, the tree's `ScopeGenerator.buildsInSendableFunction(ofFill:)`).
 				if graph.buildsTargetInSendableFunction(atEdge: edge) || fillEdgesBuiltInSendableFunction.contains(Int32(edge)) {
-					for label in labelsOfTarget where !boundLabels.contains(label) && !readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
+					for label in labelsOfTarget where !boundLabels.contains(label) && !readsBeneathFills.edge(edge, hidesFromCaller: label) {
 						labels.insert(readsBeneathFills.text(of: label))
 					}
 				} else {
-					pending.append(Visit(node: target, boundLabels: Set(labelsOfTarget.filter { boundLabels.contains($0) || readsBeneathFills.edge(edge, bindsFromScopeStruct: $0) })))
+					pending.append(Visit(node: target, boundLabels: Set(labelsOfTarget.filter { boundLabels.contains($0) || readsBeneathFills.edge(edge, hidesFromCaller: $0) })))
 				}
 			}
 		}
