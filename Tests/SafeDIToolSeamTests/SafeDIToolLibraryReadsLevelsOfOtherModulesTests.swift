@@ -112,11 +112,13 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [2_340, 4_380, 8_460])
+		#expect(steps == [2_343, 4_383, 8_463])
 	}
 
 	/// `Room` opens the last library of a chain, each of which fills two places of the one before it. A way that leads into the
-	/// first library stands in one of twice as many lists of levels with each library, which the walk doesn’t tell apart.
+	/// first library stands in one of twice as many lists of levels with each library, which the walk doesn’t tell apart. `Block`’s
+	/// place is reached from its plain and its `@Sendable` builder, so the walk meets each library’s levels on both ways, and the first
+	/// count rises by a little more with each library. These are exact counts.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForReasonsWithoutTellingWaysThroughFillsApart_whenEachLibraryOfChainFillsTwoPlaces() async {
@@ -144,7 +146,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(zip(stepsOfModules[0], stepsOfModules[1]).map(-))
 		}
-		#expect(steps == [[2_474, 1_266], [3_524, 1_266], [4_562, 1_266], [5_600, 1_266]])
+		#expect(steps == [[2_536, 1_134], [3_706, 1_134], [4_928, 1_134], [6_214, 1_134]])
 	}
 
 	/// `Room` opens two chains of types, and at each rung both open one type with a window. The two ways to that window are
@@ -165,7 +167,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (libraries == 0 ? [2_385, 4_377, 8_553, 17_337] : [4_323, 6_315, 10_491, 19_275]))
+		#expect(steps == (libraries == 0 ? [2_388, 4_380, 8_556, 17_340] : [4_416, 6_408, 10_584, 19_368]))
 	}
 
 	// MARK: Private
