@@ -417,6 +417,16 @@ struct TypeBody: Sendable {
 		/// goes on around from here through a `Sendable` wrapper: a mock gives the types beneath the same of what nothing
 		/// provides in both.
 		var isRepeatedInSendableFunction = false
+
+		/// Answers the row of the index `row`, and with nothing each row before it that has no answer yet.
+		mutating func set(_ answer: Answer, _ form: ReadForm, atRow row: Int) {
+			while answers.count <= row {
+				answers.append(.nothing)
+				forms.append([])
+			}
+			answers[row] = answer
+			forms[row] = form
+		}
 	}
 
 	/// How the types that a body builds, itself or through the bodies it calls, read a row's value.
@@ -1235,21 +1245,10 @@ struct TypeBody: Sendable {
 		self.isRoot = isRoot
 		self.isBuiltInFill = isBuiltInFill
 		self.kind = kind
-		self.library = library
-		labelsOfMemos = boundByRoot.library?.labelsOfMemos ?? []
-		positionByBuilder = boundByRoot.library?.positionByBuilder ?? [:]
-		callsByForwarded = boundByRoot.callsByValue
-		namingType = scope.instantiable.concreteInstantiable
 		self.mockConstruction = mockConstruction
-		namesApart = boundByRoot.namesApart
-		namesOfValues = boundByRoot.namesOfValues
-		namesOfValuesHandedOn = boundByRoot.namesOfValuesHandedOn
-		overridesReceivedByRoot = boundByRoot.overridesReceived
-		originsOfValuesOfRoot = boundByRoot.origins
-		parametersOfItems = boundByRoot.parametersOfItems
-		placesOfChildren = boundByRoot.placesOfChildren
+		namingType = scope.instantiable.concreteInstantiable
 		let dependencies = scope.instantiable.dependencies
-		forwardedDependencies = switch kind {
+		let positionsOfForwarded = switch kind {
 		case .type, .libraryCall:
 			if isRoot {
 				Self.dependencies(declaring: boundByRoot.values, among: boundByRoot.declaresValuesByDependencies ? dependencies : [])
@@ -1257,9 +1256,14 @@ struct TypeBody: Sendable {
 				dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
 			}
 		case .level, .placeBuilder:
-			[]
+			[Int32]()
 		}
-		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
+		given = Given(
+			library: library,
+			forwarded: isRoot ? boundByRoot.values : positionsOfForwarded.map { dependencies[Int($0)].property },
+			forwardedDependencies: positionsOfForwarded,
+			boundByRoot: boundByRoot,
+		)
 	}
 
 	/// The dependency among `dependencies` that declares each of `values`, by its position, or -1 for a value that a library’s
@@ -1273,6 +1277,41 @@ struct TypeBody: Sendable {
 		return values.map { positionByProperty[$0] ?? -1 }
 	}
 
+	/// What a body is made with and keeps, which every copy of the body shares: a pass over the bodies copies each one it reads, and
+	/// a copy holds one reference rather than each of these.
+	private final class Given: Sendable {
+		init(library: TypeDescription?, forwarded: [Property], forwardedDependencies: [Int32], boundByRoot: RootBindings) {
+			self.library = library
+			self.forwarded = forwarded
+			self.forwardedDependencies = forwardedDependencies
+			labelsOfMemos = boundByRoot.library?.labelsOfMemos ?? []
+			positionByBuilder = boundByRoot.library?.positionByBuilder ?? [:]
+			callsByForwarded = boundByRoot.callsByValue
+			namesApart = boundByRoot.namesApart
+			namesOfValues = boundByRoot.namesOfValues
+			namesOfValuesHandedOn = boundByRoot.namesOfValuesHandedOn
+			overridesReceivedByRoot = boundByRoot.overridesReceived
+			originsOfValuesOfRoot = boundByRoot.origins
+			parametersOfItems = boundByRoot.parametersOfItems
+			placesOfChildren = boundByRoot.placesOfChildren
+		}
+
+		let library: TypeDescription?
+		let labelsOfMemos: Set<String>
+		let positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32]
+		let forwarded: [Property]
+		let forwardedDependencies: [Int32]
+		let callsByForwarded: [Property: String]
+		let originsOfValuesOfRoot: [ValueOrigin]
+		let parametersOfItems: Set<Property>
+		let overridesReceivedByRoot: Set<Property>
+		let placesOfChildren: [Property: ChildPlace]
+		let namesApart: [Property: String]
+		let namesOfValues: [String]
+		let namesOfValuesHandedOn: [String]
+	}
+
+	private let given: Given
 	/// The type's scope, or, for a level of a library, that of the call which reaches the most levels among those that share
 	/// the level's function (`CallsOfLibraryLevelGroup.widest`).
 	var scope: ConstructionScope
@@ -1281,11 +1320,20 @@ struct TypeBody: Sendable {
 	var namingType: TypeDescription
 	var kind: Kind
 	/// The library whose own tree the body is built in, where the body leads to an open place of it.
-	let library: TypeDescription?
+	var library: TypeDescription? {
+		given.library
+	}
+
 	/// For a library's own root, the labels of the values it takes in a wrapper the library makes around what its caller
 	/// hands it, and where each of its builders is among what it takes.
-	let labelsOfMemos: Set<String>
-	let positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32]
+	var labelsOfMemos: Set<String> {
+		given.labelsOfMemos
+	}
+
+	var positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32] {
+		given.positionByBuilder
+	}
+
 	/// The levels of the library's tree the body reads.
 	var levelUses = [LevelUse]()
 	/// The members of a level's body, by item; empty for any other body.
@@ -1320,25 +1368,55 @@ struct TypeBody: Sendable {
 	/// What a mock adds to how the type is built; nothing for a production root's types.
 	var mockConstruction: MockConstruction
 	/// What the type is forwarded, in the order it declares it; for a root, the values it takes.
-	let forwarded: [Property]
+	var forwarded: [Property] {
+		given.forwarded
+	}
+
 	/// The dependency each of `forwarded` is, by its position in the type's declaration, or -1 for a root's value that
 	/// is none (`RootBindings.declaresValuesByDependencies`).
-	let forwardedDependencies: [Int32]
+	var forwardedDependencies: [Int32] {
+		given.forwardedDependencies
+	}
+
 	/// What reads those of `forwarded` that a library's initializer calls (`RootBindings`).
-	private let callsByForwarded: [Property: String]
+	private var callsByForwarded: [Property: String] {
+		given.callsByForwarded
+	}
+
 	/// Where each of `forwarded` comes from, for a mock root (`RootBindings.origins`); empty for every other body.
-	let originsOfValuesOfRoot: [ValueOrigin]
+	var originsOfValuesOfRoot: [ValueOrigin] {
+		given.originsOfValuesOfRoot
+	}
+
 	/// Those of a root's `forwarded` that it takes for an item it otherwise builds (`RootBindings.parametersOfItems`).
-	let parametersOfItems: Set<Property>
+	var parametersOfItems: Set<Property> {
+		given.parametersOfItems
+	}
+
 	/// The values of overrides that a mock’s root receives itself (`RootBindings.overridesReceived`), empty for every other body.
-	let overridesReceivedByRoot: Set<Property>
+	var overridesReceivedByRoot: Set<Property> {
+		given.overridesReceivedByRoot
+	}
+
 	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
-	let placesOfChildren: [Property: ChildPlace]
+	var placesOfChildren: [Property: ChildPlace] {
+		given.placesOfChildren
+	}
+
 	/// The names a root binds its items under in place of their labels (`RootBindings`).
-	private let namesApart: [Property: String]
+	private var namesApart: [Property: String] {
+		given.namesApart
+	}
+
 	/// The names a mock's root binds each of `forwarded` under (`RootBindings`); empty for every other body.
-	private let namesOfValues: [String]
-	private let namesOfValuesHandedOn: [String]
+	private var namesOfValues: [String] {
+		given.namesOfValues
+	}
+
+	private var namesOfValuesHandedOn: [String] {
+		given.namesOfValuesHandedOn
+	}
+
 	/// The values of a mock root's overrides that a type beneath reads under a rename
 	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
 	var overridesReadUnderRename = Set<Property>()
@@ -1503,6 +1581,29 @@ struct TypeBody: Sendable {
 	/// The function that constructs the type: its hand-written mock method or its initializer.
 	var constructionFunction: Initializer? {
 		usesHandWrittenMock ? scope.instantiable.mockInitializer : scope.instantiable.initializer
+	}
+
+	/// The call of the index `index`, with the item it builds and what the body is, read together: an array hands each reader of a
+	/// body a copy of all that it holds.
+	func call(at index: Int) -> (made: Call, item: Item, kind: Kind) {
+		let made = calls[index]
+		return (made, items[Int(made.spot)], kind)
+	}
+
+	/// The level that the use of the index `use` reads and where, read together as in `call(at:)`.
+	func levelAndSpot(ofUse use: Int) -> (level: Int32, spot: Int32) {
+		(levelUses[use].level, levelUses[use].spot)
+	}
+
+	/// Adds `use`, and returns its index.
+	mutating func append(_ use: LevelUse) -> Int {
+		levelUses.append(use)
+		return levelUses.count - 1
+	}
+
+	/// The name the body binds the item of the index `item` under.
+	func name(ofItem item: Int) -> String {
+		name(of: items[item].property)
 	}
 
 	/// The name the body binds `property` under.
