@@ -1401,12 +1401,20 @@ jobs:
   # to 27 minutes of a macOS runner, and ends the run as many minutes sooner
   # as its part's tests take.
   #
-  # When few checks have passed, the six parts are the seam tests
-  # (`seams`), the mock tests (`mocks`), the differential value
-  # comparator's suite (`value-comparator`), the graph fuzzer's seam smoke
-  # seeds (`fuzzer-seam-smoke`), every other test of the fuzzer's target
-  # (`fuzzer-rest`), and every other target (`other-targets`). The last
-  # three were one part, `the-rest`, which was the last job of a run to end:
+  # When few checks have passed, the ten parts are the seam tests as three
+  # (`seams-a-to-f`, `seams-g-to-z` and `seams-rest`, by the letter after
+  # `SafeDIToolSeam` in the suite's name), the mock tests (`mocks`), the
+  # differential value comparator's suite (`value-comparator`), the graph
+  # fuzzer's seam smoke seeds (`fuzzer-seam-smoke`), every other test of the
+  # fuzzer's target as three (`fuzzer-draws-a-to-l`, `fuzzer-draws-m-to-z`
+  # and `fuzzer-rest`, by the letter after `SafeDIToolGraphFuzzer`), and
+  # every other target (`other-targets`). The seams and `fuzzer-rest` became
+  # three parts each when they were the last macOS jobs of a run to end:
+  # they tested for 160 and 120 minutes where every other part ended within
+  # 50 (run 52771654258). The letters are set by counts of tests, not by
+  # times: move a boundary when one part runs much longer than its siblings.
+  # The fuzzer's parts and `other-targets` were one part, `the-rest`, which
+  # was the last job of a run to end:
   # it tested for 46, 57 and 63 minutes in three runs in a row, the seams and
   # the mocks for 7 to 29, and in the 46-minute one, which compiled no check
   # (6,241 had passed), the seam smoke seeds ended 43.4 minutes into the
@@ -1427,7 +1435,7 @@ jobs:
   # thirds of the 6,595 checks a full run of a later stack made: about 75
   # minutes at the rate macOS compiled checks in that stack's cold run (job
   # 141676687914), against the 65 they were then allowed. Each part tests on a
-  # runner of its own, so a cold run holds six macOS runners, after the one
+  # runner of its own, so a cold run holds ten macOS runners, after the one
   # "Build Tests on Xcode 26" built on.
   #
   # When most have passed, the time is in the graph fuzzer's test target,
@@ -1446,7 +1454,8 @@ jobs:
   # measured this cut on macOS yet.
   #
   # In each cut the last part skips what the others select, so no test
-  # runs in none.
+  # runs in none, and "Build and Test on Xcode 26" fails unless the parts'
+  # test counts add up to the listing of "Build Tests on Xcode 26".
   # Builds the Xcode 26 tests once for the run, and hands the build to every
   # part of "Build and Test on Xcode 26 (…)", as "Build Tests on Linux" hands
   # its bundle to the Linux test jobs. While each part built for itself, a run
@@ -1463,6 +1472,8 @@ jobs:
     runs-on: macos-26
     permissions:
       contents: read
+    outputs:
+      tests: ${{ steps.count.outputs.tests }}
     env:
       # What the build step passes `swift build --build-tests` and each
       # part's test step passes `swift test --skip-build`, which the compile
@@ -1657,6 +1668,20 @@ jobs:
           if-no-files-found: error
           # A re-run of the job replaces what an earlier attempt uploaded.
           overwrite: true
+      # What "Build and Test on Xcode 26" compares its parts' counts with, as
+      # "Count the Bundle's Tests" is for Linux. A listing ignores `--filter`
+      # and `--skip`, so a part cannot list what it would run; it reports what
+      # it ran. After the build is packaged, so that nothing the listing
+      # writes is in it, and with only the arguments that say which build to
+      # read, since it builds nothing and measures no coverage.
+      - name: Count the Build's Tests
+        id: count
+        run: |
+          xcrun swift test list --skip-build -c release --traits sourceBuild > "$RUNNER_TEMP/xcode-tests.txt"
+          tests=$(LC_ALL=C sort -u "$RUNNER_TEMP/xcode-tests.txt" | wc -l | tr -d ' ')
+          test "$tests" -gt 0
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "The build lists $tests tests."
 
   # Builds the SafeDITool executable the Xcode 26 tests run as a process,
   # beside "Build Tests on Xcode 26" and not after it in that job: SwiftPM
@@ -1764,8 +1789,9 @@ jobs:
       # A part that fails says nothing about the other's tests.
       fail-fast: false
       matrix:
-        # `seams`, `mocks`, `value-comparator`, `fuzzer-seam-smoke`,
-        # `fuzzer-rest` and `other-targets`, or
+        # `seams-a-to-f`, `seams-g-to-z`, `seams-rest`, `mocks`,
+        # `value-comparator`, `fuzzer-seam-smoke`, `fuzzer-draws-a-to-l`,
+        # `fuzzer-draws-m-to-z`, `fuzzer-rest` and `other-targets`, or
         # `fuzzer-without-seam-smoke` and `seam-smoke-and-other-targets`;
         # `all` only when no choice was made.
         part: ${{ fromJSON(needs.spm-plan.outputs.parts || '["all"]') }}
@@ -1801,7 +1827,7 @@ jobs:
           key: xcode-toolchain-v1-${{ steps.xcode-toolchain.outputs.hash }}
           lookup-only: true
       - name: Save Xcode's Compiler and SDK
-        if: ${{ steps.xcode-toolchain-cache.outputs.cache-hit != 'true' && (matrix.part == 'all' || matrix.part == 'seams' || matrix.part == 'fuzzer-without-seam-smoke') }}
+        if: ${{ steps.xcode-toolchain-cache.outputs.cache-hit != 'true' && (matrix.part == 'all' || matrix.part == 'seams-a-to-f' || matrix.part == 'fuzzer-without-seam-smoke') }}
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -1811,7 +1837,7 @@ jobs:
       # in "Build and Test on Xcode 26", which reads this run's own answers,
       # so that it can check the computation on a run before any is saved.
       - name: Upload Xcode's Compiler and SDK
-        if: ${{ (matrix.part == 'all' || matrix.part == 'seams' || matrix.part == 'fuzzer-without-seam-smoke') }}
+        if: ${{ (matrix.part == 'all' || matrix.part == 'seams-a-to-f' || matrix.part == 'fuzzer-without-seam-smoke') }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -1843,32 +1869,55 @@ jobs:
               selection=''
               report_part='1 of 1'
               ;;
-            seams)
-              selection='--filter ^SafeDIToolSeamTests\.'
-              report_part='1 of 6'
+            # The seam target is three parts, by the letter after
+            # `SafeDIToolSeam` in the suite's name; the last skips every
+            # letter, so it takes the suites of other names.
+            seams-a-to-f)
+              selection='--filter ^SafeDIToolSeamTests\.SafeDIToolSeam[A-F]'
+              report_part='1 of 10'
+              ;;
+            seams-g-to-z)
+              selection='--filter ^SafeDIToolSeamTests\.SafeDIToolSeam[G-Z]'
+              report_part='2 of 10'
+              ;;
+            seams-rest)
+              selection='--filter ^SafeDIToolSeamTests\. --skip ^SafeDIToolSeamTests\.SafeDIToolSeam[A-Z]'
+              report_part='3 of 10'
               ;;
             mocks)
               selection='--filter ^SafeDIToolMockTests\.'
-              report_part='2 of 6'
+              report_part='4 of 10'
               ;;
             value-comparator)
               selection='--filter ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
-              report_part='3 of 6'
+              report_part='5 of 10'
               ;;
-            # The fuzzer's target is three parts: the comparator's suite
-            # above, its seam smoke seeds, and here every other test of it.
+            # The fuzzer's target is five parts: the comparator's suite
+            # above, its seam smoke seeds, the suites named
+            # `SafeDIToolGraphFuzzer` and a letter as two, and every other
+            # test of it. The second of the two also holds the suite of the
+            # seam smoke seeds, `SafeDIToolGraphFuzzerTests`, so it skips
+            # them.
             fuzzer-seam-smoke)
               selection='--filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds'
-              report_part='4 of 6'
+              report_part='6 of 10'
+              ;;
+            fuzzer-draws-a-to-l)
+              selection='--filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[A-L]'
+              report_part='7 of 10'
+              ;;
+            fuzzer-draws-m-to-z)
+              selection='--filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[M-Z] --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds'
+              report_part='8 of 10'
               ;;
             fuzzer-rest)
-              selection='--filter ^SafeDIToolFuzzerTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds --skip ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
-              report_part='5 of 6'
+              selection='--filter ^SafeDIToolFuzzerTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[A-Z] --skip ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
+              report_part='9 of 10'
               ;;
-            # Skips the three targets the five parts before it select from.
+            # Skips the three targets the nine parts before it select from.
             other-targets)
               selection='--skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolFuzzerTests\.'
-              report_part='6 of 6'
+              report_part='10 of 10'
               ;;
             fuzzer-without-seam-smoke)
               selection='--filter ^SafeDIToolFuzzerTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds'
@@ -2046,15 +2095,32 @@ jobs:
       # all passed before takes 26.5 to 34.6.
       - name: Test Framework
         id: tests
+        shell: bash
         env:
+          PART: ${{ matrix.part }}
           SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
           SELECTION: ${{ steps.part.outputs.selection }}
         run: |
-          # shellcheck disable=SC2086 # The arguments and the selection are words to split.
+          set -o pipefail
           # A selection is a regular expression, whose `?` and `*` are not
           # for the shell to match against file names.
           set -f
-          xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS $SELECTION
+          # shellcheck disable=SC2086 # The arguments and the selection are words to split.
+          xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS $SELECTION 2>&1 | tee "$RUNNER_TEMP/xcode-test-output.txt"
+          # The count of tests the run's last line reports, which "Build and
+          # Test on Xcode 26" adds up and compares with the build's listing.
+          mkdir -p xcode-test-count
+          grep -oE 'Test run with [0-9]+ tests? in [0-9]+ suites?' "$RUNNER_TEMP/xcode-test-output.txt" | tail -1 | grep -oE '[0-9]+' | head -1 > "xcode-test-count/$PART.txt"
+          test -s "xcode-test-count/$PART.txt"
+      - name: Upload the Part's Test Count
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcode-test-count-${{ matrix.part }}
+          path: xcode-test-count
+          retention-days: 1
+          if-no-files-found: error
+          # A re-run of the job replaces what an earlier attempt uploaded.
+          overwrite: true
       # A test step that is stopped leaves its processes writing the
       # directory the next steps save, and the save then fails with "file
       # changed as we read it", losing every check the part compiled
@@ -2240,15 +2306,16 @@ jobs:
           flags: macos
 
   # Reports the parts of the Xcode 26 tests under the name the one job had,
-  # which the required check is, and fails unless every part passed: skipped,
-  # a part would satisfy the check. With several parts, which every run has
+  # which the required check is, and fails unless every part passed (skipped,
+  # a part would satisfy the check) and the parts' test counts add up to the
+  # count of tests the build lists. With several parts, which every run has
   # whose choice was made, it also joins the compile
   # checks they passed into the one list other runs read, which cannot fail
   # the job, since sharing only saves compiles. It only reads results and
   # moves lists, so it runs on Linux and needs no container.
   spm:
     name: Build and Test on Xcode 26
-    needs: [changes, spm-plan, spm-tests, stack-position]
+    needs: [changes, spm-build, spm-plan, spm-tests, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
     permissions:
@@ -2262,8 +2329,32 @@ jobs:
           echo "Build and Test on Xcode 26, parts $PARTS: $PARTS_RESULT"
           test "$PARTS_RESULT" = success
       - name: Checkout Repo
-        if: ${{ !cancelled() && needs.spm-plan.outputs.split == 'true' }}
+        if: ${{ !cancelled() }}
         uses: actions/checkout@v7
+      # Every test of the build ran once: a selection that drops a test
+      # makes the sum smaller than the listing, and one that repeats a test
+      # makes it larger. A part that did not report is a missing count.
+      - name: Download the Parts' Test Counts
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: xcode-test-count-*
+          path: xcode-test-counts
+          merge-multiple: true
+      - name: Compare the Parts' Tests With the Build's
+        env:
+          BUILD_TESTS: ${{ needs.spm-build.outputs.tests }}
+          CUT: ${{ needs.spm-plan.outputs.parts || '["all"]' }}
+        run: |
+          expected_parts=$(jq length <<< "$CUT")
+          parts=$(find xcode-test-counts -name '*.txt' | wc -l)
+          sum=0
+          for count in xcode-test-counts/*.txt; do
+            echo "$(basename "$count" .txt): $(cat "$count") tests"
+            sum=$((sum + $(cat "$count")))
+          done
+          echo "The $parts parts ran $sum tests; the build lists $BUILD_TESTS."
+          test "$parts" -eq "$expected_parts"
+          test "$sum" -eq "$BUILD_TESTS"
       # This run's own answers of Xcode, which the first part uploaded.
       - name: Download Xcode's Compiler and SDK
         if: ${{ !cancelled() && needs.spm-plan.outputs.split == 'true' }}
@@ -2644,7 +2735,7 @@ jobs:
           done
 
   # Runs the suite once, with compile checks and coverage, from the bundle
-  # "Build Tests on Linux" built, as five parts, each in a job of its own.
+  # "Build Tests on Linux" built, as nine parts, each in a job of its own.
   # In one process the suite took 45.6 to 77.4 minutes over nine runs with
   # every compile check skipped (runs 46403561576 and 46407669685 among
   # them): about 7,300 of its 8,490 tests ended in the first 20 minutes, and
@@ -2652,8 +2743,12 @@ jobs:
   # sharing four cores, on a runner whose speed varied 1.7 times. The parts
   # are groups of verify.yml's "Verify Tests on Linux", with its selections:
   # the seam smoke seeds, the other smoke tests and every test no other
-  # selection names each get a part, the seam target has one and three other
-  # large targets share one. One seam suite, SafeDIToolSeamScopeByTypeTests,
+  # selection names each get a part, the seam target has three and the
+  # fuzzer's draw suites two, each by the letter that follows in the suite's
+  # name, and three other large targets share one. The seams and the last
+  # part tested for 110 and 68 minutes before that cut, where every other
+  # part ended within 37 (run 52771654258). One seam suite,
+  # SafeDIToolSeamScopeByTypeTests,
   # runs with the tests no selection names instead: its twenty-four-screen
   # test is one thread of work that ended 10 to 19 minutes after every other
   # test of whatever job ran it (28.4 and 37.4 minutes in Verify's seam
@@ -2682,16 +2777,26 @@ jobs:
         include:
           - part: targets
             selection: --filter ^SafeDIToolMockTests\. --filter ^SafeDIToolDependencyTreeTests\. --filter ^SafeDIToolTests\.
-          - part: seams
-            selection: --filter ^SafeDIToolSeamTests\. --skip ^SafeDIToolSeamTests\.SafeDIToolSeamScopeByTypeTests(/|$)
+          - part: seams-a-to-f
+            selection: --filter ^SafeDIToolSeamTests\.SafeDIToolSeam[A-F]
+          - part: seams-g-to-z
+            selection: --filter ^SafeDIToolSeamTests\.SafeDIToolSeam[G-Z] --skip ^SafeDIToolSeamTests\.SafeDIToolSeamScopeByTypeTests(/|$)
+          - part: seams-rest
+            selection: --filter ^SafeDIToolSeamTests\. --skip ^SafeDIToolSeamTests\.SafeDIToolSeam[A-Z]
           - part: fuzzer-seam-smoke
             selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds
           - part: fuzzer-smoke
             selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/ --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds
+          # The suites named `SafeDIToolGraphFuzzer` and a letter, less
+          # `SafeDIToolGraphFuzzerTests`, which the two parts above run.
+          - part: fuzzer-draws-a-to-l
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[A-L]
+          - part: fuzzer-draws-m-to-z
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[M-Z] --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
           # Skips the seam target but for the suite named above; `(/|$)` keeps
           # the suite itself, which a skip of its name alone would drop.
           - part: others
-            selection: --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolSeamTests\.(?!SafeDIToolSeamScopeByTypeTests(/|$)) --skip ^SafeDIToolDependencyTreeTests\. --skip ^SafeDIToolTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
+            selection: --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolSeamTests\.(?!SafeDIToolSeamScopeByTypeTests(/|$)) --skip ^SafeDIToolDependencyTreeTests\. --skip ^SafeDIToolTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[A-Z]
     steps:
       - name: Require the Build
         env:
@@ -2787,7 +2892,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
       # A part whose tests wrote no profile fails here, as the one process
-      # did: "Build and Test on Linux" merges exactly five. This and the
+      # did: "Build and Test on Linux" merges exactly nine. This and the
       # upload also run after tests that ran and failed, so that "Check Line
       # Coverage on Linux" still has a report to read while a test fails:
       # with every part red it had none, and judged no line.
@@ -2955,7 +3060,7 @@ jobs:
         env:
           BUNDLE_TESTS: ${{ needs.linux-build.outputs.tests }}
           # The count of parts in "Build and Test on Linux (…)"'s matrix.
-          EXPECTED_PARTS: 5
+          EXPECTED_PARTS: 9
         run: |
           parts=$(find linux-test-counts -name '*.txt' | wc -l)
           sum=0
@@ -2994,7 +3099,7 @@ jobs:
         shell: bash
         env:
           # The count of parts in "Build and Test on Linux (…)"'s matrix.
-          EXPECTED_PARTS: 5
+          EXPECTED_PARTS: 9
         run: |
           shopt -s nullglob
           profiles=(linux-test-profiles/*.profdata)
@@ -3261,8 +3366,8 @@ jobs:
           fi
           if [ "$passed" -lt "$FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME" ]; then
             echo "$passed compile checks have passed under macOS's identity, fewer than $FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME: the Xcode 26 tests are cut by what compiles."
-            echo 'parts=["seams","mocks","value-comparator","fuzzer-seam-smoke","fuzzer-rest","other-targets"]' >> "$GITHUB_OUTPUT"
-            echo 'count=6' >> "$GITHUB_OUTPUT"
+            echo 'parts=["seams-a-to-f","seams-g-to-z","seams-rest","mocks","value-comparator","fuzzer-seam-smoke","fuzzer-draws-a-to-l","fuzzer-draws-m-to-z","fuzzer-rest","other-targets"]' >> "$GITHUB_OUTPUT"
+            echo 'count=10' >> "$GITHUB_OUTPUT"
           else
             echo "$passed compile checks have passed under macOS's identity: the Xcode 26 tests are cut by how long the tests run."
             echo 'parts=["fuzzer-without-seam-smoke","seam-smoke-and-other-targets"]' >> "$GITHUB_OUTPUT"
@@ -4813,7 +4918,7 @@ jobs:
           name: line-coverage-macos
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos
       # By the names "Choose How the Xcode 26 Tests Run" gave the parts, so
-      # that a new cut needs no edit here.
+      # that a cut of no more parts needs no edit here but the count.
       - name: Download the Xcode 26 Coverage Report of the First Part
         if: ${{ needs.spm-plan.outputs.split == 'true' }}
         continue-on-error: true
@@ -4829,33 +4934,61 @@ jobs:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[1] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-second-part
       - name: Download the Xcode 26 Coverage Report of the Third Part
-        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '6' }}
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '10' }}
         continue-on-error: true
         uses: ./.github/actions/download-artifact
         with:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[2] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-third-part
       - name: Download the Xcode 26 Coverage Report of the Fourth Part
-        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '6' }}
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '10' }}
         continue-on-error: true
         uses: ./.github/actions/download-artifact
         with:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[3] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-fourth-part
       - name: Download the Xcode 26 Coverage Report of the Fifth Part
-        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '6' }}
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '10' }}
         continue-on-error: true
         uses: ./.github/actions/download-artifact
         with:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[4] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-fifth-part
       - name: Download the Xcode 26 Coverage Report of the Sixth Part
-        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '6' }}
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '10' }}
         continue-on-error: true
         uses: ./.github/actions/download-artifact
         with:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[5] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-sixth-part
+      - name: Download the Xcode 26 Coverage Report of the Seventh Part
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '10' }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[6] }}
+          path: ${{ runner.temp }}/line-coverage/line-coverage-macos-seventh-part
+      - name: Download the Xcode 26 Coverage Report of the Eighth Part
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '10' }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[7] }}
+          path: ${{ runner.temp }}/line-coverage/line-coverage-macos-eighth-part
+      - name: Download the Xcode 26 Coverage Report of the Ninth Part
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '10' }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[8] }}
+          path: ${{ runner.temp }}/line-coverage/line-coverage-macos-ninth-part
+      - name: Download the Xcode 26 Coverage Report of the Tenth Part
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '10' }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[9] }}
+          path: ${{ runner.temp }}/line-coverage/line-coverage-macos-tenth-part
       # When the Xcode 26 tests ran as several jobs, each uploaded the report
       # of its part, and the script sums them. It refuses a part without the
       # others, whichever directories this step names, since each report says
@@ -4868,8 +5001,10 @@ jobs:
           reports="$RUNNER_TEMP/line-coverage"
           if [ "$XCODE_TESTS_SPLIT" = true ]; then
             macos=(macos="$reports/line-coverage-macos-first-part" macos="$reports/line-coverage-macos-second-part")
-            if [ "$XCODE_TESTS_PARTS" = 6 ]; then
-              macos+=(macos="$reports/line-coverage-macos-third-part" macos="$reports/line-coverage-macos-fourth-part" macos="$reports/line-coverage-macos-fifth-part" macos="$reports/line-coverage-macos-sixth-part")
+            if [ "$XCODE_TESTS_PARTS" = 10 ]; then
+              for part in third fourth fifth sixth seventh eighth ninth tenth; do
+                macos+=(macos="$reports/line-coverage-macos-$part-part")
+              done
             fi
           else
             macos=(macos="$reports/line-coverage-macos")
@@ -4990,8 +5125,12 @@ jobs:
         include:
           - group: mocks
             selection: --filter ^SafeDIToolMockTests\.
-          - group: seams
-            selection: --filter ^SafeDIToolSeamTests\.
+          - group: seams-a-to-f
+            selection: --filter ^SafeDIToolSeamTests\.SafeDIToolSeam[A-F]
+          - group: seams-g-to-z
+            selection: --filter ^SafeDIToolSeamTests\.SafeDIToolSeam[G-Z]
+          - group: seams-rest
+            selection: --filter ^SafeDIToolSeamTests\. --skip ^SafeDIToolSeamTests\.SafeDIToolSeam[A-Z]
           - group: dependency-trees
             selection: --filter ^SafeDIToolDependencyTreeTests\.
           - group: tool
@@ -5000,14 +5139,20 @@ jobs:
             selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds
           - group: fuzzer-smoke
             selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/ --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds
+          # The suites named `SafeDIToolGraphFuzzer` and a letter, less
+          # `SafeDIToolGraphFuzzerTests`, which the two groups above run.
+          - group: fuzzer-draws-a-to-l
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[A-L]
+          - group: fuzzer-draws-m-to-z
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[M-Z] --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
           - group: others
-            selection: --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolDependencyTreeTests\. --skip ^SafeDIToolTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
+            selection: --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolDependencyTreeTests\. --skip ^SafeDIToolTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzer[A-Z]
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
       # For the reason "Build Tests on Linux" gives: without it, a restored
       # build directory rebuilds every target of this package, in each of
-      # the seven groups.
+      # the eleven groups.
       - name: Stamp Source Times
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -5064,7 +5209,7 @@ jobs:
       # (runs 45757312407 and 45907962627; 6.3, 5.7 and 6.6 between).
       - name: Build Tests
         run: swift build --build-tests --traits sourceBuild
-      # One group saves, since all seven build the same thing.
+      # One group saves, since all of them build the same thing.
       - name: Save Build Directory
         if: ${{ matrix.group == 'others' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
@@ -5082,6 +5227,10 @@ jobs:
       # minutes and each group another minute to fetch its work, so the
       # last group ended about 9 minutes later than here, for 12 fewer
       # runner minutes.
+      # The seams and `others` became three groups each when they were the
+      # last two jobs of a run to end: they tested for 174 and 191 minutes,
+      # after a build of 15, where every other group ended within 57 (run
+      # 52771654258).
       #
       # No cache of passed compile checks here, deliberately: this job
       # compiles every test's generated code on every run, so a check the
@@ -5105,8 +5254,10 @@ jobs:
           GROUP: ${{ matrix.group }}
         run: |
           set -o pipefail
+          # `set -f`: a selection is a regular expression, whose `[A-F]` is
+          # not for that shell to match against file names.
           # shellcheck disable=SC2016 # The shell `script` starts expands the selection, which is words to split.
-          script -qfec 'swift test --traits sourceBuild $SELECTION' /dev/null 2>&1 | tee "$RUNNER_TEMP/latest-swift-test-output.txt"
+          script -qfec 'set -f; swift test --traits sourceBuild $SELECTION' /dev/null 2>&1 | tee "$RUNNER_TEMP/latest-swift-test-output.txt"
           # The tests the group ran: Swift Build makes one bundle per test
           # target and each reports its own count, so the counts are summed.
           mkdir -p latest-swift-test-count
@@ -5134,7 +5285,7 @@ jobs:
           # A re-run of the job replaces what an earlier attempt uploaded.
           overwrite: true
 
-  # Reports the seven groups under the name the one job that ran them had,
+  # Reports the eleven groups under the name the one job that ran them had,
   # and fails unless every group passed and their test counts sum to the
   # count the build lists, which any selection that drops or repeats a test
   # breaks. It only reads results and counts, so it needs no container. It
@@ -5149,11 +5300,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Require the Seven Groups
+      - name: Require Every Group
         env:
           GROUPS_RESULT: ${{ needs.linux-latest-swift-group.result }}
         run: |
-          echo "Build and Test on Latest Swift (seven groups): $GROUPS_RESULT"
+          echo "Build and Test on Latest Swift (every group): $GROUPS_RESULT"
           test "$GROUPS_RESULT" = success
       # The download below is a local action, which needs its files checked out.
       - name: Checkout the Download Action
@@ -5169,7 +5320,7 @@ jobs:
       - name: Compare the Groups' Tests With the Build's
         env:
           # The count of groups in the matrix above.
-          EXPECTED_GROUPS: 7
+          EXPECTED_GROUPS: 11
         run: |
           every_test=$(cat latest-swift-test-counts/every-test.txt)
           groups=0
