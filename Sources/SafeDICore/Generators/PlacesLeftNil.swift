@@ -468,8 +468,9 @@ enum LoopsRefusedBefore {
 			var carried = [Carried]()
 			var typesByLevel = [SeamSignature.ScopeEnum.Key: Set<Int>]()
 			var targetsByType = builtByType
-			for (type, fills) in fillsByType.enumerated() {
-				guard !fills.isEmpty, let signature = signatureByLibraryType[type] else { continue }
+			func visitLevels(ofType type: Int) {
+				let fills = fillsByType[type]
+				guard !fills.isEmpty, let signature = signatureByLibraryType[type] else { return }
 				let targetByHoleType = Dictionary(fills.map { ($0.hole.holeType, $0.target) }, uniquingKeysWith: { first, _ in first })
 				let levels = signature.levelsLedToBefore()
 				visitedStepCount += fills.count + levels.reduce(0) { $0 + 1 + $1.levels.count }
@@ -485,6 +486,16 @@ enum LoopsRefusedBefore {
 						carried += level.carriedLevels.map { Carried(type: type, carrier: key, level: $0) }
 					}
 				}
+			}
+			// Only a type that opens itself again carries a level, so where none of those does, the others aren’t looked at: a chain of
+			// libraries around no such loop costs nothing here, though each lists the levels of those beneath it.
+			let isOpenedAgain = fillsByType.indices.map { type in fillsByType[type].contains { loops[$0.target] == loops[type] } }
+			for type in fillsByType.indices where isOpenedAgain[type] {
+				visitLevels(ofType: type)
+			}
+			guard !carried.isEmpty else { return false }
+			for type in fillsByType.indices where !isOpenedAgain[type] {
+				visitLevels(ofType: type)
 			}
 			let candidates = carried.filter { typesByLevel[$0.carrier]?.count == 1 && typesByLevel[$0.level, default: []].count > 1 }
 			guard !candidates.isEmpty else { return false }
