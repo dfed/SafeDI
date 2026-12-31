@@ -240,12 +240,14 @@ extension SeamSiteWalk {
 					}
 					guard case .fill = step.kind else { continue }
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
+					// What the type receives and hands its place is no declaration of its own (`declarations(boundByLevel:…)`): it comes
+					// from above the call.
 					// A fill binds every field from its struct but one bound from a deferred parameter, which it reads from the
 					// caller's scope, unless the place is passed up from a seam the filled seam calls
 					// (`ScopeGenerator.structBindings(ofFillOf:…)`).
 					let readsDeferredFieldsFromStruct = filledHole.innerSeamType != nil
 					let declaredByFill = filledHole.uncarriedDeclarations.map { ($0.property, $0.declaringType, $0.declarationLocation, $0.parameterTakingType) }
-						+ filledHole.fields.filter { readsDeferredFieldsFromStruct || !$0.isDeferredParameter }.map { ($0.property, $0.declaringType, $0.declarationLocation, $0.parameterTakingType) }
+						+ filledHole.fields.filter { !$0.isSeamParameter && (readsDeferredFieldsFromStruct || !$0.isDeferredParameter) }.map { ($0.property, $0.declaringType, $0.declarationLocation, $0.parameterTakingType) }
 					for declaration in declaredByFill {
 						declarations.append(SeamSignature.Hole.UncarriedDeclaration(
 							property: declaration.0,
@@ -590,23 +592,40 @@ extension SeamSiteWalk {
 			// fields of its hole it binds by value.
 			var fillContexts = [DependencyTreeGenerator.FillContext]()
 			var declaredBeneath = Set<String>()
+			// Of these, what places hand on that their library types receive.
+			var labelsHandedByPlaces = [String: DependencyTreeGenerator.HandedByPlaces]()
+			var isFillBeforeSendableFunction = false
+			var isStepBeforeSendableFunction = false
 			for step in met.route.reversed() {
 				switch step.kind {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
 					let hidden = hiddenPosition(ofFill: fill)
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, filling: filledHole, on: walk), hiddenPosition: hidden))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, labelsHandedByPlaces: labelsHandedByPlaces, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, filling: filledHole, on: walk), hiddenPosition: hidden))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
+						labelsHandedByPlaces[property.label] = nil
 					}
 					for field in filledHole.fields where !field.isDeferredParameter {
-						declaredBeneath.insert(field.property.label)
+						let isNew = declaredBeneath.insert(field.property.label).inserted
+						if !field.isSeamParameter {
+							labelsHandedByPlaces[field.property.label] = nil
+						} else if isNew || labelsHandedByPlaces[field.property.label] != nil {
+							let typesBeneath = labelsHandedByPlaces[field.property.label]?.receivingTypes ?? []
+							labelsHandedByPlaces[field.property.label] = DependencyTreeGenerator.HandedByPlaces(receivingTypes: typesBeneath.union([field.declaringType]), isLeftThroughSendableFunction: isFillBeforeSendableFunction)
+						}
 					}
 				case .property, .filled:
 					for binding in world.worldBindings(of: Int(world.declaration(of: step.callee))) {
 						declaredBeneath.insert(world.labelTexts[Int(binding.label)])
+						labelsHandedByPlaces[world.labelTexts[Int(binding.label)]] = nil
 					}
 				}
+				if step.kind == .filled {
+					// The function of a place that is itself a `Sendable` builder is called later, with no value of the place’s.
+					isFillBeforeSendableFunction = isStepBeforeSendableFunction || walk.filledHole(ofEdge: step.level)?.property.propertyType.isSendable != false
+				}
+				isStepBeforeSendableFunction = isStepBeforeSendableFunction || step.opensSendableFunction
 			}
 			fillContexts.reverse()
 
