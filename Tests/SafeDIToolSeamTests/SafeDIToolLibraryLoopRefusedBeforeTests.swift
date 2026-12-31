@@ -72,7 +72,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Den` builds above `Porch`’s call of `Attic`, but `Porch` passes the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Attic`, so SafeDI hands it to the builder, or move `Pane` to module `Joined` or a module that `Joined` lists among its SafeDI dependencies, so `Porch` fills the builder itself.
 				\(fixtures["Feature2"]!.compilerPath(of: "Feature2.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Feature2", of: modules)):2: note: `Den` declares `lamp: Lamp` here.
 				"""
-			case .ringWithinRing, .ringsOpenedAtTwoFeatures, .ringWithPlacePassedUp, .featureOpeningItself, .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound, .ringOpenedInModuleBetween, .ringOpenedAtFiveFeatures, .ringOfNineWithinRingOnWayRound, .ringTwoLevelsDown, .homeWithTabs:
+			case .ringWithinRing, .ringsOpenedAtTwoFeatures, .ringWithPlacePassedUp, .featureOpeningItself, .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound, .ringOpenedInModuleBetween, .ringOpenedAtFiveFeatures, .ringOfNineWithinRingOnWayRound, .ringTwoLevelsDown, .homeWithTabs, .featureHeldAgainBeneathTypeMakingLamp:
 				"""
 				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "@Received public let lamp: Lamp", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp`, which SafeDI hands the builder for `\(type)`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only as `lamp: Lamp?`, since `\(type)`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `\(type)`, or receive it on `Pane` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
 				\(fixtures[moduleName]!.compilerPath(of: "\(moduleName).swift")):\(Self.line(of: "public let lamp: Lamp?", in: moduleName, of: modules)):2: note: `\(type)` receives `lamp: Lamp?` here.
@@ -193,7 +193,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [591, 723, 987])
+		#expect(steps == [609, 741, 1_005])
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -265,8 +265,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[510, 654, 942], [570, 714, 1_002], [690, 834, 1_122]]),
-		(.roomLeadingBackToItself, [[186, 186, 186], [270, 270, 270], [438, 438, 438]]),
+		(Loop.hallBehindYard, [[522, 666, 954], [582, 726, 1_014], [702, 846, 1_134]]),
+		(.roomLeadingBackToItself, [[192, 192, 192], [276, 276, 276], [444, 444, 444]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypesAndLabels_whenLoopLeadsThroughManyTypes(loop: Loop, expectedSteps: [[Int]]) async throws {
@@ -292,7 +292,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 
 	/// The steps grow with the loops, however many types they are entered at: twice the features take no more than twice the steps,
 	/// and those that a larger module takes anyway.
-	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_107, 1_926, 3_564]), (.ringOpenedAtEveryFeature, [1_053, 2_085, 4_149]), (.homeWithTabs, [879, 1_728, 3_516])])
+	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_143, 1_998, 3_708]), (.ringOpenedAtEveryFeature, [1_101, 2_181, 4_341]), (.homeWithTabs, [897, 1_764, 3_588])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithFeatures_whenLoopIsEnteredAtManyOfThem(manyFeatures: ManyFeatures, expectedSteps: [Int]) async throws {
 		var steps = [Int]()
@@ -313,7 +313,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 
 	/// Each type on the way that isn’t a library type is looked at once, and so is each of the labels it declares.
 	@Test(arguments: [
-		(TypesMakingValues.onWayRound, [[885, 1_137, 1_641], [1_293, 1_641, 2_337], [2_109, 2_649, 3_729]]),
+		(TypesMakingValues.onWayRound, [[924, 1_176, 1_680], [1_356, 1_704, 2_400], [2_220, 2_760, 3_840]]),
+		(.betweenCalls, [[927, 1_191, 1_719], [1_323, 1_731, 2_547], [2_115, 2_811, 4_203]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForAppsRefusedBeforeInLineWithTypesAndTheirLabels_whenTypesOfTheModuleMakeValues(typesMakingValues: TypesMakingValues, expectedSteps: [[Int]]) async throws {
@@ -335,6 +336,29 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			steps.append(stepsOfStages)
 		}
 		#expect(steps == expectedSteps)
+	}
+
+	/// An app that builds, where a library type opens every feature, and stages of the library that joins them open each of them again.
+	/// The features’ places that lack the lamp share one way up the stages, however many features there are.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeBetweenCallsInLineWithTypesAndPlacesThatLackThem_whenAppBuilds() async throws {
+		var steps = [[Int]]()
+		for stageCount in [4, 8, 16] {
+			var stepsOfStages = [Int]()
+			for featureCount in [4, 8, 16] {
+				let work = GenerationWorkTotals()
+				var files = [URL]()
+				defer { filesToDelete += files }
+				let modules = Self.app(named: "\(featureCount) features", of: Self.featuresOpenedAgainBelowStages(stageCount: stageCount, featureCount: featureCount)).modules(reversed: false)
+				_ = try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+				stepsOfStages.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
+			}
+			steps.append(stepsOfStages)
+		}
+		#expect(steps == [[357, 605, 1_101], [465, 713, 1_209], [681, 929, 1_425]])
 	}
 
 	/// The same for an app that builds, where each feature has a window and a single one reads the lamp: the first feature asked
@@ -359,7 +383,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [235, 447, 871])
+		#expect(steps == [251, 479, 935])
 	}
 
 	// MARK: Apps
@@ -456,6 +480,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		/// The library between sees one more feature, which reads a lamp that the second one makes, and fills a place of the first
 		/// feature with it. The builder of that place is the library’s own, so the way back never hands it an older one.
 		case ringOpenedInModuleBetweenThatFillsPlace
+		/// A library type holds the first feature and opens a type that makes a lamp and opens the feature again. Nothing reads the lamp.
+		case featureHeldAgainBeneathTypeMakingLampNobodyReads
 
 		/// The type that holds the place left `nil`.
 		var typeWithWindow: String {
@@ -470,6 +496,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 				"((Root().porch.gate.outside.instantiate() as! Study).ahead.instantiate() as! Den).down.instantiate() as! Attic"
 			case .innerRingLeadingBackToFirstFeature:
 				"((Root().porch.gate as! Study).ahead.instantiate() as! Den).down.instantiate() as! Attic"
+			case .featureHeldAgainBeneathTypeMakingLampNobodyReads:
+				"(((Root().porch.gate.outside.instantiate() as! Attic).back.instantiate() as! Study).ahead.instantiate() as! Den).inside as! Loft"
 			}
 		}
 
@@ -539,6 +567,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 				]
 				porch = "@Instantiated public let gate: Lodge"
 				paneReadsLampIfAvailable = false
+			case .featureHeldAgainBeneathTypeMakingLampNobodyReads:
+				return featureHeldAgain(isLampRead: false)
 			}
 			return appModules(joining: features, declarationsOfBase: declarationsOfBase, porch: porch, paneReadsLampIfAvailable: paneReadsLampIfAvailable)
 		}
@@ -587,6 +617,9 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		case typeMakingLampOpenedFirst
 		/// The same as the last one, and the type opens the feature in a `@Sendable` function.
 		case typeMakingLampOpenedFirstAndOpeningInSendableFunction
+		/// No loop, but a library type holds the first feature and opens a type of the library that joins the features, which makes
+		/// the lamp and opens the first feature again. The third feature reads the lamp.
+		case featureHeldAgainBeneathTypeMakingLamp
 
 		var featureWithWindow: (type: String, moduleName: String) {
 			switch self {
@@ -596,6 +629,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			case .ringWithPlacePassedUp, .featureOpeningItself: ("Study", "Feature3")
 			case .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound, .ringOpenedInModuleBetween, .typeMakingLampOnWayRound, .typeMakingLampOpenedFirst, .typeMakingLampOpenedFirstAndOpeningInSendableFunction: ("Den", "Feature2")
 			case .ringOpenedAtFiveFeatures: ("Study2", "Feature2")
+			case .featureHeldAgainBeneathTypeMakingLamp: ("Loft", "Feature3")
 			case .ringOfNineWithinRingOnWayRound: ("Study6", "Feature6")
 			case .ringTwoLevelsDown: ("Study4", "Feature4")
 			case .homeWithTabs: ("Study2", "Feature2")
@@ -668,6 +702,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			case .typeMakingLampOnWayRound: SafeDIToolLibraryLoopRefusedBeforeTests.ringThroughTypeMakingLamp()
 			case .typeMakingLampOpenedFirst: SafeDIToolLibraryLoopRefusedBeforeTests.ringThroughTypeMakingLamp(isOpenedFirst: true)
 			case .typeMakingLampOpenedFirstAndOpeningInSendableFunction: SafeDIToolLibraryLoopRefusedBeforeTests.ringThroughTypeMakingLamp(isOpenedFirst: true, opensInSendableFunction: true)
+			case .featureHeldAgainBeneathTypeMakingLamp: SafeDIToolLibraryLoopRefusedBeforeTests.featureHeldAgain()
 			}
 		}
 
@@ -737,6 +772,60 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		)
 	}
 
+	/// The `Lodge` holds a `Study` and opens an `Attic` of the library that joins the features. The `Attic` makes a lamp and opens a
+	/// `Study` again, by way of `stageCount` stages. `Study` opens `Den`, which holds a `Loft`. The `Attic` makes `lanternCount` lanterns
+	/// that the `Loft` reads.
+	private static func featureHeldAgain(isLampRead: Bool = true, stageCount: Int = 0, lanternCount: Int = 0) -> [Module] {
+		let valuesMade = [lamp] + (0..<lanternCount).map { "@Instantiated public let lantern\($0): Lamp" }
+		let valuesRead = (isLampRead ? [lampIfAvailable] : []) + (0..<lanternCount).map { "@Received(onlyIfAvailable: true) public let lantern\($0): Lamp?" }
+		func openingAfterStage(_ index: Int) -> String {
+			index == stageCount ? opening("Study", "back", "SendableErasedInstantiator<(), any Stair>") : opening("Stage\(index)", "next", "ErasedInstantiator<(), any Step\(index)>")
+		}
+		return appModules(
+			joining: [
+				("Feature1", ["Base"], [feature("Study", "Stair", [opening("Den", "ahead", "SendableErasedInstantiator<(), any Way>")])]),
+				("Feature2", ["Base"], [feature("Den", "Way", ["@Instantiated public let inside: any Arch"])]),
+				("Feature3", ["Base"], [feature("Loft", "Arch", [window] + valuesRead)]),
+				("Middle", ["Base", "Feature1"], [
+					type("Lodge", "generateDependencyTree: true", holding: ["@Instantiated public let study: any Stair", opening("Attic", "outside", "ErasedInstantiator<(), any Gate>")]),
+				]),
+			],
+			declarationsOfBase: (0..<stageCount).map { "public protocol Step\($0): Sendable {}" },
+			declarationsOfJoined: [
+				type("Attic", "fulfillingAdditionalTypes: [(any Gate).self]", conformingTo: "Gate", holding: valuesMade + [openingAfterStage(0)]),
+			] + (0..<stageCount).map { index in
+				type("Stage\(index)", "fulfillingAdditionalTypes: [(any Step\(index)).self]", conformingTo: "Step\(index)", holding: [openingAfterStage(index + 1)])
+			},
+			porch: "@Instantiated public let gate: Lodge",
+			paneReadsLampIfAvailable: false,
+		)
+	}
+
+	/// The `Porch` holds a `Lodge` that opens `featureCount` features, and opens the first of `stageCount` stages. Each stage makes a
+	/// lamp and opens the next one, and the last opens every feature too. What each feature opens reads the lamp.
+	private static func featuresOpenedAgainBelowStages(stageCount: Int, featureCount: Int) -> [Module] {
+		let openings = (0..<featureCount).map { opening("Study\($0)", "study\($0)Builder", "ErasedInstantiator<(), any Stair\($0)>") }
+		let studies: [Module] = (0..<featureCount).map { index in
+			("Studies\(index)", ["Base"], [feature("Study\(index)", "Stair\(index)", [opening("Den\(index)", "ahead", "ErasedInstantiator<(), any Way\(index)>")])])
+		}
+		let dens: [Module] = (0..<featureCount).map { ("Dens\($0)", ["Base"], [feature("Den\($0)", "Way\($0)", [lampIfAvailable])]) }
+		let lodge: Module = ("Middle", ["Base"] + studies.map(\.name), [type("Lodge", "generateDependencyTree: true", holding: openings)])
+		let protocolsOfFeatures = (0..<featureCount).map { "public protocol Stair\($0): Sendable {}\npublic protocol Way\($0): Sendable {}" }
+		let protocolsOfStages = (0..<stageCount).map { "public protocol Step\($0): Sendable {}" }
+		let stages = (0..<stageCount).map { index in
+			let openingsOfStage = index == stageCount - 1 ? openings : [opening("Stage\(index + 1)", "next", "ErasedInstantiator<(), any Step\(index + 1)>")]
+			return type("Stage\(index)", "fulfillingAdditionalTypes: [(any Step\(index)).self]", conformingTo: "Step\(index)", holding: [lamp] + openingsOfStage)
+		}
+		return appModules(
+			joining: studies + dens + [lodge],
+			declarationsOfBase: protocolsOfFeatures + protocolsOfStages,
+			declarationsOfJoined: stages,
+			porch: opening("Stage0", "first", "ErasedInstantiator<(), any Step0>"), "@Instantiated public let lodge: Lodge",
+			paneReadsLampIfAvailable: true,
+			paneReadsLamp: false,
+		)
+	}
+
 	/// Four features in a ring: `Workshop` opens `Attic` and `Study`, `Attic` holds a `Study`, `Study` receives the lamp and opens
 	/// `Loft`, and `Loft`, which sees the first two, opens `Workshop` again. `Entry` opens `Workshop` from outside the ring.
 	private static func ringEnteredBySamePlace(seenByEntry: [String]) -> [Module] {
@@ -796,10 +885,12 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Where the types of the library that joins the features make values.
 	enum TypesMakingValues: String, CustomTestStringConvertible {
 		case onWayRound
+		case betweenCalls
 
 		func modules(stageCount: Int, lanternCount: Int) -> [Module] {
 			switch self {
 			case .onWayRound: SafeDIToolLibraryLoopRefusedBeforeTests.ringThroughTypeMakingLamp(stageCount: stageCount, lanternCount: lanternCount)
+			case .betweenCalls: SafeDIToolLibraryLoopRefusedBeforeTests.featureHeldAgain(stageCount: stageCount, lanternCount: lanternCount)
 			}
 		}
 
