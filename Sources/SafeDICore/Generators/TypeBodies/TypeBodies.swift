@@ -2462,6 +2462,13 @@ struct TypeBodies: Sendable {
 				use = making { levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &$0) }
 				if use == nil {
 					use = making { levelUse(ofSendableMemberFor: item.property.label, returning: level, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, in: $0) }
+					if let member = use, member.levelMadeAroundMember != nil, let library = caller.library.flatMap({ libraries[$0] }), let ownKey = values[Int(member.level)].level?.keys.first,
+					   let way = wayThroughFills(from: ownKey, to: TypeBody.Level(keys: level.keys), in: library)
+					{
+						// The levels made around that member’s hold none of the values that the called library’s types bind. Where the type is
+						// handed the called library’s own level, on whichever way to it, that one is read instead, and hands them on.
+						use = TypeBody.LevelUse(level: member.level, way: way, spot: made.spot)
+					}
 				}
 				// Only a function that isn't `@Sendable` can be handed a plain level of the plain builder, in the first round. A
 				// `@Sendable` one gets its plain level from the `Sendable` builder, at its own place, so it reads that.
