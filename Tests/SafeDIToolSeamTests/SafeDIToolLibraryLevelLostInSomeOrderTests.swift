@@ -199,6 +199,26 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		try await compareWithOneModule(Self.appOfRoomBeneathStairs(lampOfPane: lampOfPane), reversed: reversed)
 	}
 
+	/// `Landing` opens the next `Landing` as well, so what the `Page` makes for one holds itself again.
+	@Test(arguments: ["@Received let lamp: Lamp", "@Received(onlyIfAvailable: true) let lamp: Lamp?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenRootMakesTheLevelOfLoopBetweenTwoLibraries(lampOfPane: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appOfRoomBeneathStairs(lampOfPane: lampOfPane, landingOpensNext: true), reversed: reversed)
+	}
+
+	/// `Hall` opens a `Room` itself and through a `Porch`, whose builder is a `@Sendable` function. What fills the room’s shade leads
+	/// through a `Nook`, which holds the app’s window, and a `Study`, which makes a lamp, to the next `Hall`. That function could make
+	/// the shade’s level only with the study’s around the next one, whose lamp it hasn’t got.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenLevelsBeneathTheOneToMakeTakeValue(reversed: Bool) async {
+		let modules = Self.appOfNookBeneathPorch.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
+			"\(fixtures["Houses"]!["Houses.swift"]):\(Self.line(of: "public let window", in: "Houses", of: modules)):2: error: SafeDI cannot hand every `Nook` in `House`’s dependency tree what the caller of `House` builds for `window: any Window`: the tree builds `Nook` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The way to a later round goes out of `Arch` through its place and into `Arch` again. The error for two builders of `West`
 	/// already covers the window, so no second one asks about the order.
 	@Test(arguments: [false, true])
@@ -257,7 +277,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	}
 
 	/// `Room` and `Hall` are library types of two modules, and the pane that `Passage` leaves open is the app’s.
-	private static func appOfRoomBeneathStairs(lampOfPane: String) -> LibraryOwnTreeApp {
+	private static func appOfRoomBeneathStairs(lampOfPane: String, landingOpensNext: Bool = false) -> LibraryOwnTreeApp {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		var app = LibraryOwnTreeApp(
 			name: "room-beneath-stairs",
@@ -270,7 +290,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			\(type.type("Room", isLibraryType: true, ["@Instantiated let nook: Instantiator<Nook>", "@Received let lamp: Lamp"]))
 			// module: Halls package: shop
 			import Rooms
-			\(type.type("Landing", ["@Instantiated let room: Room"]))
+			\(type.type("Landing", ["@Instantiated let room: Room"] + (landingOpensNext ? ["@Instantiated let next: Instantiator<Landing>"] : [])))
 			\(type.type("Stair", ["@Instantiated let landing: Instantiator<Landing>"]))
 			\(type.type("Hall", isLibraryType: true, ["@Instantiated let further: SendableInstantiator<Stair>", "@Instantiated let stair: Stair"]))
 			// module: Pages package: shop
@@ -284,6 +304,39 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			import Rooms
 			\(type.type("Pane", conformance: "Window", fulfilling: "Window", [lampOfPane]))
 			\(type.type("Root", isRoot: true, ["@Instantiated let page: Page", "@Instantiated let lamp: Lamp"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		app.dependsOnlyOnImports = true
+		return app
+	}
+
+	private static var appOfNookBeneathPorch: LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		var app = LibraryOwnTreeApp(
+			name: "nook-beneath-porch",
+			text: """
+			// module: Halls package: shop
+			public protocol Shade: Sendable {}
+			public protocol Window: Sendable {}
+			\(type.type("Lamp", []))
+			\(type.type("Room", ["@Instantiated let shade: any Shade"]))
+			\(type.type("Porch", ["@Instantiated let room: SendableInstantiator<Room>"]))
+			\(type.type("Hall", isLibraryType: true, ["@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: Instantiator<Porch>"]))
+			// module: Houses package: shop
+			import Halls
+			\(type.type("PaperShade", conformance: "Shade", fulfilling: "Shade", ["@Instantiated let nook: Nook"]))
+			\(type.type("Nook", ["@Instantiated let study: Instantiator<Study>", "@Instantiated let window: any Window"]))
+			\(type.type("Study", ["@Instantiated let hall: SendableInstantiator<Hall>", "@Instantiated let lamp: Lamp"]))
+			\(type.type("House", isLibraryType: true, ["@Instantiated let hall: Instantiator<Hall>"]))
+			// module: App package: shop
+			import Halls
+			import Houses
+			\(type.type("GlassWindow", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 			""",
 			openAsWrittenUntil: nil,
 			openReversedUntil: nil,
