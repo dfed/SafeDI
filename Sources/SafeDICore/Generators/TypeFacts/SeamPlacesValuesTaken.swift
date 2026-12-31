@@ -28,8 +28,11 @@
 ///
 /// Holds one entry per value that the types of one tree declare, for as long as the tree's levels are listed.
 struct SeamPlacesValuesTaken {
-	init(world: TypeFactsGraph, tree: TypeFactsTree) {
+	/// - Parameter labelsReceivedOnlyIfAvailable: Of the values that a function takes only if available, the labels of those to
+	///   list; `nil` lists all.
+	init(world: TypeFactsGraph, tree: TypeFactsTree, listing labelsReceivedOnlyIfAvailable: Set<String>? = nil) {
 		self.world = world
+		self.labelsReceivedOnlyIfAvailable = labelsReceivedOnlyIfAvailable
 		self.tree = tree
 		guard tree.variants.contains(where: { tree.isMadeSendableByClosingCall($0, in: world) }) else {
 			declarationByProperty = [:]
@@ -90,7 +93,49 @@ struct SeamPlacesValuesTaken {
 				valueByLabel[property.label] = value
 			}
 		}
-		return valueByLabel.values.sorted { $0.property.label < $1.property.label }
+		return valueByLabel.values.filter { value in
+			!value.isOnlyIfAvailable || labelsReceivedOnlyIfAvailable?.contains(value.property.label) != false
+		}.sorted { $0.property.label < $1.property.label }
+	}
+
+	/// The labels of the values that the functions of each type take only if available, for the types that have any.
+	var labelsTakenOnlyIfAvailableByType: [TypeDescription: Set<String>] {
+		guard !declarationByProperty.isEmpty else { return [:] }
+		return tree.variants.reduce(into: [:]) { labelsByType, variant in
+			let labels = values(atVariant: variant).filter(\.isOnlyIfAvailable).map(\.property.label)
+			guard !labels.isEmpty else { return }
+			labelsByType[world.graph.nodes[Int(world.declaration(of: variant))].scope.instantiable.concreteInstantiable, default: []].formUnion(labels)
+		}
+	}
+
+	/// Of the labels that types take only if available (`labelsByType`), those that some place beneath such a type goes without,
+	/// where no level lists them: some way there hands the value on not at all, only if available, or from an earlier round. So
+	/// does a way through a plain level that a `@Sendable` function makes anew, where the type that declares the value can't hand
+	/// it on.
+	static func labelsLacking(atPlaces holes: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum], among labelsByType: [TypeDescription: Set<String>], instantiables: [TypeDescription: Instantiable]) -> Set<String> {
+		var labelsLacking = Set<String>()
+		for hole in holes {
+			GenerationWork.record(1 + hole.typesToOwner.count + hole.fields.count, by: .collectingValuesDeclaredInLibrary)
+			var labels = hole.typesToOwner.reduce(into: Set<String>()) { $0.formUnion(labelsByType[$1.type] ?? []) }
+			guard !labels.isEmpty else { continue }
+			let labelsOfEarlierRounds = Set(hole.cycleReentryDeclarations.map(\.property.label) + hole.reenteringCallDeclarations.map(\.property.label))
+			labels.subtract(hole.fields.filter { field in
+				!field.isReceivedOnlyIfAvailable && !field.property.typeDescription.isOptional && !labelsOfEarlierRounds.contains(field.property.label)
+			}.map(\.property.label))
+			labelsLacking.formUnion(labels)
+		}
+		let labelsTaken = labelsByType.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+		for scopeEnum in scopeEnums where scopeEnum.key.isSendable {
+			guard let type = scopeEnum.key.describedType, let dependencies = instantiables[type]?.dependencies else { continue }
+			GenerationWork.record(dependencies.count + scopeEnum.cases.count, by: .collectingValuesDeclaredInLibrary)
+			let labels = Set(dependencies.filter { !$0.source.isReceived }.map(\.property.label)).intersection(labelsTaken)
+			guard !labels.isEmpty else { continue }
+			for enumCase in scopeEnum.cases {
+				guard case let .nested(level, _, _) = enumCase.kind, !level.isSendable else { continue }
+				labelsLacking.formUnion(labels.subtracting(enumCase.values?.fields.map(\.property.label) ?? []))
+			}
+		}
+		return labelsLacking
 	}
 
 	/// `values(atVariant:)` as the declarations a level lists, but for a label in `labelsBound`, which the function binds
@@ -127,6 +172,7 @@ struct SeamPlacesValuesTaken {
 
 	private let world: TypeFactsGraph
 	private let tree: TypeFactsTree
+	private let labelsReceivedOnlyIfAvailable: Set<String>?
 	/// What the types of the tree declare, but for what the seam's caller forwards, each with the first type that does.
 	private let declarationByProperty: [Property: Declaration]
 

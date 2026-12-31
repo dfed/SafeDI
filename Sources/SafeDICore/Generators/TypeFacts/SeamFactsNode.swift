@@ -34,10 +34,10 @@ final class SeamFactsNode: SeamShapingNode {
 	/// - Parameter cycleParameters: The cycle parameters of the seam's world, where the caller solved them already
 	///   (`SeamAssembledPlaces.variantCycleParameters`).
 	/// - Parameter placesLeftNil: The places the nodes hold as if nothing were asked for them.
-	static func root(of view: SeamFactsView, walk: inout SeamSiteWalk, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters?, leavingOut placesLeftNil: Set<LeftOutPlace> = []) -> SeamFactsNode {
+	static func root(of view: SeamFactsView, walk: inout SeamSiteWalk, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters?, listing labelsReceivedOnlyIfAvailable: Set<String>? = nil, leavingOut placesLeftNil: Set<LeftOutPlace> = []) -> SeamFactsNode {
 		// One cycle fold per world gives each place's function its parameters.
 		let cycleParameters = solvedCycleParameters ?? SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
-		var nodes = KeyedNodes(walk: walk, world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, valuesTaken: SeamPlacesValuesTaken(world: view.world, tree: walk.tree), placesLeftNil: placesLeftNil)
+		var nodes = KeyedNodes(walk: walk, world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, valuesTaken: SeamPlacesValuesTaken(world: view.world, tree: walk.tree, listing: labelsReceivedOnlyIfAvailable), placesLeftNil: placesLeftNil)
 		let root = nodes.node(of: nodes.walk.rootKey, step: nil)
 		walk.isClosedOnInSendableFunctionByKey = nodes.walk.isClosedOnInSendableFunctionByKey
 		return root
