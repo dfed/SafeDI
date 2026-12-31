@@ -518,7 +518,46 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(Self.roomPassedTwice, reversed: reversed)
 	}
 
+	/// `Street`’s `Curtain` fills the place of `House` and that of `Cellar`, and opens the `House` again. So `Street` has `Curtain`’s own
+	/// place twice, and what the ways to one of the two carry holds for both.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsOwnRound_whenOneTypeFillsThePlacesOfTwoLibraryTypesOfTheLoop(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.curtainOfHouseAndCellar, reversed: reversed)
+	}
+
 	// MARK: Apps
+
+	private static var curtainOfHouseAndCellar: LibraryOwnTreeApp {
+		let text = """
+		// module: Plans package: Port
+		public protocol Den: Sendable {}
+		public protocol Home: Sendable {}
+		public protocol Shade: Sendable {}
+		\(type("Lamp", "", []))
+		// module: Dens package: Port
+		import Plans
+		\(type("Cellar", "generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self]", conformance: "Den", ["@Instantiated(fulfilledByType: \"House\") public let homeBuilder: ErasedInstantiator<(), any Home>", "@Instantiated(fulfilledByType: \"Curtain\") public let shadeBuilder: ErasedInstantiator<(), any Shade>"]))
+		// module: Homes package: Port
+		import Plans
+		\(type("House", "generateDependencyTree: true, fulfillingAdditionalTypes: [(any Home).self]", conformance: "Home", ["@Instantiated(fulfilledByType: \"Cellar\") public let denBuilder: ErasedInstantiator<(), any Den>", "@Instantiated public let shade: any Shade", "@Instantiated public let lamp: Lamp"]))
+		// module: Streets package: Port
+		import Plans
+		import Dens
+		import Homes
+		public protocol Window: Sendable {}
+		\(type("Curtain", "fulfillingAdditionalTypes: [(any Shade).self]", conformance: "Shade", ["@Instantiated public let window: any Window", "@Instantiated(fulfilledByType: \"House\") public let homeBuilder: ErasedInstantiator<(), any Home>"]))
+		\(type("Street", "generateDependencyTree: true", ["@Instantiated public let house: House"]))
+		// module: App package: Port
+		import Plans
+		import Dens
+		import Homes
+		import Streets
+		\(type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformance: "Window", ["@Received public let lamp: Lamp"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let street: Street"]))
+		"""
+		return LibraryOwnTreeApp(name: "one curtain for the house and its cellar", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
+	}
 
 	enum MakerOfOlderLamp: String, CaseIterable, CustomTestStringConvertible {
 		case root
