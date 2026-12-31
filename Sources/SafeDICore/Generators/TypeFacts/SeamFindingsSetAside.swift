@@ -280,7 +280,10 @@ struct SeamFindingsAskedOfLevels {
 				FilledPlace(seamType: $0.seamType, instantiatedType: $0.holeType.instantiatedType, holeType: question.place.holeType)
 			}
 			let labelsHanded = GenerationWork.taking(carryingPlaces, by: .askingFindingsSetAside).compactMap { labelsHandedToFills[$0] }
-			return labelsHanded.isEmpty || !labelsHanded.allSatisfy { $0.contains(question.label) }
+			guard labelsHanded.isEmpty || !labelsHanded.allSatisfy({ $0.contains(question.label) }) else { return false }
+			// A place that takes the label along on each last step gets the value read there, whatever the ways before it hand on.
+			let lastSteps = levelsByType[question.place, default: []].flatMap { stepsByLevel[$0, default: []].filter { $0.target == nil } }
+			return lastSteps.isEmpty || GenerationWork.taking(lastSteps, by: .askingFindingsSetAside).contains { !takes(question.label, on: $0) }
 		}
 		// Most values are lost where a function hands nothing on at all, which is asked once for each place.
 		let levelsTakingNothing = levelsTakingNothing(to: question.place)
