@@ -40,9 +40,26 @@ extension SeamSiteWalk {
 			let call: DeclarationID
 			let route: [SeamSiteWalkStep]
 			var reused: [(fill: Int32, hole: SeamSignature.Hole?)]
+			/// Whether the route leads through a scope that the walk visited before, on another way.
+			var leadsThroughScopeVisitedBefore = false
+		}
+		/// The first way found from a scope to a call that enters a fill again: the step to the scope beneath, or `nil` where the
+		/// scope is the call's own.
+		struct WayToReentry {
+			let beneath: (step: SeamSiteWalkStep, visit: Int)?
+			let reentry: Int
 		}
 		var calls = [MetCall]()
 		var reentries = [MetReentry]()
+		// By visit of a scope, the first way to a call that enters each fill around the scope again.
+		var waysToReentries = [Int: [Int32: WayToReentry]]()
+		var visitsOnRoute = [walk.visit]
+		/// Whether `fill` is one of the call that `step` leaves.
+		func isFill(_ fill: Int32, ofCallLeftBy step: SeamSiteWalkStep) -> Bool {
+			let declaration = world.declaration(of: step.level.variant)
+			let edgeOffset = Int32(world.graph.edgeOffset(of: Int(declaration)))
+			return (edgeOffset..<edgeOffset + Int32(world.edgeFacts(from: declaration).count)).contains(world.fills[Int(fill)].edge)
+		}
 		// The walk hands the fills one call enters again one after another, then leaves the call.
 		var isAtLastReentry = false
 		while let event = walk.next() {
@@ -56,10 +73,36 @@ extension SeamSiteWalk {
 				} else {
 					reentries.append(MetReentry(call: call, route: walk.route, reused: [(reusedFill, walk.reenteredHole)]))
 				}
+				if waysToReentries[walk.visit]?[reusedFill] == nil {
+					waysToReentries[walk.visit, default: [:]][reusedFill] = WayToReentry(beneath: nil, reentry: reentries.count - 1)
+				}
 				isAtLastReentry = true
+			case .enter:
+				visitsOnRoute.append(walk.visit)
 			case .leave:
 				isAtLastReentry = false
-			case .place, .enter, .visitedBefore:
+				visitsOnRoute.removeLast()
+				guard let step = walk.route.last, let above = visitsOnRoute.last, let ways = waysToReentries[walk.visit] else { break }
+				for (fill, way) in ways where waysToReentries[above]?[fill] == nil && !(step.isFill && isFill(fill, ofCallLeftBy: step)) {
+					waysToReentries[above, default: [:]][fill] = WayToReentry(beneath: (step, walk.visit), reentry: way.reentry)
+				}
+			case let .visitedBefore(step, firstVisit):
+				// What this way declares is hidden from the fills that a call beneath the scope enters again, too.
+				for (fill, way) in (waysToReentries[firstVisit] ?? [:]).sorted(by: { $0.key < $1.key }) {
+					guard walk.route.contains(where: { $0.isFill && isFill(fill, ofCallLeftBy: $0) }) else { continue }
+					var route = walk.route + [step]
+					var next = way.beneath
+					while let beneath = next {
+						route.append(beneath.step)
+						next = waysToReentries[beneath.visit]?[fill]?.beneath
+					}
+					let reentry = reentries[way.reentry]
+					reentries.append(MetReentry(call: reentry.call, route: route, reused: reentry.reused.filter { $0.fill == fill }, leadsThroughScopeVisitedBefore: true))
+					if let visit = visitsOnRoute.last, waysToReentries[visit]?[fill] == nil {
+						waysToReentries[visit, default: [:]][fill] = WayToReentry(beneath: (step, firstVisit), reentry: way.reentry)
+					}
+				}
+			case .place:
 				break
 			}
 		}
@@ -435,6 +478,8 @@ extension SeamSiteWalk {
 					let edgeOffset = Int32(world.graph.edgeOffset(of: Int(declaration)))
 					return reusedEdge >= edgeOffset && reusedEdge < edgeOffset + Int32(world.edgeFacts(from: declaration).count)
 				}), let pathHole = walk.filledHole(ofEdge: reentry.route[fillPosition].level) else { continue }
+				// Behind plain builders alone, the levels on each way hand its values on.
+				guard !reentry.leadsThroughScopeVisitedBefore || reentry.route[(fillPosition + 1)...].contains(where: \.opensSendableFunction) else { continue }
 				if let reenteredHole {
 					sourcesByFill[reusedFill, default: SourcesOfHidden()].add(reenteredHole, forwarded: valuesForwarded(leadingTo: reenteredHole, ofCallOf: reentry.call))
 				}

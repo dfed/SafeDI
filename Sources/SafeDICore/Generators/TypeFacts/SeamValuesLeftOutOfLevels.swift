@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+
 /// The values of a library's loops that the levels of some round leave out. A type that binds a value hands it on in the level that
 /// it opens for the next step, but some levels don't take it: a `Sendable` one takes few values, and one that leads to a place on
 /// several ways takes what each of them binds. What fills a place beneath would then get the value of an earlier round, or of the

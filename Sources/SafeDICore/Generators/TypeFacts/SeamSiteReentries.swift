@@ -751,6 +751,22 @@ struct SeamCycleReentryMemo {
 		}
 	}
 
+	static func tellReentriesOfWaysWithoutPlace(to holes: inout [SeamSignature.Hole], among sites: [SeamSignature.Hole]) {
+		var positionsByPlace = [PlaceOfType: [Int]]()
+		for (position, hole) in holes.enumerated() where hole.innerSeamType == nil {
+			positionsByPlace[PlaceOfType(hole), default: []].append(position)
+		}
+		let namedSites = Set(holes.map(\.site))
+		for site in sites where site.innerSeamType == nil && !namedSites.contains(site.site) {
+			guard let positions = positionsByPlace[PlaceOfType(site)] else { continue }
+			for declaration in site.cycleReentryDeclarations + site.factsOfOtherWays.flatMap(\.cycleReentryDeclarations) {
+				for position in positions where !holes[position].cycleReentryDeclarations.contains(where: { $0.property.label == declaration.property.label }) {
+					holes[position].cycleReentryDeclarations.append(declaration)
+				}
+			}
+		}
+	}
+
 	/// Tells each of `holes`, a type's own places that its levels name, of the declarations outside a `@Sendable` function that
 	/// a way to the place among `sites`, the places of every way, can't bring it, where no way that the levels name has the
 	/// label at all. A way round a loop inside such a function gets a level of its own, which holds none of the label: what

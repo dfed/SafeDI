@@ -784,7 +784,7 @@ struct SeamSiteWalk {
 
 		/// The way to the place in a round where the ways to the places filled around it hand none of the labels that
 		/// `labelsSomeWayLacksByFill` names for their fills: a caller that binds one above has to know that this way is without it.
-		func onWaysWithoutValues(labelsSomeWayLacksByFill: [Int32: Set<String>], labelsBoundOutside: Set<String>, labelsRefused: () -> Set<String>, firstSite: Int) -> PlacedSite? {
+		func onWaysWithoutValues(labelsSomeWayLacksByFill: [Int32: Set<String>], fieldsHeldOptionallyByFill: [Int32: [String: SeamSignature.Hole.Field]], labelsBoundOutside: Set<String>, labelsRefused: () -> Set<String>, firstSite: Int) -> PlacedSite? {
 			guard let contents else { return nil }
 			var labels = Set<String>()
 			for fillAround in GenerationWork.taking(fillsAround, by: .findingValuesOfLaterRounds) {
@@ -794,6 +794,7 @@ struct SeamSiteWalk {
 			guard !labels.isEmpty else { return nil }
 			labels.subtract(labelsRefused())
 			guard !labels.isEmpty else { return nil }
+			let fields = labels.sorted().compactMap { label in fillsAround.lazy.compactMap { fieldsHeldOptionallyByFill[$0.fill]?[label] }.first }
 			return PlacedSite(
 				site: site,
 				path: path,
@@ -804,7 +805,7 @@ struct SeamSiteWalk {
 					declaredPathToOwner: contents.declaredPathToOwner,
 					typesToOwner: contents.typesToOwner,
 					stack: contents.stack,
-					fields: [],
+					fields: fields,
 					uncarriedDeclarations: [],
 					declarationsHiddenByFields: [],
 					calledCopyDeclarations: [],
@@ -1159,6 +1160,8 @@ struct SeamSiteWalk {
 		var labelsAskedByFill = [NumberPair: Set<String>]()
 		/// The labels that only some of the ways to the place of each such fill hand it.
 		var labelsSomeWayLacksByFill = [Int32: Set<String>]()
+		var labelsSomeWayLacksByPlainFill = [Int32: Set<String>]()
+		var fieldsHeldOptionallyByFill = [Int32: [String: SeamSignature.Hole.Field]]()
 		/// Notes, for each fill on the route that builds its type inside a `@Sendable` function, its own or one that encloses the
 		/// call, what the function's outside binds of the labels that only some of the ways to the filled place hand the fill: on the
 		/// others the place beneath is without it.
@@ -1170,9 +1173,25 @@ struct SeamSiteWalk {
 				if step.opensSendableFunction {
 					fillFurtherOut = nil
 				}
-				guard case let .fill(fill, _) = step.kind,
-				      step.opensSendableFunction || step.isInSendableFunction
-				else { continue }
+				guard case let .fill(fill, _) = step.kind else { continue }
+				if !step.opensSendableFunction, labelsSomeWayLacksByPlainFill[fill] == nil, let filledHole = walk.filledHole(ofEdge: step.level) {
+					let labelsTold = reentryMemo.labelsTold(onWaysTo: filledHole)
+					var labelsLacked = labelsTold.ofFieldsSomeWayLacks.union(labelsTold.ofFieldsSomeWayHoldsOnlyIfAvailable)
+					if !labelsLacked.isEmpty, let levels = places.levels(of: Array(walk.route.prefix(position))) {
+						for level in (levels + [places.inLineLevelByDraft[step.level]].compactMap(\.self)).reversed() {
+							let labelsBound = labelsLacked.intersection(labels(ofLevel: level).hidden)
+							labelsLacked.subtract(labelsBound)
+							for declaration in places.places.declarationsBeforeAnyNextProperty(ofLevel: level) where declaration.isSeamParameter && declaration.field.property.typeDescription.isOptional && labelsBound.contains(declaration.field.property.label) {
+								fieldsHeldOptionallyByFill[fill, default: [:]][declaration.field.property.label] = declaration.field
+							}
+						}
+					}
+					labelsSomeWayLacksByPlainFill[fill] = labelsLacked
+					if !labelsLacked.isEmpty || fieldsHeldOptionallyByFill[fill] != nil {
+						labelsSomeWayLacksByFill[fill] = labelsLacked.union((fieldsHeldOptionallyByFill[fill] ?? [:]).keys)
+					}
+				}
+				guard step.opensSendableFunction || step.isInSendableFunction else { continue }
 				let fillInScope = NumberPair(scopesOnRoute[levelCount], fill)
 				let labelsAskedFurtherOut = fillFurtherOut.flatMap { labelsAskedByFill[$0] } ?? []
 				fillFurtherOut = fillInScope
@@ -1699,7 +1718,7 @@ struct SeamSiteWalk {
 		}
 		let sitesWithoutValues: [PlacedSite] = labelsSomeWayLacksByFill.isEmpty ? [] : placedSites.enumerated().compactMap { index, placed in
 			let firstSite = placed.firstSite ?? index
-			return placed.onWaysWithoutValues(labelsSomeWayLacksByFill: labelsSomeWayLacksByFill, labelsBoundOutside: Set((declarationsOutsideByOwnerVisit[placed.ownerVisit] ?? [:]).keys), labelsRefused: { labelsRefused(onWaysTo: firstSite) }, firstSite: firstSite)
+			return placed.onWaysWithoutValues(labelsSomeWayLacksByFill: labelsSomeWayLacksByFill, fieldsHeldOptionallyByFill: fieldsHeldOptionallyByFill, labelsBoundOutside: Set((declarationsOutsideByOwnerVisit[placed.ownerVisit] ?? [:]).keys), labelsRefused: { labelsRefused(onWaysTo: firstSite) }, firstSite: firstSite)
 		}
 		// What a level made anew loses needs no word where some way to the place leaves the value out: that error names where it’s
 		// bound.

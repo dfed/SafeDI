@@ -327,6 +327,15 @@ extension SeamSignature.Hole {
 		var onSomeWay: Set<String>
 		/// Those that some way holds a field of.
 		var ofFields: Set<String>
+		/// Those that some way holds only if available, as the called type receives them, and another makes.
+		var ofFieldsSomeWayHoldsOnlyIfAvailable: Set<String> {
+			receivedOnlyIfAvailable.intersection(made)
+		}
+
+		/// Those that some way holds an optional field of, bound from a parameter of the called type.
+		fileprivate var receivedOnlyIfAvailable: Set<String>
+		/// Those that some way holds a field of that a type on the way makes or is forwarded.
+		fileprivate var made: Set<String>
 
 		/// Those that some way to the place holds a field of and another tells nothing of.
 		var ofFieldsSomeWayLacks: Set<String> {
@@ -342,6 +351,8 @@ extension SeamSignature.Hole {
 			onEveryWay.formIntersection(other.onEveryWay)
 			onSomeWay.formUnion(other.onSomeWay)
 			ofFields.formUnion(other.ofFields)
+			receivedOnlyIfAvailable.formUnion(other.receivedOnlyIfAvailable)
+			made.formUnion(other.made)
 		}
 	}
 
@@ -375,12 +386,21 @@ extension SeamSignature.Hole {
 		var onEveryWay: Set<String>?
 		var onSomeWay = Set<String>()
 		var ofFields = Set<String>()
+		var receivedOnlyIfAvailable = Set<String>()
+		var made = Set<String>()
 		for (way, labelsTold) in waysToldAnew {
 			let labelsOfFields = Set(way.fields.map(\.property.label))
 			let labelsOfWay = labelsOfFields
 				.union(way.declarationsReboundByCycles.map(\.property.label))
 				.union(way.uncarriedDeclarations.map(\.property.label))
 			ofFields.formUnion(labelsOfFields)
+			for field in way.fields {
+				if !field.isSeamParameter {
+					made.insert(field.property.label)
+				} else if field.property.typeDescription.isOptional {
+					receivedOnlyIfAvailable.insert(field.property.label)
+				}
+			}
 			onSomeWay.formUnion(labelsOfWay)
 			if let labelsTold {
 				onEveryWay?.subtract(labelsTold.subtracting(labelsOfWay))
@@ -388,7 +408,7 @@ extension SeamSignature.Hole {
 				onEveryWay = onEveryWay?.intersection(labelsOfWay) ?? labelsOfWay
 			}
 		}
-		return LabelsTold(onEveryWay: onEveryWay ?? [], onSomeWay: onSomeWay, ofFields: ofFields)
+		return LabelsTold(onEveryWay: onEveryWay ?? [], onSomeWay: onSomeWay, ofFields: ofFields, receivedOnlyIfAvailable: receivedOnlyIfAvailable, made: made)
 	}
 
 	/// The hole as its own way to the place holds it.
