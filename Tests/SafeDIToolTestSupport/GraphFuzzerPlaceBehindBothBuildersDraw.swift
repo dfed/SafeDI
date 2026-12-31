@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 import Foundation
-import Foundation
 
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of a library’s place that is reached both inside and outside a `@Sendable`
 /// function and filled by another library, whose type has a place of its own that the app fills: the shape of a fault where SafeDI
@@ -119,7 +118,11 @@ enum GraphFuzzerPlaceBehindBothBuildersDraw {
 		/// Whether the `House` opens its rooms through builders of both kinds, the shape that SafeDI stopped.
 		var opensRoomsThroughBothBuilders: Bool {
 			let holdings = (propertiesByType["House"] ?? []).compactMap { property -> Holding? in
-				if case let .child(_, _, holding) = property { holding } else { nil }
+				if case let .child(_, _, holding) = property {
+					holding
+				} else {
+					nil
+				}
 			}
 			return holdings.contains(.builder) && holdings.contains(.sendableBuilder)
 		}

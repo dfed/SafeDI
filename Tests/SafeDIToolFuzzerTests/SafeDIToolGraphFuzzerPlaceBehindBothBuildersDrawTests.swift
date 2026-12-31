@@ -123,5 +123,5 @@ struct SafeDIToolGraphFuzzerPlaceBehindBothBuildersDrawTests {
 
 	/// Only one of the `House`’s builders leads to the place here. SafeDI stopped this graph while it asked of such a place too
 	/// that every room hands on what the place reads.
-	private static let seedOfOneBuilder: UInt64 = 1000
+	private static let seedOfOneBuilder: UInt64 = 1_000
 }
