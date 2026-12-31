@@ -223,6 +223,8 @@ extension TypeFactsGraph {
 		fileprivate var entryParametersByDeclaration = [DeclarationID: EntryParameters]()
 		fileprivate var entryIndicesByPlace = [TypeFactsCycleFunctionParameters.Place: [String: Int]]()
 		fileprivate var entryIndicesOfEveryPlaceByDeclaration = [DeclarationID: [String: Int]]()
+		/// The declarations beneath a type that makes a value of the label, by label, once a call asks.
+		fileprivate var declarationsBeneathMakersByLabel = [String: Set<DeclarationID>]()
 	}
 
 	/// What the calls inside the fills of `call` hide from each of its own fills, those whose keys `enclosingKeys`, the
@@ -646,6 +648,58 @@ extension TypeFactsGraph {
 			return isAbove
 		}
 		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
+		var labelsMadeByHole = [ObjectIdentifier: Set<String>]()
+		/// What the library makes on every way to `hole`, read once for all calls that pass a fill for it.
+		func labelsMade(onEveryWayTo hole: SeamSignature.Hole) -> Set<String> {
+			if let known = labelsMadeByHole[hole.identity] {
+				return known
+			} else {
+				let labels = hole.labelsMadeOnEveryWay
+				labelsMadeByHole[hole.identity] = labels
+				return labels
+			}
+		}
+		/// By the type that fills them, the labels that each of the call’s own places holds a value of.
+		lazy var labelsHeldByFillingType = {
+			var labelsByType = [TypeDescription: Set<String>]()
+			for ownFill in ownFills {
+				let labels = Set(ownFill.hole.fieldsOfEveryWay.lazy.filter { !$0.isSeamParameter }.map(\.property.label))
+				states.workOfStates += 1 + labels.count
+				labelsByType[scope(of: ownFill.target).instantiable.concreteInstantiable, default: labels].formIntersection(labels)
+			}
+			return labelsByType
+		}()
+		/// Whether a type above `call` in the world makes a value of `label`. The declarations beneath such types are found once.
+		func isMadeAboveCall(_ label: String) -> Bool {
+			if let known = states.declarationsBeneathMakersByLabel[label] {
+				return known.contains(call)
+			} else {
+				var beneath = Set<DeclarationID>()
+				var pending = (0..<Int32(declarationCount)).filter { declaration in
+					scope(of: declaration).instantiable.dependencies.contains { !$0.source.isReceived && $0.property.label == label }
+				}
+				states.workOfStates += declarationCount
+				while let declaration = pending.popLast() {
+					for child in edges(from: declaration) where beneath.insert(child).inserted {
+						states.workOfStates += 1
+						pending.append(child)
+					}
+				}
+				states.declarationsBeneathMakersByLabel[label] = beneath
+				return beneath.contains(call)
+			}
+		}
+		/// The labels of which a call of `calledScope`’s library type, behind a `@Sendable` function, hands the fill of `hole` the
+		/// value of its own round, though the fill’s place, filled by `fillingType`, holds one that stays outside that function: the
+		/// library makes each on every way to its place. Where another place of the same filling type holds none, the function may
+		/// need the one from further out, which it can’t read if a type above the call makes it. A library type that leads to its
+		/// place both by plain and by `Sendable` builders is handed a level that holds none.
+		func labelsHandedAnew(onEveryWayTo hole: SeamSignature.Hole, by calledScope: ConstructionScope, filledBy fillingType: TypeDescription) -> Set<String> {
+			let key = SeamSignature.ScopeEnum.rootKey(of: hole)
+			let hasLevelsOfBothKinds = calledScope.calledBuilders?.enumsByKey[.init(seamType: key.seamType, holeType: key.holeType, isSendable: !key.isSendable)] != nil
+			let labelsHeld = labelsHeldByFillingType[fillingType, default: []]
+			return labelsMade(onEveryWayTo: hole).filter { labelsHeld.contains($0) || !hasLevelsOfBothKinds && !isMadeAboveCall($0) }
+		}
 		// When this fold first met each state. Other folds number the states too, so only this orders what the fold records.
 		var orderByState = [Int: Int]()
 		let keysInsideCall = keySet(inside: call, fillEdges: callFills, enclosedBy: enclosingKeys)
@@ -866,9 +920,13 @@ extension TypeFactsGraph {
 					if let property = property(of: declaration) {
 						let calledType = scope(of: declaration).instantiable.concreteInstantiable
 						let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole)
-						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter {
+						let isBehindSendableFunction = statesBehind.contains(state)
+						// A value of the place stays outside the `@Sendable` function, but where the library type opened there makes one on
+						// every way to its place, the call hands the fill the one of its own round.
+						let labelsMadeAnew = isBehindSendableFunction ? labelsHandedAnew(onEveryWayTo: fillEdge.hole, by: scope(of: declaration), filledBy: scope(of: ownFills[position].target).instantiable.concreteInstantiable) : []
+						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter && !labelsMadeAnew.contains(field.property.label) {
 							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: place, callProperty: property, calledSeam: calledType, isBehindSendableFunction: statesBehindInOneRound.contains(state)))
-							if statesBehind.contains(state) {
+							if isBehindSendableFunction {
 								hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
 							}
 						}
