@@ -569,14 +569,14 @@ struct DifferentialValueRetentionDifference: Equatable, CustomStringConvertible 
 /// What the comparator found: each path's canonical description, and every difference between them that the
 /// comparison does not exempt, probe by probe. The paths agree when there is none.
 struct DifferentialValueComparison {
-	init(featureDescription: String, knownRightDescription: String, differences: [DifferentialValueDifference], differsOnlyInLaterLazyInstances: Bool = false, differencesBeyondLaterLazyInstances: [DifferentialValueDifference] = [], retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)] = [], unopenedBuilderCount: Int = 0) {
+	init(featureDescription: String, knownRightDescription: String, differences: [DifferentialValueDifference], differsOnlyInLaterLazyInstances: Bool = false, differencesBeyondLaterLazyInstances: [DifferentialValueDifference] = [], retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)] = [], unopenedBuilderTypes: [String] = []) {
 		self.featureDescription = featureDescription
 		self.knownRightDescription = knownRightDescription
 		self.differences = differences
 		self.differsOnlyInLaterLazyInstances = differsOnlyInLaterLazyInstances
 		self.differencesBeyondLaterLazyInstances = differencesBeyondLaterLazyInstances
 		self.retentionJudgments = retentionJudgments
-		self.unopenedBuilderCount = unopenedBuilderCount
+		self.unopenedBuilderTypes = unopenedBuilderTypes
 	}
 
 	let featureDescription: String
@@ -594,10 +594,10 @@ struct DifferentialValueComparison {
 	/// For a graph that judges retention, what the comparator found of each probe's retention experiments, by probe name,
 	/// in the order of the probes.
 	let retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)]
-	/// How many builders the describer met and did not call, on the path that has more of them, because nothing gives it
-	/// the values they take (`DescribedLine.unopenedBuilderMarker`): what each builds is not compared, though the two
+	/// The type of each builder the describer met and did not call, on the path that has more of them, because nothing
+	/// gives it the values they take (`DescribedLine.unopenedBuilderMarker`): what each builds is not compared, though the two
 	/// paths’ lines agree.
-	let unopenedBuilderCount: Int
+	let unopenedBuilderTypes: [String]
 
 	/// For a graph that judges retention, each type the feature path keeps alive more of than the known-right path.
 	var retentionDifferences: [DifferentialValueRetentionDifference] {
@@ -1121,7 +1121,7 @@ enum DifferentialValueOracle {
 				differsOnlyInLaterLazyInstances: !differingProbes.isEmpty && differingProbes.allSatisfy(\.differsOnlyInLaterLazyInstances),
 				differencesBeyondLaterLazyInstances: probes.flatMap(\.differencesBeyondLaterLazyInstances).filter { !graph.exemptions.contains($0) },
 				retentionJudgments: retentionJudgments,
-				unopenedBuilderCount: probes.reduce(0) { $0 + $1.unopenedBuilderCount },
+				unopenedBuilderTypes: probes.flatMap(\.unopenedBuilderTypes),
 			))
 		}
 	}
@@ -2717,9 +2717,14 @@ private struct DescribedProbeSection {
 		lines.filter { $0.hasPrefix(DifferentialValueRetention.linePrefix) }
 	}
 
-	/// How many builders the section’s lines name without what they build.
-	var unopenedBuilderCount: Int {
-		valueLines.count { $0.contains(DescribedLine.unopenedBuilderMarker) }
+	/// The type of each builder the section’s lines name without what it builds, in the lines’ order.
+	var unopenedBuilderTypes: [String] {
+		valueLines.compactMap { line in
+			line.range(of: DescribedLine.unopenedBuilderMarker).map { marker in
+				let builder = String(line[..<marker.lowerBound]).trimmingCharacters(in: .whitespaces)
+				return builder.range(of: ": ").map { String(builder[$0.upperBound...]) } ?? builder
+			}
+		}
 	}
 
 	/// The lines that describe the probe's value.
@@ -2753,7 +2758,7 @@ private struct ComparedProbe {
 			differencesBeyondLaterLazyInstances = comparison.differencesBeyondLaterLazyInstances
 			spentTraversals = comparison.spentTraversals
 		}
-		unopenedBuilderCount = max(feature.unopenedBuilderCount, knownRight.unopenedBuilderCount)
+		unopenedBuilderTypes = [feature.unopenedBuilderTypes, knownRight.unopenedBuilderTypes].max { $0.count < $1.count } ?? []
 		featureText = graph.keepsDescriptions ? feature.text : ""
 		knownRightText = graph.keepsDescriptions ? knownRight.text : ""
 	}
@@ -2767,7 +2772,7 @@ private struct ComparedProbe {
 	let differsOnlyInLaterLazyInstances: Bool
 	let differencesBeyondLaterLazyInstances: [DifferentialValueDifference]
 	let spentTraversals: [ProbeComparison.SpentTraversal]
-	let unopenedBuilderCount: Int
+	let unopenedBuilderTypes: [String]
 }
 
 /// A probe's section of a description, as a tree of its lines: the probe's value, then each instance read last.

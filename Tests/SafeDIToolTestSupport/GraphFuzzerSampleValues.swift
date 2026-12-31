@@ -56,6 +56,7 @@ struct GraphFuzzerSampleValues {
 		var instantiateMethodCountByTypeName = [String: Int]()
 		var aliasedTypeByName = [String: String]()
 		var plainClassNameByProtocolName = [String: String]()
+		var namesOfProtocolsWithoutRequirements = Set<String>()
 		for content in fixture.swiftFileContent {
 			let lines = content.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
 			for (index, line) in lines.enumerated() {
@@ -105,6 +106,8 @@ struct GraphFuzzerSampleValues {
 					} else if indentation == 0 {
 						constructibleTypeNames.insert(name)
 					}
+				} else if indentation == 0, declaration.hasPrefix("protocol "), declaration.hasSuffix(" {}"), Self.isVisibleToTheProbes(modifier) {
+					namesOfProtocolsWithoutRequirements.insert(String(declaration.dropFirst("protocol ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }))
 				} else if declaration.hasPrefix("static func instantiate("), Self.isVisibleToTheProbes(modifier),
 				          // An extension's `instantiate(…)`, of the type the closest extension above it extends, when not nested.
 				          let extendedType = Self.extendedTypeName(around: index, in: lines)
@@ -126,6 +129,7 @@ struct GraphFuzzerSampleValues {
 		typeNamesInstantiatedInSeveralModules = Set(instantiateMethodCountByTypeName.filter { $0.value > 1 }.keys)
 		self.aliasedTypeByName = aliasedTypeByName
 		self.plainClassNameByProtocolName = plainClassNameByProtocolName
+		self.namesOfProtocolsWithoutRequirements = namesOfProtocolsWithoutRequirements
 		self.publicMockParametersByTypeName = publicMockParametersByTypeName
 	}
 
@@ -203,6 +207,9 @@ struct GraphFuzzerSampleValues {
 	/// The first class with an `init()` that conforms to each protocol, which stands in for a protocol no type of the
 	/// graph fulfills.
 	private let plainClassNameByProtocolName: [String: String]
+	/// The protocols that ask nothing of a conforming type, which a class of the sample's own stands in for where the
+	/// graph has none.
+	private let namesOfProtocolsWithoutRequirements: Set<String>
 	private let publicMockParametersByTypeName: [String: [GraphFuzzerMirrorProperty]]
 
 	/// - Parameters:
@@ -298,6 +305,7 @@ struct GraphFuzzerSampleValues {
 	}
 
 	private func namedTypeExpression(ofType type: String, isMarked: Bool, sampleName: String?, visiting: Set<String>) -> String? {
+		let protocolName = type.hasPrefix("any ") ? String(type.dropFirst("any ".count)) : type
 		if let built = constructedExpression(ofType: type, visiting: visiting) {
 			return isMarked ? Self.marked(built, named: sampleName) : built
 		} else if let parameters = publicMockParametersByTypeName[type], !visiting.contains(type) {
@@ -313,8 +321,11 @@ struct GraphFuzzerSampleValues {
 		          let value = expression(ofType: scopeTypeName, isMarked: isMarked, named: sampleName, visiting: visiting)
 		{
 			return value
-		} else if let conformingClassName = plainClassNameByProtocolName[type.hasPrefix("any ") ? String(type.dropFirst("any ".count)) : type] {
+		} else if let conformingClassName = plainClassNameByProtocolName[protocolName] {
 			let built = "\(conformingClassName)()"
+			return isMarked ? Self.marked(built, named: sampleName) : built
+		} else if namesOfProtocolsWithoutRequirements.contains(protocolName) {
+			let built = "{ () -> any \(protocolName) in final class ConformingSample: \(protocolName) {}; return ConformingSample() }()"
 			return isMarked ? Self.marked(built, named: sampleName) : built
 		} else if plainTypeNames.contains(Self.lastComponent(of: type)), model.types[type] == nil || !constructibleTypeNames.contains(type) {
 			// A type that an `instantiate(…)` builds stores what the method takes where the value oracle compares it, so its
