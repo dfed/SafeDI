@@ -453,6 +453,7 @@ extension DependencyTreeGenerator {
 			let scopeTypeName = scopeTypeNames.name(of: ownSite)
 			let additions = presented.ownSiteAdditions[ownSite.sitePath, default: SiteAdditions()]
 			let listsPassedByFills = callDeclarationsPassedByFills(leadingTo: ownSite, along: ways)
+			let labelsOnSomeWay = ways.reduce(into: Set<String>()) { $0.formUnion($1.contents.fields.lazy.map(\.property.label)) }
 			let holeOfEachWay = ways.map { way in
 				(hole: ownSiteHole(
 					of: seam,
@@ -471,6 +472,8 @@ extension DependencyTreeGenerator {
 						additions.reenteringCallDeclarations
 							.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringCallDeclarations : way.insideFills.reenteringCallDeclarationsNotHandedOn)
 							.adding(callDeclarationsOfLevelsNoRoundOpened(inside: way.insideFills, at: ownSite))
+							// TRIAL: what no way to the place carries, no round hands it.
+							.adding(ownSite.property.propertyType.isSendable ? ReenteringTables.emptyList : reenterings.callDeclarations.list(way.insideFills.reenteringCallDeclarations, leavingOut: { labelsOnSomeWay.contains($0.property.label) }, work: &workInOrder))
 							.adding(listsPassedByFills[way.insideFills.reenteringCallDeclarationsPassedByFills] ?? ReenteringTables.emptyList),
 						work: &workInOrder,
 					),
@@ -1414,6 +1417,8 @@ extension DependencyTreeGenerator {
 			let labelsLeftOut = labelsReadElsewhere
 			handedToFillAlone = Self.byLabel(hidden.pathDeclarations.filter { labelsLeftOut.contains($0.key) && labelsOfFields.contains($0.key) }, besides: []) { declaration, _ in
 				declaration.isReceived ? nil : declaration.declaration
+			} + Self.byLabel(hidden.calledCopyDeclarations.filter { labelsLeftOut.contains($0.key) && labelsOfFields.contains($0.key) }, besides: []) { declaration, _ in
+				DeclarationOnPathToReenteringCall.Declaration(declaration)
 			}
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
 			// What the library that the hole is of hides from its fill, the whole tree of the fill can’t read.
