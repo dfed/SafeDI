@@ -460,7 +460,9 @@ struct LoopValueWalk {
 			let declared = try declarationsBeneath(context, values: values, declaredAbove: declaredAbove)
 			for (item, dependency) in body.items.map(\.dependency).enumerated() where body.dependency(at: dependency)?.source == .instantiated && !values[dependency].isNone {
 				// A type without properties has no value to compare, and nothing beneath it.
-				if case let .built(called, _) = body.items[item].kind, case let made = self.body(at: BodyIndex(record: context.index.record, body: called)), made.kind == .type, made.dependencies.isEmpty { continue }
+				if case let .built(called, _) = body.items[item].kind, case let made = self.body(at: BodyIndex(record: context.index.record, body: called)), made.kind == .type, made.dependencies.isEmpty {
+					continue
+				}
 				try queue.append((opened(item, in: context), declarations(whereItemIsOpened: item, in: context.index, declared: declared, declaredAbove: declaredAbove)))
 			}
 		}
