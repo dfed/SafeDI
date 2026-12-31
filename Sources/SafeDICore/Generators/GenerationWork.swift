@@ -889,6 +889,10 @@ public struct GenerationWork: Sendable {
 		/// tells a state from those met before, at most `LoopValueWalk.stepLimitPerRoot` for a root; and each body read from another module’s
 		/// file for it. 0 for an app that calls no library type or in which no value can go wrong.
 		case followingValuesThroughLoops
+		/// Finding, for the error of a receive that nothing in its chain fulfills, the types beside the chain that instantiate the
+		/// property for themselves (`InstancesBesideChain`): each scope of a tree with such a receive once, and each scope of the
+		/// production roots' trees at most twice in all.
+		case findingInstancesBesideChains
 	}
 
 	/// The step that did the work.

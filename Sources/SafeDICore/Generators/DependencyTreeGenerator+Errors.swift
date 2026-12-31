@@ -1388,7 +1388,7 @@ extension DependencyTreeGenerator {
 			static func labelCollisionRemedyText(seamName: String, label: String, remedy: LabelCollisionRemedy) -> String {
 				switch remedy {
 				case .rename:
-					"Rename one of the properties, or @\(Dependency.Source.instantiatedRawValue) one of them inside the tree."
+					"Rename one of the properties, or @\(Dependency.Source.instantiatedRawValue) one of them inside the tree, which then makes an instance of its own."
 				case .receiveOneWrapperKind:
 					"Receive `\(label)` as one wrapper kind in every type of the tree."
 				case .receiveTheSameWay:
@@ -1699,6 +1699,9 @@ extension DependencyTreeGenerator {
 			/// `ForwardedProperties` typealias is as accessible as the type, and cannot name a less accessible type. Set on the
 			/// failure path, from the access proof, where the hint would advise forwarding (`withForwardingAccess(proof:)`).
 			var receiverCanForwardProperty = true
+			/// The types beside the chain that instantiate `property`, of which the declaration the hint suggests would be a
+			/// second instance. Set on the failure path, where the hint suggests one.
+			var otherInstances: InstancesBesideChain.OtherInstances?
 
 			/// This property, with `receiverCanForwardProperty` read from `proof` where its hint would advise forwarding: the
 			/// type the receiver's declaration names is at least as accessible as the receiver, compared as Swift compares
@@ -1763,6 +1766,9 @@ extension DependencyTreeGenerator {
 					} else {
 						hint.append(" to fix.")
 					}
+					if sendableForm != nil, property.propertyType.isLazilyInstantiated {
+						hint.append(" \(UnfulfillableProperty.sendableLazilyInstantiatedVersionsRemedy(for: property, declaringType: boundaryDeclaringType))")
+					}
 					return hint
 				}
 			}
@@ -1819,6 +1825,43 @@ extension DependencyTreeGenerator {
 				return suggestedAlternative
 			}
 
+			/// The hint that has the receiver share the instance that types beside the chain make for themselves, where one
+			/// declaration on the root is known to reach them all; `nil` elsewhere.
+			private func hintSharingInstance(of suggestedProperty: Property, ending: String) -> String? {
+				guard let otherInstances,
+				      let sharingRoot = otherInstances.root,
+				      declarationsHidingReceiveInMocks.isEmpty
+				else { return nil }
+				func hint(sharing sharedProperty: Property, receiverChange: String) -> String {
+					let replaced = otherInstances.declaringTypes.count == 1
+						? "\(otherInstances.typeList)’s declaration"
+						: "the declarations on \(otherInstances.typeList)"
+					return "\(otherInstances.clause(label: suggestedProperty.label)). To share one instance, declare `@\(Dependency.Source.instantiatedRawValue) let \(sharedProperty.asSource)` on `\(sharingRoot.asSource)`\(receiverChange.isEmpty ? " and" : ",") replace \(replaced) with `@\(Dependency.Source.receivedRawValue) let \(sharedProperty.asSource)`\(receiverChange)"
+				}
+				if let sendableBoundaryAdvice {
+					guard let sendableForm = sendableBoundaryAdvice.sendableForm else { return nil }
+					return hint(
+						sharing: suggestedProperty.withUpdatedTypeDescription(sendableForm),
+						receiverChange: ", and receive this property as `\(sendableForm.asSource)`",
+					) + " to fix. \(Self.sendableLazilyInstantiatedVersionsRemedy(for: suggestedProperty, declaringType: sharingRoot))"
+				} else {
+					return hint(sharing: suggestedProperty, receiverChange: "") + ending
+				}
+			}
+
+			/// The sentence that ends a hint whose declaration is a second instance beside those of `otherInstances`; empty
+			/// where there are none, or where the hint has them share one.
+			private func secondInstanceWarning(sharesInstance: Bool) -> String {
+				guard let otherInstances, !sharesInstance else { return "" }
+				return " \(otherInstances.clause(label: property.label)), so this would be a second instance beside \(otherInstances.declaringTypes.count == 1 ? "it" : "them")."
+			}
+
+			/// The sentence that says what to declare in place of a `SendableLazilyInstantiated` form of `property` where the
+			/// module’s deployment targets are older than that type.
+			static func sendableLazilyInstantiatedVersionsRemedy(for property: Property, declaringType: TypeDescription) -> String {
+				"`\(Dependency.sendableLazilyInstantiatedType)` needs \(Dependency.sendableLazilyInstantiatedVersions). For earlier versions, declare and receive `\(property.label): \(property.typeDescription.asInstantiatedType.asSource)` in its place, which is created with `\(declaringType.asSource)` rather than on first use."
+			}
+
 			/// A single `error:` line. The suggestion or fix hint is folded into it rather than emitted as a
 			/// `note:` because it belongs at the same location, and Xcode drops notes from build-tool output.
 			var sourceDiagnostics: [SourceDiagnostic] {
@@ -1828,6 +1871,7 @@ extension DependencyTreeGenerator {
 				// and a fix-it is offered only when it is exactly the repair the hint names.
 				let hint: String
 				let fixIts: [SourceDiagnostic.FixIt]
+				var sharesInstance = false
 				if property.typeDescription.isOptional,
 				   let nonOptionalAlternative = suggestedAlternatives.first(where: { alternative in
 				   	alternative.label == property.label
@@ -1871,13 +1915,16 @@ extension DependencyTreeGenerator {
 					}
 					// A forwarded property can be optional, and fulfills a required receive of exactly its type.
 					let forwardingRemedy = "`@\(Dependency.Source.forwardedRawValue) let \(property.asSource)` on a type below `\(root.asSource)` in the chain, and pass the value to the `Instantiator` that builds that type"
+					let sharingHint = hintSharingInstance(of: suggestedProperty, ending: instantiatedDeclarationEnd)
+					sharesInstance = sharingHint != nil
 					hint = if suggestedProperty.propertyType.isErasedInstantiator {
 						// The `@Instantiated` macro requires an erased instantiator to name the type it builds.
 						"Declare `@\(Dependency.Source.instantiatedRawValue)(fulfilledByType:) let \(suggestedProperty.asSource)`, naming the type it builds, on `\(root.asSource)` or on another type in the chain\(instantiatedDeclarationEnd)"
 					} else {
 						switch instantiatedDeclaration {
 						case .possible:
-							sendableBoundaryAdvice?.hint(for: property)
+							sharingHint
+								?? sendableBoundaryAdvice?.hint(for: property)
 								?? "Declare `@\(Dependency.Source.instantiatedRawValue) let \(suggestedProperty.asSource)` on `\(root.asSource)` or on another type in the chain\(possibleDeclarationEnd)"
 						case .closesCycle:
 							// The remedies of the cycle error a declaration would lead to.
@@ -1934,7 +1981,7 @@ extension DependencyTreeGenerator {
 					SourceDiagnostic(
 						severity: .error,
 						location: declarationLocation,
-						message: "\(summary). \(hint)",
+						message: "\(summary). \(hint)\(secondInstanceWarning(sharesInstance: sharesInstance))",
 						fixIts: fixIts,
 					),
 				]

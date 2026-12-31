@@ -5746,7 +5746,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		// The optional wrapper spelled `Optional<…>`, which one module reports in these words too.
 		await assertThrowsMultiModuleError(inModule: "Top", diagnostics: { fixtures in
 			"""
-			\(fixtures["Feature"]!["Seam.swift"]):4:1: error: SafeDI cannot generate the dependency tree of `Seam`: its tree receives `chainToken` as `chainToken: ChainToken` on `ChainLeaf` and `chainToken: ChainToken` on `ThingImpl` and `chainToken: Optional<SendableLazilyInstantiated<ChainToken>>` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Feature"]!["Seam.swift"]):4:1: error: SafeDI cannot generate the dependency tree of `Seam`: its tree receives `chainToken` as `chainToken: ChainToken` on `ChainLeaf` and `chainToken: ChainToken` on `ThingImpl` and `chainToken: Optional<SendableLazilyInstantiated<ChainToken>>` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Core"]!["ChainToken.swift"]):13:2: note: `ChainLeaf` receives `chainToken: ChainToken` here.
 			\(fixtures["Top"]!["ThingImpl.swift"]):13:2: note: `ThingImpl` receives `chainToken: ChainToken` here.
 			\(fixtures["Top"]!["ThingImpl.swift"]):20:2: note: `WrapperReader` receives `chainToken: Optional<SendableLazilyInstantiated<ChainToken>>` here.

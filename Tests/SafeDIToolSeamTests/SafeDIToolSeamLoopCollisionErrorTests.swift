@@ -160,7 +160,7 @@ struct SafeDIToolSeamLoopCollisionErrorTests: ~Copyable {
 	private mutating func expectCollisions(names: [String], dyeHolder: Int, dyeHolderLine: Int) async {
 		await assertThrowsMultiModuleError(inModule: "Library", diagnostics: { fixtures in
 			let library = fixtures["Library"]!["Library.swift"]
-			let remedy = "and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree."
+			let remedy = "and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own."
 			return """
 			\(library):31:1: error: SafeDI cannot generate the dependency tree of `\(names[0])`: its tree receives `color` as `color: Dye` on `Pen1` and `color: Ink` on `Pen0`, \(remedy)
 			\(library):28:5: note: `Pen1` receives `color: Dye` here.

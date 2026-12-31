@@ -361,6 +361,8 @@ public struct Dependency: Codable, Hashable, Sendable {
 	static let sendableErasedInstantiatorType = "SendableErasedInstantiator"
 	static let lazilyInstantiatedType = "LazilyInstantiated"
 	static let sendableLazilyInstantiatedType = "SendableLazilyInstantiated"
+	/// The first versions that have `SendableLazilyInstantiated`.
+	static let sendableLazilyInstantiatedVersions = "macOS 15, iOS 18, tvOS 18, watchOS 11 or visionOS 2"
 	/// The name of SafeDI's own module, which may qualify the names of its macros and wrappers.
 	static let safeDIModuleName = "SafeDI"
 

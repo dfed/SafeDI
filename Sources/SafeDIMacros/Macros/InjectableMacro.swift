@@ -430,9 +430,10 @@ public struct InjectableMacro: PeerMacro {
 		/// `@Forwarded` on a property whose type is the SafeDI wrapper named `wrapperTypeName`, optional or not.
 		static func forwardedWrapper(wrapperTypeName: String) -> Self {
 			let article = wrapperTypeName.first.map { "AEIOU".contains($0) } == true ? "an" : "a"
+			let isLazilyInstantiated = [Dependency.lazilyInstantiatedType, Dependency.sendableLazilyInstantiatedType].contains(wrapperTypeName)
 			return Self(
 				id: "forwardedWrapper",
-				message: "`@Forwarded` on \(article) `\(wrapperTypeName)` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
+				message: "`@Forwarded` on \(article) `\(wrapperTypeName)` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type,\(isLazilyInstantiated ? " which then makes an instance of its own," : "") or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
 			)
 		}
 
