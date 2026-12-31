@@ -837,8 +837,14 @@ extension DependencyTreeGenerator {
 		var rootBuilderLabelByNode = [InnerScopeNode: String]()
 		var callPathsByNode = [InnerScopeNode: Set<[Property]>]()
 		var enumTypesByCall = [Call: Set<TypeDescription>]()
+		// The routes to many places share a call, so each call is looked up once for a route and named once.
+		var scopeByKey = [InnerScopeKey: (innerScope: SeamSignature.Hole.RouteStep.InnerScope, rootBuilderLabel: String)]()
 		for (innerScope, callPath, rootBuilderLabel) in innerScopes {
-			let key = InnerScopeKey(callPath: callPath, innerKey: innerScope.innerKey, enumType: innerScope.enumType)
+			// The label that sorts first, so no name depends on the order the routes are met in.
+			scopeByKey[InnerScopeKey(callPath: callPath, innerKey: innerScope.innerKey, enumType: innerScope.enumType), default: (innerScope, rootBuilderLabel)].rootBuilderLabel.takeFirstSorted(rootBuilderLabel)
+		}
+		for (key, (innerScope, rootBuilderLabel)) in scopeByKey {
+			let callPath = key.callPath
 			guard let callProperty = callPath.last, let node = nodesByKey[key]?.min(by: { $0.sortKey < $1.sortKey }) else { continue }
 			let innerScopeNode = InnerScopeNode(node: node, callLabel: callProperty.label.spelledWithoutBackticks, innerKey: innerScope.innerKey, enumType: innerScope.enumType)
 			nodeByKey[key] = innerScopeNode
@@ -1612,5 +1618,14 @@ extension [SeamSignature.Hole] {
 			let (firstLocation, secondLocation) = (first.element.forwardingLocation, second.element.forwardingLocation)
 			return firstLocation == secondLocation ? first.offset < second.offset : Dependency.DeclarationLocation.precedesInSourceOrder(firstLocation, secondLocation)
 		}.map(\.element)
+	}
+}
+
+extension String {
+	/// Becomes `other` where that sorts first.
+	fileprivate mutating func takeFirstSorted(_ other: String) {
+		if other < self {
+			self = other
+		}
 	}
 }
