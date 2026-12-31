@@ -837,8 +837,22 @@ extension DependencyTreeGenerator {
 		var rootBuilderLabelByNode = [InnerScopeNode: String]()
 		var callPathsByNode = [InnerScopeNode: Set<[Property]>]()
 		var enumTypesByCall = [Call: Set<TypeDescription>]()
-		for (innerScope, callPath, rootBuilderLabel) in innerScopes {
+		// The routes to many places share a call, so each call is looked up and named once. Read from the last route back, so each
+		// call stands where its last route does, with that route's builder.
+		var indexByKey = [InnerScopeKey: Int]()
+		var scopes = [(key: InnerScopeKey, innerScope: SeamSignature.Hole.RouteStep.InnerScope, rootBuilderLabel: String)]()
+		for (innerScope, callPath, rootBuilderLabel) in innerScopes.reversed() {
 			let key = InnerScopeKey(callPath: callPath, innerKey: innerScope.innerKey, enumType: innerScope.enumType)
+			if let index = indexByKey[key] {
+				// The label that sorts first, so no name depends on the order the routes are met in.
+				scopes[index].rootBuilderLabel = min(scopes[index].rootBuilderLabel, rootBuilderLabel)
+			} else {
+				indexByKey[key] = scopes.count
+				scopes.append((key, innerScope, rootBuilderLabel))
+			}
+		}
+		for (key, innerScope, rootBuilderLabel) in GenerationWork.taking(scopes, by: .findingNodesOfNamedCalls).reversed() {
+			let callPath = key.callPath
 			guard let callProperty = callPath.last, let node = nodesByKey[key]?.min(by: { $0.sortKey < $1.sortKey }) else { continue }
 			let innerScopeNode = InnerScopeNode(node: node, callLabel: callProperty.label.spelledWithoutBackticks, innerKey: innerScope.innerKey, enumType: innerScope.enumType)
 			nodeByKey[key] = innerScopeNode
