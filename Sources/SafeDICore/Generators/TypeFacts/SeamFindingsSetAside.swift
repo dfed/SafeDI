@@ -76,11 +76,14 @@ struct SeamFindingsAskedOfLevels {
 	/// - Parameter levels: The same levels, which tell what a `@Sendable` function is handed.
 	private init(levels: SeamLevelsOfSteps, scopeEnums: [SeamSignature.ScopeEnum], of seamType: TypeDescription) {
 		var work = 0
+		let enumsByKey = Dictionary(scopeEnums.lazy.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		var labelsByCalledLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType && stepsByLevel[scopeEnum.key] == nil {
 			let key = scopeEnum.key
 			let type = key.describedType ?? seamType
 			levelsByType[LeveledType(type: type, holeType: key.holeType), default: []].append(key)
 			var steps = [Step]()
+			var labelsHandedByStep = [FillStep: Set<String>]()
 			for enumCase in scopeEnum.cases {
 				work += 1
 				let labels = Set((enumCase.values?.fields ?? []).map(\.property.label))
@@ -90,6 +93,17 @@ struct SeamFindingsAskedOfLevels {
 					let step = enumCase.property.map { SeamLevelsOfSteps.Step(type: type, property: $0, fill: held.fill) }
 					guard !key.isSendable || step.map({ levels.handsLevelToSendableFunction(at: $0, leadingTo: key.holeType) }) != true else { continue }
 					steps.append(Step(target: held.key, labels: labels))
+					if case let .fill(innerKey, innerEnumType, _, _, _) = enumCase.kind {
+						let step = FillStep(property: enumCase.property, place: FilledPlace(seamType: innerKey.seamType, instantiatedType: innerKey.holeType.instantiatedType, holeType: key.holeType))
+						if innerEnumType == nil {
+							// The fill's `@Sendable` functions take this level, and others the one that the called type hands its values.
+							labelsHandedByStep[step] = labelsHandedByStep[step] ?? []
+						} else {
+							let labelsHanded = labelsByCalledLevel[innerKey] ?? SeamLabelsHandedToPlaces(from: [innerKey], enumsByKey: enumsByKey).labelsOfEveryPlace
+							labelsByCalledLevel[innerKey] = labelsHanded
+							labelsHandedByStep[step, default: []].formUnion(labelsHanded)
+						}
+					}
 					if labels.isEmpty {
 						levelsStepping[held.key, default: []].append(key)
 					}
@@ -98,6 +112,16 @@ struct SeamFindingsAskedOfLevels {
 				}
 			}
 			stepsByLevel[key] = steps
+			for (step, labelsHanded) in labelsHandedByStep {
+				work += labelsHanded.count + 1
+				labelsHandedToFills[step.place] = labelsHandedToFills[step.place]?.intersection(labelsHanded) ?? labelsHanded
+			}
+		}
+		for key in scopeEnums.lazy.map(\.key) where key.seamType != seamType {
+			work += 1
+			if let type = key.describedType {
+				placesByTypeOfCalledTree[type, default: []].append(key)
+			}
 		}
 		GenerationWork.record(work, by: .askingFindingsSetAside)
 	}
@@ -145,12 +169,31 @@ struct SeamFindingsAskedOfLevels {
 		let labels: Set<String>
 	}
 
+	/// A place of a called library type that the seam's tree fills with a type on the way to a place of `holeType`.
+	private struct FilledPlace: Hashable {
+		let seamType: TypeDescription
+		let instantiatedType: TypeDescription
+		let holeType: SeamSignature.HoleType
+	}
+
+	/// A call of a library type, told apart by its property, with the place that is filled there.
+	private struct FillStep: Hashable {
+		let property: Property?
+		let place: FilledPlace
+	}
+
 	private struct Question: Hashable {
 		let label: String
 		let bindingType: TypeDescription
+		/// The place of a called library type that carries the value, where one does.
+		let carryingPlace: FilledPlace?
 		let place: LeveledType
 	}
 
+	/// The levels that the types of called library types' trees have there.
+	private var placesByTypeOfCalledTree = [TypeDescription: [SeamSignature.ScopeEnum.Key]]()
+	/// The labels that a called library type hands every fill of its place.
+	private var labelsHandedToFills = [FilledPlace: Set<String>]()
 	private var levelsByType = [LeveledType: [SeamSignature.ScopeEnum.Key]]()
 	private var stepsByLevel = [SeamSignature.ScopeEnum.Key: [Step]]()
 	/// The levels with a step to each level that takes nothing along.
@@ -158,10 +201,15 @@ struct SeamFindingsAskedOfLevels {
 	private var levelsTakingNothing = [LeveledType: Set<SeamSignature.ScopeEnum.Key>]()
 	private var answers = [Question: Bool]()
 
-	/// Whether some way of levels leads from the type that binds the value to `place` though no step on it takes the value. Without
-	/// a level of its own the type has nothing that could take it.
+	/// Whether some way of levels leads from the type that binds the value to `place` though no step on it takes the value. A type
+	/// of a called library's tree has no level here; there the library type hands the value to the fill of its place, or nothing does.
 	private mutating func isLost(_ finding: SeamFindingSetAside, at place: LeveledType) -> Bool {
-		let question = Question(label: finding.property.label, bindingType: finding.bindingType, place: place)
+		let carryingPlace: FilledPlace? = if case let .placeField(field) = finding {
+			FilledPlace(seamType: field.carried.reenteringPlace.seamType, instantiatedType: field.carried.reenteringPlace.instantiatedType, holeType: place.holeType)
+		} else {
+			nil
+		}
+		let question = Question(label: finding.property.label, bindingType: finding.bindingType, carryingPlace: carryingPlace, place: place)
 		if let answer = answers[question] {
 			return answer
 		} else {
@@ -172,7 +220,13 @@ struct SeamFindingsAskedOfLevels {
 	}
 
 	private mutating func leadsWithoutValue(_ question: Question) -> Bool {
-		guard var toVisit = levelsByType[LeveledType(type: question.bindingType, holeType: question.place.holeType)] else { return true }
+		guard var toVisit = levelsByType[LeveledType(type: question.bindingType, holeType: question.place.holeType)] else {
+			let carryingPlaces = question.carryingPlace.map { [$0] } ?? placesByTypeOfCalledTree[question.bindingType, default: []].map {
+				FilledPlace(seamType: $0.seamType, instantiatedType: $0.holeType.instantiatedType, holeType: question.place.holeType)
+			}
+			let labelsHanded = GenerationWork.taking(carryingPlaces, by: .askingFindingsSetAside).compactMap { labelsHandedToFills[$0] }
+			return labelsHanded.isEmpty || !labelsHanded.allSatisfy { $0.contains(question.label) }
+		}
 		// Most values are lost where a function hands nothing on at all, which is asked once for each place.
 		let levelsTakingNothing = levelsTakingNothing(to: question.place)
 		var met = Set(toVisit)
