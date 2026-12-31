@@ -510,6 +510,15 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(work == [814, 2_482, 8_320])
 	}
 
+	/// `Desk`, beneath `Side`, opens the panes too, so the mock’s way to a pane leads past two types that the file’s way leaves out.
+	/// Both declare the panes’ labels, and each label is looked up once for the two.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksUpEachLabelOnce_whenTwoTypesOffTheWayToPlacesDeclareIt() async throws {
+		let work = try await workReadingRecords(in: Array(Self.panesOnTwoWays(count: 4, typesBeneathPage: ["Side", "Desk"]).prefix(1)))
+		#expect(work == 1_225)
+	}
+
 	/// The two libraries’ circles share labels. `Cart` opens its search in a `@Sendable` function, while the mock of `Hall` leads into
 	/// `Cart`’s place through its plain builder too. The lists that correct that place hold for the mock’s own builder: read back by
 	/// the kind of the builder that opens the level, they seemed to say nothing, and `Upper`’s file left `Hall`’s plan out.
@@ -2156,18 +2165,22 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		}
 	}
 
-	/// A library whose `Page` opens `count` panes itself and through `Side`, each with a place, beneath an app that fills them.
-	private static func panesOnTwoWays(count: Int) -> [ModuleFixture] {
+	/// A library whose `Page` opens `count` panes itself and through each of `typesBeneathPage`, which hold one another, each pane with
+	/// a place, beneath an app that fills them.
+	private static func panesOnTwoWays(count: Int, typesBeneathPage: [String] = ["Side"]) -> [ModuleFixture] {
 		let paneBuilders = (0..<count).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
+		func properties(above typeBeneath: String?) -> [String] {
+			(typeBeneath.map { ["@Instantiated public let \($0.lowercased()): \($0)"] } ?? []) + paneBuilders
+		}
 		return [
 			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
 			import SafeDI
 
 			public protocol Gate: AnyObject, Sendable {}
 
-			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let side: Side"] + paneBuilders))
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: properties(above: typesBeneathPage.first)))
 
-			\(Self.type("Side", properties: paneBuilders))
+			\(typesBeneathPage.indices.map { Self.type(typesBeneathPage[$0], properties: properties(above: typesBeneathPage.dropFirst($0 + 1).first)) }.joined(separator: "\n\n"))
 
 			\((0..<count).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
 			"""]),
