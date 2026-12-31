@@ -37,7 +37,7 @@ final class SeamFactsNode: SeamShapingNode {
 	static func root(of view: SeamFactsView, walk: inout SeamSiteWalk, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters?, leavingOut placesLeftNil: Set<LeftOutPlace> = []) -> SeamFactsNode {
 		// One cycle fold per world gives each place's function its parameters.
 		let cycleParameters = solvedCycleParameters ?? SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
-		var nodes = KeyedNodes(walk: walk, world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, ownReceives: SeamPlacesOwnReceives(world: view.world, tree: walk.tree), placesLeftNil: placesLeftNil)
+		var nodes = KeyedNodes(walk: walk, world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, valuesTaken: SeamPlacesValuesTaken(world: view.world, tree: walk.tree), placesLeftNil: placesLeftNil)
 		let root = nodes.node(of: nodes.walk.rootKey, step: nil)
 		walk.isClosedOnInSendableFunctionByKey = nodes.walk.isClosedOnInSendableFunctionByKey
 		return root
@@ -163,7 +163,8 @@ final class SeamFactsNode: SeamShapingNode {
 		let world: TypeFactsGraph
 		let rootVariant: VariantID
 		let cycleParameters: SeamPlacesCycleParameters
-		let ownReceives: SeamPlacesOwnReceives
+		let valuesTaken: SeamPlacesValuesTaken
+		var valuesTakenByVariant = [VariantID: [SeamPlacesValuesTaken.Value]]()
 		let placesLeftNil: Set<LeftOutPlace>
 		/// The declarations of the route to the scope whose children are being found, root first: what decides the place of
 		/// a function a cycle closes on (`TypeFactsVariantCycleParameters.placeMembers(of:in:in:)`). A fill's own scope adds
@@ -221,24 +222,37 @@ final class SeamFactsNode: SeamShapingNode {
 		}
 
 		/// What the builder function of a property's scope that builds `variant` beneath `declarationsAbove` binds at its top:
-		/// the parameters its place's function takes where a lazy cycle closes on it, with what it receives itself where a closing
+		/// the parameters its place's function takes where a lazy cycle closes on it, with what it takes from above where a closing
 		/// call makes it `@Sendable`, and the members of loops it makes again. A scope that closes a cycle declares no function.
-		func builderFunction(of variant: VariantID, closesCycle: Bool) -> BuilderFunction {
+		mutating func builderFunction(of variant: VariantID, closesCycle: Bool) -> BuilderFunction {
 			guard !closesCycle else { return BuilderFunction(closesCycle: true) }
 			let declaration = world.declaration(of: variant)
 			let parameters = cycleParameters.solved.map { solved in
 				solved.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: solved.placeMembers(of: declaration, in: declarationsAbove, in: world)))
 			} ?? []
 			let reboundProperties = cycleParameters.reboundProperties(atVariant: variant, in: walk.tree, rootVariant: rootVariant, takingCycleParameters: parameters, of: world).map(\.property)
+			let labelsBound = Set((cycleParameters.solved?.parameters(of: variant) ?? []).map(\.parameter.property.label) + reboundProperties.map(\.label))
 			return BuilderFunction(
 				cycleParameters: parameters.map { parameter in
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
-				} + ownReceives.receives(atVariant: variant, takingCycleParameters: cycleParameters.solved?.parameters(of: variant) ?? []).map { dependency in
-					DependencyTreeGenerator.LevelCycleParameter(property: dependency.property, receivingType: world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation)
+				} + valuesTaken(by: variant).filter { !labelsBound.contains($0.property.label) }.map { value in
+					DependencyTreeGenerator.LevelCycleParameter(property: value.property, receivingType: value.declaration.type, declarationLocation: value.declaration.location)
 				},
 				reboundProperties: reboundProperties,
 				onlyIfAvailableUnwrappedReceivedProperties: reboundProperties.isEmpty ? [] : world.receives.onlyIfAvailableUnwrappedIncludingFills(inRow: Int(declaration), properties: world.propertyTable),
 			)
+		}
+
+		/// What the function of `variant` takes from above (`SeamPlacesValuesTaken.values(atVariant:)`), read once per variant:
+		/// a variant can have many keys.
+		private mutating func valuesTaken(by variant: VariantID) -> [SeamPlacesValuesTaken.Value] {
+			if let values = valuesTakenByVariant[variant] {
+				return values
+			} else {
+				let values = valuesTaken.values(atVariant: variant)
+				valuesTakenByVariant[variant] = values
+				return values
+			}
 		}
 
 		/// The children of `key`'s scope, found once per key: by edge index, a node where the walk of places enters the edge

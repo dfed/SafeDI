@@ -65,7 +65,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Settling the labels of levels runs only where a level of a library’s loop leaves out a value:
 		// `SafeDIToolLibraryValueLeftOutOfLevelTests` counts it.
 		// Collecting what a library’s types declare runs only where a closing call makes a plain function `@Sendable`:
-		// `SafeDIToolLibraryOwnReceivesTests` counts it.
+		// `SafeDIToolLibraryValuesTakenTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
