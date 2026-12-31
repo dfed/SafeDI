@@ -906,6 +906,16 @@ enum GraphFuzzerMirrorSkip: String, CaseIterable, Comparable {
 	/// cannot build it. The preview the compile adds judges that draw.
 	case mainActorBuilderDraw
 
+	/// Whether no production scope builds the mock's tree, so that a mirror is impossible rather than missing.
+	var isOfTreeProductionCannotBuild: Bool {
+		switch self {
+		case .requiredOptionalReceiveOfNonOptionalDeclaration, .requiredReceiveOfUncreatedAlias:
+			true
+		case .requiredParameter, .twoFormsOfOneLabel, .mainActorBuilderDraw:
+			false
+		}
+	}
+
 	static func < (lhs: GraphFuzzerMirrorSkip, rhs: GraphFuzzerMirrorSkip) -> Bool {
 		lhs.rawValue < rhs.rawValue
 	}

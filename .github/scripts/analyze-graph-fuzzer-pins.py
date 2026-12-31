@@ -79,7 +79,7 @@ import tarfile
 MASK = (1 << 64) - 1
 
 KNOWN_WORDS = {
-    "shard", "corpus", "corpora", "features", "inspected", "compared", "retention", "gating", "gating-shapes",
+    "shard", "corpus", "corpora", "features", "inspected", "compared", "not-known", "retention", "gating", "gating-shapes",
     "read-twins", "omitted-values", "spellings", "draws", "errors", "outputs", "value-oracle", "remedies", "partitions",
     "cpu", "builder-surface", "seam-mock-builders", "level-captures", "failure", "stale", "misfiled", "known", "renamed", "multimodule", "problem", "seed", "finished", "completed",
     # Counted against no pin, so nothing is derived from it.
