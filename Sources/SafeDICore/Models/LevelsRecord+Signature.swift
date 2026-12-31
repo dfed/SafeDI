@@ -188,7 +188,12 @@ extension LevelsRecord {
 	}
 
 	/// The labels a place's ways declare that its fill cannot read from the place, whatever the reason.
-	private struct LabelsNotHanded {
+	fileprivate struct LabelsNotHanded {
+		/// The labels that a way to the place does not carry as declared.
+		var withheld: Set<String> {
+			withheldByType.values.reduce(withheldByFiles) { $0.union($1) }
+		}
+
 		/// By the type that declares each, those that a way to the place doesn’t carry as declared.
 		private(set) var withheldByType = [TypeDescription: Set<String>]()
 		/// Those that another module's file says, of which nothing names the type that declares them.
@@ -435,9 +440,56 @@ extension StoredPublicMockPlan {
 		)
 	}
 
+	/// TRIAL. Whether the plan hands each place besides those of `sites` what the plans it calls say of the place with what `additions` say of all, and
+	/// keeps alike from each what those plans don't.
+	private func handsPlacesFartherOff(than sites: Set<SeamSignature.Hole.Site>, whatPlansSay plansCalled: [StoredPublicMockPlan], with additions: LevelsRecordAdditions) -> Bool {
+		/// The labels that some place is told of besides those that the called plan tells: each place is told of all of them.
+		var withheldBesides = Set<String>()
+		var replacedBesides = Set<String>()
+		var boundAboveBesides = Set<String>()
+		var labelsByPlace = [LevelsRecord.LabelsNotHanded]()
+		func labels(_ ways: [SeamSignature.Hole]) -> LevelsRecord.LabelsNotHanded {
+			ways.reduce(into: LevelsRecord.LabelsNotHanded()) { $0.add($1) }
+		}
+		var waysByPlaceCalled = [LevelsRecord.BuiltPlace: [SeamSignature.Hole]]()
+		for plan in plansCalled {
+			// The first plan that holds a level tells of it.
+			waysByPlaceCalled.merge(Dictionary(grouping: plan.holes, by: \.builtPlace)) { first, _ in first }
+		}
+		let notBound = Set(additions.beneath.declarationsNotBound + additions.beneath.declarationsNotWithheld)
+		let bound = additions.declarations.prefix(additions.addedCount).filter { !notBound.contains($0) }
+		let agreesOnValues = Dictionary(grouping: holes.lazy.filter { !sites.contains($0.site) }, by: \.builtPlace).allSatisfy { place, ways in
+			guard let waysCalled = waysByPlaceCalled[place] else { return false }
+			let fields = Set(ways.lazy.flatMap(\.fieldsOfEveryWay).map(\.property))
+			guard fields == Set(waysCalled.lazy.flatMap(\.fieldsOfEveryWay).map(\.property)) else { return false }
+			let told = labels(ways)
+			let toldByCalled = labels(waysCalled)
+			guard told.wrappersHiddenByFields == toldByCalled.wrappersHiddenByFields,
+			      told.boundFromCallersArgument == toldByCalled.boundFromCallersArgument,
+			      told.replaced.isSuperset(of: toldByCalled.replaced),
+			      told.boundAbove.isSuperset(of: toldByCalled.boundAbove),
+			      told.withheld.isSuperset(of: toldByCalled.withheld)
+			else { return false }
+			withheldBesides.formUnion(told.withheld.subtracting(toldByCalled.withheld))
+			replacedBesides.formUnion(told.replaced.subtracting(toldByCalled.replaced))
+			boundAboveBesides.formUnion(told.boundAbove.subtracting(toldByCalled.boundAbove))
+			labelsByPlace.append(told)
+			let labelsHanded = Set(fields.lazy.map(\.label)).subtracting(toldByCalled.declarations.lazy.map(\.property.label))
+			return told.declarations == toldByCalled.declarations.union(bound.lazy.filter { !labelsHanded.contains($0.property.label) })
+		}
+		let withheld = Set(additions.beneath.labelsWithheld)
+		let replaced = Set(additions.beneath.labelsReplaced)
+		let boundAbove = Set(additions.beneath.labelsBoundAbove)
+		return agreesOnValues
+			&& withheldBesides.isSubset(of: withheld) && replacedBesides.isSubset(of: replaced) && boundAboveBesides.isSubset(of: boundAbove)
+			&& labelsByPlace.allSatisfy { told in
+				told.withheld.isSuperset(of: withheld) && told.replaced.isSuperset(of: replaced) && told.boundAbove.isSuperset(of: boundAbove)
+			}
+	}
+
 	/// TRIAL. The plan as its file holds it by the plans it calls, of which only the levels near the mock are made and read back, or `nil` where it
 	/// calls none or those levels tell that the rest can't be read by rule.
-	func holdingAdditionsNearForFile(planCalled: (TypeDescription) -> LevelsRecordInFiles?) -> Self? {
+	func holdingAdditionsNearForFile(planCalled: (TypeDescription) -> StoredPublicMockPlan?) -> Self? {
 		var keysByType = [TypeDescription: Set<SeamSignature.ScopeEnum.Key>]()
 		var typesNamed = [TypeDescription: [TypeDescription]]()
 		for scopeEnum in scopeEnums {
@@ -451,7 +503,8 @@ extension StoredPublicMockPlan {
 		let typesCalled = types(namedBy: [mockedType])
 		let typesBeneath = types(namedBy: typesCalled)
 		guard keysByType.count > 1 + typesCalled.count + typesBeneath.count else { return nil }
-		let called = typesCalled.compactMap(planCalled)
+		let plansCalled = typesCalled.compactMap(planCalled)
+		let called = plansCalled.compactMap(\.inFiles)
 		guard called.count == typesCalled.count else { return nil }
 		func keys(of types: [TypeDescription]) -> Set<SeamSignature.ScopeEnum.Key> {
 			types.reduce(into: Set()) { $0.formUnion(keysByType[$1] ?? []) }
@@ -463,7 +516,8 @@ extension StoredPublicMockPlan {
 		let sites = Set(scopeEnumsNear.lazy.flatMap(\.cases).flatMap(\.placeSites))
 		let planNear = Self(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, holes: holes.filter { sites.contains($0.site) }, builders: builders, scopeEnums: scopeEnumsNear, receivers: receivers, typesDeclaredEscaping: typesDeclaredEscaping)
 		guard let record = planNear.holdingRecordForFile(declarationsBeneath: LevelsRecordInFiles.declarations(ofPlansCalled: called))?.recordInFile,
-		      let inFiles = LevelsRecordInFiles.additions(near: record, ownKeys: ownKeys, keysCalled: keysCalled, called: called)
+		      let inFiles = LevelsRecordInFiles.additions(near: record, ownKeys: ownKeys, keysCalled: keysCalled, called: called),
+		      handsPlacesFartherOff(than: Set(scopeEnums.lazy.filter { ownKeys.contains($0.key) || keysCalled.contains($0.key) }.flatMap(\.cases).flatMap(\.placeSites)), whatPlansSay: plansCalled, with: inFiles.additions)
 		else { return nil }
 		return Self(mockedType: mockedType, parameters: parameters, noTierParameters: noTierParameters, tiers: tiers, guardTypeName: guardTypeName, holes: holes, builders: builders, scopeEnums: scopeEnums, receivers: receivers, typesDeclaredEscaping: typesDeclaredEscaping, inFiles: inFiles)
 	}

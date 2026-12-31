@@ -367,10 +367,10 @@ extension DependencyTreeGenerator {
 		if storesPublicMockPlans, publicMockContext != nil {
 			// In mocked type order, the roots left unbuilt among the others.
 			for (_, ownPlan) in rootsFromFacts.roots.ownPublicMockPlans.sorted(by: { $0.key < $1.key }) {
-				func planCalled(_ type: TypeDescription) -> LevelsRecordInFiles? {
+				func planCalled(_ type: TypeDescription) -> StoredPublicMockPlan? {
 					seams.foreignPublicMocks[type].flatMap { foreignPublicMock in
 						guard case let .success(called?) = Result(catching: { try foreignPublicMockPlans.plan(of: type, declaredBy: foreignPublicMock.declaringModule) }) else { return nil }
-						return called.inFiles
+						return called
 					}
 				}
 				let computedPlan = StoredPublicMockPlan(ownPlan)
@@ -380,9 +380,12 @@ extension DependencyTreeGenerator {
 					storedPublicMockPlans.append(planNear)
 				} else if let plan = computedPlan.holdingRecordForFile() {
 					if nearSetting == "check" {
+						if let read = planNear?.inFiles?.record(), !read.says(sameAs: plan.levelsRecord) {
+							plan.levelsRecord.printDifferences(from: read)
+						}
 						print("TRIAL NEAR", planNear.map { $0.inFiles?.record().says(sameAs: plan.levelsRecord) == true ? "same" : "OTHER" } ?? "not told", plan.scopeEnums.count)
 					}
-					storedPublicMockPlans.append(plan.holdingAdditionsForFile(planCalled: planCalled))
+					storedPublicMockPlans.append(plan.holdingAdditionsForFile { planCalled($0)?.inFiles })
 				} else if nearSetting == "check" {
 					print("TRIAL NEAR", planNear == nil ? "neither" : "OTHER, not stored whole")
 				}

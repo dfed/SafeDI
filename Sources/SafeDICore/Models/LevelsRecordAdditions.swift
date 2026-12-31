@@ -732,6 +732,32 @@ extension LevelsRecord {
 		Self(builders: builders, levels: levels.map { $0.mappingIndices { _ in [] } }, declarationsNotHanded: declarationsNotHanded)
 	}
 
+	/// TRIAL. Prints where the records differ.
+	func printDifferences(from other: Self) {
+		func name(_ level: Level) -> String {
+			level.key.seamType.asSource + "/" + level.typeName + (level.key.isSendable ? "+S" : "")
+		}
+		print("TRIAL DIFF declarations", declarationsNotHanded == other.declarationsNotHanded, "keys in order", levels.map(\.key) == other.levels.map(\.key), "builders", builders == other.builders)
+		print("TRIAL DIFF table", declarationsNotHanded.enumerated().map { "\($0.offset) \($0.element.property.label)@\($0.element.declaringType.asSource)" })
+		let levelsOfOther = Dictionary(other.levels.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		for level in levels {
+			guard let otherLevel = levelsOfOther[level.key] else {
+				print("TRIAL DIFF", name(level), "missing")
+				continue
+			}
+			guard !level.says(sameAs: otherLevel) else { continue }
+			for (member, otherMember) in zip(level.members, otherLevel.members) {
+				guard case let .place(place?) = member.kind, case let .place(otherPlace?) = otherMember.kind else { continue }
+				for (one, two) in [(place.notHandedByPlainBuilder, otherPlace.notHandedByPlainBuilder), (place.notHandedBySendableBuilder, otherPlace.notHandedBySendableBuilder)] {
+					for (field, otherField) in zip(Mirror(reflecting: one).children, Mirror(reflecting: two).children) where "\(field.value)" != "\(otherField.value)" {
+						print("TRIAL DIFF \(name(level)) \(member.name).\(field.label ?? ""): held \(field.value) near \(otherField.value)")
+					}
+				}
+			}
+			print("TRIAL DIFF withheld by level", name(level), level.labelsWithheld, otherLevel.labelsWithheld)
+		}
+	}
+
 	func says(sameAs other: Self) -> Bool {
 		builders == other.builders && levels.count == other.levels.count && declarationsNotHanded == other.declarationsNotHanded && zip(levels, other.levels).allSatisfy { $0.says(sameAs: $1) }
 	}
