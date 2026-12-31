@@ -2280,12 +2280,7 @@ struct TypeBodies: Sendable {
 			return index(of: read)
 		}
 		func set(_ answer: TypeBody.Answer, _ form: ReadForm, atRow row: Int32, ofCall call: Int, of index: Int) {
-			while bodies[index].calls[call].answers.count <= Int(row) {
-				bodies[index].calls[call].answers.append(.nothing)
-				bodies[index].calls[call].forms.append([])
-			}
-			bodies[index].calls[call].answers[Int(row)] = answer
-			bodies[index].calls[call].forms[Int(row)] = form
+			bodies[index].calls[call].set(answer, form, atRow: Int(row))
 		}
 		/// Answers the read `read` of the body `index`.
 		func answer(read: Int, in index: Int) {
@@ -2303,8 +2298,8 @@ struct TypeBodies: Sendable {
 		}
 		/// Answers the use `use` of a level by the body `index`.
 		func answer(levelUse use: Int, in index: Int) {
-			let level = bodies[index].levelUses[use].level
-			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, readers: [.receiving, .receivingOutsideFills], spelledAs: spelling(ofLevel: level), in: index).0
+			let (level, spot) = bodies[index].levelAndSpot(ofUse: use)
+			bodies[index].levelUses[use].answer = answer(level, at: spot, isRequired: true, readers: [.receiving, .receivingOutsideFills], spelledAs: spelling(ofLevel: level), in: index).0
 		}
 		/// Whether some body hands on a function of a level that can't be `@Sendable`, for each level, by its index among the
 		/// values, that a body hands on a function of.
@@ -2471,10 +2466,9 @@ struct TypeBodies: Sendable {
 		/// type hands on the level it is handed itself, the one the loop is entered with. A library's call hands on what its
 		/// caller hands it, and a level of it holds, at a member, what the row is handed there.
 		func answerLevel(_ level: TypeBody.Level, atRow row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
-			let made = bodies[index].calls[call]
-			let item = bodies[index].items[Int(made.spot)]
+			let (made, item, kind) = bodies[index].call(at: call)
 			var use: TypeBody.LevelUse?
-			switch bodies[index].kind {
+			switch kind {
 			case .type:
 				// What the call is asked for doesn't change these, and `bodies[index]` copies the body each time that one of them is read.
 				var caller = bodies[index]
@@ -2687,10 +2681,13 @@ struct TypeBodies: Sendable {
 			case .libraryCall, .placeBuilder:
 				break
 			case let .level(key):
-				guard let library = bodies[index].library, let scopeEnum = bodies[index].scope.calledBuilders?.enumsByKey[key] else { break }
+				// As above, the bodies are read many times here and changed nowhere.
+				let caller = bodies[index]
+				let called = bodies[body]
+				guard let library = caller.library, let scopeEnum = caller.scope.calledBuilders?.enumsByKey[key] else { break }
 				// What fills the place may be a library that is filled itself: the place then holds that library's own level.
-				let memberOfFillersLevel: TypeBody.LevelStep? = if case .libraryCall = bodies[body].kind, let place = bodies[index].members[Int(made.spot)].place {
-					libraries[library]?.member(ofLevelOf: bodies[body].scope.instantiable.concreteInstantiable, returning: TypeBody.Level(keys: level.keys), at: place.property)
+				let memberOfFillersLevel: TypeBody.LevelStep? = if case .libraryCall = called.kind, let place = caller.members[Int(made.spot)].place {
+					libraries[library]?.member(ofLevelOf: called.scope.instantiable.concreteInstantiable, returning: TypeBody.Level(keys: level.keys), at: place.property)
 				} else {
 					nil
 				}
@@ -2710,8 +2707,8 @@ struct TypeBodies: Sendable {
 				}
 				// The library type's own `Sendable` level for what fills the place can lack a member for the called library's level,
 				// and have one for a level that this one holds: the closure then makes the called library's level around that.
-				if memberOfFillersLevel == nil, isReturnedByClosure, level.forwarded.isEmpty, level.keys.count > 1, case .libraryCall = bodies[body].kind, let place = bodies[index].members[Int(made.spot)].place, let ownLibrary = libraries[library] {
-					let filler = bodies[body].scope.instantiable.concreteInstantiable
+				if memberOfFillersLevel == nil, isReturnedByClosure, level.forwarded.isEmpty, level.keys.count > 1, case .libraryCall = called.kind, let place = caller.members[Int(made.spot)].place, let ownLibrary = libraries[library] {
+					let filler = called.scope.instantiable.concreteInstantiable
 					let ownKey = SeamSignature.ScopeEnum.Key(seamType: library, holeType: level.keys[level.keys.count - 1].holeType, isSendable: true, describedType: filler)
 					// A member returns a level alone, or in one level of a library that it is called in.
 					for start in max(1, level.keys.count - 2)..<level.keys.count where use == nil {
@@ -2722,13 +2719,13 @@ struct TypeBodies: Sendable {
 					}
 				}
 				guard !isReturnedByClosure else { break }
-				libraries[library]?.read(bodies[index].scope.calledBuilders?.scopeEnums ?? [], ofCalledLibrary: key.seamType)
+				libraries[library]?.read(caller.scope.calledBuilders?.scopeEnums ?? [], ofCalledLibrary: key.seamType)
 				let position = Int(made.spot)
 				let handsSendableLevel = level.keys[level.keys.count - 1].isSendable
 				// The called function asks for a level that isn't its own where it hands that one on unchanged (below), so no member of
 				// this function's level returns it.
-				let isHandedOnUnchanged = if case let .level(calledKey) = bodies[body].kind, !handsSendableLevel {
-					!level.keys.starts(with: [calledKey] + bodies[body].levelsHeldAtPlaces)
+				let isHandedOnUnchanged = if case let .level(calledKey) = called.kind, !handsSendableLevel {
+					!level.keys.starts(with: [calledKey] + called.levelsHeldAtPlaces)
 				} else {
 					false
 				}
@@ -2738,14 +2735,14 @@ struct TypeBodies: Sendable {
 				var held: [SeamSignature.ScopeEnum.Key] = if handsSendableLevel {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
 					[]
-				} else if bodies[body].formsLevel {
+				} else if called.formsLevel {
 					if isHandedOnUnchanged {
 						[]
 					} else {
-						bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count)
+						caller.levelsHeldAtPlaces + level.keys.dropFirst(1 + called.levelsHeldAtPlaces.count)
 					}
 				} else {
-					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
+					caller.members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
 				// A level that holds others is made here alone, and only where the library's own levels lead to it, or around an own level
 				// of the library that these show nothing around. So a library has only so many of them, however its types open one
@@ -2767,7 +2764,7 @@ struct TypeBodies: Sendable {
 				} else if !level.keys[level.keys.count - 1].isSendable {
 					let returned = TypeBody.Level(keys: level.keys, isReturnedByClosure: true)
 					use = TypeBody.LevelUse(level: self.index(ofLevel: returned, of: library), spot: made.spot, callsClosure: true)
-					if bodies[body].formsLevel, level.keys[level.keys.count - 1].describedType != nil {
+					if called.formsLevel, level.keys[level.keys.count - 1].describedType != nil {
 						levelsHeldBySendableLevels.insert(returned)
 					}
 				}
@@ -2779,9 +2776,9 @@ struct TypeBodies: Sendable {
 					let value = bodies[body].rows[Int(row)].value
 					functionOfLevelIsPlain[value] = functionOfLevelIsPlain[value] == true || capturesMoreThanSendableLevel(use)
 				}
-				bodies[index].levelUses.append(use)
-				answer(levelUse: bodies[index].levelUses.count - 1, in: index)
-				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)
+				let position = bodies[index].append(use)
+				answer(levelUse: position, in: index)
+				set(.level(Int32(position)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)
 			} else {
 				let value = bodies[body].rows[Int(row)].value
 				let (answer, form) = answer(value, at: made.spot, isRequired: true, readers: [.receiving, .receivingOutsideFills], spelledAs: spelling(ofLevel: value), in: index)

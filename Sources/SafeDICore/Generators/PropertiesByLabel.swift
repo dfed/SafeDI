@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Properties, each once. A label has few of them, mostly one, so the properties of one label are compared with one another
-/// rather than hashed, which would read each type’s whole name.
+/// Properties, each once. A label mostly has one of them, which one look at the label tells without a table of its own; those of a
+/// label that many types declare are told apart by the hash that each property holds of itself.
 struct PropertiesByLabel {
 	init(_ properties: some Sequence<Property> = []) {
 		for property in properties {
@@ -38,22 +38,18 @@ struct PropertiesByLabel {
 	/// Adds `property`, and returns whether it was not among them.
 	@discardableResult
 	mutating func insert(_ property: Property) -> Bool {
-		comparedCount += 1
+		lookCount += 1
 		guard let first = firstByLabel[property.label] else {
 			firstByLabel[property.label] = property
 			return true
 		}
 		guard first != property else { return false }
-		let further = furtherByLabel[property.label, default: []]
-		comparedCount += further.count
-		guard !further.contains(property) else { return false }
-		furtherByLabel[property.label] = further + [property]
-		return true
+		return furtherByLabel[property.label, default: []].insert(property).inserted
 	}
 
-	/// How many properties those given to `insert(_:)` were compared with, one for each that is the first of its label.
-	private(set) var comparedCount = 0
+	/// How many were given to `insert(_:)`, which looks each up once, whatever number of others its label has.
+	private(set) var lookCount = 0
 
 	private var firstByLabel = [String: Property]()
-	private var furtherByLabel = [String: [Property]]()
+	private var furtherByLabel = [String: Set<Property>]()
 }

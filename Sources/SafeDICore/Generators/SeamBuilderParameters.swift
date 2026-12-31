@@ -1961,7 +1961,9 @@ extension DependencyTreeGenerator {
 			let declarationsNotTold = zip(declarations, isExisting).filter { !$0.1 }.map(\.0)
 			guard !declarationsOfOtherTypes.isEmpty else { return declarationsNotTold }
 			var existingProperties = PropertiesByLabel(existing.lazy.map(\.property))
-			return declarationsNotTold + declarationsOfOtherTypes.filter { existingProperties.insert($0.property) }
+			let declarationsOfOtherTypesNotTold = declarationsOfOtherTypes.filter { existingProperties.insert($0.property) }
+			GenerationWork.record(existingProperties.lookCount, by: .comparingDeclarationsOfPresentingCalls)
+			return declarationsNotTold + declarationsOfOtherTypesNotTold
 		}
 
 		/// `hole` as the calls that present its site present it: with the declarations added of labels it holds none of. A

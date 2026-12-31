@@ -1900,6 +1900,41 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		}
 	}
 
+	/// The same where `Home` has a public mock too, so that the module of `Root` reads its stored plan.
+	@Test
+	mutating func generate_reportsTheValueLeftOut_whenTheTypeThatLosesItHasAPublicMock() async {
+		await assertThrowsError(containing: "error: `Home` receives `basket: Basket?`, which `Cart`’s tree builds where it instantiates `Cart` again") {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.ringOfScreens(homeReceivesBasket: true, asLibraryTypes: true, homeHasPublicMock: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Orders` opens `Home` and `Cart`, whose ways lead back to `Home` as well, and `Home` opens `Wallet`, which opens `Orders`:
+	/// `Wallet`’s circle fills `Home`’s place again on a way of its own. The harness compares what every module writes with the
+	/// plans and without them.
+	@Test
+	mutating func generate_storesPlans_whenAMockEntersACircleOfModulesWithAWayAcross() async throws {
+		let gate = "@Instantiated(onlyIfAvailable: true) public let gate: (any Gate)?"
+		let screens: [(name: String, attribute: String, initializerAccess: String, properties: [String])] = [
+			(name: "Home", attribute: "(generateDependencyTree: true)", initializerAccess: "public ", properties: ["@Instantiated(fulfilledByType: \"Wallet\") public let next: ErasedInstantiator<(), any Screen>", gate]),
+			(name: "Search", attribute: "(generateDependencyTree: true)", initializerAccess: "public ", properties: ["@Instantiated public let basket: Basket", "@Instantiated public let next: Instantiator<Home>"]),
+			(name: "Cart", attribute: "(generateDependencyTree: true, generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let next: Instantiator<Search>"]),
+			(name: "Orders", attribute: "(generateDependencyTree: true, generateMock: .public)", initializerAccess: "", properties: ["@Instantiated(fulfilledByType: \"Home\") public let start: ErasedInstantiator<(), any Screen>", "@Instantiated public let next: Instantiator<Cart>"]),
+			(name: "Wallet", attribute: "(generateDependencyTree: true, generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let next: Instantiator<Orders>"]),
+		]
+		var modules = [ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": "import SafeDI\n\npublic protocol Gate: AnyObject, Sendable {}\n\npublic protocol Screen: AnyObject {}\n\n" + Self.type("Basket", attribute: "(generateMock: .public)", properties: [])])]
+		for screen in screens {
+			let dependencies = modules.map(\.name)
+			modules.append(ModuleFixture(
+				name: "\(screen.name)Feature",
+				packageName: "shop",
+				swiftFileContentByFilePath: ["\(screen.name).swift": (dependencies + ["SafeDI"]).map { "import \($0)\n" }.joined() + "\n" + Self.type(screen.name, attribute: screen.attribute, conformances: "Screen, ", initializerAccess: screen.initializerAccess, properties: screen.properties)],
+				dependencies: dependencies,
+			))
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(["CartFeature", "OrdersFeature", "WalletFeature"].map { output.modules[$0]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) } == [["Cart"], ["Orders"], ["Wallet"]])
+	}
+
 	/// `Page` holds types that each leave a `gate` open. What a way binds of that label is what the types on it declare, so the
 	/// file lists for no place what the others declare.
 	@Test
@@ -1972,6 +2007,32 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(work[2] - work[1] < 6 * (work[1] - work[0]), "\(work)")
 	}
 
+	/// The libraries as above. Each place says from the start which declarations a mock hands on after all, so that reading the
+	/// record back corrects none and reads each place once. It took 116,572 steps while such places were corrected and read again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachStoredPlaceOnce_whenThreeMocksOfEachLibraryOpenOneAnother() async throws {
+		let work = try await workReadingRecords(in: Self.chainOfCircles(count: 8, sharesLabels: true))
+		#expect(work < 100_000)
+	}
+
+	/// The libraries as above, all of whose screens declare a `gate` and a `token` of their own. A mock tells each place beneath it
+	/// which of them the place lacks, and looks each up among those of its label once. Compared with one another, they took seventeen
+	/// times as many steps for twice the libraries.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksUpEachDeclarationOnce_whenEveryScreenBeneathAPlaceDeclaresItsLabel() async throws {
+		var steps = [Int]()
+		for libraryCount in [4, 8, 16] {
+			let count = GenerationWorkCount(of: [.comparingDeclarationsOfPresentingCalls])
+			try await GenerationWork.$observer.withValue(count.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.chainOfCircles(count: libraryCount, sharesLabels: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			steps.append(count.elementCount)
+		}
+		#expect(steps == [639, 5_733, 47_745])
+	}
+
 	/// The check that a file's record says what the plan does stops at the first place of which it says less, wherever it is: `Stand`
 	/// opens a row of four stalls, in a plain and in a `@Sendable` function, and the plan is one of a `Stand` whose first or last
 	/// stall makes a `lamp` more than the record knows of.
@@ -2020,7 +2081,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	}
 
 	/// A plan that withholds one declaration less than its record, here for another one twice, is stored with that declaration listed
-	/// (`LevelsRecord.Place.NotHanded.declarationsNotWithheld`): what a module then reads withholds it no more.
+	/// (`LevelsRecord.Place.NotHanded.indicesNotWithheld`): what a module then reads withholds it no more.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func holdingRecordForFile_listsADeclaration_whenThePlanWithholdsOneLessThanItsRecord() async throws {
@@ -2034,6 +2095,17 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		let planInFile = try #require(Self.plan(plan, holding: record, holes: holes).holdingRecordForFile())
 		let declarationsRead = try #require(planInFile.levelsRecord.placesHandedToCallers().holes.last).uncarriedDeclarations
 		#expect(Set(declarationsRead.map(\.property)) == Set(declarations.map(\.property)).subtracting([declarationLeftOut.property]))
+	}
+
+	/// A place that lists the index of a declaration its record doesn’t hold, as only a damaged file could, says nothing by it: the
+	/// module that reads it neither crashes nor takes a declaration for another.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func placesHandedToCallers_readsTheSame_whenAPlaceListsIndicesOfNoDeclaration() async throws {
+		let record = try #require(await planOfFirstRoom().recordInFile)
+		let damaged = record.sayingOfEachPlace(indicesOfNoDeclaration: [-1, 1_000])
+		#expect(record.declarationsNotHanded.count < 1_000)
+		#expect(damaged.placesHandedToCallers().holes == record.placesHandedToCallers().holes)
 	}
 
 	/// The order of the places is no fault: the module that writes the file takes the file's order for its own code
@@ -2254,12 +2326,12 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 
 	/// Three modules whose screens open each other in a ring, in which `Cart` leads straight back to `Home` too, beneath an app that sees all.
 	/// `Search` makes a `basket`, or `Home` does and `Search` receives it only if available.
-	private static func ringOfScreens(homeMakesBasket: Bool = false, homeReceivesBasket: Bool = false, asLibraryTypes: Bool = false) -> [ModuleFixture] {
+	private static func ringOfScreens(homeMakesBasket: Bool = false, homeReceivesBasket: Bool = false, asLibraryTypes: Bool = false, homeHasPublicMock: Bool = false) -> [ModuleFixture] {
 		let tree = asLibraryTypes ? "(generateDependencyTree: true)" : ""
 		let publicMock = asLibraryTypes ? "(generateDependencyTree: true, generateMock: .public)" : "(generateMock: .public)"
 		let modules: [(name: String, dependencies: [String], declarations: String)] = [
 			(name: "Kit", dependencies: [], declarations: "public protocol Screen: AnyObject {}\n\n" + type("Basket", attribute: "(generateMock: .public)", properties: [])),
-			(name: "HomeFeature", dependencies: ["Kit"], declarations: type("Home", attribute: tree, conformances: "Screen, ", properties: ["@Instantiated(fulfilledByType: \"Cart\") public let next: ErasedInstantiator<(), any Screen>"] + (homeMakesBasket ? ["@Instantiated public let basket: Basket"] : homeReceivesBasket ? ["@Received(onlyIfAvailable: true) public let basket: Basket?"] : []))),
+			(name: "HomeFeature", dependencies: ["Kit"], declarations: type("Home", attribute: homeHasPublicMock ? publicMock : tree, conformances: "Screen, ", initializerAccess: homeHasPublicMock ? "" : "public ", properties: ["@Instantiated(fulfilledByType: \"Cart\") public let next: ErasedInstantiator<(), any Screen>"] + (homeMakesBasket ? ["@Instantiated public let basket: Basket"] : homeReceivesBasket ? ["@Received(onlyIfAvailable: true) public let basket: Basket?"] : []))),
 			(name: "SearchFeature", dependencies: ["HomeFeature", "Kit"], declarations: type("Search", attribute: publicMock, initializerAccess: "", properties: [homeMakesBasket ? "@Received(onlyIfAvailable: true) public let basket: Basket?" : "@Instantiated public let basket: Basket", "@Instantiated public let next: Instantiator<Home>"])),
 			(name: "CartFeature", dependencies: ["Kit", "SearchFeature"], declarations: type("Cart", attribute: publicMock, conformances: "Screen, ", initializerAccess: "", properties: ["@Instantiated(fulfilledByType: \"Home\") public let start: ErasedInstantiator<(), any Screen>", "@Instantiated public let next: Instantiator<Search>"])),
 			(name: "App", dependencies: ["CartFeature", "HomeFeature", "Kit", "SearchFeature"], declarations: type("Root", attribute: asLibraryTypes ? "(isRoot: true, generateMock: true)" : "(generateMock: true)", properties: ["@Instantiated public let home: Home"])),
@@ -2327,6 +2399,15 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 extension LevelsRecord {
 	/// The record with `label` among those that no way to any of its places binds.
 	fileprivate func sayingThatNoPlaceHas(_ label: String) -> Self {
+		saying(labelsNotOnWay: [label], indicesOfNoDeclaration: [])
+	}
+
+	/// The record with `indices` in each list of declarations of each of its places.
+	fileprivate func sayingOfEachPlace(indicesOfNoDeclaration indices: [Int]) -> Self {
+		saying(labelsNotOnWay: [], indicesOfNoDeclaration: indices)
+	}
+
+	private func saying(labelsNotOnWay: [String], indicesOfNoDeclaration: [Int]) -> Self {
 		func saying(_ notHanded: Place.NotHanded) -> Place.NotHanded {
 			Place.NotHanded(
 				labelsWithheld: notHanded.labelsWithheld,
@@ -2336,9 +2417,10 @@ extension LevelsRecord {
 				boundFromCallersArgument: notHanded.boundFromCallersArgument,
 				bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
 				typesOffItsWay: notHanded.typesOffItsWay,
-				declarationsNotBound: notHanded.declarationsNotBound,
-				labelsNotOnWay: (notHanded.labelsNotOnWay + [label]).sorted(),
-				declarationsNotWithheld: notHanded.declarationsNotWithheld,
+				indicesBound: (notHanded.indicesBound + indicesOfNoDeclaration).sorted(),
+				indicesNotBound: (notHanded.indicesNotBound + indicesOfNoDeclaration).sorted(),
+				labelsNotOnWay: (notHanded.labelsNotOnWay + labelsNotOnWay).sorted(),
+				indicesNotWithheld: (notHanded.indicesNotWithheld + indicesOfNoDeclaration).sorted(),
 			)
 		}
 		return Self(

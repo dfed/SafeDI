@@ -595,9 +595,8 @@ extension SeamSignature.Hole {
 
 	/// The labels that no fill of a place is handed on some way to it, each with what those ways bind of it.
 	struct LabelsNotHanded {
-		/// By label, the properties under it that a way which hands no value of it binds, carried or not, each once. A label has
-		/// few of them, so they are compared with one another rather than hashed, which would read each type's whole name.
-		private var boundByLabel = [String: [Property]]()
+		/// By label, the properties under it that a way which hands no value of it binds, carried or not.
+		private var boundByLabel = [String: Set<Property>]()
 
 		init(minimumCapacity: Int = 0) {
 			boundByLabel.reserveCapacity(minimumCapacity)
@@ -614,9 +613,7 @@ extension SeamSignature.Hole {
 		/// Whether the ways that hand no value of a label are told of the same labels as `other`'s, and bind the same of each, in
 		/// whatever order.
 		func tellsTheSame(as other: Self) -> Bool {
-			boundByLabel.count == other.boundByLabel.count && boundByLabel.allSatisfy { label, properties in
-				other.boundByLabel[label].map { $0.count == properties.count && $0.allSatisfy(properties.contains) } == true
-			}
+			boundByLabel == other.boundByLabel
 		}
 
 		/// Whether a type that receives `property` only if available is refused: a declaration on a way that hands no value of the
@@ -629,7 +626,7 @@ extension SeamSignature.Hole {
 
 		/// Adds `label`, which a way hands no value of. What that way binds follows (`bind(_:)`).
 		fileprivate mutating func add(_ label: String) {
-			boundByLabel[label, default: []] += []
+			boundByLabel[label, default: []].formUnion([])
 		}
 
 		/// Takes `label` out, which the one way told of so far hands a value of.
@@ -663,17 +660,14 @@ extension SeamSignature.Hole {
 				return
 			}
 			for (label, properties) in other.boundByLabel {
-				boundByLabel[label] = boundByLabel[label] ?? []
-				for property in properties {
-					bind(property)
-				}
+				boundByLabel[label, default: []].formUnion(properties)
 			}
 		}
 
 		/// Adds `property`, which a way binds, unless a value of its label is handed on every way.
 		fileprivate mutating func bind(_ property: Property) {
-			if let index = boundByLabel.index(forKey: property.label), !boundByLabel.values[index].contains(property) {
-				boundByLabel.values[index].append(property)
+			if let index = boundByLabel.index(forKey: property.label) {
+				boundByLabel.values[index].insert(property)
 			}
 		}
 	}
