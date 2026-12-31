@@ -6392,6 +6392,29 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func summaryOfReport_namesWhatTheComparisonsLeftUnjudgedFirst_whenTheReportCountsIt() async throws {
+		let directory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: directory) }
+		let report = directory.appendingPathComponent("report")
+		let summary = directory.appendingPathComponent("summary")
+		let counts = GraphFuzzerNotKnownCounts(mocksWithoutMirror: 4, mocksOfTreesProductionCannotBuild: 3, graphsWithUnopenedBuilders: 2, unopenedBuilders: 7, undescribedGraphs: 1)
+		try "seed 12\nfinished 12\nnot-known base \(counts.reportField)\ncompleted 1 graphs\n".write(to: report, atomically: true, encoding: .utf8)
+		let script = URL(fileURLWithPath: #filePath)
+			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+			.appendingPathComponent(".github/scripts/summarize-graph-fuzzer-report.sh")
+		_ = try await runProcess(
+			URL(fileURLWithPath: "/bin/bash"),
+			arguments: [script.path, report.path, summary.path, "12", "1"],
+			// The job summary of a CI run of this suite is not this test's to write to.
+			environment: ProcessInfo.processInfo.environment.filter { $0.key != "GITHUB_STEP_SUMMARY" },
+		)
+
+		let lines = try String(contentsOf: summary, encoding: .utf8).split(separator: "\n")
+		#expect(lines.prefix(2) == ["### Graph fuzzer", "**Not known** (base corpus): mocksWithoutMirror=4,mocksOfTreesProductionCannotBuild=3,graphsWithUnopenedBuilders=2,unopenedBuilders=7,undescribedGraphs=1"])
+	}
+
+	@Test
 	func findings_reportEachListedRenamedGraphDifference_whenTheGraphDoesNotShowIt() {
 		let knownIssue = GraphFuzzerKnownIssue(reason: "Both reasons", signatures: [.renamedGraphDiffers(.mockParameterAndFieldOrder), .renamedGraphDiffers(.mockConfigurationFieldPresence)], seeds: [12])
 		let order = GraphFuzzerFailure(seed: 12, kind: .renamedGraphDiffers, details: "Reversing its labels changes \(GraphFuzzerOutcomeDifference.Aspect.mockParameterAndFieldOrder.rawValue), in S12_T0+SafeDIMock.swift.\nThis graph:\n…", renamedGraphDifference: .mockParameterAndFieldOrder)
@@ -7712,6 +7735,7 @@ struct SafeDIToolGraphFuzzerTests {
 		var valueOracleInspectedCount = 0
 		var valueOracleComparedCount = 0
 		var retentionCounts = GraphFuzzerRetentionCounts()
+		var notKnownCounts = GraphFuzzerNotKnownCounts()
 		var levelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts()
 		// The graphs of each gating draw that the oracles after acceptance judged, by the draw's name.
 		var gatingDrawJudgedCounts = [String: Int]()
@@ -7781,6 +7805,7 @@ struct SafeDIToolGraphFuzzerTests {
 								isComparedWithReadTwin: results[index].isComparedWithReadTwin,
 								isComparedWithCleanSubtreeSkipOff: results[index].isComparedWithCleanSubtreeSkipOff,
 								retentionCounts: results[index].retentionCounts,
+								notKnownCounts: results[index].notKnownCounts,
 								valueOracle: results[index].valueOracle,
 								remedyRuns: results[index].remedyRuns,
 								builderSurfaceFloorKinds: results[index].builderSurfaceFloorKinds,
@@ -7864,6 +7889,7 @@ struct SafeDIToolGraphFuzzerTests {
 								valueOracleComparedCount += 1
 							}
 							retentionCounts.add(result.retentionCounts)
+							notKnownCounts.add(result.notKnownCounts)
 							levelFunctionCaptureCounts.add(result.levelFunctionCaptureCounts)
 							for draw in corpus.gatingDrawsJudged(by: result, knownIssue: knownIssuesBySeed[seed]) {
 								gatingDrawJudgedCounts[draw, default: 0] += 1
@@ -7943,6 +7969,8 @@ struct SafeDIToolGraphFuzzerTests {
 		// The graphs the comparator compared, which a compilation failure (a known warning among them) keeps below the
 		// inspected count: read from the report rather than derived.
 		report.append("compared \(valueOracleComparedCount) \(corpus.name)")
+		// What the comparisons left unjudged, which the summaries print first.
+		report.append("not-known \(corpus.name) \(notKnownCounts.reportField)")
 		// What the retention oracle judged, with the corpus's pins, which ci.yml's combine job adds up: a change that judges
 		// fewer graphs, or pairs fewer experiments, fails them.
 		report.append("retention \(corpus.name) \(retentionCounts.reportField) \(corpus.retentionCounts.reportField)")
@@ -8321,6 +8349,7 @@ struct SafeDIToolGraphFuzzerTests {
 		/// judged, those of them that draw its own shape, those whose hand-written builder's probe it judged, and the
 		/// experiments only one path ran.
 		var retentionCounts = GraphFuzzerRetentionCounts()
+		var notKnownCounts = GraphFuzzerNotKnownCounts()
 		/// What the level function capture check judges over the whole corpus (`level-captures` in the report), pinned: the
 		/// graphs with a level function, those of them with a member closure that names its parameter, those member
 		/// closures, the conversion functions and the fill functions.

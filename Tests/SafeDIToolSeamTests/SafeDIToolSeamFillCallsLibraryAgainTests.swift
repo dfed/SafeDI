@@ -444,7 +444,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		// that order siblings. 15, 23, 33 and 45 ask which levels give a value, one for each call of a level, `n * n + n + 3`, and
 		// twice as many count the column that says when each child starts, one for each edge of a world of a library.
 		// 33, 49, 69 and 93, `2 * n * n + 2 * n + 9`, list the properties of the types that the libraries’ scopes build.
-		#expect(steps == [5_043, 7_517, 10_660, 14_502])
+		#expect(steps == [5_035, 7_509, 10_652, 14_494])
 		// Each scope in the trees of the library types that the app calls, read once for a label received in two forms. It’s counted by
 		// itself since it got a name; before that, each called type’s tree was read apart and no step said so.
 		#expect(scopesReadForLabels == [22, 31, 42, 55])

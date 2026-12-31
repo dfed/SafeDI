@@ -569,13 +569,14 @@ struct DifferentialValueRetentionDifference: Equatable, CustomStringConvertible 
 /// What the comparator found: each path's canonical description, and every difference between them that the
 /// comparison does not exempt, probe by probe. The paths agree when there is none.
 struct DifferentialValueComparison {
-	init(featureDescription: String, knownRightDescription: String, differences: [DifferentialValueDifference], differsOnlyInLaterLazyInstances: Bool = false, differencesBeyondLaterLazyInstances: [DifferentialValueDifference] = [], retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)] = []) {
+	init(featureDescription: String, knownRightDescription: String, differences: [DifferentialValueDifference], differsOnlyInLaterLazyInstances: Bool = false, differencesBeyondLaterLazyInstances: [DifferentialValueDifference] = [], retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)] = [], unopenedBuilderCount: Int = 0) {
 		self.featureDescription = featureDescription
 		self.knownRightDescription = knownRightDescription
 		self.differences = differences
 		self.differsOnlyInLaterLazyInstances = differsOnlyInLaterLazyInstances
 		self.differencesBeyondLaterLazyInstances = differencesBeyondLaterLazyInstances
 		self.retentionJudgments = retentionJudgments
+		self.unopenedBuilderCount = unopenedBuilderCount
 	}
 
 	let featureDescription: String
@@ -593,6 +594,10 @@ struct DifferentialValueComparison {
 	/// For a graph that judges retention, what the comparator found of each probe's retention experiments, by probe name,
 	/// in the order of the probes.
 	let retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)]
+	/// How many builders the describer met and did not call, on the path that has more of them, because nothing gives it
+	/// the values they take (`DescribedLine.unopenedBuilderMarker`): what each builds is not compared, though the two
+	/// paths’ lines agree.
+	let unopenedBuilderCount: Int
 
 	/// For a graph that judges retention, each type the feature path keeps alive more of than the known-right path.
 	var retentionDifferences: [DifferentialValueRetentionDifference] {
@@ -1116,6 +1121,7 @@ enum DifferentialValueOracle {
 				differsOnlyInLaterLazyInstances: !differingProbes.isEmpty && differingProbes.allSatisfy(\.differsOnlyInLaterLazyInstances),
 				differencesBeyondLaterLazyInstances: probes.flatMap(\.differencesBeyondLaterLazyInstances).filter { !graph.exemptions.contains($0) },
 				retentionJudgments: retentionJudgments,
+				unopenedBuilderCount: probes.reduce(0) { $0 + $1.unopenedBuilderCount },
 			))
 		}
 	}
@@ -2074,7 +2080,7 @@ enum DifferentialValueOracle {
 				}
 			case let .notTraversed(reason):
 				guard let lineStart = lineStart() else { return }
-				emit("\(lineStart) (not traversed: \(reason))")
+				emit("\(lineStart)\#(DescribedLine.unopenedBuilderMarker)\(reason))")
 			}
 		}
 
@@ -2611,6 +2617,8 @@ private struct DescribedLine {
 	static let seenSuffix = " (seen)"
 	/// How the describer ends the line of a wrapper it does not traverse because the probe's traversals are spent.
 	static let spentTraversalsSuffix = " traversals are spent)"
+	/// What the describer writes after the type of a wrapper it does not call because it has no value to hand it.
+	static let unopenedBuilderMarker = " (not traversed: "
 
 	let indent: Int
 	/// The line without its indentation.
@@ -2709,6 +2717,11 @@ private struct DescribedProbeSection {
 		lines.filter { $0.hasPrefix(DifferentialValueRetention.linePrefix) }
 	}
 
+	/// How many builders the section’s lines name without what they build.
+	var unopenedBuilderCount: Int {
+		valueLines.count { $0.contains(DescribedLine.unopenedBuilderMarker) }
+	}
+
 	/// The lines that describe the probe's value.
 	var valueLines: [Substring] {
 		lines.filter { !$0.hasPrefix(DifferentialValueRetention.linePrefix) && !$0.hasPrefix(DescribedProbe.creationOrderPrefix) && !$0.hasPrefix(DescribedProbe.instancesNotMetPrefix) }
@@ -2740,6 +2753,7 @@ private struct ComparedProbe {
 			differencesBeyondLaterLazyInstances = comparison.differencesBeyondLaterLazyInstances
 			spentTraversals = comparison.spentTraversals
 		}
+		unopenedBuilderCount = max(feature.unopenedBuilderCount, knownRight.unopenedBuilderCount)
 		featureText = graph.keepsDescriptions ? feature.text : ""
 		knownRightText = graph.keepsDescriptions ? knownRight.text : ""
 	}
@@ -2753,6 +2767,7 @@ private struct ComparedProbe {
 	let differsOnlyInLaterLazyInstances: Bool
 	let differencesBeyondLaterLazyInstances: [DifferentialValueDifference]
 	let spentTraversals: [ProbeComparison.SpentTraversal]
+	let unopenedBuilderCount: Int
 }
 
 /// A probe's section of a description, as a tree of its lines: the probe's value, then each instance read last.

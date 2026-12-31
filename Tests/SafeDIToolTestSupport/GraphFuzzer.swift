@@ -17943,6 +17943,35 @@ struct GraphFuzzerFailure: Equatable {
 	}
 }
 
+/// What the value comparisons of a graph leave unjudged, though they find no difference there: the long run's report and
+/// its summaries name these counts before anything the corpus passed, so that none of them reads as right.
+struct GraphFuzzerNotKnownCounts: Equatable {
+	/// The mocks compared with no production build, though one exists or may (`GraphFuzzerMirrorSkip`).
+	var mocksWithoutMirror = 0
+	/// The mocks whose tree no production scope builds (`GraphFuzzerMirrorSkip.isOfTreeProductionCannotBuild`), so that
+	/// there is nothing to compare them with.
+	var mocksOfTreesProductionCannotBuild = 0
+	/// The compared graphs in which a probe met a builder that the comparator had no value to call with.
+	var graphsWithUnopenedBuilders = 0
+	/// Those builders, over every probe of every compared graph.
+	var unopenedBuilders = 0
+	/// The graphs with a path that the comparator could not describe to its end, which fail or are listed as known.
+	var undescribedGraphs = 0
+
+	/// The counts as the long run's report and `combine-graph-fuzzer-reports.py` write them.
+	var reportField: String {
+		"mocksWithoutMirror=\(mocksWithoutMirror),mocksOfTreesProductionCannotBuild=\(mocksOfTreesProductionCannotBuild),graphsWithUnopenedBuilders=\(graphsWithUnopenedBuilders),unopenedBuilders=\(unopenedBuilders),undescribedGraphs=\(undescribedGraphs)"
+	}
+
+	mutating func add(_ other: GraphFuzzerNotKnownCounts) {
+		mocksWithoutMirror += other.mocksWithoutMirror
+		mocksOfTreesProductionCannotBuild += other.mocksOfTreesProductionCannotBuild
+		graphsWithUnopenedBuilders += other.graphsWithUnopenedBuilders
+		unopenedBuilders += other.unopenedBuilders
+		undescribedGraphs += other.undescribedGraphs
+	}
+}
+
 /// What the retention oracle judged, of one graph or added up over a corpus, which each corpus pins (`retention` in the
 /// long run's report): a change that judges fewer graphs, or pairs fewer experiments, fails the pin.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -18029,12 +18058,14 @@ struct GraphFuzzerResult {
 		isComparedWithoutSecondPath: Bool = false,
 		isComparedWithCleanSubtreeSkipOff: Bool = false,
 		retentionCounts: GraphFuzzerRetentionCounts = GraphFuzzerRetentionCounts(),
+		notKnownCounts: GraphFuzzerNotKnownCounts = GraphFuzzerNotKnownCounts(),
 		valueOracle: GraphFuzzerValueOracleRun? = nil,
 		remedyRuns: [GraphFuzzerRemedyRun] = [],
 		builderSurfaceFloorKinds: [String] = [],
 		levelFunctionCaptures: GraphFuzzerLevelFunctionCaptures? = nil,
 	) {
 		self.retentionCounts = retentionCounts
+		self.notKnownCounts = notKnownCounts
 		self.levelFunctionCaptures = levelFunctionCaptures
 		self.builderSurfaceFloorKinds = builderSurfaceFloorKinds
 		self.isComparedWithoutSecondHolePlace = isComparedWithoutSecondHolePlace
@@ -18107,6 +18138,8 @@ struct GraphFuzzerResult {
 	/// What the retention oracle judged of the graph (`GraphFuzzerOracle.ValueComparisons.retentionCounts`), each count
 	/// 0 or 1 but the unpaired experiments'.
 	let retentionCounts: GraphFuzzerRetentionCounts
+	/// What the value comparisons of the graph left unjudged.
+	let notKnownCounts: GraphFuzzerNotKnownCounts
 
 	/// Whether the retention oracle judged what the graph's probes keep alive against its inline build's, or its
 	/// known-right path's (`GraphFuzzerOracle.ValueComparisons.retentionFailures`): the graph has a hole, the comparator
@@ -19642,6 +19675,13 @@ enum GraphFuzzerOracle {
 				isComparedWithoutSecondPath: runs.isComparedWithoutSecondPath,
 				isComparedWithCleanSubtreeSkipOff: runs.cleanSubtreeSkipOffOutcome != nil,
 				retentionCounts: valueComparisons.retentionCounts[runs.fixture.seed] ?? GraphFuzzerRetentionCounts(),
+				notKnownCounts: GraphFuzzerNotKnownCounts(
+					mocksWithoutMirror: runs.valueOracle?.plan.skips.count { !$0.skip.isOfTreeProductionCannotBuild } ?? 0,
+					mocksOfTreesProductionCannotBuild: runs.valueOracle?.plan.skips.count { $0.skip.isOfTreeProductionCannotBuild } ?? 0,
+					graphsWithUnopenedBuilders: valueComparisons.unopenedBuilderCounts[runs.fixture.seed, default: 0] > 0 ? 1 : 0,
+					unopenedBuilders: valueComparisons.unopenedBuilderCounts[runs.fixture.seed, default: 0],
+					undescribedGraphs: valueComparisons.undescribedSeeds.contains(runs.fixture.seed) ? 1 : 0,
+				),
 				valueOracle: runs.valueOracle,
 				remedyRuns: runs.remedyRuns,
 				builderSurfaceFloorKinds: runs.builderSurfaceFloorKinds + Self.builderCallFloorKinds(of: runs, isCompiled: compileVerificationIsEnabled && runs.runsDifferFailure == nil && codeCompilationFailures[runs.fixture.seed] == nil),
@@ -19687,6 +19727,10 @@ enum GraphFuzzerOracle {
 		/// What the retention oracle judged of each graph with a hole whose two builds the comparator compared, failing or
 		/// not, keyed by seed.
 		var retentionCounts = [UInt64: GraphFuzzerRetentionCounts]()
+		/// How many builders the comparator met in each compared graph and had no value to call with, keyed by seed.
+		var unopenedBuilderCounts = [UInt64: Int]()
+		/// The seeds of the graphs with a path the comparator could not describe to its end.
+		var undescribedSeeds = Set<UInt64>()
 		/// What refuted each renamed graph's order-only difference, by its index in `renamedOutcomes`, keyed by seed
 		/// (`GraphFuzzerToolRuns.renamedGraphFailures(refutingOrderOf:)`).
 		var listOrderRefutations = [UInt64: [Int: String]]()
@@ -19780,6 +19824,16 @@ enum GraphFuzzerOracle {
 				if let refutation = listOrderRefutation(of: comparisons[renamed.graphIndex].result, by: renamedComparison.result) {
 					listOrderRefutations[renamed.runs.fixture.seed, default: [:]][renamed.renamedIndex] = refutation
 				}
+			}
+		}
+		var unopenedBuilderCounts = [UInt64: Int]()
+		var undescribedSeeds = Set<UInt64>()
+		for ((runs, _), comparison) in zip(graphs + visibleGraphs + valueOracleGraphs, comparisons) {
+			switch comparison.result {
+			case let .success(valueComparison):
+				unopenedBuilderCounts[runs.fixture.seed, default: 0] += valueComparison.unopenedBuilderCount
+			case .failure:
+				undescribedSeeds.insert(runs.fixture.seed)
 			}
 		}
 		let valueOracleComparisons = zip(valueOracleGraphs.map(\.runs), comparisons.suffix(valueOracleGraphs.count))
@@ -19881,7 +19935,7 @@ enum GraphFuzzerOracle {
 				))
 			}
 		}
-		return ValueComparisons(failures: failures, comparedValueOracleSeeds: comparedValueOracleSeeds, retentionFailures: retentionFailures, retentionCounts: retentionCounts, listOrderRefutations: listOrderRefutations)
+		return ValueComparisons(failures: failures, comparedValueOracleSeeds: comparedValueOracleSeeds, retentionFailures: retentionFailures, retentionCounts: retentionCounts, unopenedBuilderCounts: unopenedBuilderCounts, undescribedSeeds: undescribedSeeds, listOrderRefutations: listOrderRefutations)
 	}
 
 	/// The value graph of a seam graph the tool accepts with its seams and without them: the seam build against its inline

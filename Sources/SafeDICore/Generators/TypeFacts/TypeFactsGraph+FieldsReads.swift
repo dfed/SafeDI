@@ -71,13 +71,18 @@ extension TypeFactsGraph {
 		var readsByLabel = [Int32: [Int32]]()
 		let readValues = ids.readValues
 		var readsListed = Set<Int32>()
+		// Taken from the reads, so a world without such a fill looks up nothing.
+		var labelOfFills: Int32?
 		func list(_ id: Int32) {
 			if readsListed.insert(id).inserted {
-				readsByLabel[readValues[Int(id)].label, default: []].append(id)
+				let read = readValues[Int(id)]
+				readsByLabel[read.label, default: []].append(id)
+				if read.channel == .fill {
+					labelOfFills = read.label
+				}
 			}
 		}
 		ids.readsGiven.forEach(list)
-		let labelOfFills = ids.existingID(ofLabel: Read.labelOfFills)
 		// A fill builds its place's property: its tree beneath it reads that label as still being built (`Scope`'s fill, which
 		// builds the property past the caller's declarations), and the fill itself asks nothing of it.
 		func hiddenRows(readsByLabel: [Int32: [Int32]], space: BitColumnSpace) -> (hidden: BitRows, hiddenAtEdge: BitRows) {

@@ -250,7 +250,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.libraryOfShelvesWhoseFillsLeadBackToTheRoom(shelves))[.hashingFormsOfSeamWays, default: 0])
 		}
 		// Hashed whenever a way tells a lamp, it was 352, 10,162 and 100,924. With few shelves the ways now differ in nothing that asks
-		// for a hash. From 16 shelves on it grows with the square of them: with 32 it’s 85,553.
+		// for a hash. From 16 shelves on it grows with the square of them: with 32 it’s 43,901.
 		#expect(work == [0, 451, 9_757])
 	}
 
