@@ -46,7 +46,7 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: Loop.allCases, [false, true])
+	@Test(arguments: Loop.allCases.filter { $0 != .nookOpensRoomAgainBesideHall }, [false, true])
 	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenLevelOfSomeRoundLeavesOutValueThatTheLoopMakes(loop: Loop, reversed: Bool) async {
 		let app = loop.app()
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -57,6 +57,13 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// A level of this loop leaves the lamp out too, but in this app no type reads one there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenLevelThatLeavesItOutLeadsToNoReader(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.nookOpensRoomAgainBesideHall.app(), reversed: reversed)
 	}
 
 	/// What the error advises, and for a shelf that reads the lamp only if available what the next error does: that it requires one.
@@ -273,7 +280,7 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			case .capIsBeneathSendableDen:
 				declaresBetween("`House` instantiates `room: Instantiator<Room>`", "CapFill", "Room", "`HatFill`’s `vent: any Vent`", "ventSendableBuilder")
 			case .nookOpensRoomAgainBesideHall:
-				declaresBetween("`Room` instantiates `hat: ErasedInstantiator<(), any Hat>`", "Room", "Room", "`HatFill`’s `vent: any Vent`", "ventSendableBuilder")
+				preconditionFailure("Every round gets its lamp.")
 			}
 		}
 
