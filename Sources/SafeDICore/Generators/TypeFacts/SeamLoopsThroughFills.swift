@@ -1986,12 +1986,17 @@ struct SeamLoopsThroughFills {
 	/// The parts `comingBackTo` with the last ones of the loop that lead back to them by a step without one of `stepsWithLevel`, and
 	/// the loop, or `nil` where no such step comes back.
 	private mutating func wayRound(to comingBackTo: Set<Int>, stepsWithLevel: Set<SeamLevelsOfSteps.Step>, steps: inout Int) -> (way: WayRound, loop: Int32)? {
+		// What isn’t on a loop with the type is on no way round to it.
+		let loopByPart = findLoopsOfTypes().loopByPart
+		guard let loop = comingBackTo.min().flatMap({ loopByPart[$0] }) else { return nil }
+		// One call of a library type can stand for several types that hold it, some of them on no way round.
+		let isOnLoop = { [partsByType] (type: TypeDescription) in partsByType[type]?.first.map { loopByPart[$0] == loop } ?? true }
 		// The last parts of the ways round.
 		var comingBack = [Int]()
 		for part in comingBackTo.sorted() {
 			for source in partsAbove[part] {
 				steps += 1
-				if comesBackWithoutLevel(from: source, to: part, stepsWithLevel: stepsWithLevel) {
+				if comesBackWithoutLevel(from: source, to: part, stepsWithLevel: stepsWithLevel, forTypesWhere: isOnLoop) {
 					comingBack.append(source)
 				}
 			}
@@ -2004,9 +2009,6 @@ struct SeamLoopsThroughFills {
 		} else {
 			Set<String>()
 		}
-		// What isn’t on a loop with the type is on no way round to it.
-		let loopByPart = findLoopsOfTypes().loopByPart
-		guard let loop = comingBackTo.min().flatMap({ loopByPart[$0] }) else { return nil }
 		let way = WayRound(comingBackTo: comingBackTo, comingBack: comingBack.filter { loopByPart[$0] == loop }, labelsHanded: labelsHanded)
 		guard !way.comingBack.isEmpty else { return nil }
 		return (way, loop)
@@ -2256,10 +2258,12 @@ struct SeamLoopsThroughFills {
 	}
 
 	/// Whether the step from `source` to `target` hands on the level that `source` was handed, having none of `stepsWithLevel`. A
-	/// step to what fills a place is taken by the call whose place it is.
-	private func comesBackWithoutLevel(from source: Int, to target: Int, stepsWithLevel: Set<SeamLevelsOfSteps.Step>) -> Bool {
+	/// step to what fills a place is taken by the call whose place it is. Several types can take one step, as one part stands for
+	/// the calls of all types that hold a library type, and one fill can serve several calls. Those that `isCounted` names count:
+	/// a type outside a loop is on no way round it.
+	private func comesBackWithoutLevel(from source: Int, to target: Int, stepsWithLevel: Set<SeamLevelsOfSteps.Step>, forTypesWhere isCounted: (TypeDescription) -> Bool = { _ in true }) -> Bool {
 		func lacksLevel(from source: Int, to target: Int) -> Bool {
-			levelsByStep[NumberPair(source, target)]?.isSubset(of: stepsWithLevel) == false
+			levelsByStep[NumberPair(source, target)]?.contains { isCounted($0.type) && !stepsWithLevel.contains($0) } == true
 		}
 		return lacksLevel(from: source, to: target) || parts[source].isPlace && partsAbove[source].contains { lacksLevel(from: $0, to: source) }
 	}
