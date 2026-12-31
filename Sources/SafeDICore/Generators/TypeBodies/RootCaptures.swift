@@ -175,7 +175,11 @@ struct RootCaptures {
 					// What a mock's `@Sendable` function declares and nothing provides is `nil` there, whatever the mock takes.
 					guard !module.values[Int(called.rows[row].value)].isUnprovidedInSendableFunction, reads.isHandedToParameter(call.answers[row], in: reads.function(ofBody: Int32(state.body))), let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
-					let isForwarded = if case .forwarded = call.answers[row] { true } else { false }
+					let isForwarded = if case .forwarded = call.answers[row] {
+						true
+					} else {
+						false
+					}
 					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations.first, isForwarded: isForwarded)
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
 					let isParameter = if case .field = call.answers[row] {
