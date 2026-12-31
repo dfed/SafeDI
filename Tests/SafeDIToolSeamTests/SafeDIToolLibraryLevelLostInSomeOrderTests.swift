@@ -222,6 +222,47 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		}
 	}
 
+	/// `Attic` makes a `lock` and `Study` doesn’t. `Den` builds `House` in a `@Sendable` function alone, so no second builder leads to
+	/// the place, and each round’s `Shade` gets the lock of the nearest attic above it, or else the root’s.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsShadeTheNearestLock_whenOnlyOneRoomBehindTheOneBuilderOfTheHouseMakesOne() async throws {
+		func type(_ name: String, _ properties: [String], isLibraryType: Bool = false, isRoot: Bool = false, fulfilling place: String? = nil) -> String {
+			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: place, fulfilling: place.map { "(any \($0))" }, properties)
+		}
+		try await compareWithOneModule(LibraryOwnTreeApp(
+			name: "one builder of the house",
+			text: """
+			// module: Kit package: shop
+			public protocol Light: AnyObject, Sendable {}
+			\(type("Lock", []))
+			\(type("Shelf", ["@Instantiated let light: any Light"]))
+			\(type("Study", ["@Instantiated let shelfBuilder: Instantiator<Shelf>"]))
+			\(type("Attic", ["@Instantiated let shelfBuilder: Instantiator<Shelf>", "@Instantiated let lock: Lock"]))
+			\(type("House", ["@Instantiated let attic: LazilyInstantiated<Attic>", "@Instantiated let studyBuilder: Instantiator<Study>"], isLibraryType: true))
+			// module: Dens package: shop
+			import Kit
+			\(type("Den", ["@Instantiated let houseBuilder: SendableInstantiator<House>"], isLibraryType: true))
+			// module: Feature package: shop
+			import Dens
+			import Kit
+			public protocol Shading: AnyObject, Sendable {}
+			\(type("Lamp", ["@Instantiated let denBuilder: Instantiator<Den>", "@Instantiated let shade: any Shading"], fulfilling: "Light"))
+			\(type("Shop", ["@Instantiated let denBuilder: Instantiator<Den>"], isLibraryType: true))
+			// module: App package: shop
+			import Dens
+			import Feature
+			import Kit
+			\(type("Shade", ["@Received let lock: Lock"], fulfilling: "Shading"))
+			\(type("Root", ["@Instantiated let shopBuilder: Instantiator<Shop>", "@Instantiated let lock: Lock"], isRoot: true))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		), reversed: false)
+	}
+
 	/// `Streets` fills the place itself, so nothing is handed up.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

@@ -1937,7 +1937,8 @@ struct SeamLoopsThroughFills {
 		}
 		var fillKeysByStep = [SeamLevelsOfSteps.Step: Set<String>]()
 		for place in filledPlaces {
-			let labelsHanded = place.hole.labelsHandedOnEveryWay
+			// A place that both builders of its library type lead to is handed on only what each of its ways hands it.
+			let labelsHanded = place.hole.waysFromOtherRoot.isEmpty ? Set(place.hole.fields.map(\.property.label)) : place.hole.labelsHandedOnEveryWay
 			labelsHandedByPlace[place.step.second] = labelsHandedByPlace[place.step.second]?.intersection(labelsHanded) ?? labelsHanded
 			steps += labelsHanded.count
 			for calling in callingProperties[place.call, default: []] {
