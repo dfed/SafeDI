@@ -73,14 +73,23 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 				\(fixtures["Feature2"]!.compilerPath(of: "Feature2.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Feature2", of: modules)):2: note: `Den` declares `lamp: Lamp` here.
 				"""
 			case .ringWithinRing, .ringsOpenedAtTwoFeatures, .ringWithPlacePassedUp, .featureOpeningItself, .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound, .ringOpenedInModuleBetween, .ringOpenedAtFiveFeatures, .ringOfNineWithinRingOnWayRound, .ringTwoLevelsDown, .homeWithTabs:
-				"""
-				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "@Received public let lamp: Lamp", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp`, which SafeDI hands the builder for `\(type)`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only as `lamp: Lamp?`, since `\(type)`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `\(type)`, or receive it on `Pane` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
-				\(fixtures[moduleName]!.compilerPath(of: "\(moduleName).swift")):\(Self.line(of: "public let lamp: Lamp?", in: moduleName, of: modules)):2: note: `\(type)` receives `lamp: Lamp?` here.
-				"""
+				Self.lampOnlyIfAvailable(onTypeWithWindow: type, receivedBy: (type, moduleName), in: modules, fixtures: fixtures)
+			case .ringInTreeOfCalledFeature, .ringsInTreeOfCalledFeature:
+				// The first one that `Den` declares.
+				Self.lampOnlyIfAvailable(onTypeWithWindow: type, receivedBy: (appRefusedBefore == .ringsInTreeOfCalledFeature && reversed ? "Study3" : "Study1", "Feature1"), in: modules, fixtures: fixtures)
 			}
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// - Returns: The error for a `Pane` that requires the lamp that `receiver`, whose tree the type with the window stands in, receives only
+	/// if available.
+	private static func lampOnlyIfAvailable(onTypeWithWindow type: String, receivedBy receiver: (type: String, moduleName: String), in modules: [ModuleFixture], fixtures: [String: FixturePaths]) -> String {
+		"""
+		\(fixtures["App"]!.compilerPath(of: "App.swift")):\(line(of: "@Received public let lamp: Lamp", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp`, which SafeDI hands the builder for `\(type)`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only as `lamp: Lamp?`, since `\(type)`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `\(receiver.type)`, or receive it on `Pane` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
+		\(fixtures[receiver.moduleName]!.compilerPath(of: "\(receiver.moduleName).swift")):\(line(of: "public let lamp: Lamp?", ofType: receiver.type, in: receiver.moduleName, of: modules)):2: note: `\(receiver.type)` receives `lamp: Lamp?` here.
+		"""
 	}
 
 	/// `Attic` stands on a ring that comes back to `Study`, and makes a `lamp` in every round. SafeDI 2.4.6 refused the app for the
@@ -216,6 +225,45 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			oneModule: app.oneModule(reversed: reversed),
 			probe: "false",
 			splitProbe: "(\(hall)).window is Pane",
+			filesToDelete: &files,
+		)
+	}
+
+	/// Each `Study` stands on a ring of its own with the feature whose tree opens it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypes_whenLoopIsInTreeOfCalledFeature() async {
+		var steps = [Int]()
+		for studyCount in [4, 8, 16] {
+			let work = GenerationWorkTotals()
+			let modules = Self.app(named: "loop-in-tree-of-called-feature-\(studyCount)", of: Self.ringInTreeOfCalledFeature(studyCount: studyCount)).modules(reversed: false)
+			await GenerationWork.$observer.withValue(work.observer) {
+				await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+					Self.lampOnlyIfAvailable(onTypeWithWindow: "Attic", receivedBy: ("Study1", "Feature1"), in: modules, fixtures: fixtures)
+				}) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				}
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [312, 516, 924])
+		// Twice the types take no more than twice the steps.
+		#expect(steps[2] - steps[1] <= 2 * (steps[1] - steps[0]))
+	}
+
+	/// SafeDI 2.4.6 refused these apps for the lamp too, which comes from above the ring and is the same in every round.
+	@Test(arguments: [1, 2], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceInEveryRound_whenPaneTakesLampOfLoopRefusedBeforeAsHandedOn(studyCount: Int, reversed: Bool) async throws {
+		let app = Self.app(named: "loop-in-tree-of-called-feature", of: Self.ringInTreeOfCalledFeature(studyCount: studyCount, paneReadsLampIfAvailable: true))
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
 			filesToDelete: &files,
 		)
 	}
@@ -529,11 +577,17 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		/// A home feature opens each of three tabs, and each of them opens the home again. The library that joins them opens the tabs
 		/// and not the home.
 		case homeWithTabs
+		/// The second feature sees the first, so its own tree opens it, and comes back to itself through its place. The third one, which
+		/// fills the second’s other place, sees both. That place is a `Sendable` builder, which each round hands on as it is.
+		case ringInTreeOfCalledFeature
+		/// Three such features, each on a ring of its own with the second one.
+		case ringsInTreeOfCalledFeature
 
 		var featureWithWindow: (type: String, moduleName: String) {
 			switch self {
 			case .readerBesideRing: ("Attic", "Feature1")
 			case .ringWithinRing: ("Attic", "Feature3")
+			case .ringInTreeOfCalledFeature, .ringsInTreeOfCalledFeature: ("Attic", "Feature3")
 			case .ringsOpenedAtTwoFeatures: ("Loft", "Feature4")
 			case .ringWithPlacePassedUp, .featureOpeningItself: ("Study", "Feature3")
 			case .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound, .ringOpenedInModuleBetween: ("Den", "Feature2")
@@ -607,6 +661,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			case .ringOfNineWithinRingOnWayRound: SafeDIToolLibraryLoopRefusedBeforeTests.modulesOfManyFeatures(eachOpening: (2...11).map { [$0] } + [[1, 2, 3]], openedAt: [1], featuresWithWindow: [6])
 			case .ringTwoLevelsDown: SafeDIToolLibraryLoopRefusedBeforeTests.modulesOfManyFeatures(eachOpening: (2...8).map { [$0] } + [[1, 2, 3]], openedAt: [1], featuresWithWindow: [4], featureMakingLamp: 2)
 			case .homeWithTabs: ManyFeatures.homeWithTabs.modules(tabCount: 3)
+			case .ringInTreeOfCalledFeature: SafeDIToolLibraryLoopRefusedBeforeTests.ringInTreeOfCalledFeature()
+			case .ringsInTreeOfCalledFeature: SafeDIToolLibraryLoopRefusedBeforeTests.ringInTreeOfCalledFeature(studyCount: 3)
 			}
 		}
 
@@ -666,6 +722,22 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			porch: "@Instantiated public let gate: Entry",
 			paneReadsLampIfAvailable: true,
 			paneReadsLamp: paneReadsLamp,
+		)
+	}
+
+	/// `Den` opens `studyCount` types like `Study1` and an `Attic`, and each of them, which receives the lamp, opens a `Den` again. The
+	/// module of `Den` sees all but the `Attic`, whose own module sees them all and holds a window.
+	private static func ringInTreeOfCalledFeature(studyCount: Int = 1, paneReadsLampIfAvailable: Bool = false) -> [Module] {
+		let studies = (1...studyCount).map { (name: "Study\($0)", protocolName: "Stair\($0)", label: "inside\($0)") }
+		return appModules(
+			joining: [
+				("Feature1", ["Base"], studies.map { feature($0.name, $0.protocolName, [lampIfAvailable, opening("Den", "ahead", "ErasedInstantiator<(), any Way>")]) }),
+				("Feature2", ["Base", "Feature1"], [feature("Den", "Way", studies.map { opening($0.name, $0.label, "SendableErasedInstantiator<(), any \($0.protocolName)>") } + [opening("Attic", "down", "SendableErasedInstantiator<(), any Gate>")])]),
+				("Feature3", ["Base", "Feature1", "Feature2"], [feature("Attic", "Gate", [window, opening("Den", "back", "ErasedInstantiator<(), any Way>")])]),
+			],
+			declarationsOfBase: studies.map { "public protocol \($0.protocolName): Sendable {}" },
+			porch: opening("Study1", "gate", "ErasedInstantiator<(), any Stair1>"),
+			paneReadsLampIfAvailable: paneReadsLampIfAvailable,
 		)
 	}
 
@@ -820,10 +892,12 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		"""
 	}
 
-	/// The number of the first line of `moduleName`’s file that holds `declaration`.
-	private static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
+	/// The number of the first line of `moduleName`’s file, or of `type` in it, that holds `declaration`.
+	private static func line(of declaration: String, ofType type: String = "", in moduleName: String, of modules: [ModuleFixture]) -> Int {
 		let content = modules.first { $0.name == moduleName }!.swiftFileContentByFilePath["\(moduleName).swift"]!
-		return content.split(separator: "\n", omittingEmptySubsequences: false).firstIndex { $0.contains(declaration) }! + 1
+		let lines = content.split(separator: "\n", omittingEmptySubsequences: false)
+		let start = type.isEmpty ? 0 : lines.firstIndex { $0.contains("class \(type):") }!
+		return lines[start...].firstIndex { $0.contains(declaration) }! + 1
 	}
 
 	// MARK: Private

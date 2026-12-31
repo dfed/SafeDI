@@ -2338,6 +2338,20 @@ struct TypeBodies: Sendable {
 			guard let madeLevels = waysThroughFills(from: key, in: library).fewestMadeLevels(of: level) else { return nil }
 			return wayThroughFills(from: key, to: level, madeLevels: madeLevels, in: library).map { ($0, madeLevels) }
 		}
+		/// The ways to called libraries' own levels, by the level that each starts at, followed by the keys of the one it leads to. A
+		/// question looks at every fill that goes on with the level, so asking it for each call would take the calls times the fills.
+		var waysToLevelsOfCalledLibraries = [TypeBody.Level: [TypeBody.LevelStep]?]()
+		func wayToLevelOfCalledLibrary(from key: SeamSignature.ScopeEnum.Key, to level: TypeBody.Level, in library: TypeBody.Library) -> [TypeBody.LevelStep]? {
+			let question = TypeBody.Level(keys: [key] + level.keys)
+			lookUps += 1
+			if let way = waysToLevelsOfCalledLibraries[question] {
+				return way
+			} else {
+				let way = wayThroughFills(from: key, to: TypeBody.Level(keys: level.keys), in: library)
+				waysToLevelsOfCalledLibraries.updateValue(way, forKey: question)
+				return way
+			}
+		}
 		/// How the body `body` of a public mock's tree, the root's own or one that enters the loop of its item `item`, reads the
 		/// plain level `level`, which the loop closes on, from what it is handed for its plain places alone: by members that take
 		/// no values, or made around what the item's own member returns. A library's own root reads a level so, too, where no other
@@ -2462,6 +2476,13 @@ struct TypeBodies: Sendable {
 				use = making { levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &$0) }
 				if use == nil {
 					use = making { levelUse(ofSendableMemberFor: item.property.label, returning: level, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, in: $0) }
+					if let member = use, member.levelMadeAroundMember != nil, let library = caller.library.flatMap({ libraries[$0] }), let ownKey = values[Int(member.level)].level?.keys.first,
+					   let way = wayToLevelOfCalledLibrary(from: ownKey, to: level, in: library)
+					{
+						// The levels made around that member’s hold none of the values that the called library’s types bind. Where the type is
+						// handed the called library’s own level, on whichever way to it, that one is read instead, and hands them on.
+						use = TypeBody.LevelUse(level: member.level, way: way, spot: made.spot)
+					}
 				}
 				// Only a function that isn't `@Sendable` can be handed a plain level of the plain builder, in the first round. A
 				// `@Sendable` one gets its plain level from the `Sendable` builder, at its own place, so it reads that.
