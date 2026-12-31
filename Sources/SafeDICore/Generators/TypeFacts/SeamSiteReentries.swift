@@ -41,6 +41,17 @@ struct SeamCycleReentryMemo {
 	/// For each scope, what a place in a call beneath it is told (`SeamAssembledPlaces.declarationsBetween(closedOn:closedOnProperty:cycles:memo:)`).
 	/// Every call on a route through the scope holds this one list, not a copy of its own.
 	fileprivate var declarationsBetween = [SeamCycleReentryScope: [SeamCycleReentryBetween]]()
+	/// The same for each way that the routes take through the types of one loop (`WayThroughGroup`), with the number of the way.
+	fileprivate var declarationsBetweenByWay = [WayThroughGroup: (number: Int, declarationsBetween: [SeamCycleReentryBetween])]()
+
+	/// A way through the members of one cycle group: the way to the member before, `nil` for the group's first member on the
+	/// route, and the member it ends at. Routes that begin alike share their ways, so what lies above a type is read once for all
+	/// of them.
+	fileprivate struct WayThroughGroup: Hashable {
+		let numberOfWayAbove: Int?
+		let declaration: DeclarationID
+	}
+
 	/// The same for each loop through a fill, with the loop, whose identity is its own only while it is held.
 	private var declarationsOnLoops = [SeamLoopsThroughFills.Loop.IdentityOfDeclarations: (loop: SeamLoopsThroughFills.Loop, declarations: DeclarationsOnLoop)]()
 
@@ -938,7 +949,6 @@ extension SeamAssembledPlaces {
 		}
 		let siteSendableDepth = sendableDepthByFrame[sendableDepthByFrame.count - 1]
 
-		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		var reentries = [SeamSignature.Hole.CycleReentryDeclaration]()
 		var labelsOfReentries = Set<String>()
 		/// The numbers of `labelsOfReentries`.
@@ -1031,20 +1041,13 @@ extension SeamAssembledPlaces {
 				})
 			}
 		}
-		for (frame, variant) in frameVariants.enumerated() {
-			guard let cycles = variantCycleParameters, let variant else { continue }
-			let declaration = world.declaration(of: variant)
-			let group = cycles.cycleGroups[Int(declaration)]
-			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
-			membersAboveByGroup[group, default: []].append(declaration)
-			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
-			append(declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo), closedOn: declaration, atFrame: frame, isThroughFill: false, tellsOfSomeWays: false)
+		let frames = frameVariants.map { $0.map(world.declaration) }
+		for closing in declarationsBetween(closedOnEachOf: frames, memo: &memo) {
+			append(closing.declarationsBetween, closedOn: closing.declaration, atFrame: closing.frame, isThroughFill: false, tellsOfSomeWays: false)
 		}
 		if let siteProperty {
 			let owner = world.graph.nodes[Int(world.declaration(of: hole.level.variant))].scope.instantiable
 			let holeType = SeamSignature.Hole.holeType(of: siteProperty, declaredBy: owner.dependencies.first { $0.property == siteProperty })
-			let frames = frameVariants.map { $0.map(world.declaration) }
 			let declarationsBeneath = declarationsBuilt(along: walk.route) + [Self.target(of: hole.level, in: world)]
 			// A place that is `Sendable` itself can be read from a `Sendable` level outside every `@Sendable` function.
 			let isReadFromSendableLevel = siteSendableDepth > 0 || memo.levelsOfSteps?.hasSendableLevelsAlone(owner.concreteInstantiable, leadingTo: holeType) == true
@@ -1215,26 +1218,15 @@ extension SeamAssembledPlaces {
 			}
 		}
 		frameVariants.append(lastVariant)
-		var membersAboveByGroup = [Int32: [DeclarationID]]()
-		var scopes = [ScopeClosedOnAlongRoute]()
-		for (frame, variant) in frameVariants.enumerated() {
-			guard let cycles = variantCycleParameters, let variant else { continue }
-			let declaration = world.declaration(of: variant)
-			let group = cycles.cycleGroups[Int(declaration)]
-			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
-			membersAboveByGroup[group, default: []].append(declaration)
-			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
-			let declarationsBetween = declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
-			guard !declarationsBetween.isEmpty else { continue }
-			scopes.append(ScopeClosedOnAlongRoute(
-				frame: frame,
-				builtType: world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable,
-				declaringDeclaration: route[frame - 1].declaringDeclaration,
-				declarationsBetween: declarationsBetween,
-			))
-		}
 		let frames = frameVariants.map { $0.map(world.declaration) }
+		var scopes = declarationsBetween(closedOnEachOf: frames, memo: &memo).map { closing in
+			ScopeClosedOnAlongRoute(
+				frame: closing.frame,
+				builtType: world.graph.nodes[Int(closing.declaration)].scope.instantiable.concreteInstantiable,
+				declaringDeclaration: route[closing.frame - 1].declaringDeclaration,
+				declarationsBetween: closing.declarationsBetween,
+			)
+		}
 		for handing in SeamLoopsThroughFills.Handing.allCases {
 			for loop in memo.loopsThroughFills(handing: handing, along: frames, leavingThrough: declarationsBuilt(along: route) + [nil], toPlacesOf: placesHandedOn.map(\.holeType), in: world) {
 				scopes.append(ScopeClosedOnAlongRoute(
@@ -1258,6 +1250,58 @@ extension SeamAssembledPlaces {
 			))
 		}
 		return scopes
+	}
+
+	/// For each scope of a route beneath its root whose function a call beneath closes a cycle on, the declarations between the
+	/// two, the outermost scope first; a scope for which there are none is left out. `frames` holds the declaration of each scope
+	/// of the route, `nil` for one that builds nothing of the seam's.
+	private func declarationsBetween(closedOnEachOf frames: [DeclarationID?], memo: inout SeamCycleReentryMemo) -> [(frame: Int, declaration: DeclarationID, declarationsBetween: [SeamCycleReentryBetween])] {
+		guard let cycles = variantCycleParameters else { return [] }
+		let world = drafts.world
+		var wayByGroup = [Int32: (number: Int, members: [DeclarationID])]()
+		var closings = [(frame: Int, declaration: DeclarationID, declarationsBetween: [SeamCycleReentryBetween])]()
+		for (frame, declaration) in frames.enumerated() {
+			guard let declaration else { continue }
+			let group = cycles.cycleGroups[Int(declaration)]
+			guard group >= 0 else { continue }
+			let way = SeamCycleReentryMemo.WayThroughGroup(numberOfWayAbove: wayByGroup[group]?.number, declaration: declaration)
+			let number: Int
+			let found: [SeamCycleReentryBetween]
+			if let known = memo.declarationsBetweenByWay[way] {
+				(number, found) = known
+			} else {
+				number = memo.declarationsBetweenByWay.count
+				let membersAbove = wayByGroup[group]?.members ?? []
+				found = if frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property, !everyWayRound(to: declaration, passesOneOf: membersAbove, cycles: cycles, memo: memo) {
+					declarationsBetween(
+						closedOn: SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: membersAbove, in: world)),
+						closedOnProperty: closedOnProperty,
+						cycles: cycles,
+						memo: &memo,
+					)
+				} else {
+					[]
+				}
+				memo.declarationsBetweenByWay[way] = (number, found)
+			}
+			wayByGroup[group, default: (number, [])].number = number
+			wayByGroup[group, default: (number, [])].members.append(declaration)
+			if !found.isEmpty {
+				closings.append((frame, declaration, found))
+			}
+		}
+		return closings
+	}
+
+	/// Whether every way from `declaration` round to itself is known to pass one of `membersAbove`, the members of its group above
+	/// it, and its place keeps that member: then no call beneath closes a cycle on it
+	/// (`findDeclarationsBetween(closedOn:closedOnProperty:cycles:memo:)`). The nearest member is looked at first, which in a ring
+	/// is on every way round.
+	private func everyWayRound(to declaration: DeclarationID, passesOneOf membersAbove: [DeclarationID], cycles: TypeFactsVariantCycleParameters, memo: SeamCycleReentryMemo) -> Bool {
+		guard let membersOnEachWayRound = memo.membersOnEachWayRound[declaration] else { return false }
+		return membersAbove.reversed().contains { member in
+			membersOnEachWayRound.contains(drafts.world.cycle(of: member)) && cycles.closableCycles.containsCycle(of: member, beneath: declaration)
+		}
 	}
 
 	/// The declarations between the function of the scope of `variant`, which a route reaches beneath what `declarationsAbove`
