@@ -70,6 +70,34 @@ struct SafeDIToolLibraryCallHandsValueAnewTests: ~Copyable {
 		)
 	}
 
+	/// `Hall` opens a `Room` and holds one more inside its `door`, whose fill stands between that call and the `Room`. Both only open the
+	/// loop’s first round. In every later one a `Room`’s own `shelf` opens the next `Room`, which hands its shelf its own `lamp`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundItsOwnLamp_whenOnlyCallsFromOutsideTheLoopComeToThePlacePastItsType(reversed: Bool) async throws {
+		let app = Self.roomInsideDoor
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = """
+		{ () -> [Bool] in
+			let hall = Root().house.hall
+			var rooms = [hall.roomBuilder.instantiate(), (hall.door as! Door).room]
+			for _ in 0..<4 {
+				rooms += rooms.suffix(2).map { ($0.shelf as! Shelf).roomBuilder.instantiate() }
+			}
+			return [Set(rooms.map { ObjectIdentifier($0.lamp) }).count == rooms.count] + rooms.map { (($0.shelf as! Shelf).vase as! Vase).lamp === $0.lamp }
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: probe,
+			splitProbe: probe,
+			filesToDelete: &files,
+		)
+	}
+
 	/// `House` can’t fill the `window` of the `Den` that it builds, and passes the place up. Its own code stands between the call and
 	/// `Street`’s `Window`, so the builder that `House` hands on gets no `lamp` of a later `Den`.
 	@Test(arguments: [false, true])
@@ -93,6 +121,21 @@ struct SafeDIToolLibraryCallHandsValueAnewTests: ~Copyable {
 				"""
 				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Porch` declares between where `\(typeEntering)` instantiates `hallBuilder: ErasedInstantiator<(), any HallPage>` and where `Stairs` instantiates it again. Inline, the `Hall` built again receives `Porch`’s `lamp`, but SafeDI can hand the builder for `Window`’s `pane: (any Glazing)?` (`pane` of `glazingOptionalBuilder`) the `lamp` of an earlier level of that cycle. Move `Pane` to module `StreetKit` or a module that `StreetKit` lists among its SafeDI dependencies.
 				\(fixtures["PorchKit"]!.compilerPath(of: "PorchKit.swift")):\(Self.line(of: "public let lamp", in: "PorchKit", of: modules)):2: note: `Porch` declares `lamp: Lamp` here.
+				"""
+			}.joined(separator: "\n")
+		}
+	}
+
+	/// `House` passes the places of the loop up, but only from outside it. That alone would do no harm, yet some call round the loop has no
+	/// level of its own to give, so the `window` behind it would read the `lamp` of an earlier `Den`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenPlaceIsAlsoPassedUpFromOutsideAndSomeCallOfTheLoopHasNoLevelToGive(reversed: Bool) async {
+		await assertThrowsError(in: Self.someCallWithoutLevel, reversed: reversed) { fixtures, modules in
+			[("Attic", "windowBuilder: ErasedInstantiator<(), any Viewing>"), ("Den", "window: any Viewing")].map { opener, window in
+				"""
+				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Den` declares between where `\(opener)` instantiates `\(window)` and where `Den` instantiates it again. Inline, the `Window` built again receives `Den`’s `lamp`, but SafeDI can hand the builder for `Window`’s `pane: any Glazing` (`pane` of `glazingBuilder`) the `lamp` of an earlier level of that cycle. Move `Pane` to module `StreetKit` or a module that `StreetKit` lists among its SafeDI dependencies.
+				\(fixtures["DenKit"]!.compilerPath(of: "DenKit.swift")):\(Self.line(of: "public let lamp", in: "DenKit", of: modules)):2: note: `Den` declares `lamp: Lamp` here.
 				"""
 			}.joined(separator: "\n")
 		}
@@ -148,6 +191,30 @@ struct SafeDIToolLibraryCallHandsValueAnewTests: ~Copyable {
 		])
 	}
 
+	private static var roomInsideDoor: LibraryOwnTreeApp {
+		app(named: "room-inside-door", [
+			"// module: RoomKit package: Town\npublic protocol Entrance: AnyObject, Sendable {}\npublic protocol Shelving: AnyObject, Sendable {}",
+			type("Lamp", holding: []),
+			type("Room", "generateDependencyTree: true", holding: ["@Instantiated public let lamp: Lamp", "@Instantiated public let shelf: any Shelving"]),
+			type("Hall", "generateDependencyTree: true", holding: [
+				"@Instantiated public let lamp: Lamp",
+				"@Instantiated public let door: any Entrance",
+				"@Instantiated public let roomBuilder: SendableInstantiator<Room>",
+			]),
+			"// module: HouseKit package: Town\nimport RoomKit\npublic protocol Displaying: AnyObject, Sendable {}",
+			type("Door", "fulfillingAdditionalTypes: [(any Entrance).self]", conformingTo: "Entrance", holding: ["@Received public let lamp: Lamp", "@Instantiated public let room: Room"]),
+			type("Shelf", "fulfillingAdditionalTypes: [(any Shelving).self]", conformingTo: "Shelving", holding: [
+				"@Received(onlyIfAvailable: true) public let lamp: Lamp?",
+				"@Instantiated public let vase: any Displaying",
+				"@Instantiated public let roomBuilder: SendableInstantiator<Room>",
+			]),
+			type("House", "generateDependencyTree: true", holding: ["@Received(onlyIfAvailable: true) public let lamp: Lamp?", "@Instantiated public let hall: Hall"]),
+			"// module: App package: Town\nimport HouseKit\nimport RoomKit",
+			type("Vase", "fulfillingAdditionalTypes: [(any Displaying).self]", conformingTo: "Displaying", holding: ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]),
+			type("Root", "isRoot: true", holding: ["@Instantiated public let house: House"]),
+		])
+	}
+
 	private static var placePassedUp: LibraryOwnTreeApp {
 		app(named: "place-passed-up-on-the-way-back", [
 			"// module: Kit package: Town\npublic protocol DenPage: AnyObject, Sendable {}\npublic protocol AtticPage: AnyObject, Sendable {}\npublic protocol Viewing: AnyObject, Sendable {}",
@@ -190,6 +257,33 @@ struct SafeDIToolLibraryCallHandsValueAnewTests: ~Copyable {
 			type("House", holding: ["@Instantiated(fulfilledByType: \"Hall\") public let hallBuilder: ErasedInstantiator<(), any HallPage>"]),
 			type("Street", "generateDependencyTree: true", holding: ["@Instantiated public let house: House"]),
 			"// module: App package: Town\nimport HallKit\nimport Kit\nimport PorchKit\nimport StairsKit\nimport StreetKit",
+			type("Pane", "fulfillingAdditionalTypes: [(any Glazing).self]", conformingTo: "Glazing", holding: ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]),
+			type("Root", "isRoot: true", holding: ["@Instantiated public let street: Street"]),
+		])
+	}
+
+	private static var someCallWithoutLevel: LibraryOwnTreeApp {
+		app(named: "some-call-without-level-to-give", [
+			"// module: Kit package: Town\npublic protocol AtticPage: AnyObject, Sendable {}\npublic protocol DenPage: AnyObject, Sendable {}\npublic protocol Viewing: AnyObject, Sendable {}",
+			type("Lamp", holding: []),
+			"// module: DenKit package: Town\nimport Kit",
+			type("Den", "generateDependencyTree: true, fulfillingAdditionalTypes: [(any DenPage).self]", conformingTo: "DenPage", holding: [
+				"@Instantiated(fulfilledByType: \"Attic\") public let atticBuilder: ErasedInstantiator<(), any AtticPage>",
+				"@Instantiated public let window: any Viewing",
+				"@Instantiated public let lamp: Lamp",
+			]),
+			"// module: AtticKit package: Town\nimport Kit",
+			type("Attic", "generateDependencyTree: true, fulfillingAdditionalTypes: [(any AtticPage).self]", conformingTo: "AtticPage", holding: [
+				"@Instantiated(fulfilledByType: \"Den\") public let denBuilder: ErasedInstantiator<(), any DenPage>",
+				"@Instantiated(fulfilledByType: \"Window\") public let windowBuilder: ErasedInstantiator<(), any Viewing>",
+				"@Instantiated public let lamp: Lamp",
+			]),
+			"// module: HouseKit package: Town\nimport AtticKit\nimport DenKit\nimport Kit",
+			type("House", "generateDependencyTree: true", holding: ["@Instantiated(fulfilledByType: \"Attic\") public let atticBuilder: ErasedInstantiator<(), any AtticPage>"]),
+			"// module: StreetKit package: Town\nimport AtticKit\nimport DenKit\nimport HouseKit\nimport Kit\npublic protocol Glazing: AnyObject, Sendable {}",
+			type("Window", "fulfillingAdditionalTypes: [(any Viewing).self]", conformingTo: "Viewing", holding: ["@Instantiated(fulfilledByType: \"Den\") public let denBuilder: ErasedInstantiator<(), any DenPage>", "@Instantiated public let pane: any Glazing"]),
+			type("Street", "generateDependencyTree: true", holding: ["@Instantiated public let house: House"]),
+			"// module: App package: Town\nimport AtticKit\nimport DenKit\nimport HouseKit\nimport Kit\nimport StreetKit",
 			type("Pane", "fulfillingAdditionalTypes: [(any Glazing).self]", conformingTo: "Glazing", holding: ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]),
 			type("Root", "isRoot: true", holding: ["@Instantiated public let street: Street"]),
 		])
