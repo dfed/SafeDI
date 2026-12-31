@@ -48,7 +48,7 @@ import Foundation
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerListOpenedAgainDraw {
 	/// "Similar" in ASCII.
-	static let randomSeedMask: UInt64 = 0x5369_6D69_6C61_72
+	static let randomSeedMask: UInt64 = 0x53696D696C6172
 
 	/// How a type opens the `ProductList`.
 	enum Opening: String, CaseIterable {
