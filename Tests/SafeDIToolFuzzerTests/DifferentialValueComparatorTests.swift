@@ -47,6 +47,50 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		}
 	}
 
+	// MARK: Builders left unopened
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_countsBuilderItCannotCall_whenNoSampleOfItsForwardedValueExists() async throws {
+		// The two paths build other names behind `namedBuilder`, which the comparator can't see: it has no `Character` to
+		// call it with. The count says so, while `plainBuilder` is called and compared.
+		func path(forwarding name: String) -> DifferentialValuePath {
+			DifferentialValuePath(fixtureFiles: ["Graph.swift": """
+			import SafeDI
+			public final class Named: Instantiable {
+			    public typealias ForwardedProperties = Character
+			    public init(name: Character) { self.name = name }
+			    public let name: Character
+			}
+			public final class Plain: Instantiable {
+			    public init() {}
+			}
+			public final class Pair: Instantiable {
+			    public init(namedBuilder: Instantiator<Named>, plainBuilder: Instantiator<Plain>) {
+			        self.namedBuilder = namedBuilder
+			        self.plainBuilder = plainBuilder
+			    }
+			    public let namedBuilder: Instantiator<Named>
+			    public let plainBuilder: Instantiator<Plain>
+			}
+			extension Pair {
+			    static func make() -> Pair {
+			        Pair(namedBuilder: Instantiator { Named(name: \(name)) }, plainBuilder: Instantiator { Plain() })
+			    }
+			}
+			"""])
+		}
+
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: path(forwarding: "$0"),
+			knownRight: path(forwarding: "{ _ in \"x\" }($0)"),
+			probes: [DifferentialValueProbe("Pair.make()")],
+			filesToDelete: &filesToDelete,
+		))
+
+		#expect(comparison.unopenedBuilderCount == 1)
+	}
+
 	// MARK: Rejections
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
