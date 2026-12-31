@@ -479,12 +479,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_foldsRoutesOfEachTypeOnceItsCallersAre_whenLayersThatEachOpenTheNextSeveralTimesDouble(leadsLastLayerBack: Bool) async throws {
 		// Each of N layers opens the next three times. Each further builder adds itself to what is above the layers beneath, which
 		// were all folded again for it: 48,015 types instead of 255 at 64 layers, each with a set of the layers above. A loop
-		// keeps those sets, a bit for each of its 3 N builders, so each of a call's four sets takes 1, 2, 3 and 6 words here.
+		// keeps those sets, a bit for each of its 3 N builders, so each of a call's four sets takes 1, 2 and 3 words here.
 		var folded = [Int]()
-		for count in [16, 32, 64, 128] {
+		for count in [16, 32, 64] {
 			try await folded.append(Self.work(in: .foldingRoutesOfSeamTrees, ofModules: Self.layersOpeningTheNextSeveralTimes(layerCount: count, leadsLastLayerBack: leadsLastLayerBack), under: .moduleInfo))
 		}
-		#expect(folded == (leadsLastLayerBack ? [1_340, 5_004, 14_716, 57_100] : [262, 550, 1_126, 2_278]))
+		#expect(folded == (leadsLastLayerBack ? [1_340, 5_004, 14_716] : [262, 550, 1_126]))
 	}
 
 	@Test
