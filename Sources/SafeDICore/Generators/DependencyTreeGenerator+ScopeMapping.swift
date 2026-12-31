@@ -103,19 +103,32 @@ extension DependencyTreeGenerator {
 		// The types reached whose instantiated types are not yet recorded. A worklist rather than recursion,
 		// since a chain of types can be as long as the module has types.
 		var typeDescriptionsToVisit = Array(roots)
+		var fulfillersToldApart = FulfillersToldApart()
 		while let reachableTypeDescription = typeDescriptionsToVisit.popLast() {
+			defer {
+				if typeDescriptionsToVisit.isEmpty {
+					typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart.fulfillersOfPlacesNotRead())
+				}
+			}
 			guard reachableTypeDescriptions.insert(reachableTypeDescription).inserted else {
 				// We've visited this tree already. Ignore.
 				continue
 			}
+			typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart.fulfillers(ofPlaceSpelling: reachableTypeDescription))
 			guard let instantiable = typeDescriptionToFulfillingInstantiableMap[reachableTypeDescription] else {
 				// We can't find an instantiable for this type.
 				// This is bad, but we'll handle this error in `validateReachableTypeDescriptions()`.
+				fulfillersToldApart.recordNameReachedOfNoTypeRead(reachableTypeDescription)
 				continue
 			}
-			for dependency in instantiable.dependencies where dependency.isInstantiated && instantiates(dependency) {
-				typeDescriptionsToVisit.append(dependency.asInstantiatedType)
+			for dependency in instantiable.dependencies where dependency.isInstantiated {
+				if instantiates(dependency) {
+					typeDescriptionsToVisit.append(dependency.asInstantiatedType)
+				} else {
+					typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart.fulfillers(ofPlaceLeftEmptySpelling: dependency.asInstantiatedType))
+				}
 			}
+			typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart.fulfillers(ofModuleDeclaring: instantiable, namesReached: reachableTypeDescriptions))
 		}
 		return reachableTypeDescriptions
 	}

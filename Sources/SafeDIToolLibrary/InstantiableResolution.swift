@@ -391,7 +391,19 @@ func distinguishingTypesUnnameable(
 	}
 	guard !distinguishedClaimsByType.isEmpty else { return normalizedInstantiables }
 
-	return normalizedInstantiables.enumerated().map { index, instantiable in
+	// What each module fulfills a name with that another module’s library type can have a place for.
+	var fulfillersByModuleName = [String: [TypeDescription: TypeDescription]]()
+	for (name, distinguishedClaims) in distinguishedClaimsByType {
+		for claim in distinguishedClaims.values where claim.viewerCanWriteName {
+			fulfillersByModuleName[claim.moduleName, default: [:]][name] = claim.type
+		}
+	}
+
+	return normalizedInstantiables.enumerated().map { index, unmarkedInstantiable in
+		var instantiable = unmarkedInstantiable
+		if instantiable.generatesDependencyTree || instantiable.generateMock == .public {
+			instantiable.fulfillersToldApart = instantiable.moduleName.flatMap { fulfillersByModuleName[$0] }
+		}
 		let mentions = instantiable.moduleName.flatMap { mentionsByModuleName[$0] } ?? Mentions()
 		// A `mockOnly` declaration names the production declaration it provides a mock for, as any other mention does.
 		let ownReplacements: [TypeDescription: TypeDescription] = instantiable.mockOnly

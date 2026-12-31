@@ -569,6 +569,19 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		set { updateRarelySetFields { $0.declaredName = newValue } }
 	}
 
+	/// For a type whose own module’s run generates its tree or public mock, the names that a type of that module fulfills and a
+	/// type of another module too, each with the name that this run tells the module’s own type apart by
+	/// (`distinguishingTypesUnnameable(from:among:plainTypeDeclarations:modulesRead:)`): two libraries that each fill the same
+	/// place of a third. The place spells the bare name, which leads to none of them, so what its caller’s tree reaches is read
+	/// from here (`FulfillersToldApart`). `nil` where there are none. Never recorded in a file, as `declaredName` isn’t.
+	public var fulfillersToldApart: [TypeDescription: TypeDescription]? {
+		get { rarelySetFields?.fields.fulfillersToldApart }
+		set {
+			guard newValue != fulfillersToldApart else { return }
+			updateRarelySetFields { $0.fulfillersToldApart = newValue }
+		}
+	}
+
 	/// The path to the source file that declared this Instantiable, as the build system supplied it.
 	/// `scan` rewrites it to a project-relative form so cached module info matches manifest entries;
 	/// `declarationLocation.filePath` keeps the path exactly as parsed for diagnostics.
@@ -680,6 +693,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var mockDeclarationModuleName: String?
 		var mockDeclarationPackageName: String?
 		var declaredName: TypeDescription?
+		var fulfillersToldApart: [TypeDescription: TypeDescription]?
 		var typeAliasAttributes: String?
 	}
 

@@ -2581,13 +2581,23 @@ extension DependencyTreeGenerator {
 	static func typesReachable(fromRoots roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
 		var reachableTypeDescriptions = Set<TypeDescription>()
 		var typeDescriptionsToVisit = Array(roots)
+		var fulfillersToldApart = FulfillersToldApart()
 		while let reachableTypeDescription = typeDescriptionsToVisit.popLast() {
-			guard reachableTypeDescriptions.insert(reachableTypeDescription).inserted,
-			      let instantiable = instantiables[reachableTypeDescription]
-			else { continue }
+			defer {
+				if typeDescriptionsToVisit.isEmpty {
+					typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart.fulfillersOfPlacesNotRead())
+				}
+			}
+			guard reachableTypeDescriptions.insert(reachableTypeDescription).inserted else { continue }
+			typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart.fulfillers(ofPlaceSpelling: reachableTypeDescription))
+			guard let instantiable = instantiables[reachableTypeDescription] else {
+				fulfillersToldApart.recordNameReachedOfNoTypeRead(reachableTypeDescription)
+				continue
+			}
 			for dependency in instantiable.dependencies where dependency.isInstantiated {
 				typeDescriptionsToVisit.append(dependency.asInstantiatedType)
 			}
+			typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart.fulfillers(ofModuleDeclaring: instantiable, namesReached: reachableTypeDescriptions))
 		}
 		return reachableTypeDescriptions
 	}
