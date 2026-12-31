@@ -691,7 +691,7 @@ struct LoopValueWalk {
 	nonisolated(nonsending) private mutating func valuesOfDependencies(in context: Context) async throws -> [Value] {
 		let reads = body(of: context).reads
 		var values = [Value]()
-		for source in sources(in: context.index) {
+		for (dependency, source) in sources(in: context.index).enumerated() {
 			try countSteps()
 			switch source {
 			case let .item(item)?:
@@ -707,7 +707,11 @@ struct LoopValueWalk {
 					try await values.append(value(reads[read].answer, in: context))
 				}
 			case let .forwarded(position)?: values.append(context.forwarded[position])
-			case nil: throw Untold()
+			case nil:
+				// The initializer that a library type offers to other packages leaves out an optional value whose type they can't name.
+				let body = body(of: context)
+				guard body.kind == .libraryCall, body.dependencies[dependency].isOptional else { throw Untold() }
+				values.append(.none)
 			}
 		}
 		return values
@@ -903,24 +907,26 @@ struct LoopValueWalk {
 		let body = body(at: index)
 		guard let root = rootByType[numberByName[index.record][body.type]] else { return nil }
 		let called = self.body(at: root)
+		// The label of an argument that the library's generated initializer takes for a value of its own has a prefix.
+		var positionByLabel = [String: Int]()
 		let labels = called.forwardedLabels.map { name($0, in: root) }
+		for (position, label) in labels.enumerated() {
+			positionByLabel[ReservedName.seamGeneratedOnlyArgumentLabel(of: label)] = position
+		}
+		for (position, label) in labels.enumerated() {
+			positionByLabel[label] = position
+		}
 		let labelsOfCaller = body.forwardedLabels.map { name($0, in: index) }
 		var values = [(position: Int, source: Source)]()
 		for argument in body.arguments {
-			// The label of an argument that the library's generated initializer takes for a value of its own has a prefix.
-			let prefix = ReservedName.builderFunctionNamePrefix
-			let labelOfArgument = name(argument.label, in: index)
-			let isPrefixed = !labels.contains(labelOfArgument) && labelOfArgument.hasPrefix(prefix)
-			let label = isPrefixed ? String(labelOfArgument.dropFirst(prefix.count)) : labelOfArgument
-			let source: Source
+			let label = name(argument.label, in: index)
+			guard let position = positionByLabel[label], !values.contains(where: { $0.position == position }) else { return nil }
 			if let read = argument.read {
-				source = .read(read)
+				values.append((position, .read(read)))
 			} else {
-				guard let position = labelsOfCaller.firstIndex(of: labelOfArgument) ?? labelsOfCaller.firstIndex(of: label) else { return nil }
-				source = .forwarded(position)
+				guard let positionOfCaller = labelsOfCaller.firstIndex(of: label) ?? labelsOfCaller.firstIndex(of: labels[position]) else { return nil }
+				values.append((position, .forwarded(positionOfCaller)))
 			}
-			guard let position = labels.firstIndex(of: label), !values.contains(where: { $0.position == position }) else { return nil }
-			values.append((position, source))
 		}
 		var builders = [(position: Int, item: Int)]()
 		for builder in body.builders {
