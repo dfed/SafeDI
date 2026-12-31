@@ -141,7 +141,7 @@ struct LoopValueWalk {
 	private let familyByKey: [String: Int]
 	/// Whether Swift would reject the app's code for a value that it leaves out, on a way that no value takes too.
 	private let leavesOutRequiredValue: Bool
-	/// Whether the code of a library would hand on other values if its properties had another order (`BodySteps.offersLevelsWithFewerValues`).
+	/// Whether the code of a library would hand on other values if its properties had another order (`BodySteps.choosesLevelsByPropertyOrder`).
 	private let dependsOnPropertyOrder: Bool
 	/// The keys that some type receives. No other property is anyone's nearest value.
 	private let keysReceived: Set<String>
@@ -158,7 +158,7 @@ struct LoopValueWalk {
 	init(records: [BodySteps], typesBuilt: Set<String>) {
 		self.records = records
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
-		dependsOnPropertyOrder = records.contains(where: \.offersLevelsWithFewerValues)
+		dependsOnPropertyOrder = records.contains(where: \.choosesLevelsByPropertyOrder)
 		self.typesBuilt = typesBuilt
 		var rootByType = [String: BodyIndex]()
 		var levelsHeldByCase = [String: [[String]]]()

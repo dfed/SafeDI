@@ -188,9 +188,10 @@ struct BodySteps: Sendable {
 	let roots: [String: Int]
 	/// The keys of the levels that each case of a level holds, by the level's key.
 	let levelsHeldByCase: [String: [[String]]]
-	/// Whether a library's `@Sendable` level offers a place's levels with fewer values than its plain one does. Which of the two a function
-	/// of the library takes depends on the order of the properties, so an app that is right with the one can be wrong with the other.
-	let offersLevelsWithFewerValues: Bool
+	/// Whether a library's `@Sendable` level offers a place's levels with fewer values than its plain one does, and the library enters a
+	/// loop at two types. Which of the two levels a function of the loop takes then depends on the type that the loop is entered at first,
+	/// which is the order of the properties, so an app that is right with the one can be wrong with the other.
+	let choosesLevelsByPropertyOrder: Bool
 }
 
 extension BodySteps {
@@ -304,7 +305,22 @@ extension BodySteps {
 		let offersLevelsWithFewerValues = scopeEnumsByKey.values.contains { scopeEnum in
 			!scopeEnum.key.isSendable && scopeEnumsByKey[scopeEnum.key.ofSendableFamily]?.handsFewerValues(than: scopeEnum) == true
 		}
-		self.init(bodies: bodies, roots: roots, levelsHeldByCase: levelsHeldByCase, offersLevelsWithFewerValues: offersLevelsWithFewerValues)
+		self.init(bodies: bodies, roots: roots, levelsHeldByCase: levelsHeldByCase, choosesLevelsByPropertyOrder: offersLevelsWithFewerValues && Self.enterLoopTwice(bodies))
+	}
+
+	/// Whether two properties of one of the module's types lead into the same loop of `bodies`.
+	private static func enterLoopTwice(_ bodies: [Body]) -> Bool {
+		let bodiesBuilt = bodies.map { body in
+			body.items.compactMap { item -> Int? in
+				if case let .built(built, _) = item.kind { built } else { nil }
+			}
+		}
+		let components = ScopeGenerator.stronglyConnectedComponents(of: bodiesBuilt.map(Set.init))
+		let sizes = components.reduce(into: [Int: Int]()) { $0[$1, default: 0] += 1 }
+		return zip(bodies, bodiesBuilt).contains { body, built in
+			let loops = built.map { components[$0] }.filter { sizes[$0, default: 0] > 1 }
+			return body.kind == .type && Set(loops).count < loops.count
+		}
 	}
 }
 

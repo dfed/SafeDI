@@ -40,7 +40,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, libraryWhoseSharedFolderIsSearched], [false, true])
+	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, libraryWhoseSharedFolderIsSearched, notesWhoseLinksOpenNotebook], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryRoundNearestValue_whenNoWayRoundLosesIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -285,6 +285,26 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	import Files
 	\(type("FolderBreadcrumb", conformance: "Breadcrumb", fulfilling: "(any Breadcrumb)", ["@Received(onlyIfAvailable: true) let folder: Folder?"]))
 	\(type("Root", isRoot: true, ["@Instantiated let filesFeature: FilesFeature"]))
+	""")
+
+	private static let notesWhoseLinksOpenNotebook = app("a link in a note opens the notebook again", """
+	// module: Notes package: shop
+	public protocol NoteLinks: Sendable {}
+	\(type("Author", []))
+	\(type("Note", ["@Instantiated let noteLinks: any NoteLinks"]))
+	\(type("Archive", ["@Instantiated let noteBuilder: Instantiator<Note>"]))
+	\(type("NotesScreen", isLibraryType: true, ["@Instantiated let noteBuilder: Instantiator<Note>", "@Instantiated let archiveBuilder: Instantiator<Archive>"]))
+	// module: Notebooks package: shop
+	import Notes
+	public protocol Byline: Sendable {}
+	\(type("Notebook", ["@Instantiated let notesScreenBuilder: Instantiator<NotesScreen>", "@Instantiated let author: Author"]))
+	\(type("OpenNotebook", conformance: "NoteLinks", fulfilling: "(any NoteLinks)", ["@Instantiated let notebookBuilder: SendableInstantiator<Notebook>", "@Instantiated let byline: any Byline"]))
+	\(type("NotebooksFeature", isLibraryType: true, ["@Instantiated let notebookBuilder: Instantiator<Notebook>"]))
+	// module: App package: shop
+	import Notes
+	import Notebooks
+	\(type("AuthorName", conformance: "Byline", fulfilling: "(any Byline)", ["@Received(onlyIfAvailable: true) let author: Author?"]))
+	\(type("Root", isRoot: true, ["@Instantiated let author: Author", "@Instantiated let notebooksFeature: NotebooksFeature"]))
 	""")
 
 	static let feedWhoseGuestTabLosesProfile = app("the feed’s guest tab makes a profile outside the loop", """
