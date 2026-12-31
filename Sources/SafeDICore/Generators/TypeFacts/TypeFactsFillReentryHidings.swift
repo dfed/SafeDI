@@ -695,10 +695,12 @@ extension TypeFactsGraph {
 		/// need the one from further out, which it can’t read if a type above the call makes it. A library type that leads to its
 		/// place both by plain and by `Sendable` builders is handed a level that holds none.
 		func labelsHandedAnew(onEveryWayTo hole: SeamSignature.Hole, by calledScope: ConstructionScope, filledBy fillingType: TypeDescription) -> Set<String> {
+			let labels = labelsMade(onEveryWayTo: hole)
+			guard !labels.isEmpty else { return [] }
 			let key = SeamSignature.ScopeEnum.rootKey(of: hole)
 			let hasLevelsOfBothKinds = calledScope.calledBuilders?.enumsByKey[.init(seamType: key.seamType, holeType: key.holeType, isSendable: !key.isSendable)] != nil
 			let labelsHeld = labelsHeldByFillingType[fillingType, default: []]
-			return labelsMade(onEveryWayTo: hole).filter { labelsHeld.contains($0) || !hasLevelsOfBothKinds && !isMadeAboveCall($0) }
+			return labels.filter { labelsHeld.contains($0) || !hasLevelsOfBothKinds && !isMadeAboveCall($0) }
 		}
 		// When this fold first met each state. Other folds number the states too, so only this orders what the fold records.
 		var orderByState = [Int: Int]()

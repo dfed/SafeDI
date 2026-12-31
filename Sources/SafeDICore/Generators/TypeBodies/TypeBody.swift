@@ -317,9 +317,6 @@ struct TypeBody: Sendable {
 		/// Whether a mock may build what nothing in the module builds here with a builder that `mock()` takes
 		/// (`MockInlinePlaces`), which then hides every declaration further out.
 		var mayBeBuiltByMock = false
-		/// Whether the item is a value a mock with places builds for the types beneath the mocked one, which itself receives the
-		/// label only if available in another form.
-		var isBuiltBesideOwnLabel = false
 
 		/// The property as the body binds it.
 		var boundProperty: Property {
