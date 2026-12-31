@@ -236,7 +236,8 @@ extension Scope {
 	}
 }
 
-/// Whether SafeDI 2.4.6 refused a module for a loop of library types.
+/// Whether SafeDI 2.4.6 refused a module for a loop of library types, or built it with a place that it silently left `nil`
+/// though one module fills it.
 ///
 /// A module can close a loop through places it fills: a room’s place takes a hall, and the hall's place takes the room again.
 /// Where the hall receives a label that the room doesn’t, the call that opens the room again hands the hall the builder of the
@@ -244,7 +245,7 @@ extension Scope {
 /// stands beside the loop, such as a porch at another place of the room. SafeDI hands each round its own values now, so the
 /// module is built. No app relies on a place that stays `nil` beside such a loop (`PlacesLeftNil`).
 ///
-/// Only what SafeDI 2.4.6 is sure to have refused counts: a label that a step on the way back to a type hands on, where a
+/// Of such loops only what SafeDI 2.4.6 is sure to have refused counts: a label that a step on the way back to a type hands on, where a
 /// loop is entered at that type, or a loop within that one is.
 ///
 /// Nor did SafeDI 2.4.6 build a module that fills a library type’s place with another library type that passes a place of its own
@@ -260,7 +261,9 @@ extension Scope {
 ///
 /// It refused such a loop within the called type’s own tree as well, for a value that the caller hands every round alike, where a
 /// type of the loop receives it and the caller’s fill of a `Sendable` place reads it
-/// (`Steps.typeReadsLabelOfWayRoundInCalledTree()`).
+/// (`Steps.typeReadsLabelOfWayRoundInCalledTree()`). This counts more than what SafeDI 2.4.6 refused: where that type opens the
+/// next one of the loop through a `Sendable` builder, SafeDI 2.4.6 built the module and gave the place `nil` without a word. One
+/// module fills the place, so it isn’t left `nil` here either: it is filled, or its fill is an error that names the way out.
 ///
 /// Nor did it build a module with a fill inside another one of the same place, where each needs a level of its own: it made one
 /// level for both (`Steps.fillTakenForOneAroundBefore()`). SafeDI knows a fill by the place it fills too, and makes no level for the
@@ -564,8 +567,9 @@ enum LoopsRefusedBefore {
 		/// Whether what fills a `Sendable` place of a library type reads a label that another library type receives, where the called
 		/// type’s own tree opens that type and comes back to the called type through a place of it. The level that the way round reads
 		/// takes no value, so the caller’s builder is handed on as it is. SafeDI 2.4.6 reported the label as one that the called
-		/// type’s tree builds where it comes back to itself. SafeDI knows that the value comes from above the loop
-		/// (`SeamSiteWalk`), so the module is built.
+		/// type’s tree builds where it comes back to itself, or, where the receiving type opens the next one through a `Sendable`
+		/// builder, left the place `nil` without a word. SafeDI knows that the value comes from above the loop (`SeamSiteWalk`),
+		/// so the place is filled, or its fill is an error.
 		mutating func typeReadsLabelOfWayRoundInCalledTree() -> Bool {
 			var labelsByType = [Int: Set<String>]()
 			var holeTypesByType = [Int: Set<SeamSignature.HoleType>]()
