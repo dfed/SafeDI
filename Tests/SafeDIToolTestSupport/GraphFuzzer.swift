@@ -17946,7 +17946,8 @@ struct GraphFuzzerFailure: Equatable {
 /// What the value comparisons of a graph leave unjudged, though they find no difference there: the long run's report and
 /// its summaries name these counts before anything the corpus passed, so that none of them reads as right.
 struct GraphFuzzerNotKnownCounts: Equatable {
-	/// The mocks compared with no production build, though one exists or may (`GraphFuzzerMirrorSkip`).
+	/// The mocks compared with no production build, though one exists or may, in an app above the module included
+	/// (`GraphFuzzerMirrorSkip`).
 	var mocksWithoutMirror = 0
 	/// The mocks whose tree no production scope builds (`GraphFuzzerMirrorSkip.isOfTreeProductionCannotBuild`), so that
 	/// there is nothing to compare them with.

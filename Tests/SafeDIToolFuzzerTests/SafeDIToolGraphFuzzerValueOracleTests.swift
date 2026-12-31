@@ -385,18 +385,18 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 	}
 
 	@Test
-	func mirror_skipsMockOfTreeNoAppCanHold_whenTheMockedTypeInstantiatesATypeNoDeclarationBuilds() {
+	func mirror_skipsMockOfTreeOnlyAnAppAboveCanHold_whenTheMockedTypeInstantiatesATypeNoDeclarationBuilds() {
 		// The mock takes the unbuildable `token` its mocked type instantiates, which no forwarded declaration stands for.
 		let fixture = Self.fixture([
 			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let token: S1_Token"]),
 			"public final class S1_Token {}\n",
 		])
 
-		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.treeNoAppCanHold)))
+		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.typeOnlyAnAppCanBuild)))
 	}
 
 	@Test
-	func mirror_skipsMockOfTreeNoAppCanHold_whenATypeBeneathInstantiatesWhatTheMockedTypeReceivesAndNoDeclarationBuilds() {
+	func mirror_skipsMockOfTreeOnlyAnAppAboveCanHold_whenATypeBeneathInstantiatesWhatTheMockedTypeReceivesAndNoDeclarationBuilds() {
 		// A mirror could forward the `token` that `S1_Screen` receives, but `S1_Editor` instantiates one of its own.
 		let fixture = Self.fixture([
 			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Received let token: LazilyInstantiated<S1_Token>", "@Instantiated let editor: S1_Editor"]),
@@ -404,7 +404,24 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			"public final class S1_Token {}\n",
 		])
 
-		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.treeNoAppCanHold)))
+		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.typeOnlyAnAppCanBuild)))
+	}
+
+	@Test
+	func mirror_skipsMockOfTreeNoAppCanHold_whenItsTreeAlsoInstantiatesATypeNoDeclarationBuilds() {
+		// An app above could build `S1_Token`, but the first `S1_Page` takes another.
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Received let page: S1_Page", "@Instantiated let token: S1_Token"]),
+			Self.type("S1_Page", properties: ["@Forwarded let page: S1_Page"]),
+			"public final class S1_Token {}\n",
+		])
+
+		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "page", type: "S1_Page"), GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.treeNoAppCanHold)))
+	}
+
+	@Test
+	func mirrorSkips_countOnlyTreesNoAppCanHoldAsImpossible_whenAnAppAboveTheModuleCanHoldTheOthers() {
+		#expect(GraphFuzzerMirrorSkip.allCases.filter(\.isOfTreeProductionCannotBuild) == [.treeNoAppCanHold, .requiredOptionalReceiveOfNonOptionalDeclaration, .requiredReceiveOfUncreatedAlias])
 	}
 
 	@Test
