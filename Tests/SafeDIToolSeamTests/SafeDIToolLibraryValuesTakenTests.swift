@@ -137,6 +137,28 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `Stairs`, which `Passage` opens and which opens nothing, makes a lamp of its own. No `Pane` lies beneath it, so every one
+	/// still reads the lamp that the app makes and the library’s other types only receive.
+	@Test(arguments: ["@Received let lamp: Lamp", "@Received(onlyIfAvailable: true) let lamp: Lamp?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfTheApp_whenTypeBesideTheLoopMakesAnother(lamp: String, reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "lamp-beside-the-loop", text: """
+		// module: Houses package: shop
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		\(type.type("Hall", ["@Instantiated let passage: Instantiator<Passage>"]))
+		\(type.type("Passage", [lamp, "@Instantiated let hall: SendableInstantiator<Hall>", "@Instantiated let attic: SendableInstantiator<Attic>", "@Instantiated let stairs: Instantiator<Stairs>"]))
+		\(type.type("Attic", ["@Instantiated let window: any Window", "@Instantiated let passage: Instantiator<Passage>"]))
+		\(type.type("Stairs", ["@Instantiated let lamp: Lamp"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let hall: Instantiator<Hall>"]))
+		// module: App package: shop
+		import Houses
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", [lamp]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House", "@Instantiated let lamp: Lamp"]))
+		"""), reversed: reversed)
+	}
+
 	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
 	/// function takes is read where a level lists it.
 	@Test
