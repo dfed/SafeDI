@@ -4108,18 +4108,23 @@ struct TypeBodies: Sendable {
 			}
 			let ways = waysAlongCalls(of: index, from: way, readingFrom: &sendableDeclarations, countingStepsIn: &steps)
 			steps += 1 + bodies[index].calls.count
-			visits += zip(bodies[index].calls, ways).map { (Int($0.body), $1) }
+			// What stands in the closure that a level's function takes is visited from the closure, which is reached the way that
+			// leads to the place.
+			for (call, wayAlongCall) in zip(bodies[index].calls, ways) where call.within.last.map({ bodies[Int(bodies[index].calls[Int($0)].body)].placeBuilder < 0 }) ?? true {
+				visits.append((Int(call.body), wayAlongCall))
+			}
+			guard bodies[index].placeBuilder < 0 else { continue }
 			for (caller, call) in callers[levelTakingBuilder[index] ?? index] {
 				let calls = bodies[caller].calls
 				for later in calls[(call + 1)...].prefix(while: { $0.spot == calls[call].spot }) {
 					steps += 1
 					if later.within.contains(Int32(call)) {
-						visits.append((Int(later.body), way == .heldByActor ? .openedByActor : way))
+						visits.append((Int(later.body), wayIntoPlace(filledBy: Int(later.body), from: way, readingFrom: &sendableDeclarations)))
 					}
 				}
 			}
 		}
-		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		GenerationWork.record(steps + sendableDeclarations.steps, by: .answeringReadsFromAbove)
 		findPlacesBuiltWithActors(from: levelsOfActors)
 	}
 
@@ -4147,6 +4152,10 @@ struct TypeBodies: Sendable {
 		steps += holder.dependencies.count
 		let held = Dictionary(holder.dependencies.map { ($0.property.label, $0.property) }, uniquingKeysWith: { first, _ in first })
 		return calls.map { call in
+			// The level of a type with a tree of its own holds the root level of that tree, which is of the same instance.
+			if call.within.isEmpty, Int(call.spot) < level.cases.count, case let .fill(ownLevel, _, _, _, _) = level.cases[Int(call.spot)].kind, ownLevel.seamType == key.describedType {
+				return way
+			}
 			guard Int(call.spot) < level.cases.count, let property = held[level.cases[Int(call.spot)].name], property.propertyType.isConstant else { return .openedByActor }
 			guard let type = instantiables[property.typeDescription.unwrapped], type.declarationType != .actorType, type.isDeclaredSendable else { return .heldByActor }
 			// A property declared by a protocol holds the type that fulfills it, here one of the holder’s own module, since another
@@ -4154,6 +4163,22 @@ struct TypeBodies: Sendable {
 			let isBuiltType = type.concreteInstantiable == property.typeDescription.unwrapped ? isSurelySendable(property, mentionedBy: holder, readingFrom: &sendableDeclarations) : type.moduleName == holder.moduleName
 			guard isBuiltType else { return .heldByActor }
 			return .heldBySendableType
+		}
+	}
+
+	/// How the level at `index`, whose type a library between builds in a place, hangs on the `actor` that `way` leads down from
+	/// to that place.
+	///
+	/// The type’s author vouches for what it holds as the author of a type of the `actor`’s own library does. Which declaration
+	/// the library between means by the type’s name decides, since another module can declare one of the same name.
+	private func wayIntoPlace(filledBy index: Int, from way: WayFromActor, readingFrom sendableDeclarations: inout SendableDeclarations) -> WayFromActor {
+		guard way == .heldByActor, case let .level(key) = bodies[index].kind, let describedType = key.describedType, let type = instantiables[describedType], let library = instantiables[key.seamType] else {
+			return way == .heldBySendableType ? .heldBySendableType : .openedByActor
+		}
+		return if type.declarationType != .actorType, type.isDeclaredSendable, sendableDeclarations.contains(type, as: describedType, mentionedBy: library) {
+			.heldBySendableType
+		} else {
+			.heldByActor
 		}
 	}
 
