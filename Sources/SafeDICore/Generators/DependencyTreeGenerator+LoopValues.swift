@@ -297,6 +297,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding {
 			true
 		} else if case .declarationBoundOnPathToReenteringCall = kind {
 			true
+		} else if case .fieldOfReenteringPlace = kind {
+			true
 		} else {
 			false
 		}

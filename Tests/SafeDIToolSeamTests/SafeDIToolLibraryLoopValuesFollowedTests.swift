@@ -40,7 +40,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, notesWhoseLinksOpenNotebook, filesBesideScreensThatOpenEachOther, libraryWhoseSharedFolderIsSearched, albumsThatGuestsShare(onlyIfAvailable: false), albumsThatGuestsShare(onlyIfAvailable: true)], [false, true])
+	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, notesWhoseLinksOpenNotebook, filesBesideScreensThatOpenEachOther, libraryWhoseSharedFolderIsSearched, albumsThatGuestsShare(onlyIfAvailable: false), albumsThatGuestsShare(onlyIfAvailable: true), shopWithSimilarProducts(onlyIfAvailable: false), shopWithSimilarProducts(onlyIfAvailable: true)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryRoundNearestValue_whenNoWayRoundLosesIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -337,6 +337,31 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		import Player
 		\(type("ShareLink", conformance: "ShareButton", fulfilling: "(any ShareButton)", [onlyIfAvailable ? "@Received(onlyIfAvailable: true) let account: Account?" : "@Received let account: Account"]))
 		\(type("Root", isRoot: true, ["@Instantiated let playerFeature: PlayerFeature"]))
+		""")
+	}
+
+	/// A product opens the list of similar products again, whose every round makes the selection that the app's save button takes.
+	static func shopWithSimilarProducts(onlyIfAvailable: Bool) -> LibraryOwnTreeApp {
+		app("a product opens the product list again\(onlyIfAvailable ? ", whose selection a save button may lack" : "")", """
+		// module: Catalog package: shop
+		public protocol ProductPage: Sendable {}
+		\(type("Selection", []))
+		\(type("ProductList", isLibraryType: true, ["@Instantiated(fulfilledByType: \"ProductDetail\") let productPageBuilder: ErasedInstantiator<(), any ProductPage>", "@Instantiated let selection: Selection"]))
+		\(type("ShopTab", isLibraryType: true, ["@Instantiated(fulfilledByType: \"ProductDetail\") let productPageBuilder: ErasedInstantiator<(), any ProductPage>", "@Instantiated let productListBuilder: SendableInstantiator<ProductList>"]))
+		// module: Product package: shop
+		import Catalog
+		public protocol FavoriteButton: Sendable {}
+		\(type("ProductDetail", conformance: "ProductPage", fulfilling: "(any ProductPage)", ["@Instantiated let similarProductsBuilder: SendableInstantiator<ProductList>", "@Instantiated(fulfilledByType: \"SaveButton\") let favoriteButtonBuilder: ErasedInstantiator<(), any FavoriteButton>"]))
+		// module: Shop package: shop
+		import Catalog
+		import Product
+		\(type("ShopScreen", isLibraryType: true, ["@Instantiated let shopTab: ShopTab", "@Instantiated let selection: Selection"]))
+		// module: App package: shop
+		import Catalog
+		import Product
+		import Shop
+		\(type("SaveButton", conformance: "FavoriteButton", fulfilling: "(any FavoriteButton)", [onlyIfAvailable ? "@Received(onlyIfAvailable: true) let selection: Selection?" : "@Received let selection: Selection"]))
+		\(type("Root", isRoot: true, ["@Instantiated let shopScreen: ShopScreen", "@Instantiated let selection: Selection"]))
 		""")
 	}
 
