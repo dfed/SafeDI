@@ -391,6 +391,8 @@ struct LoopValueWalk {
 			for key in [dependency.key] + body.dependencies.filter({ $0.source == .renamed(from: dependency.key) }).map(\.key) {
 				beneath[key] = declaredAbove[key]
 			}
+			// Whatever is above, no type within a value's own tree gets a value of the same key: a single module gives it none.
+			beneath[dependency.key] = nil
 		}
 		return beneath
 	}
