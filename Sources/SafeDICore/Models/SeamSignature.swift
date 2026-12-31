@@ -2695,6 +2695,7 @@ public struct SeamSignature: Sendable {
 				case values
 				case memberValuesTypeName
 				case fillsPlaceNeverAskedForBefore
+				case labelBeingMade
 			}
 
 			public enum Kind: Codable, Equatable, Sendable {
@@ -2784,7 +2785,16 @@ public struct SeamSignature: Sendable {
 			/// leads on, so no level carries the enum's value.
 			public internal(set) var fillsPlaceNeverAskedForBefore = false
 			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
-			var property: Property?
+			var property: Property? {
+				didSet {
+					labelBeingMade = placeSites.isEmpty ? property.flatMap { ScopeGenerator.isBuilder($0) ? nil : $0.label } : nil
+				}
+			}
+
+			/// The label of the value in whose own tree the places stand that the case leads to, or `nil` for a place and for a case of
+			/// a builder, which is there already. The value isn't made yet there, and hides every one of its label further out, so
+			/// nothing beneath the case is handed one.
+			public var labelBeingMade: String?
 			/// Whether the level the case holds goes to an actor, so that the member returns it as `sending`
 			/// (`DependencyTreeGenerator.markLevelsKeptByActors(in:instantiables:)`). An app that makes the level reads it too, from the
 			/// library’s file: its member has to give the level away (`RootCode`).

@@ -1435,6 +1435,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("fillsPlaceNeverAskedForBefore", \.fillsPlaceNeverAskedForBefore),
 				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
 				BinaryLayoutField("isLevelInPlaceTakenByActor", \.isLevelInPlaceTakenByActor),
+				BinaryLayoutField("labelBeingMade", \.labelBeingMade),
 			],
 			unwrittenProperties: ["isLevelOfLoopTakenByActor", "property"],
 		)
@@ -1450,6 +1451,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 		)
 		isLevelSentToActor = try reader.read()
 		isLevelInPlaceTakenByActor = try reader.read()
+		labelBeingMade = try reader.read()
 	}
 
 	func write(to writer: inout BinaryWriter) {
@@ -1460,6 +1462,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 		writer.write(fillsPlaceNeverAskedForBefore)
 		writer.write(isLevelSentToActor)
 		writer.write(isLevelInPlaceTakenByActor)
+		writer.write(labelBeingMade)
 	}
 }
 
