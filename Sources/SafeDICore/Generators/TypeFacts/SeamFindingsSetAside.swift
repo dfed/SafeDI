@@ -152,7 +152,9 @@ struct SeamFindingsAskedOfLevels {
 		GenerationWork.record(work, by: .askingFindingsSetAside)
 	}
 
+	/// Each call of the seam's facts is read once, with the places that it fills.
 	private mutating func findPlacesInSendableFunctions(in world: TypeFactsGraph) {
+		GenerationWork.record(world.graph.nodes.count, by: .askingFindingsSetAside)
 		for node in world.graph.nodes where node.scope.seamCall != nil {
 			for case let .fill(hole, _, _) in node.scope.holeArguments where hole.isSendable {
 				placesInSendableFunctions.insert(PlaceOfCall(calledType: node.scope.instantiable.concreteInstantiable, ownerType: hole.ownerType, property: hole.property))
@@ -186,6 +188,7 @@ struct SeamFindingsAskedOfLevels {
 		let holeType: SeamSignature.HoleType
 	}
 
+	/// A place of a called library type, whichever function builds it.
 	private struct PlaceOfCall: Hashable {
 		let calledType: TypeDescription
 		let ownerType: TypeDescription
@@ -234,9 +237,11 @@ struct SeamFindingsAskedOfLevels {
 	private var labelsByCalledLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
 	/// The labels that a called library type hands every fill of its place.
 	private var labelsHandedToFills = [FilledPlace: Set<String>]()
-	/// The calls whose own plain level the called library type's `@Sendable` functions capture. What fills a place in those of any
-	/// other gets a level that a call around it opened, before the types between the two bound their values.
+	/// The places that a called library type builds in a `@Sendable` function, there alone or in another function too.
 	private var placesInSendableFunctions = Set<PlaceOfCall>()
+	/// The calls of a type with a level that the called library type's `@Sendable` functions can take: a `Sendable` one, or a plain
+	/// one that they capture. What fills a place in those functions at any other call gets a level that a call around it opened,
+	/// before the types between the two bound their values.
 	private var callsHandingLevelToSendableFunctions = Set<LeveledCall>()
 	private var levelsByType = [LeveledType: [SeamSignature.ScopeEnum.Key]]()
 	private var stepsByLevel = [SeamSignature.ScopeEnum.Key: [Step]]()
@@ -247,6 +252,9 @@ struct SeamFindingsAskedOfLevels {
 
 	/// Whether some way of levels leads from the type that binds the value to `place` though no step on it takes the value. A type
 	/// of a called library's tree has no level here; there the library type hands the value to the fill of its place, or nothing does.
+	///
+	/// What a call that builds a library type again hides is lost at once where that type builds the place in a `@Sendable` function
+	/// too, and the call has no level to hand it.
 	private mutating func isLost(_ finding: SeamFindingSetAside, at place: LeveledType) -> Bool {
 		if case let .call(call) = finding, placesInSendableFunctions.contains(PlaceOfCall(calledType: call.calledSeam, ownerType: call.reenteredPlace.ownerType, property: call.reenteredPlace.property)), !callsHandingLevelToSendableFunctions.contains(LeveledCall(caller: LeveledType(type: call.callingType, holeType: place.holeType), property: call.callProperty)) {
 			return true

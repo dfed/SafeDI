@@ -92,6 +92,19 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBeforeReenteringCall_whenThatCallHandsNoLevelToSendableFunction(reversed: Bool) async {
+		let modules = Loop.shelfHasNoSendableLevel.app().modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `VentFill` receives `lamp: Lamp?`, which `CapFill` declares between the builder for `Room`’s `cap: ErasedInstantiator<(), any Cap>` (`cap` of `capFill_CapBuilder`) and the call by which `Shelf` instantiates `Room` again (`room`), but that call passes the builder on as module `Mid` fills it, which cannot hand it `CapFill`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or move the type that fulfills `Hat`, and the types it instantiates, to module `Kit` or a module that `Kit` lists among its SafeDI dependencies.
+			\(fixtures["Mid"]!["Mid.swift"]):\(reversed ? 11 : 12):2: note: `CapFill` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The apps whose every way hands the lamp on, and those of the errors above once they follow the advice.
 	@Test(arguments: Loop.allCases.filter { !$0.isRefused }.map { ($0, false) } + Loop.allCases.filter(\.isRefused).map { ($0, true) }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -140,6 +153,8 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 		case placeIsSendableBuilder
 		/// `CapFill` hands its lamp to the fill of its own place, a library type that opens `Room` again.
 		case placeCarriesTheLamp
+		/// `Shelf` calls `Room` again with a plain level alone, and `Room` builds the place in a `Sendable` builder’s function too.
+		case shelfHasNoSendableLevel
 		/// As `placeCarriesTheLamp`, but the fill is no library type, so `House` has a level for it that is handed the lamp.
 		case fillOfThePlaceHasLevel
 		/// `CapFill` has a level, which hands its lamp on though no field of the place names it.
@@ -148,11 +163,13 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 		case hatIsBuilder
 		/// The `Sendable` level of `CapFill` leads only back into the loop.
 		case capFillIsBehindSendableLazyValue
+		/// `CapFill` and what leads on from it are library types, each of which hands the lamp to what fills its place.
+		case libraryTypesHandTheLampOn
 
 		var isRefused: Bool {
 			switch self {
-			case .callBuildsTheRoomAgain, .callPassesThePlaceUp, .placeIsSendableBuilder, .placeCarriesTheLamp: true
-			case .fillOfThePlaceHasLevel, .capFillHasPlainLevel, .hatIsBuilder, .capFillIsBehindSendableLazyValue: false
+			case .callBuildsTheRoomAgain, .callPassesThePlaceUp, .placeIsSendableBuilder, .placeCarriesTheLamp, .shelfHasNoSendableLevel: true
+			case .fillOfThePlaceHasLevel, .capFillHasPlainLevel, .hatIsBuilder, .capFillIsBehindSendableLazyValue, .libraryTypesHandTheLampOn: false
 			}
 		}
 
@@ -272,6 +289,27 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("VentFill", conformance: "Vent", fulfilling: "(any Vent)", [optionalLamp]))
 				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 				"""
+			case .shelfHasNoSendableLevel:
+				return """
+				// module: Kit package: shop
+				public protocol Hat: AnyObject, Sendable {}
+				public protocol Cap: AnyObject, Sendable {}
+				public protocol Vent: AnyObject, Sendable {}
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Lamp", []))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Room", isLibraryType: true, ["@Instantiated let next: SendableInstantiator<Room>", "@Instantiated(onlyIfAvailable: true) let hat: (any Hat)?", #"@Instantiated(fulfilledByType: "CapFill") let cap: ErasedInstantiator<(), any Cap>"#] + (followsAdvice ? [optionalLamp] : [])))
+				// module: Mid package: shop
+				import Kit
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Shelf", ["@Instantiated let room: Room"]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("CapFill", conformance: "Cap", fulfilling: "(any Cap)", ["@Instantiated let lamp: Lamp", "@Instantiated let shelf: Instantiator<Shelf>"]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("HatFill", conformance: "Hat", fulfilling: "(any Hat)", ["@Instantiated(onlyIfAvailable: true) let vent: (any Vent)?"]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Den", ["@Instantiated let room: Instantiator<Room>"]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("House", isLibraryType: true, ["@Instantiated let den: Den"]))
+				// module: App package: shop
+				import Kit
+				import Mid
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("VentFill", conformance: "Vent", fulfilling: "(any Vent)", [optionalLamp]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+				"""
 			case .capFillHasPlainLevel:
 				return """
 				// module: Kit package: shop
@@ -332,6 +370,43 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 				import Mid
 				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("VentFill", conformance: "Vent", fulfilling: "(any Vent)", [optionalLamp]))
 				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+				"""
+			case .libraryTypesHandTheLampOn:
+				return """
+				// module: Kit package: shop
+				public protocol Entry: AnyObject, Sendable {}
+				public protocol Cap: AnyObject, Sendable {}
+				public protocol Hat: AnyObject, Sendable {}
+				public protocol Shade: AnyObject, Sendable {}
+				public protocol Vent: AnyObject, Sendable {}
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Lamp", []))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Den", isLibraryType: true, [#"@Instantiated(fulfilledByType: "Room") let room: ErasedInstantiator<(), any Entry>"#]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Door", isLibraryType: true, [#"@Instantiated(fulfilledByType: "CapFill") let cap: SendableErasedInstantiator<(), any Cap>"#]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Shelf", isLibraryType: true, [#"@Instantiated(fulfilledByType: "VentFill") let vent: ErasedInstantiator<(), any Vent>"#]))
+				// module: Attic package: shop
+				import Kit
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("CapFill", isLibraryType: true, conformance: "Cap", fulfilling: "(any Cap)", ["@Instantiated let lamp: Lamp", #"@Instantiated(fulfilledByType: "ShadeFill") let shade: ErasedInstantiator<(), any Shade>"#]))
+				// module: Cellar package: shop
+				import Kit
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("ShadeFill", isLibraryType: true, conformance: "Shade", fulfilling: "(any Shade)", [#"@Instantiated(fulfilledByType: "Room") let room: ErasedInstantiator<(), any Entry>"#]))
+				// module: Mid package: shop
+				import Kit
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Room", isLibraryType: true, conformance: "Entry", fulfilling: "(any Entry)", [optionalLamp, "@Instantiated(onlyIfAvailable: true) let hat: (any Hat)?", #"@Instantiated(fulfilledByType: "CapFill") let cap: ErasedInstantiator<(), any Cap>"#]))
+				// module: Hall package: shop
+				import Kit
+				import Attic
+				import Cellar
+				import Mid
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("HatFill", conformance: "Hat", fulfilling: "(any Hat)", ["@Instantiated let door: Door", "@Instantiated let shelf: Shelf"]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("House", isLibraryType: true, ["@Instantiated let den: Den"]))
+				// module: App package: shop
+				import Kit
+				import Attic
+				import Cellar
+				import Mid
+				import Hall
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("VentFill", conformance: "Vent", fulfilling: "(any Vent)", ["@Received let lamp: Lamp"]))
+				\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Root", isRoot: true, ["@Instantiated let house: House", "@Instantiated let lamp: Lamp"]))
 				"""
 			}
 		}
