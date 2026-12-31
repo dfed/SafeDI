@@ -103,6 +103,7 @@ extension DependencyTreeGenerator {
 		// The types reached whose instantiated types are not yet recorded. A worklist rather than recursion,
 		// since a chain of types can be as long as the module has types.
 		var typeDescriptionsToVisit = Array(roots)
+		var modulesTellingFulfillersApart = Set<String?>()
 		while let reachableTypeDescription = typeDescriptionsToVisit.popLast() {
 			guard reachableTypeDescriptions.insert(reachableTypeDescription).inserted else {
 				// We've visited this tree already. Ignore.
@@ -115,6 +116,10 @@ extension DependencyTreeGenerator {
 			}
 			for dependency in instantiable.dependencies where dependency.isInstantiated && instantiates(dependency) {
 				typeDescriptionsToVisit.append(dependency.asInstantiatedType)
+			}
+			// One library type of a module is enough, since each names the same types.
+			if let fulfillersToldApart = instantiable.fulfillersToldApart, modulesTellingFulfillersApart.insert(instantiable.moduleName).inserted {
+				typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart)
 			}
 		}
 		return reachableTypeDescriptions
