@@ -405,6 +405,8 @@ struct LoopValueWalk {
 	private var queue = [(context: Context, declaredAbove: Declared)]()
 	private var structures = NumberedLists()
 	private var states = NumberedLists()
+	/// Each way to a value that a builder is handed: where the builder stands, and which of its values it is.
+	private var ways = NumberedLists()
 	private var state = State()
 	private var numbering = CellNumbering()
 	private var builders = NumberedLists()
@@ -1147,9 +1149,7 @@ struct LoopValueWalk {
 		for (key, nearest) in declaredAbove.entries where nearest.cell >= 0 {
 			state.append(-1 - 128 * key - (nearest.isOptionalWrapper ? 64 : 0) - 2 * nearest.wrapper - (nearest.isByOrder ? 1 : 0), nearest.cell, ofFamily: nearest.family)
 		}
-		for (cell, slot) in state.cellsAdded {
-			try addWhatBuilderIsHanded(cell, at: [slot], to: &state)
-		}
+		try addWhatBuildersAreHanded(to: &state)
 		var isNew = shape.isNew
 		try countSteps(state.count)
 		for family in state.families {
@@ -1168,16 +1168,19 @@ struct LoopValueWalk {
 		return isNew
 	}
 
-	/// Adds what the builder `cell` was handed, once for each state: `path` is where the builder stands.
-	private mutating func addWhatBuilderIsHanded(_ cell: Int, at path: [Int], to state: inout State) throws {
-		guard let handed = handedByBuilder[cell], state.buildersAdded.insert(cell).inserted else { return }
-		defer { readDepth -= 1 }
-		try enterRead()
-		try countSteps(path.count * handed.cells.count)
-		for (position, (cell, family)) in handed.cells.enumerated() {
-			let path = path + [-1 - position]
-			state.append(path + [-1 - handed.built.record, -1 - handed.built.body], cell, ofFamily: family)
-			try addWhatBuilderIsHanded(cell, at: path, to: &state)
+	/// Adds what the builders among `state`’s values were handed, and what the builders among those were, each builder once.
+	private mutating func addWhatBuildersAreHanded(to state: inout State) throws {
+		var next = 0
+		while next < state.cellsAdded.count {
+			let (builder, slot) = state.cellsAdded[next]
+			next += 1
+			guard let handed = handedByBuilder[builder], state.buildersAdded.insert(builder).inserted else { continue }
+			try countSteps(handed.cells.count)
+			for (position, (cell, family)) in handed.cells.enumerated() {
+				// The number stands for the whole way to the value, so a state grows by as much for a builder in a builder as for any other.
+				let way = ways.number(of: [slot, position, handed.built.record, handed.built.body]).number
+				state.append(-2_000_000_000 - way, cell, ofFamily: family)
+			}
 		}
 	}
 
@@ -1210,7 +1213,7 @@ struct LoopValueWalk {
 		private(set) var cellsByFamily = [[Int]]()
 		private(set) var families = [Int]()
 		private(set) var count = 0
-		/// Each value, with the slot where it stands.
+		/// Each value, with the slot where it stands, which is below 0.
 		private(set) var cellsAdded = [(cell: Int, slot: Int)]()
 		var buildersAdded = Set<Int>()
 		var standing = [Int]()
@@ -1239,16 +1242,6 @@ struct LoopValueWalk {
 			cellsByFamily[family + 1].append(cell)
 			count += 2
 			cellsAdded.append((cell, slot))
-		}
-
-		/// Every number of `path` is below 0, and every cell isn't.
-		mutating func append(_ path: [Int], _ cell: Int, ofFamily family: Int) {
-			if cellsByFamily[family + 1].isEmpty {
-				families.append(family + 1)
-			}
-			cellsByFamily[family + 1] += path
-			cellsByFamily[family + 1].append(cell)
-			count += path.count + 1
 		}
 
 		mutating func add(cell: Int, family: Int) {
