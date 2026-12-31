@@ -112,10 +112,10 @@ struct SeamPlacesValuesTaken {
 	///
 	/// A value that no type above the function declares is the seam's own parameter, whatever other types of the tree declare one
 	/// of its name. The seam's caller holds it, and what fills a place reads it there, so a level that listed it would hide it
-	/// from every place beneath. Where the types receive one label
-	/// in several forms, the function takes the form that gives them all: a lazy wrapper rather than its instance, and a value
-	/// something requires rather than one received only if available. A value that every type receives only if available is
-	/// `nil` where nothing above declares it, and so is a read of the level's value beneath it, as in one module.
+	/// from every place beneath. Where the types receive one label in several forms, the function takes the form that gives them
+	/// all: a lazy wrapper rather than its instance, and a value something requires rather than one received only if available.
+	/// A value that every type receives only if available is `nil` where nothing above declares it, and so is a read of the
+	/// level's value beneath it, as in one module.
 	func values(atVariant variant: VariantID) -> [Value] {
 		let row = Int(world.declaration(of: variant))
 		guard let labelsDeclaredAbove = labelsDeclaredAboveByRow[row], variant != tree.rootVariant, tree.isMadeSendableByClosingCall(variant, in: world) else { return [] }
