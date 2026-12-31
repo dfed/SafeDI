@@ -1935,9 +1935,16 @@ struct SeamLoopsThroughFills {
 				}
 			}
 		}
+		var buildersFilledByCall = [DeclarationID: Set<SeamSignature.ScopeEnum.Key>]()
+		for place in filledPlaces {
+			buildersFilledByCall[place.call, default: []].insert(place.hole.builderKey)
+		}
 		var fillKeysByStep = [SeamLevelsOfSteps.Step: Set<String>]()
 		for place in filledPlaces {
-			let labelsHanded = Set(place.hole.fields.map(\.property.label))
+			// Where both builders that a call takes lead to the place, a loop can come back through the other one, on a way that hands
+			// on less than the first. So only what each way hands on counts then.
+			let isBehindBothBuilders = buildersFilledByCall[place.call]?.contains(place.hole.builderKey.ofOtherBuilder) == true
+			let labelsHanded = isBehindBothBuilders ? place.hole.labelsHandedOnEveryWay : Set(place.hole.fields.map(\.property.label))
 			labelsHandedByPlace[place.step.second] = labelsHandedByPlace[place.step.second]?.intersection(labelsHanded) ?? labelsHanded
 			steps += labelsHanded.count
 			for calling in callingProperties[place.call, default: []] {
