@@ -136,6 +136,7 @@ extension SeamSignature {
 				isFieldOfSeamParameter: Bool,
 				fillFieldHiding: FillFieldHiding?,
 				buildability: Buildability?,
+				isToldByCalledType: Bool,
 			) {
 				self.field = field
 				self.isBoundBeforeNextProperty = isBoundBeforeNextProperty
@@ -150,6 +151,7 @@ extension SeamSignature {
 				self.isFieldOfSeamParameter = isFieldOfSeamParameter
 				self.fillFieldHiding = fillFieldHiding
 				self.buildability = buildability
+				self.isToldByCalledType = isToldByCalledType
 			}
 
 			/// The field a place reads of the declaration where it carries one; its property, type and location are the
@@ -180,6 +182,9 @@ extension SeamSignature {
 			public let fillFieldHiding: FillFieldHiding?
 			/// Where a type above the seam can build the tree it instantiates.
 			public let buildability: Buildability?
+			/// For a fill’s declaration: whether the called library type says itself that its place lacks the value
+			/// (`Hole.uncarriedDeclarations`), so nothing that fills the place, or a place beneath that, gets it either.
+			public let isToldByCalledType: Bool
 			/// For a child of the level's scope: what decides, with the level's next property, whether it is bound before that
 			/// property, after what it is built, and why (`Places.declaration(level:declaration:)`). `nil` for any other
 			/// declaration, whose facts are the same before every next property.
@@ -231,6 +236,7 @@ extension SeamSignature {
 					isFieldOfSeamParameter: isFieldOfSeamParameter,
 					fillFieldHiding: fillFieldHiding,
 					buildability: buildability,
+					isToldByCalledType: isToldByCalledType,
 				)
 			}
 		}

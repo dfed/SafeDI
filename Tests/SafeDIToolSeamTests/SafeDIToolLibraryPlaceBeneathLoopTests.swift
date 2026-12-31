@@ -118,6 +118,28 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 		}
 	}
 
+	/// The same app, but `GrilleFill1`’s place, the `Sendable` builder that lacks the lamp, is filled by a further library, whose own
+	/// place takes no such builder. What fills that place is built inside the same function, so it lacks the lamp too.
+	@Test(arguments: [2, 3], [false, true])
+	mutating func generate_throwsUncarriedDeclaration_whenFurtherLibraryFillsThePlaceThatLacksTheLamp(librariesAround: Int, reversed: Bool) async {
+		let modules = Self.app(Self.onlyLevelHoldsLamp, librariesAround: librariesAround, firstPlaceIsSendableBuilder: true).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):\(6 + librariesAround):2: error: `VentFill` receives `lamp: Lamp`, which `CapFill` declares in `House`’s tree. SafeDI hands it to what fills `HatFill`’s `vent: any Vent`, but not to the builder for `GrilleFill\(librariesAround)`’s `grille: any Grille\(librariesAround)` (`grille` of `grille\(librariesAround)SendableBuilder`) beneath it. Move `VentFill` to module `Upper\(librariesAround)` or a module that `Upper\(librariesAround)` lists among its SafeDI dependencies.
+			\(fixtures["Middle"]!["Middle.swift"]):\(Self.line(ofLampIn: "CapFill", of: modules.first { $0.name == "Middle" }!)):2: note: `CapFill` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same app, but each library makes a lamp for its own place, so nothing beneath the `Sendable` builder needs the loop’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenFurtherLibraryMakesOneBeneathThePlaceThatLacksIt(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(Self.onlyLevelHoldsLamp, librariesAround: 2, makesLamp: true, firstPlaceIsSendableBuilder: true), reversed: reversed)
+	}
+
 	/// `CapFill` opens `Room` again, which takes no lamp from it, but the function that builds that `Room` captures the lamp of its
 	/// round. With plain builders alone, the builder of `GrilleFill1`’s place is made there.
 	@Test(arguments: [false, true])
@@ -265,14 +287,15 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 	/// own, each further one the place of the one before, and each opens the library type of the one before.
 	/// - Parameters:
 	///   - makesLamp: Whether each of the types that fill those places makes a lamp.
+	///   - firstPlaceIsSendableBuilder: Whether the place that the second of at least two libraries fills is a `Sendable` builder.
 	///   - lastPlaceIsSendableBuilder: Whether the place that the app fills is a `Sendable` builder.
 	///   - lastPlaceIsFilledByItsLibrary: Whether `VentFill` stands in the last of those libraries.
-	private static func app(_ app: LibraryOwnTreeApp, librariesAround count: Int, makesLamp: Bool = false, lastPlaceIsSendableBuilder: Bool = false, lastPlaceIsFilledByItsLibrary: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(_ app: LibraryOwnTreeApp, librariesAround count: Int, makesLamp: Bool = false, firstPlaceIsSendableBuilder: Bool = false, lastPlaceIsSendableBuilder: Bool = false, lastPlaceIsFilledByItsLibrary: Bool = false) -> LibraryOwnTreeApp {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.type
 		let libraries = (1...count).map { number in
 			let (place, inner) = number == 1 ? ("Vent", "House") : ("Grille\(number - 1)", "Tower\(number - 1)")
-			let grille = lastPlaceIsSendableBuilder && number == count
-				? "@Instantiated(fulfilledByType: \"VentFill\") let grille: SendableErasedInstantiator<(), any Grille\(number)>"
+			let grille = lastPlaceIsSendableBuilder && number == count || firstPlaceIsSendableBuilder && number == 1
+				? "@Instantiated(fulfilledByType: \"\(number == count ? "VentFill" : "GrilleFill\(number + 1)")\") let grille: SendableErasedInstantiator<(), any Grille\(number)>"
 				: "@Instantiated let grille: any Grille\(number)"
 			return """
 			// module: Upper\(number) package: shop

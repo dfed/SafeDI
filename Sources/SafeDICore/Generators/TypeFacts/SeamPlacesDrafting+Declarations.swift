@@ -218,6 +218,7 @@ struct SeamPlacesDeclarationDrafter {
 			isFieldOfSeamParameter: false,
 			fillFieldHiding: nil,
 			buildability: buildability(ofBinding: boundProperty, atVariant: variant, siblings: siblings),
+			isToldByCalledType: false,
 		)
 		return child.map(declaration.asChild) ?? declaration
 	}
@@ -255,6 +256,7 @@ struct SeamPlacesDeclarationDrafter {
 				isFieldOfSeamParameter: false,
 				fillFieldHiding: nil,
 				buildability: nil,
+				isToldByCalledType: false,
 			)
 		}
 	}
@@ -291,6 +293,7 @@ struct SeamPlacesDeclarationDrafter {
 			isFieldOfSeamParameter: false,
 			fillFieldHiding: nil,
 			buildability: nil,
+			isToldByCalledType: false,
 		)
 	}
 }
