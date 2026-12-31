@@ -665,11 +665,19 @@ struct SeamLoopsThroughFills {
 			let reenteringType: TypeDescription
 		}
 
+		/// A place of a library type that a fill fills.
+		struct FilledPlace {
+			let hole: SeamSignature.Hole
+			/// Whether the place is one of a further library type, for which the called one’s builders also lead to a level for what is
+			/// built in `@Sendable` functions. Such a function builds the further type again, and its place with it.
+			let isOnSendableLevelToo: Bool
+		}
+
 		fileprivate(set) var declarations = [Declaration]()
 		/// The labels that each type of the seam’s own tree binds, with the types that declare them.
 		fileprivate(set) var boundByType = [TypeDescription: [(label: String, declaringType: TypeDescription)]]()
 		/// The places of a library type that each fill fills.
-		fileprivate(set) var placesByFillStep = [SeamLevelsOfSteps.Step: [SeamSignature.Hole]]()
+		fileprivate(set) var placesByFillStep = [SeamLevelsOfSteps.Step: [FilledPlace]]()
 		/// The steps by which the loops build each type of the seam’s own tree again, once `addStepsBuildingAgain(to:)` has found them.
 		fileprivate(set) var stepsBuildingAgainByType = [TypeDescription: Set<SeamLevelsOfSteps.Step>]()
 	}
@@ -1742,7 +1750,7 @@ struct SeamLoopsThroughFills {
 	private var stepsIntoSendableFunctions = Set<NumberPair>()
 	/// The places of the library type that a type calls for a property which one type fills, by that step, in whichever function the
 	/// library type builds them.
-	private var placesByFillStep = [SeamLevelsOfSteps.Step: [SeamSignature.Hole]]()
+	private var placesByFillStep = [SeamLevelsOfSteps.Step: [DeclarationsOnLoops.FilledPlace]]()
 	/// The property that each step to a part is for, with the type that declares it: for a place that is filled, the place itself.
 	private var calledForByStep = [NumberPair: CallingProperty]()
 	/// The labels that the called library type hands what fills its place, by the place’s part: those of each such place.
@@ -1945,7 +1953,11 @@ struct SeamLoopsThroughFills {
 				)
 				levelsByStep[place.step, default: []].insert(step)
 				if fillKeysByStep[step.inAnyFunction, default: []].insert(place.hole.fillKey).inserted {
-					placesByFillStep[step.inAnyFunction, default: []].append(place.hole)
+					let sendableLevel = SeamSignature.ScopeEnum.Key(seamType: place.hole.scopeSeamType, holeType: place.hole.holeType, isSendable: true)
+					placesByFillStep[step.inAnyFunction, default: []].append(DeclarationsOnLoops.FilledPlace(
+						hole: place.hole,
+						isOnSendableLevelToo: place.hole.innerSeamType != nil && world.graph.nodes[Int(place.call)].scope.calledBuilders?.enumsByKey[sendableLevel] != nil,
+					))
 				}
 				steps += 1
 			}
