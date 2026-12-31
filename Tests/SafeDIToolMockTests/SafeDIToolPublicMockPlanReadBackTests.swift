@@ -1882,7 +1882,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 			}
 			steps.append(count.elementCount)
 		}
-		#expect(steps == [639, 5733, 47745])
+		#expect(steps == [639, 5_733, 47_745])
 	}
 
 	/// The check that a file's record says what the plan does stops at the first place of which it says less, wherever it is: `Stand`
@@ -1933,7 +1933,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	}
 
 	/// A plan that withholds one declaration less than its record, here for another one twice, is stored with that declaration listed
-	/// (`LevelsRecord.Place.NotHanded.declarationsNotWithheld`): what a module then reads withholds it no more.
+	/// (`LevelsRecord.Place.NotHanded.indicesNotWithheld`): what a module then reads withholds it no more.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func holdingRecordForFile_listsADeclaration_whenThePlanWithholdsOneLessThanItsRecord() async throws {
@@ -1947,6 +1947,17 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		let planInFile = try #require(Self.plan(plan, holding: record, holes: holes).holdingRecordForFile())
 		let declarationsRead = try #require(planInFile.levelsRecord.placesHandedToCallers().holes.last).uncarriedDeclarations
 		#expect(Set(declarationsRead.map(\.property)) == Set(declarations.map(\.property)).subtracting([declarationLeftOut.property]))
+	}
+
+	/// A place that lists the index of a declaration its record doesn’t hold, as only a damaged file could, says nothing by it: the
+	/// module that reads it neither crashes nor takes a declaration for another.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func placesHandedToCallers_readsTheSame_whenAPlaceListsIndicesOfNoDeclaration() async throws {
+		let record = try #require(await planOfFirstRoom().recordInFile)
+		let damaged = record.sayingOfEachPlace(indicesOfNoDeclaration: [-1, 1_000])
+		#expect(record.declarationsNotHanded.count < 1_000)
+		#expect(damaged.placesHandedToCallers().holes == record.placesHandedToCallers().holes)
 	}
 
 	/// The order of the places is no fault: the module that writes the file takes the file's order for its own code
@@ -2240,6 +2251,15 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 extension LevelsRecord {
 	/// The record with `label` among those that no way to any of its places binds.
 	fileprivate func sayingThatNoPlaceHas(_ label: String) -> Self {
+		saying(labelsNotOnWay: [label], indicesOfNoDeclaration: [])
+	}
+
+	/// The record with `indices` in each list of declarations of each of its places.
+	fileprivate func sayingOfEachPlace(indicesOfNoDeclaration indices: [Int]) -> Self {
+		saying(labelsNotOnWay: [], indicesOfNoDeclaration: indices)
+	}
+
+	private func saying(labelsNotOnWay: [String], indicesOfNoDeclaration: [Int]) -> Self {
 		func saying(_ notHanded: Place.NotHanded) -> Place.NotHanded {
 			Place.NotHanded(
 				labelsWithheld: notHanded.labelsWithheld,
@@ -2249,9 +2269,10 @@ extension LevelsRecord {
 				boundFromCallersArgument: notHanded.boundFromCallersArgument,
 				bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
 				typesOffItsWay: notHanded.typesOffItsWay,
-				declarationsNotBound: notHanded.declarationsNotBound,
-				labelsNotOnWay: (notHanded.labelsNotOnWay + [label]).sorted(),
-				declarationsNotWithheld: notHanded.declarationsNotWithheld,
+				indicesBound: (notHanded.indicesBound + indicesOfNoDeclaration).sorted(),
+				indicesNotBound: (notHanded.indicesNotBound + indicesOfNoDeclaration).sorted(),
+				labelsNotOnWay: (notHanded.labelsNotOnWay + labelsNotOnWay).sorted(),
+				indicesNotWithheld: (notHanded.indicesNotWithheld + indicesOfNoDeclaration).sorted(),
 			)
 		}
 		return Self(

@@ -42,8 +42,8 @@ public struct LevelsRecord: Codable, Sendable {
 	public let levels: [Level]
 	/// The declarations of the labels that some way to a place does not hand on, or replaces, in the order of their labels: what a
 	/// type that receives such a label only if available would have been given. A place that is not handed a label is not handed
-	/// any declaration of it listed here, except those its ways do not bind (`Place.NotHanded.bindsWhatItsWayDeclares` and
-	/// `Place.NotHanded.declarationsNotBound`).
+	/// any declaration of it listed here, except those its ways do not bind (`Place.NotHanded.bindsWhatItsWayDeclares`,
+	/// `Place.NotHanded.indicesBound` and `Place.NotHanded.indicesNotBound`).
 	public let declarationsNotHanded: [DeclarationNotHanded]
 	/// A declaration that some way to a place does not hand on.
 	public struct DeclarationNotHanded: Codable, Hashable, Sendable {
@@ -177,7 +177,7 @@ public struct LevelsRecord: Codable, Sendable {
 
 		/// What the ways of one builder to the place do not hand on, beyond what the levels on them say.
 		public struct NotHanded: Codable, Sendable {
-			public init(labelsWithheld: [String], labelsReplaced: [String], labelsBoundAbove: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], bindsWhatItsWayDeclares: Bool, typesOffItsWay: [TypeDescription], declarationsNotBound: [DeclarationNotHanded], labelsNotOnWay: [String], declarationsNotWithheld: [DeclarationNotHanded]) {
+			public init(labelsWithheld: [String], labelsReplaced: [String], labelsBoundAbove: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], bindsWhatItsWayDeclares: Bool, typesOffItsWay: [TypeDescription], indicesBound: [Int], indicesNotBound: [Int], labelsNotOnWay: [String], indicesNotWithheld: [Int]) {
 				self.labelsWithheld = labelsWithheld
 				self.labelsReplaced = labelsReplaced
 				self.labelsBoundAbove = labelsBoundAbove
@@ -185,9 +185,10 @@ public struct LevelsRecord: Codable, Sendable {
 				self.boundFromCallersArgument = boundFromCallersArgument
 				self.bindsWhatItsWayDeclares = bindsWhatItsWayDeclares
 				self.typesOffItsWay = typesOffItsWay
-				self.declarationsNotBound = declarationsNotBound
+				self.indicesBound = indicesBound
+				self.indicesNotBound = indicesNotBound
 				self.labelsNotOnWay = labelsNotOnWay
-				self.declarationsNotWithheld = declarationsNotWithheld
+				self.indicesNotWithheld = indicesNotWithheld
 			}
 
 			/// The labels that a type on a way to the place declares, where no level of that way describes the type, and that no
@@ -210,28 +211,32 @@ public struct LevelsRecord: Codable, Sendable {
 			public let boundFromCallersArgument: [Property]
 
 			/// Whether the shortest way to the place binds, of the labels it is not handed or that are bound above, what the types on it declare
-			/// and the place does not carry. `declarationsNotBound` is then empty: where many types of a library declare one label,
-			/// listing at each place those it does not bind would grow with the square of the types.
+			/// and the place does not carry. `indicesBound` and `indicesNotBound` are then empty: where many types of a library declare one label,
+			/// listing at each place which of them it binds would grow with the square of the types.
 			public let bindsWhatItsWayDeclares: Bool
 			/// The types on other ways to the place whose declarations it binds too, where `bindsWhatItsWayDeclares`, sorted: a type
 			/// is reached both from the one it's built by and from another that builds the same. As `labelsNotOnWay`, only a record
 			/// that would not read back without them lists any.
 			public let typesOffItsWay: [TypeDescription]
-			/// Those of `LevelsRecord.declarationsNotHanded` that no way to the place binds, though one binds another declaration of
-			/// their label, in the same order.
-			public let declarationsNotBound: [DeclarationNotHanded]
+			/// The indices of those of `LevelsRecord.declarationsNotHanded` that a way to the place binds, though none binds each other
+			/// declaration of their label, in order. A label is here or in `indicesNotBound`, whichever takes fewer: in a chain of
+			/// libraries that each declare it, most places bind the one or two nearest.
+			public let indicesBound: [Int]
+			/// The indices of those of `LevelsRecord.declarationsNotHanded` that no way to the place binds, though one binds most
+			/// declarations of their label, in order.
+			public let indicesNotBound: [Int]
 			/// The labels that a level on the way to the place hands on or withholds, and that no way to the place binds, sorted. A level
 			/// of a loop says once what holds on some way round the loop, also of a value that the loop's last type declares, which a
 			/// mock that enters the loop has not built before the first round is over. Only a record that would not read back without
 			/// them lists any (`StoredPublicMockPlan.holdingRecordForFile()`).
 			public let labelsNotOnWay: [String]
-			/// Those of `LevelsRecord.declarationsNotHanded` that the rest of the record says no way to the place hands on, and that none
-			/// withholds, though one says something of their label, in the same order. As `labelsNotOnWay`, only a record that would not
+			/// The indices of those of `LevelsRecord.declarationsNotHanded` that the rest of the record says no way to the place hands
+			/// on, and that none withholds, though one says something of their label, in order. As `labelsNotOnWay`, only a record that would not
 			/// read back without them lists any.
-			public let declarationsNotWithheld: [DeclarationNotHanded]
+			public let indicesNotWithheld: [Int]
 
 			/// That of a place whose levels say all.
-			static let none = Self(labelsWithheld: [], labelsReplaced: [], labelsBoundAbove: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], bindsWhatItsWayDeclares: false, typesOffItsWay: [], declarationsNotBound: [], labelsNotOnWay: [], declarationsNotWithheld: [])
+			static let none = Self(labelsWithheld: [], labelsReplaced: [], labelsBoundAbove: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], bindsWhatItsWayDeclares: false, typesOffItsWay: [], indicesBound: [], indicesNotBound: [], labelsNotOnWay: [], indicesNotWithheld: [])
 		}
 	}
 }

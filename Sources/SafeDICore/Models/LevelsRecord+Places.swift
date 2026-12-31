@@ -104,6 +104,7 @@ private struct LevelsRecordReader {
 		self.indexByKey = indexByKey
 		uncarriedDeclarations = record.declarationsNotHanded.map { SeamSignature.Hole.UncarriedDeclaration($0, isBoundFromCallersArgument: false) }
 		declarationsByLabel = Dictionary(grouping: record.declarationsNotHanded.indices) { record.declarationsNotHanded[$0].property.label }
+		labelByDeclaration = record.declarationsNotHanded.map(\.property.label)
 		var declarationsOfSharedLabelsByType = [TypeDescription: [Int]]()
 		// In the record's order, not the dictionary's: a reading that stops at the first that tells then counts alike in every run.
 		for (index, declaration) in record.declarationsNotHanded.enumerated() where (declarationsByLabel[declaration.property.label]?.count ?? 0) > 1 {
@@ -595,6 +596,8 @@ private struct LevelsRecordReader {
 	private let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 	/// The indices of the declarations of each label, in their order.
 	private let declarationsByLabel: [String: [Int]]
+	/// The label of each of the record's declarations.
+	private let labelByDeclaration: [String]
 	/// The indices of the declarations of each type whose label another type declares too, in no order.
 	private let declarationsOfSharedLabelsByType: [TypeDescription: [Int]]
 	/// By the level's index.
@@ -983,12 +986,16 @@ private struct LevelsRecordReader {
 		labelsNotHanded.formUnion(wrapperHiddenByLabel.keys)
 		let labelsUncarried = notHanded.labelsBoundAbove.isEmpty ? labelsNotHanded : labelsNotHanded.union(notHanded.labelsBoundAbove)
 		let declaredSitePath = way.declaredPath.dropLast() + [SeamSignature.Hole.DeclaredProperty(property: place.property, declaringType: place.ownerType, declarationLocation: place.declarationLocation)]
-		let notWithheld = Set(notHanded.declarationsNotWithheld)
-		let declarationsBound = if notHanded.bindsWhatItsWayDeclares {
-			declarationsBound(byTypes: (way.passedUpRoute + declaredSitePath).compactMap(\.declaringType) + notHanded.typesOffItsWay, besidesThoseOf: fields, notWithheld: notWithheld)
+		let boundOfSharedLabels = if notHanded.bindsWhatItsWayDeclares {
+			declarationsOfSharedLabels(byTypes: (way.passedUpRoute + declaredSitePath).compactMap(\.declaringType) + notHanded.typesOffItsWay, besidesThoseOf: fields)
 		} else {
-			DeclarationsBound(ofSharedLabels: [:], notBound: Set(notHanded.declarationsNotBound), notWithheld: notWithheld)
+			// A label is in one of both lists, so neither replaces what the other says.
+			indicesByLabel(notHanded.indicesBound).merging(declarationsByLabel(without: notHanded.indicesNotBound, among: [:])) { bound, _ in bound }
 		}
+		let declarationsBound = DeclarationsBound(
+			ofSharedLabels: boundOfSharedLabels,
+			withheldOfSharedLabels: notHanded.indicesNotWithheld.isEmpty ? boundOfSharedLabels : boundOfSharedLabels.merging(declarationsByLabel(without: notHanded.indicesNotWithheld, among: boundOfSharedLabels)) { $1 },
+		)
 		var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		uncarriedDeclarations.reserveCapacity(labelsUncarried.count)
 		for label in labelsUncarried.sorted() {
@@ -1039,19 +1046,39 @@ private struct LevelsRecordReader {
 		)
 	}
 
-	/// The declarations that the ways to a place bind and do not hand it.
+	/// The declarations that the ways to a place bind and do not hand it, by their indices, of each label that the place lists some
+	/// of. Of another label they are all that the record lists.
 	private struct DeclarationsBound {
-		/// Where one way leads there, the indices of those of each label that several types declare, in their order.
 		let ofSharedLabels: [String: [Int]]
-		/// The declarations that the ways do not bind.
-		let notBound: Set<LevelsRecord.DeclarationNotHanded>
-		/// The declarations that the ways do not withhold.
-		let notWithheld: Set<LevelsRecord.DeclarationNotHanded>
+		/// Those of `ofSharedLabels` that the ways withhold.
+		let withheldOfSharedLabels: [String: [Int]]
+	}
+
+	/// The indices of the declarations of each label that one of `indices` is of but for those, among those of `indicesByLabel` where
+	/// it holds the label. Each label's are told apart once for a place, however many of its ways tell of the label.
+	private func declarationsByLabel(without indices: [Int], among indicesByLabel: [String: [Int]]) -> [String: [Int]] {
+		self.indicesByLabel(indices).reduce(into: [:]) { remaining, labelAndIndices in
+			let (label, leftOut) = labelAndIndices
+			var position = leftOut.startIndex
+			remaining[label] = GenerationWork.taking(indicesByLabel[label] ?? declarationsByLabel[label] ?? [], by: .readingLevelsRecords).filter { index in
+				while position < leftOut.endIndex, leftOut[position] < index {
+					position += 1
+				}
+				return position == leftOut.endIndex || leftOut[position] != index
+			}
+		}
+	}
+
+	/// `indices` of declarations, which stand in order, by the label of each. The record holds the declarations of one label one
+	/// after another. An index that a damaged file holds of none says nothing.
+	private func indicesByLabel(_ indices: [Int]) -> [String: [Int]] {
+		guard !indices.isEmpty else { return [:] }
+		return Dictionary(grouping: GenerationWork.taking(indices, by: .readingLevelsRecords).lazy.filter { labelByDeclaration.indices.contains($0) }) { labelByDeclaration[$0] }
 	}
 
 	/// Of the declarations that `types` make, the types on the way to a place, those of labels that other types declare too, without
 	/// what the place carries in `fields`. A label that one type alone declares has no other to be told from.
-	private func declarationsBound(byTypes types: [TypeDescription], besidesThoseOf fields: [Field], notWithheld: Set<LevelsRecord.DeclarationNotHanded>) -> DeclarationsBound {
+	private func declarationsOfSharedLabels(byTypes types: [TypeDescription], besidesThoseOf fields: [Field]) -> [String: [Int]] {
 		GenerationWork.record(types.count, by: .readingLevelsRecords)
 		let onWay = types.flatMap { declarationsOfSharedLabelsByType[$0] ?? [] }.sorted()
 		var ofSharedLabels = [String: [Int]]()
@@ -1063,19 +1090,18 @@ private struct LevelsRecordReader {
 				ofSharedLabels[declaration.property.label, default: []].append(index)
 			}
 		}
-		return DeclarationsBound(ofSharedLabels: ofSharedLabels, notBound: [], notWithheld: notWithheld)
+		return ofSharedLabels
 	}
 
-	/// The indices of the declarations of `label` that `declarationsBound` holds.
-	private func declarations(of label: String, among declarationsBound: DeclarationsBound) -> [Int] {
-		let declarations = declarationsBound.ofSharedLabels[label] ?? declarationsByLabel[label] ?? []
-		return declarationsBound.notBound.isEmpty ? declarations : declarations.filter { !declarationsBound.notBound.contains(record.declarationsNotHanded[$0]) }
+	/// The indices of the declarations of `label` among `ofSharedLabels`, or of all of them where it holds none.
+	private func declarations(of label: String, among ofSharedLabels: [String: [Int]]) -> [Int] {
+		ofSharedLabels[label] ?? declarationsByLabel[label] ?? []
 	}
 
 	/// Appends the declarations of `label` that some way to `place` does not hand on, or one of no type where the record lists none.
 	private func appendUncarriedDeclarations(ofLabel label: String, wrapperHidden: Property?, boundFromCallersArgument: Property?, among declarationsBound: DeclarationsBound, at place: LevelsRecord.Place, to uncarried: inout [SeamSignature.Hole.UncarriedDeclaration]) {
 		let countBefore = uncarried.count
-		let declarations = declarations(of: label, among: declarationsBound)
+		let declarations = declarations(of: label, among: declarationsBound.ofSharedLabels)
 		if let known = wrapperHidden ?? boundFromCallersArgument {
 			let isBoundFromCallersArgument = wrapperHidden == nil
 			for index in declarations where record.declarationsNotHanded[index].property == known {
@@ -1087,15 +1113,13 @@ private struct LevelsRecordReader {
 		} else if declarations.isEmpty {
 			uncarried.append(SeamSignature.Hole.UncarriedDeclaration(LevelsRecord.DeclarationNotHanded(property: Property(label: label, typeDescription: .void(.tuple)), declaringType: place.ownerType), isBoundFromCallersArgument: false))
 		} else {
-			for index in declarations where declarationsBound.notWithheld.isEmpty || !declarationsBound.notWithheld.contains(record.declarationsNotHanded[index]) {
-				uncarried.append(uncarriedDeclarations[index])
-			}
+			uncarried += self.declarations(of: label, among: declarationsBound.withheldOfSharedLabels).lazy.map { uncarriedDeclarations[$0] }
 		}
 	}
 
 	/// The declarations of `label` whose value at `place` is another than one module's.
 	private func cycleReentryDeclarations(ofLabel label: String, among declarationsBound: DeclarationsBound, at place: LevelsRecord.Place) -> [SeamSignature.Hole.CycleReentryDeclaration] {
-		let declarations = declarations(of: label, among: declarationsBound).map { record.declarationsNotHanded[$0] }
+		let declarations = declarations(of: label, among: declarationsBound.ofSharedLabels).map { record.declarationsNotHanded[$0] }
 		return (declarations.isEmpty ? [LevelsRecord.DeclarationNotHanded(property: Property(label: label, typeDescription: .void(.tuple)), declaringType: place.ownerType)] : declarations).map {
 			SeamSignature.Hole.CycleReentryDeclaration($0, at: place)
 		}
