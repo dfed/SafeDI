@@ -4772,7 +4772,7 @@ extension DependencyTreeGenerator {
 		/// The labels that the places of the call’s fills which build the same carry (`SeamSiteWalk.LabelsCarriedByFills`).
 		let labelsCarried: SeamSiteWalk.LabelsCarriedByFills.Labels
 		/// Whether a `@Sendable` function stands between the filled place and the call.
-		var isLeftThroughSendableFunction = false
+		let isLeftThroughSendableFunction: Bool
 		/// The position of `hidden` among those a walk of the seam's calls gathered, which tells that two contexts hold the same;
 		/// `nil` where the context is made for one place.
 		var hiddenPosition: Int?
