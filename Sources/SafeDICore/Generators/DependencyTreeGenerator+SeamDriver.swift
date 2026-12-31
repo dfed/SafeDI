@@ -637,7 +637,6 @@ extension DependencyTreeGenerator {
 						instantiatedType: hole.instantiatedType,
 						location: hole.forwardingLocation,
 						seamModuleName: seams.currentModule.moduleName,
-						moduleNameToImport: reason == .throughValuesOfOtherModule ? seams.foreignSeams[hole.ownerType]?.declaringModule.moduleName : nil,
 						reason: reason,
 					)
 				}
@@ -694,7 +693,6 @@ extension DependencyTreeGenerator {
 					instantiatedType: hole.instantiatedType,
 					location: location,
 					seamModuleName: moduleName,
-					moduleNameToImport: nil,
 					reason: .inLaterRound,
 				))
 			}
