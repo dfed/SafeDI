@@ -96,9 +96,13 @@ struct SeamValuesLeftOutOfLevels {
 					if let target = positionByKey[held], !levelsOnlyDeclared[target] {
 						stepsByLevel[position].append(Step(target: .level(target), label: label, changes: [change]))
 					}
-				case let .fill(_, innerEnumType, held, _, _):
+				case let .fill(innerKey, innerEnumType, held, _, _):
+					let hasOtherCase = level.cases.contains { other in
+						guard case let .fill(otherKey, otherEnumType, _, _, _) = other.kind else { return false }
+						return otherKey == innerKey && other.property == enumCase.property && (otherEnumType != nil) != (innerEnumType != nil)
+					}
 					guard let target = positionByKey[held], !levelsOnlyDeclared[target], let step = Self.step(of: enumCase, from: type) else { continue }
-					for changeOnWays in changesOnWays(toPlacesOf: FillStep(step: step.inAnyFunction, isThroughLevel: innerEnumType != nil), among: declarationsOnLoops) {
+					for changeOnWays in changesOnWays(toPlacesOf: FillStep(step: step.inAnyFunction, isThroughLevel: innerEnumType != nil, isOneOfTwo: hasOtherCase), among: declarationsOnLoops) {
 						stepsByLevel[position].append(Step(target: .level(target), label: label, changes: [change, changeOnWays]))
 					}
 				case .inner:
@@ -415,7 +419,7 @@ struct SeamValuesLeftOutOfLevels {
 			return known
 		} else {
 			var changes = [Change]()
-			for place in declarationsOnLoops.placesByFillStep[step.step, default: []] {
+			for place in declarationsOnLoops.placesByFillStep[step.step, default: []] where !step.isOneOfTwo || place.property.propertyType.isSendable != step.isThroughLevel {
 				changes.append(changeOnWays(to: place, throughLevel: step.isThroughLevel))
 			}
 			changesOnWaysByFillStep[step] = changes
@@ -568,6 +572,7 @@ struct SeamValuesLeftOutOfLevels {
 	private struct FillStep: Hashable {
 		let step: SeamLevelsOfSteps.Step
 		let isThroughLevel: Bool
+		let isOneOfTwo: Bool
 	}
 
 	/// A label that some loop binds.
