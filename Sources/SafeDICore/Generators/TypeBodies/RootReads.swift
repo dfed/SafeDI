@@ -211,6 +211,13 @@ struct RootReads {
 	/// The functions that an `actor` may run, which keeps what they make (`findFunctionsRunByActors()`).
 	private(set) var functionsRunByActors = Set<Int>()
 
+	/// The functions that make a value for the initializer of an `actor` when it takes one, and those they call
+	/// (`findFunctionsMakingValuesForActors()`).
+	private(set) var functionsMakingValuesForActors = Set<Int>()
+
+	/// The members of loops whose own functions do (`findFunctionsMakingValuesForActors()`).
+	private(set) var membersMadeForActors = Set<LoopMember>()
+
 	/// The rows, by their index among the root's, whose value code outside an `actor` may keep (`findRowsKeptOutsideActors()`).
 	private var rowsKeptOutsideActors = Set<Int>()
 
@@ -335,6 +342,7 @@ struct RootReads {
 			findWrappersMadeForEachReader()
 			findValuesMadeByParameters()
 			findMakersGivingValuesToActors()
+			findFunctionsMakingValuesForActors()
 		}
 		GenerationWork.record(functions.count + rowSteps, by: step)
 	}
@@ -1835,6 +1843,54 @@ struct RootReads {
 		}
 		mark(\.isGivenToChildOfActor, onMakersReaching: takenByChildren)
 		leaveOutTypesNoCallNames()
+	}
+
+	/// Finds the functions that run where a function makes a value for the initializer of an `actor` (`Row.isGivenToActor`): the
+	/// one that makes the member of a loop, those that make what that member is handed, and all that these call.
+	///
+	/// It visits each call of the root’s once to find those members, and each function found once, with its calls.
+	private mutating func findFunctionsMakingValuesForActors() {
+		guard rowsTakingMakers.contains(where: { rows[index(ofRow: $0.row, in: $0.function)].isGivenToActor }) else { return }
+		var membersToVisit = [LoopMember]()
+		for (caller, function) in functions.enumerated() {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				let called = self.function(ofBody: call.body)
+				rowSteps += 1 + call.answers.count
+				for (row, answer) in call.answers.enumerated() where rows[index(ofRow: Int32(row), in: called)].takesMaker && rows[index(ofRow: Int32(row), in: called)].isGivenToActor {
+					if let member = memberMade(by: answer, in: caller) {
+						membersToVisit.append(member)
+					}
+				}
+			}
+		}
+		var functionsToVisit = [Int]()
+		while let member = membersToVisit.popLast() {
+			rowSteps += 1
+			let body = bodies[functions[member.function].body]
+			guard membersMadeForActors.insert(member).inserted, case let .built(built, call, _) = body.items[member.item].kind else { continue }
+			let answers = body.calls[Int(call)].answers
+			rowSteps += answers.count
+			membersToVisit += answers.compactMap { memberMade(by: $0, in: member.function) }
+			if !body.calls[Int(call)].isInPlace {
+				functionsToVisit.append(function(ofBody: built))
+			}
+		}
+		while let function = functionsToVisit.popLast() {
+			guard functionsMakingValuesForActors.insert(function).inserted else { continue }
+			let calls = bodies[functions[function].body].calls
+			rowSteps += 1 + calls.count
+			functionsToVisit += calls.filter { !$0.isInPlace }.map { self.function(ofBody: $0.body) }
+		}
+	}
+
+	/// The member of a loop that the function `caller` makes for `answer`.
+	private func memberMade(by answer: TypeBody.Answer, in caller: Int) -> LoopMember? {
+		switch answer {
+		case let .item(item), let .made(item):
+			bodies[functions[caller].body].items[Int(item)].loop >= 0 ? LoopMember(function: caller, item: Int(item)) : nil
+		case .forwarded, .field, .row, .handed, .level, .nothing, .notBoundYet:
+			nil
+		}
 	}
 
 	/// Leaves out the types that take a value where one of them is erased and no call says to whom it gives the value, as where
