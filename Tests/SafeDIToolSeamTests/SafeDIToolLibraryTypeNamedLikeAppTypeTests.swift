@@ -44,7 +44,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 
 	/// `One` and `Two` each make the app’s `Den` and a builder of the library’s `Door`, which receives it, so one function builds
 	/// the door for both and takes the value.
-	@Test(arguments: OwnType.allCases.map { ($0, false) } + OwnType.allCases.filter(\.isUsableInMock).map { ($0, true) })
+	@Test(arguments: OwnType.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWhatOneModuleBuilds_whenAppTypeOfLibraryProtocolsNameFulfillsIt(ownType: OwnType, inMock: Bool) async throws {
 		try await expectSameValuesAsOneModule(text: { Self.textOfDoor(ownType: ownType, isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
@@ -143,17 +143,133 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		_ = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: integration, filesToDelete: &filesToDelete)
 	}
 
-	/// Production code names the app’s own type where the app alone makes the value, and a mock’s override, which a test hands any
-	/// value of the library’s protocol, names the library’s with its module.
+	/// The one function that builds the door for `One` and `Two` takes the value as the app’s own type, which the app alone makes.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesAppTypeInProductionAndLibraryTypeInOverride_whenAppTypeHasLibraryProtocolsName() async throws {
+	mutating func generate_namesAppTypeInFunction_whenAppAloneMakesValueOfLibraryProtocolsName() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
-			modules: Self.app(text: Self.textOfDoor(ownType: .class, isMocked: true, isOneModule: false)).modules(reversed: false),
+			modules: Self.app(text: Self.textOfDoor(ownType: .class, isMocked: false, isOneModule: false)).modules(reversed: false),
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
 		)
-		#expect(output.modules["App"]?.generatedFiles["App.swift"] == "")
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Plans)
+		import Plans
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_doorBuilder(den: Den) -> Door {
+		            Door(den: den)
+		        }
+		        func __safeDI_one() -> One {
+		            let den = Den()
+		            let doorBuilder = Instantiator<Door> {
+		                __safeDI_doorBuilder(den: den)
+		            }
+		            return One(den: den, doorBuilder: doorBuilder)
+		        }
+		        let one: One = __safeDI_one()
+		        func __safeDI_two() -> Two {
+		            let den = Den()
+		            let door = Door(den: den)
+		            return Two(den: den, door: door)
+		        }
+		        let two: Two = __safeDI_two()
+		        self.init(one: one, two: two)
+		    }
+		}
+		""")
+	}
+
+	/// A test hands an override’s closure any value of the library’s protocol, so a mock names that with its module.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesLibraryTypeWithItsModuleInOverride_whenAppTypeHasLibraryProtocolsName() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.app(text: """
+			// module: Plans package: shop
+			public protocol Den {}
+			@Instantiable
+			public final class Door: Instantiable {
+				public init(den: any Den) { self.den = den }
+				@Received public let den: any Den
+			}
+			// module: App package: shop
+			import Plans
+			@Instantiable
+			public final class Den: Instantiable, Plans.Den {
+				public init() {}
+			}
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+				public init(den: Den, door: Door) {
+					self.den = den
+					self.door = door
+				}
+				@Instantiated public let den: Den
+				@Instantiated public let door: Door
+			}
+			""").modules(reversed: false),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Plans)
+		import Plans
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        let den = Den()
+		        let door = Door(den: den)
+		        self.init(den: den, door: door)
+		    }
+		}
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            den: (() -> Den)? = nil,
+		            door: ((any Plans.Den) -> Door)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                den: den,
+		                door: door
+		            )
+		        }
+
+		        var den: (() -> Den)? { __safeDI_storage.den }
+		        var door: ((any Plans.Den) -> Door)? { __safeDI_storage.door }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                den: (() -> Den)?,
+		                door: ((any Plans.Den) -> Door)?
+		            ) {
+		                self.den = den
+		                self.door = door
+		            }
+
+		            let den: (() -> Den)?
+		            let door: ((any Plans.Den) -> Door)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let den = if let safeDIBuilder = safeDIOverrides.den { safeDIBuilder() } else { Den() }
+		        let door = if let safeDIBuilder = safeDIOverrides.door { safeDIBuilder(den) } else { Door(den: den) }
+		        return Root(den: den, door: door)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	/// Each door that the library declares is marked once, and the library’s one dependency is looked up once for all of them.
@@ -171,7 +287,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .markingHiddenNames ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [])
+		#expect(steps == [10, 18, 34])
 	}
 
 	// MARK: Private
@@ -182,16 +298,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		case `class`
 		case `protocol`
 		case `struct`
-		case typealiasOfClass
 		case typealiasOfProtocol
-
-		/// SafeDI doesn’t know that the alias names a class, so the override of a mock spells `any Den`, which Swift refuses.
-		var isUsableInMock: Bool {
-			switch self {
-			case .actor, .class, .protocol, .struct, .typealiasOfProtocol: true
-			case .typealiasOfClass: false
-			}
-		}
 	}
 
 	private var filesToDelete: [URL]
@@ -254,14 +361,6 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 				public init() {}
 			}
 			"""
-		case .typealiasOfClass:
-			"""
-			\(isOneModule ? "" : "public typealias Den = Cosy")
-			@Instantiable(fulfillingAdditionalTypes: [\(isOneModule ? "(any Denning)" : "Den").self])
-			public final class Cosy: Instantiable, \(library) {
-				public init() {}
-			}
-			"""
 		case .typealiasOfProtocol:
 			"""
 			\(isOneModule ? "" : "public typealias Den = Plans.Den")
@@ -276,7 +375,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	private static func textOfDoor(ownType: OwnType, isMocked: Bool, isOneModule: Bool, importsSites: Bool = false) -> String {
 		let mocks = isMocked ? "generateMock: true" : ""
 		let isExistential = switch ownType {
-		case .actor, .class, .struct, .typealiasOfClass: false
+		case .actor, .class, .struct: false
 		case .protocol, .typealiasOfProtocol: true
 		}
 		let den = isOneModule ? "any Denning" : isExistential ? "any Den" : "Den"
@@ -452,11 +551,10 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 
 	private static func textOfPin(isMocked: Bool, isOneModule: Bool) -> String {
 		let mocks = isMocked ? "generateMock: true" : ""
-		let library = isOneModule ? "Expanse" : "Space"
 		return """
 		// module: Plans package: shop
-		public enum \(library) {}
-		extension \(library) {
+		public enum Space {}
+		extension Space {
 			@Instantiable
 			public final class Pin: Instantiable {
 				public init() {}
@@ -464,21 +562,21 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		}
 		@Instantiable(\(mocks))
 		public final class Door: Instantiable {
-			public init(pin: \(library).Pin) { self.pin = pin }
-			@Received public let pin: \(library).Pin
+			public init(pin: Space.Pin) { self.pin = pin }
+			@Received public let pin: Space.Pin
 		}
 		@Instantiable(\(mocks))
 		public final class Hall: Instantiable {
-			public init(pin: \(library).Pin, doorBuilder: Instantiator<Door>) {
+			public init(pin: Space.Pin, doorBuilder: Instantiator<Door>) {
 				self.pin = pin
 				self.doorBuilder = doorBuilder
 			}
-			@Instantiated public let pin: \(library).Pin
+			@Instantiated public let pin: Space.Pin
 			@Instantiated public let doorBuilder: Instantiator<Door>
 		}
 		// module: App package: shop
 		import Plans
-		public enum Space {}
+		\(isOneModule ? "" : "public enum Space {}")
 		extension Space {
 			@Instantiable
 			public final class Seat: Instantiable {

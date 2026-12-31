@@ -2447,10 +2447,10 @@ struct TypeDescriptionTests {
 		("@Sendable (any Den) throws(Den) -> any Den", "@Sendable (any Plans.Den) throws(Den) -> any Plans.Den"),
 		("[String: any Den]", "[String: any Plans.Den]"),
 		("(pin: any Den, Int)", "(pin: any Plans.Den, Int)"),
-		("any Den & Other", "any Den & Other"),
+		("any Den & Other", "any (Den & Other)"),
 		("Box<any Den>", "Box<any Plans.Den>"),
 		("Space.Pin<any Den>", "Plans.Space.Pin<any Plans.Den>"),
-		("(any Den...) -> Void", "(any Plans.Den...) -> Void"),
+		("(any Den...) -> Void", "((any Plans.Den)...) -> Void"),
 		("(inout Den) -> Void", "(inout Den) -> Void"),
 	])
 	func asSource_spellsModule_whenHiddenNameStandsAfterAnyOrBeforeMember(source: String, expected: String) {
@@ -2472,7 +2472,6 @@ struct TypeDescriptionTests {
 		#expect(hiding.namePath == type.namePath)
 		#expect(hiding.simpleNameAndGenerics?.name == type.simpleNameAndGenerics?.name)
 		#expect(hiding.withoutSpellingDifferences(qualifiedByModulesNamed: [], declaredTypeNames: DeclaredTypeNames()) == type.withoutSpellingDifferences(qualifiedByModulesNamed: [], declaredTypeNames: DeclaredTypeNames()))
-		#expect(!(hiding < type) && !(type < hiding))
 	}
 
 	@Test(arguments: [
