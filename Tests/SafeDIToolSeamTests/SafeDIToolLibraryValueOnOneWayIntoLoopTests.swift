@@ -64,8 +64,8 @@ struct SafeDIToolLibraryValueOnOneWayIntoLoopTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenPaneReceivesTheYard() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `yard: Yard?`, which `Lane`’s builder function takes as a parameter above `House`’s call of `Room`, because a cycle inside `Lane`’s tree passes it, but `House` passes the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let yard: Yard?` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies, so `House` fills the builder itself.
-			\(fixtures["Houses"]!["Houses.swift"]):16:2: note: `Lane` receives `yard: Yard?` here.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `yard: Yard?`, which `Lane`’s builder function takes as a parameter above `House`’s call of `Room`, because a cycle inside `Lane`’s tree passes it, but `House` passes the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let yard: Yard?` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies, so `House` fills the builder itself.
+			\(fixtures["Houses"]!["Houses.swift"]):12:2: note: `Lane` receives `yard: Yard?` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(room: ["@Instantiated let window: any Window"], pane: [Self.receivedYard]).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
