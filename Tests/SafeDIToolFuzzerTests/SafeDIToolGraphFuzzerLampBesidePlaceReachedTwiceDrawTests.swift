@@ -44,6 +44,8 @@ import Testing
 ///   got the root’s.
 /// - 128, 149 and 161: a library type opens the place both in a `@Sendable` function and outside one, and SafeDI refused the graph.
 /// - 135 and 156: another library’s `Sendable` builder leaves out the lamp of the round, and the handle silently got none.
+/// - 181, 186, 190, 194, 195 and 206: a feature takes its caller’s lamp in a wrapper that a `Sendable` builder captures, and the
+///   wrapper was a plain one, so that Swift refused the generated code.
 struct SafeDIToolGraphFuzzerLampBesidePlaceReachedTwiceDrawTests {
 	typealias Drawing = GraphFuzzerLampBesidePlaceReachedTwiceDraw
 
@@ -117,12 +119,13 @@ struct SafeDIToolGraphFuzzerLampBesidePlaceReachedTwiceDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor’s batch judges.
-	private static let floorSeedCount: UInt64 = 180
+	private static let floorSeedCount: UInt64 = 210
 	private static let passedSeeds: Set<UInt64> = [
 		2, 4, 7, 8, 11, 14, 20, 22, 26, 28, 29, 30, 31, 32, 33, 39, 40, 46, 48, 51,
 		55, 57, 62, 63, 66, 67, 69, 70, 75, 76, 77, 79, 82, 83, 84, 87, 88, 92, 93, 95,
 		96, 98, 101, 102, 103, 107, 111, 112, 114, 115, 118, 122, 126, 128, 131, 146, 147, 148, 149, 150,
-		151, 153, 154, 155, 157, 158, 160, 161, 164, 165, 171, 172, 175, 176,
+		151, 153, 154, 155, 157, 158, 160, 161, 164, 165, 171, 172, 175, 176, 181, 183, 185, 186, 188, 189,
+		190, 193, 194, 195, 198, 200, 201, 202, 203, 205, 206, 208, 209,
 	]
 	private static let draws = (0..<floorSeedCount).map(Drawing.draw(seed:))
 }
