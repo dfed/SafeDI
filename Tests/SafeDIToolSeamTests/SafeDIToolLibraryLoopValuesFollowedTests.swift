@@ -40,7 +40,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, notesWhoseLinksOpenNotebook, filesBesideScreensThatOpenEachOther, libraryWhoseSharedFolderIsSearched], [false, true])
+	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, notesWhoseLinksOpenNotebook, filesBesideScreensThatOpenEachOther, libraryWhoseSharedFolderIsSearched, albumsThatGuestsShare(onlyIfAvailable: false), albumsThatGuestsShare(onlyIfAvailable: true), shopWithSimilarProducts(onlyIfAvailable: false), shopWithSimilarProducts(onlyIfAvailable: true)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryRoundNearestValue_whenNoWayRoundLosesIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -310,6 +310,60 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("FolderBreadcrumb", conformance: "Breadcrumb", fulfilling: "(any Breadcrumb)", ["@Received(onlyIfAvailable: true) let folder: Folder?"]))
 	\(type("Root", isRoot: true, ["@Instantiated let filesFeature: FilesFeature"]))
 	""")
+
+	/// `PlayerFeature` makes an account above `BrowseTab`, whose place for the share button it passes up, and `GuestAlbum` one on every later
+	/// way to that place. The screens hand on the nearest, so nothing asks the caller of `PlayerFeature` for its account.
+	static func albumsThatGuestsShare(onlyIfAvailable: Bool) -> LibraryOwnTreeApp {
+		app("a related album opens the album screen again for a guest\(onlyIfAvailable ? ", whose account a link may lack" : "")", """
+		// module: Albums package: shop
+		public protocol TrackMenu: Sendable {}
+		public protocol RelatedAlbum: Sendable {}
+		\(type("Account", []))
+		\(type("TrackList", ["@Instantiated let trackMenu: LazilyInstantiated<any TrackMenu>", "@Received let account: Account"]))
+		\(type("AlbumScreen", isLibraryType: true, ["@Instantiated let trackListBuilder: Instantiator<TrackList>", "@Instantiated(fulfilledByType: \"GuestAlbum\") let relatedAlbumBuilder: ErasedInstantiator<(), any RelatedAlbum>"]))
+		// module: Browsing package: shop
+		import Albums
+		public protocol ShareButton: Sendable {}
+		\(type("GuestAlbum", conformance: "RelatedAlbum", fulfilling: "(any RelatedAlbum)", ["@Instantiated let albumScreenBuilder: Instantiator<AlbumScreen>", "@Instantiated let account: Account"]))
+		\(type("TrackActions", conformance: "TrackMenu", fulfilling: "(any TrackMenu)", ["@Instantiated let shareButton: any ShareButton"]))
+		\(type("BrowseTab", isLibraryType: true, ["@Instantiated let albumScreenBuilder: SendableInstantiator<AlbumScreen>"]))
+		// module: Player package: shop
+		import Albums
+		import Browsing
+		\(type("PlayerFeature", isLibraryType: true, ["@Instantiated let browseTabBuilder: Instantiator<BrowseTab>", "@Instantiated let account: Account"]))
+		// module: App package: shop
+		import Albums
+		import Browsing
+		import Player
+		\(type("ShareLink", conformance: "ShareButton", fulfilling: "(any ShareButton)", [onlyIfAvailable ? "@Received(onlyIfAvailable: true) let account: Account?" : "@Received let account: Account"]))
+		\(type("Root", isRoot: true, ["@Instantiated let playerFeature: PlayerFeature"]))
+		""")
+	}
+
+	/// A product opens the list of similar products again, whose every round makes the selection that the app's save button takes.
+	static func shopWithSimilarProducts(onlyIfAvailable: Bool) -> LibraryOwnTreeApp {
+		app("a product opens the product list again\(onlyIfAvailable ? ", whose selection a save button may lack" : "")", """
+		// module: Catalog package: shop
+		public protocol ProductPage: Sendable {}
+		\(type("Selection", []))
+		\(type("ProductList", isLibraryType: true, ["@Instantiated(fulfilledByType: \"ProductDetail\") let productPageBuilder: ErasedInstantiator<(), any ProductPage>", "@Instantiated let selection: Selection"]))
+		\(type("ShopTab", isLibraryType: true, ["@Instantiated(fulfilledByType: \"ProductDetail\") let productPageBuilder: ErasedInstantiator<(), any ProductPage>", "@Instantiated let productListBuilder: SendableInstantiator<ProductList>"]))
+		// module: Product package: shop
+		import Catalog
+		public protocol FavoriteButton: Sendable {}
+		\(type("ProductDetail", conformance: "ProductPage", fulfilling: "(any ProductPage)", ["@Instantiated let similarProductsBuilder: SendableInstantiator<ProductList>", "@Instantiated(fulfilledByType: \"SaveButton\") let favoriteButtonBuilder: ErasedInstantiator<(), any FavoriteButton>"]))
+		// module: Shop package: shop
+		import Catalog
+		import Product
+		\(type("ShopScreen", isLibraryType: true, ["@Instantiated let shopTab: ShopTab", "@Instantiated let selection: Selection"]))
+		// module: App package: shop
+		import Catalog
+		import Product
+		import Shop
+		\(type("SaveButton", conformance: "FavoriteButton", fulfilling: "(any FavoriteButton)", [onlyIfAvailable ? "@Received(onlyIfAvailable: true) let selection: Selection?" : "@Received let selection: Selection"]))
+		\(type("Root", isRoot: true, ["@Instantiated let shopScreen: ShopScreen", "@Instantiated let selection: Selection"]))
+		""")
+	}
 
 	static let feedWhoseGuestTabLosesProfile = app("the feed’s guest tab makes a profile outside the loop", """
 	// module: Feed package: shop
