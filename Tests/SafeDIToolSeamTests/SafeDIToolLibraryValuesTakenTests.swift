@@ -99,6 +99,22 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		try await compareWithOneModule(Self.loopThroughCellars(cellarReceives: ["@Received let key: Key"], cellarCount: 2, cellarsShareShelf: true, paneReceives: [key]), reversed: reversed)
 	}
 
+	/// `Bay` receives the key only if available, but every `Crate` that opens one makes it, so `Pane`, which the app fills the
+	/// window beneath `Bay` with, gets the key though it requires it.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyItRequires_whenTypeBetweenReceivesItOnlyIfAvailable(crateBuilder: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughDepot(bayDeclares: [], crateBuilder: crateBuilder, paneReceives: "@Received let key: Key"), reversed: reversed)
+	}
+
+	/// The same loop, where `Bay` opens a `Crate` of its own too, whose level the library makes anew inside a `@Sendable`
+	/// function and can’t hand the key. `Bay` hands `Pane` the key that it took.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenLevelMadeAnewCannotHandItOn(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughDepot(bayDeclares: ["@Instantiated let crate: Instantiator<Crate>"], crateBuilder: "SendableInstantiator", paneReceives: "@Received(onlyIfAvailable: true) let key: Key?"), reversed: reversed)
+	}
+
 	/// The app makes the lamp and hands it to the library, whose types only receive it. `Pane` reads the app’s own lamp, though
 	/// `Cellar`, which a `@Sendable` function builds, receives it too.
 	@Test(arguments: [false, true])
@@ -167,6 +183,29 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		import Houses
 		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", paneReceives))
 		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		""")
+	}
+
+	/// The loop leads through two libraries: `Yard`’s `Bay`, which fills the place of `Quarry`’s `Crate`, opens `Quarry`’s `Depot`,
+	/// which opens a `Crate` again. Each `Crate` makes a key, and the app fills the window of each `Bay`.
+	private static func loopThroughDepot(bayDeclares: [String], crateBuilder: String, paneReceives: String) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		return app(name: "loop-through-depot", text: """
+		// module: Quarry package: shop
+		public protocol Contents: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Key", []))
+		\(type.type("Crate", ["@Instantiated let contents: any Contents", "@Instantiated let key: Key"]))
+		\(type.type("Depot", isLibraryType: true, ["@Instantiated let crate: \(crateBuilder)<Crate>"]))
+		// module: Yard package: shop
+		import Quarry
+		\(type.type("Bay", conformance: "Contents", fulfilling: "(any Contents)", ["@Received(onlyIfAvailable: true) let key: Key?", "@Instantiated let depot: SendableInstantiator<Depot>"] + bayDeclares + ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+		\(type.type("Top", isLibraryType: true, ["@Instantiated let crate: Instantiator<Crate>"]))
+		// module: App package: shop
+		import Quarry
+		import Yard
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", [paneReceives]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let top: Top"]))
 		""")
 	}
 

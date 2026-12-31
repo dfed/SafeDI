@@ -2319,13 +2319,8 @@ extension DependencyTreeGenerator {
 				try readPlaces(of: &reading, listing: [])
 			} else {
 				let unread = reading
-				let labelsLacking: Set<String>
-				do {
-					try readPlaces(of: &reading, listing: [])
-					labelsLacking = SeamPlacesValuesTaken.labelsLacking(atPlaces: reading.shapedBuilders.holes, scopeEnums: reading.shapedBuilders.scopeEnums, among: labelsByType, instantiables: instantiables)
-				} catch {
-					labelsLacking = labelsByType.values.reduce(into: []) { $0.formUnion($1) }
-				}
+				try readPlaces(of: &reading, listing: [])
+				let labelsLacking = SeamPlacesValuesTaken.labelsLacking(atPlaces: reading.shapedBuilders.holes, scopeEnums: reading.shapedBuilders.scopeEnums, among: labelsByType, instantiables: instantiables)
 				if !labelsLacking.isEmpty {
 					reading = unread
 					try readPlaces(of: &reading, listing: labelsLacking)
