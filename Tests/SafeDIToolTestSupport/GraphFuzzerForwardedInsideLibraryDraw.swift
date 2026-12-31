@@ -99,19 +99,15 @@ enum GraphFuzzerForwardedInsideLibraryDraw {
 
 		/// Whether SafeDI refuses the app, since a `@Sendable` function doesn’t capture a `lamp` declared outside it. It is the
 		/// function that builds the place, where `Kid` instantiates its `lamp`, or the one that builds a `View`, where a library
-		/// fills the place with `Room` and so leaves only that builder open.
+		/// fills the place with `Room` and so leaves only that builder open. Where `Kid` is forwarded its `lamp` and `Estates`
+		/// fills a `Sendable` place of a `Kid` that another library calls (seeds 14, 31 and 105), release 2.4.6 builds the app and
+		/// silently hands the `Picture` the root’s `lamp`.
 		var sendableFunctionHidesLamp: Bool {
 			switch source {
-			case .forwarded: outermostLibrarySeesRoom && !losesForwardedLamp
+			case .forwarded: outermostLibrarySeesRoom
 			case .instantiated: outermostLibrarySeesRoom || place == .sendableBuilder
 			case .received: false
 			}
-		}
-
-		/// A known issue: whether the `Picture` beneath `Kid` holds the root’s `lamp`, silently. The library `Estates` fills the
-		/// place of a `Kid` that another library calls, and neither library’s file says that the call forwards a nearer `lamp`.
-		var losesForwardedLamp: Bool {
-			source == .forwarded && place == .sendableBuilder && outermostLibrarySeesRoom && estateStandsApart
 		}
 	}
 

@@ -155,39 +155,5 @@ extension RootReads {
 				)
 			}
 		}
-		try throwValueMissingBesideLazyOne(in: module, root: root)
-	}
-
-	/// The instance of a lazy value that may be missing can’t be read by value (`form(of:givenBy:)`), so a type that reads it
-	/// only if available gets `nil`. A mock that hands a place a value bound beside the mocked type’s own label is refused
-	/// rather than built with that `nil`.
-	/// - Throws: For the first such value, where a type of the mock reads the instance of a lazy value that nothing hands it.
-	private func throwValueMissingBesideLazyOne(in module: TypeBodies, root: Instantiable) throws {
-		let body = module.bodies[functions[0].body]
-		guard body.items.contains(where: \.isBuiltBesideOwnLabel) else { return }
-		let instances = Set(body.items.lazy.filter(\.property.typeDescription.isOptional).compactMap { item in
-			item.property.asUnwrappedProperty.typeDescription.lazilyInstantiatedInstanceType.map { Property(label: item.property.label, typeDescription: $0) }
-		})
-		// The mocked type itself has the instance only where the mock binds it too, for a type that requires it.
-		let isMissingForMockedType = root.dependencies.contains { dependency in
-			instances.contains(dependency.property.asUnwrappedProperty) && !body.items.contains { $0.boundProperty == dependency.property.asUnwrappedProperty }
-		}
-		let isMissingBeneath = body.rows.indices.contains { !rows[$0].exists && instances.contains(module.values[Int(body.rows[$0].value)].property.asUnwrappedProperty) }
-		guard isMissingForMockedType || isMissingBeneath else { return }
-		/// The value beside the mocked type’s own label that `answer` hands to what doesn’t take its optional.
-		func builtBesideOwnLabel(answering value: Int32, by answer: TypeBody.Answer) -> TypeBody.Item? {
-			guard case let .item(index) = answer else { return nil }
-			let item = body.items[Int(index)]
-			let value = module.values[Int(value)]
-			return item.isBuiltBesideOwnLabel && item.property.typeDescription.isOptional && !value.acceptsOptional && value.property == item.boundProperty ? item : nil
-		}
-		let handed = body.reads.lazy.filter(\.isRequired).compactMap { builtBesideOwnLabel(answering: $0.value, by: $0.answer) }.first
-			?? body.calls.lazy.flatMap { call in zip(module.bodies[Int(call.body)].rows, call.answers) }.filter(\.0.isRequired).compactMap { builtBesideOwnLabel(answering: $0.0.value, by: $0.1) }.first
-		if let handed {
-			throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
-				.mockValueMissing(value: handed.boundProperty.asSource, type: root.concreteInstantiable.asSource),
-				root: root,
-			)
-		}
 	}
 }
