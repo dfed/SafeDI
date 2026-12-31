@@ -373,7 +373,7 @@ struct SafeDIToolModulesBetweenFillsTests: ~Copyable {
 			let modules = Self.screensFillingOnePlace(count: screenCount, typesBetween: 8)
 			try await counts.append(countOfTypesWalkedToFilledPlaces(in: modules) - countOfTypesWalkedToFilledPlaces(in: modules.dropLast()))
 		}
-		#expect(counts == [24, 24, 24])
+		#expect(counts == [27, 27, 27])
 	}
 
 	// MARK: Private
@@ -456,21 +456,25 @@ struct SafeDIToolModulesBetweenFillsTests: ~Copyable {
 	}
 
 	/// `count` seams of `Feature`, each of which fills `Shelf`'s place with the same type, which has a place of its own, and
-	/// reaches `Shelf` through the same `typesBetween` seams of `Doors`. `App` fills the inner place and lists `Feature` alone.
+	/// reaches `Shelf` through a seam `Gate` of its own and then the same `typesBetween` seams of `Doors`. `App` fills the inner
+	/// place and lists `Feature` alone.
 	private static func screensFillingOnePlace(count: Int, typesBetween: Int) -> [ModuleFixture] {
 		let seams = (1...typesBetween).map { index in
 			let dependency = index == 1 ? "@Instantiated let shelf: Shelf" : "@Instantiated let door\(index - 1): Door\(index - 1)"
 			return "import Shelves\n\n" + seamFixtureType(named: "Door\(index)", isSeam: true, declarations: [dependency])
 		}
+		let gates = (1...count).map { index in
+			seamFixtureType(named: "Gate\(index)", isSeam: true, declarations: ["@Instantiated let door\(typesBetween): Door\(typesBetween)"])
+		}
 		let fill = "import Protocols\n\n" + type(named: "HatFill", fulfilling: "Hat", declarations: ["@Instantiated let vent: any Vent"])
 		let screens = (1...count).map { index in
-			"import Doors\n\n" + seamFixtureType(named: "Screen\(index)", isSeam: true, declarations: ["@Instantiated let door\(typesBetween): Door\(typesBetween)"])
+			"import Doors\n\n" + seamFixtureType(named: "Screen\(index)", isSeam: true, declarations: ["@Instantiated let gate\(index): Gate\(index)"])
 		}
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: (1...count).map { "@Instantiated let screen\($0): Screen\($0)" })
 		return [
 			protocols,
 			shelves,
-			ModuleFixture(name: "Doors", packageName: "Shop", swiftFileContent: seams, dependencies: ["Shelves"]),
+			ModuleFixture(name: "Doors", packageName: "Shop", swiftFileContent: seams + gates, dependencies: ["Shelves"]),
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [fill] + screens, dependencies: ["Doors", "Protocols"]),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
 				"import Protocols\n\n" + type(named: "AppVent", fulfilling: "Vent", declarations: []),
