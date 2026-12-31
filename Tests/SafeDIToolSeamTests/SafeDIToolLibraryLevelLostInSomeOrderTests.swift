@@ -149,14 +149,17 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	}
 
 	/// What the error above advises.
-	@Test(arguments: [false, true])
+	@Test(arguments: [Tree(name: "advised", house: Tree.westBesideEast)] + Tree.losingWindowInSomeOrder.filter(\.isRoomBuiltBeneathAnotherModulesType), [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenTheModuleOfTheLibraryTypeFulfillsIt(reversed: Bool) async throws {
-		try await compareWithOneModule(Tree(name: "advised", house: Tree.westBesideEast, isPaneInStreets: true).app, reversed: reversed)
+	mutating func generate_handsEveryRoundItsWindow_whenTheModuleOfTheLibraryTypeFulfillsIt(tree: Tree, reversed: Bool) async throws {
+		var advised = tree
+		advised.isPaneInStreets = true
+		try await compareWithOneModule(advised.app, reversed: reversed)
 	}
 
-	/// The other module can hand the window on once it knows `Room`, so then the app builds.
-	@Test(arguments: Tree.losingWindowInSomeOrder.filter { !$0.importRemedy.isEmpty }, [false, true])
+	/// `West`’s module can hand the window on once it knows `Room`. The error doesn’t say so, since it can’t tell when an import
+	/// helps.
+	@Test(arguments: Tree.losingWindowInSomeOrder.filter(\.isRoomBuiltBeneathAnotherModulesType), [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenTheOtherModuleImportsTheModuleOfTheTypeBuiltAgain(tree: Tree, reversed: Bool) async throws {
 		var advised = tree
@@ -178,7 +181,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		}
 	}
 
-	/// What the error above advises first.
+	/// As above, once `Pantry`’s module imports `Office`’s.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesPlaceNilThatNothingFills_whenModuleThatOpensTypeOfLoopImportsIt(reversed: Bool) async throws {
@@ -387,9 +390,8 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			isWindowRequired ? "any Window" : "(any Window)?"
 		}
 
-		/// What the error advises first: `West`’s module can hand the window on once it knows `Room`.
-		var importRemedy: String {
-			whereRoomIsBuiltAgain == Self.beneathAnotherModulesType ? "import `Rooms` in that module, or " : ""
+		var isRoomBuiltBeneathAnotherModulesType: Bool {
+			whereRoomIsBuiltAgain == Self.beneathAnotherModulesType
 		}
 
 		/// The module that fills the window, or the one that calls `Room` where every app has to fill it.
@@ -400,7 +402,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		func error(in fixtures: [String: FixturePaths], of modules: [ModuleFixture]) -> String {
 			if isWindowRequired {
 				"""
-				\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(window)`: the tree builds `Room` again \(whereRoomIsBuiltAgain). To fix this, \(importRemedy)declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it.
+				\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(window)`: the tree builds `Room` again \(whereRoomIsBuiltAgain). To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it.
 				"""
 			} else {
 				"""
