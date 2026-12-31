@@ -172,8 +172,10 @@ struct LoopValueWalk {
 	let verbose = ProcessInfo.processInfo.environment["SAFEDI_TRIAL_V"] != nil
 	var wrong = [String: Int]()
 	var unknown = [String: Int]()
+	private var readsLevelOfLaterSibling = false
+
 	var trialFlags: String {
-		(leavesOutRequiredValue ? "L" : "") + (dependsOnPropertyOrder ? "D" : "")
+		(leavesOutRequiredValue ? "L" : "") + (dependsOnPropertyOrder ? "D" : "") + (readsLevelOfLaterSibling ? "O" : "")
 	}
 
 	/// TRIAL: whether a value can go wrong at all. "K" where a type reads a property that a library module other than its own declares, "P" where
@@ -427,7 +429,7 @@ struct LoopValueWalk {
 		// The level of a sibling is only read where the sibling happens to be bound first.
 		for case let (reader, sibling)? in body.uses.map(\.levelOfSibling) where try !itemsBoundFirst(in: context.index)[reader].contains(sibling) {
 			if trial {
-				wrong["S sibling \(body.type)", default: 0] += 1; continue
+				readsLevelOfLaterSibling = true; continue
 			}
 			throw Unproven()
 		}
