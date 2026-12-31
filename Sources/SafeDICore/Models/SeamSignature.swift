@@ -2695,6 +2695,7 @@ public struct SeamSignature: Sendable {
 				case values
 				case memberValuesTypeName
 				case fillsPlaceNeverAskedForBefore
+				case labelBeingMade
 			}
 
 			public enum Kind: Codable, Equatable, Sendable {
