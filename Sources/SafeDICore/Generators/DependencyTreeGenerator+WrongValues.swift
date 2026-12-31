@@ -28,7 +28,15 @@ extension DependencyTreeGenerator {
 		var search = MoveSearch(generator: self)
 		return wrongValues.map { value in
 			let dependency = types[value.type]?.dependencies.first { $0.property.label == value.label }
-			let fulfillingType = dependency.flatMap { typeDescriptionToFulfillingInstantiableMap[$0.asInstantiatedType] }
+			// A type of a module's own, which the app tells apart by the module's name (`LoopValueWalk`).
+			let moduleOfFulfillingType = value.kind == .emptyPlace ? value.declaringType.flatMap { types[$0]?.moduleName } : nil
+			let fulfillingType = dependency.flatMap { dependency in
+				if let moduleOfFulfillingType {
+					dependency.asInstantiatedType.withoutAny.qualified(byModuleNamed: moduleOfFulfillingType).flatMap { typeDescriptionToFulfillingInstantiableMap[$0] }
+				} else {
+					typeDescriptionToFulfillingInstantiableMap[dependency.asInstantiatedType]
+				}
+			}
 			let movedType = if value.kind == .emptyPlace {
 				fulfillingType
 			} else {
@@ -39,15 +47,31 @@ extension DependencyTreeGenerator {
 				property: dependency?.property,
 				fulfillingType: fulfillingType?.concreteInstantiable,
 				location: dependency?.declarationLocation,
-				move: movedType.flatMap { search.move(soThatLibraryBuilds: $0) },
+				move: moduleOfFulfillingType == nil ? movedType.flatMap { search.move(soThatLibraryBuilds: $0) } : nil,
+				missingImport: moduleOfFulfillingType.flatMap { importing in
+					types[value.type]?.moduleName.map { DependencyTreeGeneratorError.ValueHandedWrongly.MissingImport(moduleName: $0, importingModuleName: importing) }
+				},
 			))
+		}
+	}
+
+	/// One warning for each root whose values SafeDI didn't follow to the end, so that no app goes unchecked without a word.
+	func warnings(ofRootsNotFollowed roots: [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)]) -> [SourceDiagnostic] {
+		roots.map { root, reason in
+			let name = root.asSource
+			let cause = reason == .reachesLimit ? "the types beneath `\(name)` lead through more library places than SafeDI follows" : "the code that builds them does something that SafeDI can’t follow"
+			return SourceDiagnostic(
+				severity: .warning,
+				location: typeDescriptionToFulfillingInstantiableMap[root]?.declarationLocation,
+				message: "SafeDI didn’t check every value that `\(name)` hands to library types of other modules, because \(cause). A type beneath `\(name)` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `\(name)` and compares the optional values beneath it with the ones you expect.",
+			)
 		}
 	}
 
 	/// Which types an app can move into a library’s module, so that the module’s own code hands them their values.
 	struct Move: Hashable {
-		/// The types, sorted.
-		let types: [TypeDescription]
+		/// How an error names each type, in the order of the types.
+		let types: [String]
 		let moduleName: String
 	}
 
@@ -134,7 +158,12 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
-			return Move(types: moved.sorted(), moduleName: moduleName)
+			return Move(
+				types: moved.sorted().map { type in
+					generator.typeDescriptionToFulfillingInstantiableMap[type]?.declarationType.isExtension == true ? "the extension that builds `\(type.asSource)`" : "`\(type.asSource)`"
+				},
+				moduleName: moduleName,
+			)
 		}
 
 		private func moduleName(of type: TypeDescription) -> String? {
@@ -167,6 +196,13 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		let fulfillingType: TypeDescription?
 		let location: Dependency.DeclarationLocation?
 		let move: DependencyTreeGenerator.Move?
+		let missingImport: MissingImport?
+
+		/// The module of a place that another module, which has a type of its own for the place, would fill if it saw it.
+		struct MissingImport: Hashable {
+			let moduleName: String
+			let importingModuleName: String
+		}
 
 		var sourceDiagnostics: [SourceDiagnostic] {
 			let type = "`\(value.type)`"
@@ -181,9 +217,11 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				"SafeDI cannot build \(property) of \(type) everywhere: \(way), it would be `nil`, although `\(fulfillingType?.asSource ?? value.valueType)` fulfills it."
 			}
 			let remedy = move.map { move in
-				let names = move.types.map { "`\($0.asSource)`" }
+				let names = move.types
 				let list = names.count > 2 ? "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")" : names.joined(separator: " and ")
 				return " One way to fix this is to move \(list) to module `\(move.moduleName)`, so that the code of that module builds \(names.count > 1 ? "them" : "it")."
+			} ?? missingImport.map { missingImport in
+				" One way to fix this is to add module `\(missingImport.moduleName)` to the dependencies of module `\(missingImport.importingModuleName)`, and to import it there, so that the code of module `\(missingImport.importingModuleName)` builds it."
 			}
 			return [SourceDiagnostic(severity: .error, location: location, message: fault + (remedy ?? ""))]
 		}

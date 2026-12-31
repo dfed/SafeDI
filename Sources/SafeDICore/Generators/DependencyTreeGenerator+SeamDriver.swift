@@ -526,7 +526,7 @@ extension DependencyTreeGenerator {
 		drawsTrees: Bool,
 		storesBodySteps: Bool,
 		typeFacts: inout TypeFactsModuleSet,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], storedBodySteps: StoredBodySteps?, unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace], wrongValues: [LoopValueWalk.WrongValue], callsLeavingPlacesNil: [SeamCall], errorOfPlacesLeftNil: DependencyTreeGeneratorError?) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], storedBodySteps: StoredBodySteps?, unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace], wrongValues: [LoopValueWalk.WrongValue], rootsNotFollowed: [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)], callsLeavingPlacesNil: [SeamCall], errorOfPlacesLeftNil: DependencyTreeGeneratorError?) {
 		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(construction: .ownSeams(validationPassed), foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		let (world, hasRefusedFills, errorOfPlacesLeftNil) = try await seamWorldLeavingRefusedPlacesNil(of: seamRoots, foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		let judgements = hasRefusedFills ? fillJudgements(in: world) : [FillFindingsFromFacts.Recorded?](repeating: nil, count: world.roots.count)
@@ -535,16 +535,16 @@ extension DependencyTreeGenerator {
 		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
+		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })
 		// A root whose only errors the bodies prove false is generated.
 		let appRoots = rootScopesToGenerate.rootScopes.indices
 		let refusedRoots = Set(appRoots.filter { judgements[$0]?.findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) == true })
-		let followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
+		let followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
 		for (index, root) in roots.enumerated() {
 			guard let recorded = judgements[index], !followedValues.rootsProvenRight.contains(index) else { continue }
 			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))
 			refused.insert(index)
 		}
-		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })
 		let rootScopeGenerators = try await rootTrees(
 			of: roots,
 			bodies: bodies,
@@ -570,7 +570,7 @@ extension DependencyTreeGenerator {
 				return StoredSeamSignature(seamType: seamType, signature: signature)
 			}
 		}
-		let storedBodySteps = storesBodySteps ? StoredBodySteps(of: bodies, in: world.declarations) : nil
+		let storedBodySteps = try storesBodySteps ? StoredBodySteps(of: bodies, in: world.declarations, calling: libraryTypesWithSteps(among: foreignSeamRoots.keys)) : nil
 		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
 			unreachableOpenPlaces += openPlacesNotReached(ofLibrary: generated.seamRoot.signature, lacking: bodies.levelsLacking(atRoot: rootTypes.count - generatedSeams.count + index))
@@ -579,7 +579,8 @@ extension DependencyTreeGenerator {
 		if refused.isEmpty {
 			unreachableOpenPlaces += try await filledPlacesEmptyInLaterRounds(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), storedBodySteps, unreachableOpenPlaces, refused.isEmpty ? followedValues.wrongValues : [], world.callsLeavingPlacesNil, errorOfPlacesLeftNil)
+		let rootsNotFollowed = followedValues.rootsNotFollowed.map { (roots[$0].typeDescription, $1) }
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), storedBodySteps, unreachableOpenPlaces, refused.isEmpty ? followedValues.wrongValues : [], rootsNotFollowed, world.callsLeavingPlacesNil, errorOfPlacesLeftNil)
 	}
 
 	/// Of `reachableTypes`, those that spell a seam of another module whose signature takes a builder, sorted: one look-up for

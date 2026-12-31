@@ -568,9 +568,9 @@ public actor DependencyTreeGenerator {
 	/// Warnings about a dependency tree that generates successfully, whose validated scopes are `validatedScopes`.
 	/// `SafeDITool generate` returns them rather than throwing them.
 	///
-	/// There is one warning: a `LazilyInstantiated` dependency that is instantiated whenever the type that
+	/// There is one warning here, and `warnings(ofRootsNotFollowed:)` gives the other: a `LazilyInstantiated` dependency that is instantiated whenever the type that
 	/// declares it is created, because a type created along with that one reads its instance. Nothing is lazy
-	/// about such a dependency, and nothing else says so.
+	/// about such a dependency, and nothing else says so. They come in no order, since a set holds the scopes.
 	private func generateWarnings(validatedScopes: Set<Scope>) -> [SourceDiagnostic] {
 		// The analysis visits every scope, so only a tree that lazily instantiates something pays for it.
 		guard typeDescriptionToFulfillingInstantiableMap.values.contains(where: { instantiable in
@@ -585,8 +585,6 @@ public actor DependencyTreeGenerator {
 					$0.warning(owner: scope.instantiable)
 				}
 			}
-			// Sorted by location so the order never depends on set iteration.
-			.sorted(by: SourceDiagnostic.precedesInSourceOrder)
 	}
 
 	/// The DOT graph of `roots`: each drawn where it was laid out
@@ -819,6 +817,7 @@ public actor DependencyTreeGenerator {
 		var storedSeamSignatures = [StoredSeamSignature]()
 		var storedBodySteps: StoredBodySteps?
 		var wrongValues = [LoopValueWalk.WrongValue]()
+		var rootsNotFollowed = [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)]()
 		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var receivedValueSupplies: ReceivedValueSupplies?
@@ -924,6 +923,7 @@ public actor DependencyTreeGenerator {
 				let seamWorldRoots = try await seamWorldRootScopeGenerators(validationPassed: ValidationPassed(), foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, drawsTrees: drawsTrees, storesBodySteps: storesBodySteps, typeFacts: &typeFacts)
 				storedBodySteps = seamWorldRoots.storedBodySteps
 				wrongValues = seamWorldRoots.wrongValues
+				rootsNotFollowed = seamWorldRoots.rootsNotFollowed
 				rootsOfOtherModules = seamWorldRoots.rootsOfOtherModules
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
 				typesOfCalledSeamsTakingABuilder = self.typesOfCalledSeamsTakingABuilder(among: reachableTypeDescriptions, foreignSeamRoots: foreignSeamRoots)
@@ -950,7 +950,7 @@ public actor DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors(ofWrongValues: wrongValues)) {
 			throw error
 		}
-		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder)
+		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: (generateWarnings(validatedScopes: validatedScopes) + warnings(ofRootsNotFollowed: rootsNotFollowed)).sorted(by: SourceDiagnostic.precedesInSourceOrder), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder)
 		dependencyTrees.storedBodySteps = storedBodySteps
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
 		dependencyTrees.receivedValueSupplies = receivedValueSupplies

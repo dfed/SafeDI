@@ -2450,10 +2450,15 @@ struct TypeBodies: Sendable {
 			}
 			guard sendableFirst, !onlyThroughSendable, !level.keys[0].isSendable else { return nil }
 			// The mock takes no plain builder that leads here, so its plain level is made of what the `Sendable` one leads to.
-			let sendableKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: true, describedType: nil)
+			return plainLevelUse(ofSendableLevelFor: level.keys[0], at: spot, in: library)
+		}
+		/// A use of the plain level `key` as the library's own root makes it of the `Sendable` family's level for the same places,
+		/// which the library's `Sendable` builder leads to, or `nil` where that can't be (`Library.plainLevel(_:leadingOn:)`).
+		func plainLevelUse(ofSendableLevelFor key: SeamSignature.ScopeEnum.Key, at spot: Int32, in library: TypeBody.Library) -> TypeBody.LevelUse? {
+			let sendableKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: key.holeType, isSendable: true, describedType: nil)
 			let start = TypeBody.LevelWays.Start(key: sendableKey, leadsThroughFills: false)
-			let madeLevel = plainLevelsByStart[start]?[level.keys[0]] ?? library.plainLevel(level.keys[0], leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)])
-			plainLevelsByStart[start, default: [:]].updateValue(madeLevel, forKey: level.keys[0])
+			let madeLevel = plainLevelsByStart[start]?[key] ?? library.plainLevel(key, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)])
+			plainLevelsByStart[start, default: [:]].updateValue(madeLevel, forKey: key)
 			return madeLevel.map { madeLevel in
 				TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [sendableKey]), of: library.type), made: madeLevel, isMadeForEveryUse: true, spot: spot)
 			}
@@ -2641,6 +2646,12 @@ struct TypeBodies: Sendable {
 						let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: true, describedType: nil)
 						use = wayThroughFills(from: ownKey, to: level, in: library).map { way in
 							TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), way: way, spot: made.spot)
+						}
+						if use == nil {
+							// The library's `Sendable` builder may lead only to the `Sendable` level for the same places: where a type is
+							// built in plain code first and in a `@Sendable` function further round the loop. The closure makes the plain
+							// level of that one.
+							use = plainLevelUse(ofSendableLevelFor: level.keys[0], at: made.spot, in: library)
 						}
 					}
 					use?.isMadeInClosure = true

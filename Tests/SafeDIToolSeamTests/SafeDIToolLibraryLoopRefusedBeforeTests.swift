@@ -211,22 +211,11 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		}
 	}
 
-	/// SafeDI 2.4.6 built these apps with a `nil`, which one module fills.
+	/// SafeDI 2.4.6 built these apps and silently gave a window `nil`, which a single module fills with a `Pane`.
 	@Test(arguments: Loop.allBuiltBefore, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNil_whenLoopWasBuiltBefore(loop: Loop, reversed: Bool) async throws {
-		let app = Self.app(loop)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let hall = "(Root().town.gate.roomBuilder.instantiate() as! Room).hallBuilder.instantiate(\(loop == .hallForwardingNumber ? "1" : "")) as! Hall"
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: app.name,
-			modules: app.modules(reversed: reversed),
-			oneModule: app.oneModule(reversed: reversed),
-			probe: "false",
-			splitProbe: "(\(hall)).window is Pane",
-			filesToDelete: &files,
-		)
+	mutating func generate_throwsWindowThatWouldStayEmpty_whenLoopWasBuiltBefore(loop: Loop, reversed: Bool) async {
+		await expectEmptyWindow(of: "Hall", in: "Halls", of: Self.app(loop).modules(reversed: reversed))
 	}
 
 	/// Each `Study` stands on a ring of its own with the feature whose tree opens it.
@@ -268,21 +257,23 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		)
 	}
 
-	/// SafeDI 2.4.6 built each of these apps, found among drawn ones, with a `nil` that one module fills.
+	/// The same for apps found among drawn ones.
 	@Test(arguments: AppBuiltBefore.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNil_whenAppOfManyFeaturesWasBuiltBefore(appBuiltBefore: AppBuiltBefore, reversed: Bool) async throws {
-		let app = Self.app(named: appBuiltBefore.rawValue, of: appBuiltBefore.modules)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: app.name,
-			modules: app.modules(reversed: reversed),
-			oneModule: app.oneModule(reversed: reversed),
-			probe: "false",
-			splitProbe: "(\(appBuiltBefore.typeWithWindow)).window is Pane",
-			filesToDelete: &files,
-		)
+	mutating func generate_throwsWindowThatWouldStayEmpty_whenAppOfManyFeaturesWasBuiltBefore(appBuiltBefore: AppBuiltBefore, reversed: Bool) async {
+		let (type, module) = appBuiltBefore.typeWithEmptyWindow
+		await expectEmptyWindow(of: type, in: module, of: Self.app(named: appBuiltBefore.rawValue, of: appBuiltBefore.modules).modules(reversed: reversed))
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectEmptyWindow(of type: String, in moduleName: String, of modules: [ModuleFixture]) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures[moduleName]!["\(moduleName).swift"]):\(Self.line(of: " let window: ", ofType: type, in: moduleName, of: modules)):2: error: SafeDI cannot build `window: (any Window)?` of `\(type)` everywhere: on some way to `\(type)` through a library type of another module, it would be `nil`, although `Pane` fulfills it. One way to fix this is to move `Pane` to module `\(moduleName)`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 	}
 
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
@@ -454,19 +445,12 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		/// feature with it. The builder of that place is the library’s own, so the way back never hands it an older one.
 		case ringOpenedInModuleBetweenThatFillsPlace
 
-		/// The type that holds the place left `nil`.
-		var typeWithWindow: String {
+		/// The type whose window would stay empty, and its module.
+		var typeWithEmptyWindow: (type: String, module: String) {
 			switch self {
-			case .ringHandingNumbers, .ringHandingNumbersPartlySeen:
-				"(((Root().porch.right as! Study).inside.instantiate(1) as! Loft).ahead.instantiate(1) as! Den).outside.instantiate(1) as! Workshop"
-			case .ringBehindSendableInstantiator:
-				"(Root().porch.gate.outside as! Study).inside.instantiate() as! Den"
-			case .ringStandingInPlaces, .ringStandingInPlacesPartlySeen:
-				"((Root().porch.left.instance as! Loft).outside.instantiate() as! Kitchen).inside.instantiate() as! Attic"
-			case .ringOpenedInModuleBetween, .ringOpenedInModuleBetweenThatFillsPlace:
-				"((Root().porch.gate.outside.instantiate() as! Study).ahead.instantiate() as! Den).down.instantiate() as! Attic"
-			case .innerRingLeadingBackToFirstFeature:
-				"((Root().porch.gate as! Study).ahead.instantiate() as! Den).down.instantiate() as! Attic"
+			case .ringHandingNumbers, .ringHandingNumbersPartlySeen: ("Workshop", "Feature4")
+			case .ringBehindSendableInstantiator: ("Den", "Feature2")
+			case .ringStandingInPlaces, .ringStandingInPlacesPartlySeen, .ringOpenedInModuleBetween, .ringOpenedInModuleBetweenThatFillsPlace, .innerRingLeadingBackToFirstFeature: ("Attic", "Feature3")
 			}
 		}
 

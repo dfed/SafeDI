@@ -93,7 +93,7 @@ struct SafeDIToolGraphFuzzerQueueOfEveryRoundDrawTests {
 		#expect(zip(draws, outcomes).count { draw, outcome in draw.tabs[.liveTab] == .sendableBuilder && outcome == .passed } >= 10)
 	}
 
-	/// Without the walk that follows the values (`DependencyTreeGenerator.rootsWhoseValuesAreRight(among:in:of:foreignSeamRoots:)`), each
+	/// Without the walk that follows the values (`DependencyTreeGenerator.followValues(ofRoots:refusedRoots:hasOtherErrors:in:of:foreignSeamRoots:)`), each
 	/// of these is refused, though every round has the nearest `Queue` at hand.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
