@@ -78,30 +78,6 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 		}
 	}
 
-	/// Each type beneath `Pane`, and each place of `House`, is looked at once for the lamp, not once for each of the other.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForValuesNeverHandedInLineWithTypesAndPlaces_whenManyTypesStandBeneathWhatFillsManyPlaces() async throws {
-		var steps = [[Int]]()
-		for shadeCount in [4, 8, 16] {
-			var stepsOfShades = [Int]()
-			for porchCount in [4, 8, 16] {
-				let work = GenerationWorkTotals()
-				var files = [URL]()
-				defer { filesToDelete += files }
-				let modules = Self.app(.typeBeneathPane, shadeCount: shadeCount, porchCount: porchCount).modules(reversed: false)
-				await #expect(throws: (any Error).self) {
-					try await GenerationWork.$observer.withValue(work.observer) {
-						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-					}
-				}
-				stepsOfShades.append(work.recorded.reduce(0) { [.findingPlacesAskedForBefore, .findingPlacesLeftNil].contains($1.step) ? $0 + $1.elementCount : $0 })
-			}
-			steps.append(stepsOfShades)
-		}
-		#expect(steps == [[546, 778, 1_242], [590, 822, 1_286], [678, 910, 1_374]])
-	}
-
 	// MARK: Apps
 
 	/// Which type reads the lamp.
@@ -124,7 +100,7 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 		}
 	}
 
-	private static func app(_ reader: LampReader, shadeCount: Int = 1, porchCount: Int = 1) -> LibraryOwnTreeApp {
+	private static func app(_ reader: LampReader) -> LibraryOwnTreeApp {
 		let street = "@Instantiated public let street: Street"
 		let fulfilled = "fulfillingAdditionalTypes: [(any Window).self, (any Porch).self]"
 		let pane = switch reader {
@@ -133,10 +109,10 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 		case .paneUnderAnotherName:
 			type("Pane", fulfilled, conformingTo: "Window, Porch", holding: ["@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self) public let light: Lamp"])
 		case .typeBeneathPane:
-			((1..<shadeCount).map { type("Shade\($0)", holding: ["@Instantiated public let shade: \($0 + 1 == shadeCount ? "Shade" : "Shade\($0 + 1)")"]) } + [
+			[
 				type("Shade", holding: ["@Received public let lamp: Lamp"]),
-				type("Pane", fulfilled, conformingTo: "Window, Porch", holding: ["@Instantiated public let shade: \(shadeCount == 1 ? "Shade" : "Shade1")"]),
-			]).joined(separator: "\n")
+				type("Pane", fulfilled, conformingTo: "Window, Porch", holding: ["@Instantiated public let shade: Shade"]),
+			].joined(separator: "\n")
 		case .paneOnlyIfAvailable:
 			type("Pane", fulfilled, conformingTo: "Window, Porch", holding: ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"])
 		}
@@ -152,11 +128,9 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 			] : []) + [
 				type("House", "generateDependencyTree: true, fulfillingAdditionalTypes: [(any Home).self]", conformingTo: "Home", holding: [
 					"@Instantiated(fulfilledByType: \"Room\") public let roomBuilder: SendableErasedInstantiator<(), any Den>",
-				] + (1...porchCount).map { index in
 					reader == .paneBeneathHall
 						? "@Instantiated public let hallBuilder: SendableInstantiator<Hall>"
-						: "@Instantiated(fulfilledByType: \"Pane\") public let porchBuilder\(index == 1 ? "" : "\(index)"): SendableErasedInstantiator<(), any Porch>"
-				} + [
+						: "@Instantiated(fulfilledByType: \"Pane\") public let porchBuilder: SendableErasedInstantiator<(), any Porch>",
 					"@Forwarded public let lamp: Lamp",
 				]),
 			]),

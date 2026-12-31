@@ -1115,7 +1115,7 @@ A seam whose tree fills a place with another module’s seam, and fills a place 
 
 Such a place whose type is narrower than the seam stays `nil`, since no initializer as visible as the seam can take a builder for it. The comment of the seam’s initializer names the place and says why. To fill it, make the type as visible as the seam.
 
-Where the module that calls the seam holds a type for such a place, but filling the place is an [error at a seam](#errors-at-a-seam), SafeDI reports the error, also where the place is built only if available. It never leaves such a place `nil`. Where no type of the module fulfills the place, a place built only if available is `nil` without an error.
+Where the module that calls the seam holds a type for such a place, but filling the place is an [error at a seam](#errors-at-a-seam), SafeDI reports the error, also where the place is built only if available. It never leaves such a place `nil`, unless a module on the way to it is one the caller [doesn’t list](#which-modules-to-list). Where no type of the module fulfills the place, a place built only if available is `nil` without an error.
 
 A type stops being a hole once the seam’s module reads a declaration that fulfills it ([Which modules to list](#which-modules-to-list)). The seam then builds the type itself, and a hand-written call that passes its builder stops compiling.
 
@@ -1909,13 +1909,13 @@ Below, a module is beneath another when the other depends on it, directly or thr
 | Declares a root | Under Bazel, nothing more: the rule hands it the `.safedi` files of every module beneath it, and the generated code imports the modules it uses, so your files need not. Under Tuist, every module beneath it. |
 | Declares a seam | Under Bazel, nothing more. Under Tuist, each module beneath it whose types the seam’s tree should build: a type from a module it does not list is a [hole](#generating-a-dependency-tree-per-module), which the seam’s initializer takes as a builder. |
 | Declares neither, but lists a module that declares a root | Also the modules whose types that root’s tree builds, since a run checks the roots of the modules it reads. |
-| Calls another module’s seam or public mock | Nothing more for the call: each `.safedi` carries what a module needs to make it. Under Tuist, a module that also declares a root still lists every module beneath it, including those only the seam it calls uses. |
+| Calls another module’s seam or public mock | Nothing more for the call: each `.safedi` carries what a module needs to make it. Under Tuist, a module that also declares a root still lists every module beneath it, including those only the seam it calls uses. If it leaves out one that declares a seam with an `onlyIfAvailable: true` hole, that hole can stay `nil` without an error, though the module declares a type for it. |
 
 A custom build lists modules as under Tuist, or passes `--transitive-module-info-file-path` a file naming the `.safedi` of every module beneath, as the Bazel rule does.
 
 Generated mocks build only the types of the modules a run reads, and take any other type as a `mock()` parameter. Under Bazel, a run reads the modules its module’s trees need, but no others. To have a mock build a type from a module further down, list that module, which removes that parameter from the `mock()`.
 
-The compiler does not check these lists. SafeDI reports a missing entry in a root’s tree, at the property that instantiates the type, with an error that says what to list. It also reports an `onlyIfAvailable: true` hole of a seam that the tree calls, where the module declares a type for the hole and a module on the way to it isn’t listed. A generated mock that reaches such a type takes it as a required `mock()` parameter instead, as [Dependency kinds in the generated mock](#dependency-kinds-in-the-generated-mock) describes, and SafeDI reports nothing.
+The compiler does not check these lists. SafeDI reports a missing entry in a root’s tree, at the property that instantiates the type, with an error that says what to list. The exception is an `onlyIfAvailable: true` hole of a seam that the tree calls, which can stay `nil` without an error, as the table’s last row says. A generated mock that reaches such a type takes it as a required `mock()` parameter instead, as [Dependency kinds in the generated mock](#dependency-kinds-in-the-generated-mock) describes, and SafeDI reports nothing.
 
 A module that uses types another module re-exports with `@_exported import` lists the module that declares them too: SafeDI does not follow the re-export. Under Bazel a tree needs no such entry, since the rule finds the declaring module beneath the one that re-exports it.
 

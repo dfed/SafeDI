@@ -2014,8 +2014,8 @@ extension DependencyTreeGenerator {
 	/// Throws `unfilledHoles` for every hole a root's tree calls a seam with and cannot fill – no production declaration
 	/// the root's module sees fulfills it, or the one that does is out of the tree's reach because the root's module does
 	/// not list a module on the way to the hole, so the seam call would pass the builder up, which a root cannot – once
-	/// per declaration of the hole's property per root. Of a hole built only if available, only the latter: it is `nil` where
-	/// nothing fulfills it. The error names the first chain a declaration-order walk of the root's tree meets, the fills the root's module generates included. A fill that is itself a call of a seam hands that
+	/// per declaration of the hole's property per root, naming the first chain a declaration-order walk of the root's
+	/// tree meets, the fills the root's module generates included. A fill that is itself a call of a seam hands that
 	/// call's holes to the root too, at every depth: the walk judges them when it reaches the fill, depth first, in the
 	/// order each call takes its builders, so a hole the root's own seam calls leave unfilled keeps the property and
 	/// chain it was reported at before.
@@ -2064,17 +2064,15 @@ extension DependencyTreeGenerator {
 						case let .fill(_, fulfillingScope):
 							childrenToVisit.append((fulfillingScope, holeChain + [fulfillingScope.instantiable.concreteInstantiable], callRootDependency))
 						case .passUp:
+							// A place built only if available stays `nil`, also behind a module that the root's module doesn't list:
+							// nothing here tells a module left out on purpose from one forgotten.
+							guard !hole.builtType.isOptional, reportedDeclarations.insert(HoleDeclaration(owner: hole.ownerType, property: hole.property)).inserted else { continue }
 							// The tree reaches only what the root's module lists, so a module on the way to the hole that it does not
 							// list stops the walk before it meets the hole's type, and a declaration of that type gets no scope.
 							let unlistedModuleNames = hole.typesToOwner
 								.filter { instantiables[$0.type]?.moduleName != $0.moduleName }
 								.compactMap(\.moduleName)
 								.uniqued()
-							let unreachedFulfillingType = unlistedModuleNames.isEmpty ? nil : fulfillingType(of: hole, seenThroughListing: unlistedModuleNames, in: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName)
-							// A place built only if available stays `nil` where no type fulfills it.
-							guard !hole.builtType.isOptional || unreachedFulfillingType != nil,
-							      reportedDeclarations.insert(HoleDeclaration(owner: hole.ownerType, property: hole.property)).inserted
-							else { continue }
 							// The library's file names the place by one way, so the shortest is read from the types.
 							let library = call.instantiable.concreteInstantiable
 							let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
@@ -2093,7 +2091,7 @@ extension DependencyTreeGenerator {
 								noteLocation: hole.declarationLocation.flatMap { location in isReadableFile.map { $0(location.filePath) } ?? true ? location : nil },
 								callerModuleName: callerModuleName,
 								unlistedModuleNames: unlistedModuleNames,
-								unreachedFulfillingType: unreachedFulfillingType,
+								unreachedFulfillingType: unlistedModuleNames.isEmpty ? nil : fulfillingType(of: hole, seenThroughListing: unlistedModuleNames, in: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName),
 								fulfilledByMockOnlyDeclaration: instantiables[hole.instantiatedType]?.mockOnly == true,
 								isBesideTypeOfTheName: productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables).map { onlySharesName($0, ofProtocolAt: hole) } ?? false,
 							))
