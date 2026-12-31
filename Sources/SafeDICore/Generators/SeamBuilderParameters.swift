@@ -2818,7 +2818,13 @@ extension DependencyTreeGenerator {
 			// This rejection keeps a builder struct's re-entry of a reopened level safe, which carries nothing bound above it (the
 			// reopened level's deliberate gap in `SeamScopeEnumsByType.routeStep`).
 			if !isHandedNil, let declaration = values.declarationsReboundByCycles.first(where: { !$0.isHandedToOptionalReads || !property.typeDescription.isOptional }) {
-				findings.append(.init(hole: hole, kind: .declarationBoundOnCycleReentry(reader: reader, declaration: declaration, seamModule: seamModule)))
+				// A read that may be `nil` gets the value of each round. Where a type on the way takes it only as an optional, that
+				// alone keeps it from a read that requires it, and the error names the type that can require it too.
+				if declaration.isHandedToOptionalReads, !onlyIfAvailable, !sameLabelFields.contains(where: { $0.provides(property) }), let field = sameLabelFields.first(where: { $0.holdsOnlyOptionally(property) }) {
+					findings.append(.init(hole: hole, kind: .fieldHeldOnlyOptionally(reader: reader, field: field, seamModule: seamModule, isMadeInEachRound: true)))
+				} else {
+					findings.append(.init(hole: hole, kind: .declarationBoundOnCycleReentry(reader: reader, declaration: declaration, seamModule: seamModule)))
+				}
 			} else if !isHandedNil, !values.reenteringCallDeclarations.isEmpty, let findingOfOrder = findingOfLaterDeclaration() {
 				findings.append(findingOfOrder)
 			} else if !isHandedNil, case let reenteringCallDeclarations = values.reenteringCallDeclarations, !reenteringCallDeclarations.isEmpty, !missesDeclarationOutsideSendableFunction(besides: reenteringCallDeclarations) {
@@ -2893,7 +2899,7 @@ extension DependencyTreeGenerator {
 					}
 				}
 			} else if !onlyIfAvailable, let field = sameLabelFields.first(where: { $0.holdsOnlyOptionally(property) }) {
-				findings.append(.init(hole: hole, kind: .fieldHeldOnlyOptionally(reader: reader, field: field, seamModule: seamModule)))
+				findings.append(.init(hole: hole, kind: .fieldHeldOnlyOptionally(reader: reader, field: field, seamModule: seamModule, isMadeInEachRound: false)))
 			} else if !readsMemoOfItsOwnKind(property), let (declaration, field) = hole.declarationHiddenByField(providing: property, among: values) {
 				// The fill resolves a wrapper the tree reads from the caller's scope, while inline it reads the declaration that a
 				// seam on the route to the place binds above its call of the seam whose parameter the field is: the struct carries
@@ -3313,8 +3319,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		enum Kind {
 			/// The scope struct carries the value the reader receives at an access the caller's module cannot read.
 			case fieldNotReadable(reader: Reader, field: SeamSignature.Hole.Field, callerModule: ModuleIdentity, seamModule: ModuleIdentity, requirement: AccessRequirement)
-			/// The scope struct carries the value only as an optional value, which the reader requires.
-			case fieldHeldOnlyOptionally(reader: Reader, field: SeamSignature.Hole.Field, seamModule: ModuleIdentity)
+			/// The scope struct carries the value only as an optional value, which the reader requires. `isMadeInEachRound` tells whether
+			/// each round of a loop makes the value anew.
+			case fieldHeldOnlyOptionally(reader: Reader, field: SeamSignature.Hole.Field, seamModule: ModuleIdentity, isMadeInEachRound: Bool)
 			/// Only some ways to the place hold the value that the reader requires.
 			case fieldHeldOnSomeWaysOnly(reader: Reader, field: SeamSignature.Hole.Field, seamModule: ModuleIdentity)
 			/// The reader receives a wrapper that `declaration`, which a seam on the route to the place binds above its call, provides
@@ -3397,6 +3404,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		var losesValueOfRoundBehindSendableBuilder: Bool {
 			if case .declarationBoundOnCycleReentry = kind {
 				hole.isSendable
+			} else if case .fieldHeldOnlyOptionally(_, _, _, isMadeInEachRound: true) = kind {
+				hole.isSendable
 			} else {
 				false
 			}
@@ -3432,7 +3441,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		var receive: (type: TypeDescription, label: String)? {
 			switch kind {
 			case let .fieldNotReadable(reader, _, _, _, _),
-			     let .fieldHeldOnlyOptionally(reader, _, _),
+			     let .fieldHeldOnlyOptionally(reader, _, _, _),
 			     let .fieldHeldOnSomeWaysOnly(reader, _, _),
 			     let .declarationHiddenByField(reader, _, _, _),
 			     let .sendableWrapperReadBesidePlainMemo(reader, _, _, _),
@@ -3550,7 +3559,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		private var filledType: TypeDescription? {
 			switch kind {
 			case let .fieldNotReadable(reader, _, _, _, _),
-			     let .fieldHeldOnlyOptionally(reader, _, _),
+			     let .fieldHeldOnlyOptionally(reader, _, _, _),
 			     let .fieldHeldOnSomeWaysOnly(reader, _, _),
 			     let .declarationHiddenByField(reader, _, _, _),
 			     let .sendableWrapperReadBesidePlainMemo(reader, _, _, _),
@@ -3747,6 +3756,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			}
 			var valuesRefusedAtFunctionsPlace = Set<ValueOutsideFunction>()
 			var receivesRefusedInAnyForm = Set<Receive>()
+			var receivesHeldOnlyOptionally = Set<Receive>()
+			var receivesLosingValueOfRound = Set<Receive>()
 			var typesDeclaringCarriedValues = [Receive: Set<TypeDescription>]()
 			for finding in findings {
 				if case let .declarationBoundAfterSite(reader, _, _) = finding.kind {
@@ -3756,13 +3767,21 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					}
 				} else if case let .fieldOfReenteringPlace(reader, _, carried, _, _, _) = finding.kind {
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type), default: []].formUnion(carried.map(\.field.declaringType))
+				} else if case let .fieldHeldOnlyOptionally(reader, _, _, _) = finding.kind {
+					receivesHeldOnlyOptionally.insert(Receive(label: reader.property.label, type: reader.type))
+					if finding.losesValueOfRoundBehindSendableBuilder {
+						receivesLosingValueOfRound.insert(Receive(label: reader.property.label, type: reader.type))
+					}
 				}
 			}
 			return findings.filter { finding in
 				if case let .fieldHeldOnSomeWaysOnly(reader, _, _) = finding.kind {
 					!receivesRefusedInAnyForm.contains(Receive(label: reader.property.label, type: reader.type))
 				} else if case let .declarationBoundOnCycleReentry(reader, declaration, _) = finding.kind {
+					// Where a read that may be `nil` gets the value of each round, the type that takes it only as an optional keeps it from
+					// every place of the reader. A finding that keeps its place an error goes only where another one stays that does.
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type)]?.contains(declaration.declaringType) != true
+						&& !(declaration.isHandedToOptionalReads && (finding.losesValueOfRoundBehindSendableBuilder ? receivesLosingValueOfRound : receivesHeldOnlyOptionally).contains(Receive(label: reader.property.label, type: reader.type)))
 				} else if let value = valueOutsideFunction(of: finding), value.functionProperty != finding.hole.property {
 					!valuesRefusedAtFunctionsPlace.contains(value)
 				} else {
@@ -4180,7 +4199,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				return [
 					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which SafeDI hands \(namedBuilders) only on some of the ways on which \(seamName)’s tree builds `\(hole.ownerType.asSource)`. Receive it on `\(reader.type.asSource)` with `@\(Dependency.Source.receivedRawValue)(onlyIfAvailable: true) let \(field.property.asSource)`, or \(moveRemedy(of: reader, to: seamModule))."),
 				]
-			case let .fieldHeldOnlyOptionally(reader, field, seamModule):
+			case let .fieldHeldOnlyOptionally(reader, field, seamModule, _):
 				let readerRemedy = "receive it on `\(reader.type.asSource)` with `@\(Dependency.Source.receivedRawValue)(onlyIfAvailable: true) let \(field.property.asSource)`"
 				// A field is optional where the reader requires it only for a reason the seam adds: a declaration that is
 				// optional itself (a forwarded `x: X?`, an optional rename, a pass-through every receiver requires as `x: X?`)

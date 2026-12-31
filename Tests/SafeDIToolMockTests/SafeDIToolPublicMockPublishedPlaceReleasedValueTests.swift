@@ -1148,31 +1148,37 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// Beside a lazy lamp that may be missing, a type that takes the lamp by value would silently get `nil`, so the mock is
-	/// refused.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, MockLibraryTypesApplication.LampReader.allCases.filter { $0.missingValue != nil })
-	mutating func mock_throwsError_whenTypeReadsInstanceOfLazyValueThatMayBeMissingBesidePlace(order: MockLibraryTypesApplication.PropertyOrder, reader: MockLibraryTypesApplication.LampReader) async throws {
-		let missingValue = try #require(reader.missingValue)
-		await assertThrowsMultiModuleError(inModule: "Kit", diagnostics: { fixtures in
-			"\(fixtures["Kit"]!["Types.swift"]):14:1: error: SafeDI cannot yet generate code for `Porch`: mock value missing (`\(missingValue)` for `Porch`). Please file an issue with this graph."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: MockLibraryTypesApplication.publishedPlaceBesideLazyValueThatMayBeMissing(readBy: reader).moduleFixtures(order: order),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+	/// The lamp behind a lazy value that may be missing is never read by value, so a type that takes the lamp by value, only if
+	/// available, gets `nil` in an app, and in the mock too. The mock was once refused where it hands the place the lazy value.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
+		(reader: MockLibraryTypesApplication.LampReader.mockedType, lamps: "porch nil, porch.room lamp"),
+		(reader: MockLibraryTypesApplication.LampReader.typeBeneath, lamps: "porch nil, porch.room lamp, porch.nook nil"),
+		(reader: MockLibraryTypesApplication.LampReader.typeBeneathBesideThreadSafeLazyValue, lamps: "porch nil, porch.room lamp, porch.nook nil"),
+		(reader: MockLibraryTypesApplication.LampReader.typeBeneathBesidePlaceUnderCandle, lamps: "porch nil, porch.room lamp, porch.nook nil"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNilAsAppDoes_whenTypeReadsInstanceOfLazyValueThatMayBeMissingBesidePlace(order: MockLibraryTypesApplication.PropertyOrder, types: (reader: MockLibraryTypesApplication.LampReader, lamps: String)) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideLazyValueThatMayBeMissing(readBy: types.reader),
+			order: order,
+			printed: """
+			mock: \(types.lamps)
+			app: \(types.lamps)
+			""",
+		)
 	}
 
-	/// Nothing hands the place the lamp here, so the mock is built, and a type that takes the lamp only if available gets the
-	/// `nil` it gets in an app.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	/// No app can build these types, and their mock hands on `nil` for the lamp’s instance all the same.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
+		(reader: MockLibraryTypesApplication.LampReader.typeBeneathBesideSecondLabel, lamps: "porch nil, porch.room lamp, porch.nook nil"),
+		(reader: MockLibraryTypesApplication.LampReader.typeBeneathBesideBuilder, lamps: "porch nil, porch.room lamp, porch.attic lamp, porch.nook nil"),
+	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWithoutInstanceOfLazyValue_whenPlaceIsHandedNoValueOfItsLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_handsNilForInstanceOfLazyValueThatMayBeMissing_whenAnotherTypeRequiresBuilderOfItsLabel(order: MockLibraryTypesApplication.PropertyOrder, types: (reader: MockLibraryTypesApplication.LampReader, lamps: String)) async throws {
 		try await expectPrint(
-			of: .publishedPlaceBesideLazyValueThatMayBeMissing(readBy: .typeBeneathBesideBuilder),
+			of: .publishedPlaceBesideLazyValueThatMayBeMissing(readBy: types.reader),
 			order: order,
-			printed: "porch nil, room lamp, attic lamp, nook nil",
+			printed: "mock: \(types.lamps)",
 		)
 	}
 

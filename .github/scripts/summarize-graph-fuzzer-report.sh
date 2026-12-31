@@ -33,6 +33,11 @@ fi
 {
   echo "### Graph fuzzer"
   echo
+  # What the comparisons left unjudged comes before anything that passed.
+  { grep '^not-known ' "$report" || true; } | while read -r _ corpus counts; do
+    echo "**Not known** ($corpus corpus): $counts"
+    echo
+  done
   echo "Started $graph_count graphs ($iterations requested) from seed $starting_seed on $(git -c safe.directory="$PWD" rev-parse HEAD 2>/dev/null || echo 'an unknown commit')."
   echo
   # Under `pipefail`, a grep that finds nothing must not end the script.

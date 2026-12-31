@@ -371,6 +371,17 @@ extension SeamSignature.Hole {
 		return holesTold
 	}
 
+	/// The labels of the values that every way to the place, with those to the other places of its case, hands it and the library
+	/// makes itself: a call of the library makes them anew and hands the place its own, whatever the caller holds.
+	var labelsMadeOnEveryWay: Set<String> {
+		let labelsTold = labelsTold
+		var labels = labelsTold.ofFields.intersection(labelsTold.onEveryWay)
+		labels.subtract(uncarriedDeclarationsOfEveryWay.map(\.property.label))
+		labels.subtract(labelsReboundByCyclesOfEveryWay)
+		labels.subtract(fieldsOfEveryWay.lazy.filter(\.isSeamParameter).map(\.property.label))
+		return labels
+	}
+
 	private var labelsToldOnOwnWays: LabelsTold {
 		var onEveryWay: Set<String>?
 		var onSomeWay = Set<String>()

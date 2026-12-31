@@ -1162,6 +1162,23 @@ struct SeamSiteWalk {
 		var labelsAskedByFill = [NumberPair: Set<String>]()
 		/// The labels that only some of the ways to the place of each such fill hand it.
 		var labelsSomeWayLacksByFill = [Int32: Set<String>]()
+		/// The fills that build their type outside a `@Sendable` function of their own, each by the scope of its call, as in
+		/// `labelsAskedByFill`: another way to the same call can bind other labels above it.
+		var plainFillsAsked = Set<NumberPair>()
+		/// Notes the labels that some way to `filledHole`, which `fill` fills at `call`, lacks and no level above binds either: there,
+		/// what fills a place beneath reads them of the seam’s caller, though another way hands them.
+		/// - Parameter position: The step of the walk’s route that the call is.
+		func noteLabelsSomeWayLacks(toPlace filledHole: SeamSignature.Hole, filledBy fill: Int32, at call: SeamPlacesLevelID, above position: Int) {
+			var labelsLacked = reentryMemo.labelsTold(onWaysTo: filledHole).ofFieldsSomeWayLacks
+			guard !labelsLacked.isEmpty, let levels = places.levels(of: Array(walk.route.prefix(position))) else { return }
+			GenerationWork.record(levels.count, by: .findingValuesOfLaterRounds)
+			for level in (levels + [places.inLineLevelByDraft[call]].compactMap(\.self)).reversed() where !labelsLacked.isEmpty {
+				labelsLacked.subtract(labels(ofLevel: level).hidden)
+			}
+			if !labelsLacked.isEmpty {
+				labelsSomeWayLacksByFill[fill, default: []].formUnion(labelsLacked)
+			}
+		}
 		/// Notes, for each fill on the route that builds its type inside a `@Sendable` function, its own or one that encloses the
 		/// call, what the function's outside binds of the labels that only some of the ways to the filled place hand the fill: on the
 		/// others the place beneath is without it.
@@ -1173,17 +1190,19 @@ struct SeamSiteWalk {
 				if step.opensSendableFunction {
 					fillFurtherOut = nil
 				}
-				guard case let .fill(fill, _) = step.kind,
-				      step.opensSendableFunction || step.isInSendableFunction
-				else { continue }
+				guard case let .fill(fill, _) = step.kind else { continue }
 				let fillInScope = NumberPair(scopesOnRoute[levelCount], fill)
+				if !step.opensSendableFunction, plainFillsAsked.insert(fillInScope).inserted, let filledHole = walk.filledHole(ofEdge: step.level) {
+					noteLabelsSomeWayLacks(toPlace: filledHole, filledBy: fill, at: step.level, above: position)
+				}
+				guard step.opensSendableFunction || step.isInSendableFunction else { continue }
 				let labelsAskedFurtherOut = fillFurtherOut.flatMap { labelsAskedByFill[$0] } ?? []
 				fillFurtherOut = fillInScope
 				guard labelsAskedByFill[fillInScope] == nil, let filledHole = walk.filledHole(ofEdge: step.level) else { continue }
 				let labelsSomeWayLacks = reentryMemo.labelsTold(onWaysTo: filledHole).ofFieldsSomeWayLacks
 				labelsAskedByFill[fillInScope] = labelsAskedFurtherOut.union(labelsSomeWayLacks)
 				if step.opensSendableFunction, !labelsSomeWayLacks.isEmpty {
-					labelsSomeWayLacksByFill[fill] = labelsSomeWayLacks
+					labelsSomeWayLacksByFill[fill, default: []].formUnion(labelsSomeWayLacks)
 				}
 				guard !labelsSomeWayLacks.isSubset(of: labelsAskedFurtherOut),
 				      let levels = places.levels(of: Array(walk.route.prefix(position))),
