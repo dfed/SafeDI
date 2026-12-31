@@ -1324,6 +1324,16 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 	}
 
+	/// The receiver without `moduleName` before its outermost name (`qualified(byModuleNamed:)`), or `nil` for a spelling that doesn’t begin with it.
+	func unqualified(byModuleNamed moduleName: String) -> TypeDescription? {
+		guard case let .nested(name, parentType, generics) = self else { return nil }
+		return if parentType == .simple(name: moduleName) {
+			.simple(name: name, generics: generics)
+		} else {
+			parentType.unqualified(byModuleNamed: moduleName).map { .nested(name: name, parentType: $0, generics: generics) }
+		}
+	}
+
 	/// The generic argument that a type which instantiates another builds, or `nil` when the type named `name` with
 	/// `generics` is not such a type.
 	private static func builtGeneric(inGenerics generics: [TypeDescription], ofTypeNamed name: String) -> BuiltGeneric? {

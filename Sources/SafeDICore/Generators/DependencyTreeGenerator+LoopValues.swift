@@ -46,6 +46,7 @@ extension DependencyTreeGenerator {
 		var madeTwice = Set<Made>()
 		var received = Set<Made>()
 		var receivedOptionally = Set<Made>()
+		var typesOfOptionalPlaces = Set<TypeDescription>()
 		var typesSeen = Set<Int>()
 		var edges = [(from: Int, to: Int)]()
 		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
@@ -57,8 +58,10 @@ extension DependencyTreeGenerator {
 				switch dependency.source {
 				case let .instantiated(fulfillingType, _):
 					let built = fulfillingType.map { number(of: $0) } ?? value.type
-					if isOptional, typeDescriptionToFulfillingInstantiableMap[BodySteps.Dependency.typeBuilt(of: dependency.property.typeDescription)] != nil {
-						return true
+					if isOptional {
+						let typeOfPlace = BodySteps.Dependency.typeBuilt(of: dependency.property.typeDescription)
+						guard typeDescriptionToFulfillingInstantiableMap[typeOfPlace] == nil else { return true }
+						typesOfOptionalPlaces.insert(typeOfPlace)
 					}
 					edges.append((type, built))
 				case .received, .aliased:
@@ -82,7 +85,9 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		if !madeTwice.isDisjoint(with: received) || receivedOptionally.contains(where: { makerByValue[$0] != nil }) {
+		if !madeTwice.isDisjoint(with: received) || receivedOptionally.contains(where: { makerByValue[$0] != nil })
+			|| !typesOfOptionalPlaces.isEmpty && typesToldApartByModule().values.contains(where: { !$0.isDisjoint(with: typesOfOptionalPlaces) })
+		{
 			return true
 		}
 		// Taking away, again and again, the types that build nothing leaves those that lead to a loop.
@@ -129,9 +134,11 @@ extension DependencyTreeGenerator {
 		var followed = FollowedValues()
 		guard rootCount > 0, !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || !hasOtherErrors && isAnyValueMadeOnTwoWays() else { return followed }
 		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
+		let typesToldApart = typesToldApartByModule()
 		let walk = LoopValueWalk(
 			records: libraries.records,
 			namesOfOtherTypes: namesOfOtherTypes(in: libraries.records, ofModules: libraries.moduleNames),
+			typesToldApart: libraries.moduleNames.enumerated().map { index, moduleName in index == 0 ? [] : Set((typesToldApart[moduleName] ?? []).map(\.asSource)) },
 			librariesWithoutPlaces: libraries.typesWithoutPlaces,
 			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
 		)
@@ -141,13 +148,18 @@ extension DependencyTreeGenerator {
 			GenerationWork.record(stepCount, by: .followingValuesThroughLoops)
 			return outcome
 		}
-		if !refusedRoots.isEmpty, await outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight {
+		let outcomeOfEveryRoot = hasOtherErrors ? nil : await outcome(ofRoots: Array(0..<rootCount))
+		var provesRefusedRootsRight = outcomeOfEveryRoot?.provesEveryValueRight == true
+		if !provesRefusedRootsRight, !refusedRoots.isEmpty, hasOtherErrors || refusedRoots.count < rootCount {
+			// What isn't right may be beneath another root alone.
+			provesRefusedRootsRight = await outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight
+		}
+		if provesRefusedRootsRight {
 			followed.rootsProvenRight = refusedRoots
 		}
-		if !hasOtherErrors, followed.rootsProvenRight.count == refusedRoots.count {
-			let outcome = await outcome(ofRoots: Array(0..<rootCount))
-			followed.wrongValues = outcome.wrongValues
-			followed.rootsNotFollowed = outcome.rootsNotFollowed
+		if let outcomeOfEveryRoot, provesRefusedRootsRight || refusedRoots.isEmpty {
+			followed.wrongValues = outcomeOfEveryRoot.wrongValues
+			followed.rootsNotFollowed = outcomeOfEveryRoot.rootsNotFollowed
 		}
 		return followed
 	}
@@ -191,7 +203,9 @@ extension DependencyTreeGenerator {
 				if stored == StoredBodySteps.none {
 					typesWithoutPlaces.formUnion(declared.keys.lazy.map(\.asSource))
 				} else if let stored {
-					try records.append(stored.steps())
+					let steps = try stored.steps()
+					GenerationWork.record(steps.bodies.count, by: .followingValuesThroughLoops)
+					records.append(steps)
 					moduleNames.append(moduleName)
 					librariesToLookIn.append(seams.foreignDeclarations(seenByModuleNamed: moduleName).seams)
 				} else if seams.readsStoredSignature {
@@ -205,6 +219,17 @@ extension DependencyTreeGenerator {
 			next += 1
 		}
 		return (records, moduleNames, typesWithoutPlaces)
+	}
+
+	/// By module, the types that several modules declare something for and that the app tells apart by the module's name.
+	private func typesToldApartByModule() -> [String: Set<TypeDescription>] {
+		var typesByModule = [String: Set<TypeDescription>]()
+		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where !instantiable.mockOnly {
+			if let moduleName = instantiable.moduleName, let unqualifiedType = type.withoutAny.unqualified(byModuleNamed: moduleName), typeDescriptionToFulfillingInstantiableMap[unqualifiedType] == nil {
+				typesByModule[moduleName, default: []].insert(unqualifiedType)
+			}
+		}
+		return typesByModule
 	}
 
 	/// For each module of `records`, the names that mean another type in it than among the types that the app can build: a module can't mean a

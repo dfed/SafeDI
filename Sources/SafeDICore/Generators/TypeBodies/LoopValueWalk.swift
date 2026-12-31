@@ -93,8 +93,8 @@ struct LoopValueWalk {
 		var reason = ReasonNotFollowed.meetsUnknownCode
 	}
 
-	/// How many steps the walk takes at most for each root, about a twentieth of a second. A loop of `n` libraries that hand one another a
-	/// place takes about `n` times as many as one library, and the largest of the apps this was measured on takes a tenth of the limit.
+	/// How many steps the walk takes at most for each root. A loop of `n` libraries that hand one another a place takes about `n` times as
+	/// many as one library, and the apps this was measured on take 4,000 at most.
 	static let stepLimitPerRoot = 1_000_000
 
 	/// How many reads the walk follows inside one another at most. The reads are asynchronous, so they stand in memory and not on the stack
@@ -229,6 +229,18 @@ struct LoopValueWalk {
 			canBeMissing = false
 			wrapper = dependency.wrapper
 			isOptionalWrapper = dependency.wrapper != 0 && dependency.isOptional
+		}
+
+		/// That the module of the library type `libraryType` builds a type of its own for a place, by the number `key` of that type.
+		init(ofTypeBuiltByModuleOf libraryType: BodyIndex, key: Int) {
+			// No value has this number, which tells the modules apart, so that a place is followed beneath each of them.
+			cell = Self.level - 1 - libraryType.record
+			family = key
+			isByOrder = false
+			canBeMissing = false
+			wrapper = 0
+			isOptionalWrapper = false
+			declaringBody = libraryType
 		}
 
 		private init(cell: Int, family: Int, isByOrder: Bool, canBeMissing: Bool, like other: Nearest) {
@@ -388,6 +400,10 @@ struct LoopValueWalk {
 	private let typesBuiltByApp: () -> Set<String>
 	/// By record, the names that mean another type there than among the types that the app can build.
 	private let namesOfOtherTypes: [Set<String>]
+	/// By record, the types for which its module has a declaration that the app tells apart from another module's by the module's name.
+	private let typesToldApart: [Set<String>]
+	/// The number of each of those types, which stands among the keys, so that a state says beneath which modules' types it is met.
+	private let keyByTypeToldApart: [String: Int]
 	/// The number of each name of a module, by record: the same name has one number in all, and another one where it means another type.
 	private let numberByName: [[Int]]
 	private let rootByType: [Int: BodyIndex]
@@ -446,9 +462,10 @@ struct LoopValueWalk {
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
 
-	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], librariesWithoutPlaces: Set<String>, typesBuilt: @escaping () -> Set<String>) {
+	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, typesBuilt: @escaping () -> Set<String>) {
 		self.records = records
 		self.namesOfOtherTypes = namesOfOtherTypes
+		self.typesToldApart = typesToldApart
 		self.librariesWithoutPlaces = librariesWithoutPlaces
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
@@ -525,6 +542,9 @@ struct LoopValueWalk {
 			}
 		}
 		self.keysReceived = keysReceived
+		let namesToldApart = typesToldApart.reduce(into: Set()) { $0.formUnion($1) }.sorted()
+		keyByTypeToldApart = Dictionary(zip(namesToldApart, firstKeyByKey.count...)) { first, _ in first }
+		firstKeyByKey += firstKeyByKey.count..<(firstKeyByKey.count + namesToldApart.count)
 		familyByKey = firstKeyByKey.indices.map(firstKey)
 	}
 
@@ -599,6 +619,11 @@ struct LoopValueWalk {
 				guard case let .built(called, call) = body(of: context).items[context.item].kind else { throw Untold() }
 				let index = BodyIndex(record: context.index.record, body: called)
 				let rows = try await answers(ofCall: call, in: context)
+				var declaredAbove = declaredAbove
+				// The app's own code can't build another module's internal type.
+				for key in index.record == 0 ? Array(keyByTypeToldApart.values) : [] {
+					declaredAbove[key] = nil
+				}
 				if try await isNew(index, rows: rows, declaredAbove: declaredAbove) {
 					try await open(Context(index, rows: rows), forwarded: nil, declaredAbove: declaredAbove)
 				}
@@ -614,19 +639,22 @@ struct LoopValueWalk {
 	}
 
 	/// Notes that the type of `context` gets a wrong value for its dependency `dependency`: once for each property, of the kind that
-	/// `WrongValue.Kind` lists first.
+	/// `WrongValue.Kind` lists first. Of two values of one kind it notes the one whose type's name comes first, since which one the walk meets
+	/// first depends on the order of the properties.
 	private mutating func note(_ kind: WrongValue.Kind, of dependency: BodySteps.Dependency, in context: Context, builtBy fulfillingType: Int? = nil, declaredBy nearest: Nearest? = nil) {
-		let property = PropertyOfType(type: name(body(of: context).type, in: context.index), label: name(dependency.key.label, in: context.index))
-		if let known = wrongValues[property], known.kind.rawValue <= kind.rawValue {
-			return
-		} else {
-			wrongValues[property] = WrongValue(
-				kind: kind,
-				type: property.type,
-				label: property.label,
-				valueType: name(fulfillingType ?? dependency.key.type, in: context.index),
-				declaringType: nearest.map { name(body(at: $0.declaringBody).type, in: $0.declaringBody) },
-			)
+		let wrongValue = WrongValue(
+			kind: kind,
+			type: name(body(of: context).type, in: context.index),
+			label: name(dependency.key.label, in: context.index),
+			valueType: name(fulfillingType ?? dependency.key.type, in: context.index),
+			declaringType: nearest.map { name(body(at: $0.declaringBody).type, in: $0.declaringBody) },
+		)
+		func rank(_ value: WrongValue) -> (Int, String, String) {
+			(value.kind.rawValue, value.valueType, value.declaringType ?? "")
+		}
+		let property = PropertyOfType(type: wrongValue.type, label: wrongValue.label)
+		if wrongValues[property].map({ rank(wrongValue) < rank($0) }) != false {
+			wrongValues[property] = wrongValue
 		}
 	}
 
@@ -747,8 +775,15 @@ struct LoopValueWalk {
 				}
 			case let .instantiated(by):
 				let type = name(by ?? dependency.key.type, in: context.index)
-				if value.isNone, typesBuilt.contains(type), !namesOfOtherTypes[context.index.record].contains(type) {
-					note(.emptyPlace, of: dependency, in: context, builtBy: by)
+				if value.isNone, !namesOfOtherTypes[context.index.record].contains(type) {
+					if let key = keyByTypeToldApart[type] {
+						// A type of a module's own fills only the places beneath that module's library types.
+						if let nearest = declaredAbove[key] {
+							note(.emptyPlace, of: dependency, in: context, builtBy: by, declaredBy: nearest)
+						}
+					} else if typesBuilt.contains(type) {
+						note(.emptyPlace, of: dependency, in: context, builtBy: by)
+					}
 				}
 			case .forwarded:
 				break
@@ -846,6 +881,12 @@ struct LoopValueWalk {
 		for (position, item) in call.builders {
 			forwarded[position] = try await member(at: item, of: opened(item, in: context)).asValue()
 		}
+		var declaredAbove = declaredAbove
+		for type in typesToldApart[call.root.record] {
+			if let key = keyByTypeToldApart[type] {
+				declaredAbove[key] = Nearest(ofTypeBuiltByModuleOf: call.root, key: key)
+			}
+		}
 		try await open(Context(call.root, rows: [Value](repeating: .none, count: called.rowCount)), forwarded: forwarded, declaredAbove: declaredAbove)
 	}
 
@@ -901,9 +942,18 @@ struct LoopValueWalk {
 			} else {
 				try await value(answer, in: context)
 			}
-			// The call of a library type hands its builders on what a function of a level returns, not the function. A function that the type
-			// itself is handed is called with its values where its text says so; else a type that one of its builders opens calls it.
-			if body.kind == .libraryCall, case .level = answer {
+			// The code that builds a library type has called a function that takes only what that type is forwarded. One that a caller of
+			// that type has to call with values of its own goes on as it is, unless the text reads a level of it here.
+			let isCalled = if body.kind == .libraryCall, case let .level(.function(owner, use, _)) = value {
+				if case .level = answer {
+					true
+				} else {
+					self.body(of: owner).uses[use].isFunction
+				}
+			} else {
+				false
+			}
+			if isCalled {
 				try await values.append(levelReturned(by: value, calledIn: context))
 			} else {
 				values.append(value)
@@ -1234,7 +1284,7 @@ struct LoopValueWalk {
 		}
 		try countSteps(state.structure.count)
 		let shape = structures.number(of: state.structure)
-		for (key, nearest) in declaredAbove.entries where nearest.cell >= 0 {
+		for (key, nearest) in declaredAbove.entries where nearest.cell >= 0 || nearest.cell < Nearest.level {
 			state.append(-1 - 256 * key - (nearest.canBeMissing ? 128 : 0) - (nearest.isOptionalWrapper ? 64 : 0) - 2 * nearest.wrapper - (nearest.isByOrder ? 1 : 0), nearest.cell, ofFamily: nearest.family)
 		}
 		try addWhatBuildersAreHanded(to: &state)
