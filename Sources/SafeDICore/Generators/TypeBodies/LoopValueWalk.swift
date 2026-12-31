@@ -589,7 +589,9 @@ struct LoopValueWalk {
 		var valueByLabel = [String: Value]()
 		for argument in body.arguments {
 			// The label of an argument that the library's generated initializer takes for a value of its own has a prefix.
-			let label = called.forwardedLabels.contains(argument.label) ? argument.label : String(argument.label.trimmingPrefix(ReservedName.builderFunctionNamePrefix))
+			let prefix = ReservedName.builderFunctionNamePrefix
+			let isPrefixed = !called.forwardedLabels.contains(argument.label) && argument.label.hasPrefix(prefix)
+			let label = isPrefixed ? String(argument.label.dropFirst(prefix.count)) : argument.label
 			let value: Value
 			if let read = argument.read {
 				value = try self.value(body.reads[read].answer, in: context)
