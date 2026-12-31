@@ -69,7 +69,12 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 extension DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding {
 	/// Whether the finding says that a loop hands a value on wrongly, which `LoopValueWalk` can show it doesn't.
 	var isOfValueThatLoopWalkCanProveRight: Bool {
-		guard case let .declarationBoundAfterSite(_, declaration, _) = kind, case .boundOutsideSendableFunction = declaration.reason else { return false }
-		return true
+		if case let .declarationBoundAfterSite(_, declaration, _) = kind {
+			declaration.reason.isBoundOutsideSendableFunction
+		} else if case .declarationBoundOnCycleReentry = kind {
+			true
+		} else {
+			false
+		}
 	}
 }

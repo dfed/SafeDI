@@ -143,6 +143,8 @@ struct BodySteps: Sendable {
 		let memberOfFillersLevel: Int?
 		/// Whether the walk can't follow the use: it takes a function of the level, or hands a filler's own level values.
 		let isFunction: Bool
+		/// The item that the use is made for, and the other item of the type whose own level it reads.
+		let levelOfSibling: (reader: Int, sibling: Int)?
 	}
 
 	/// What a call of a library type hands its initializer: what a read finds, or something else that the call binds.
@@ -241,6 +243,7 @@ extension BodySteps {
 			case .placeBuilder: kind = .placeBuilder
 			}
 			let itemByProperty = Dictionary(body.items.enumerated().map { ($1.property, $0) }) { first, _ in first }
+			let itemByLabel = Dictionary(body.items.enumerated().map { ($1.property.label, $0) }) { first, _ in first }
 			if body.isRoot {
 				roots[type] = index
 			}
@@ -281,7 +284,11 @@ extension BodySteps {
 						},
 					)
 				},
-				uses: body.levelUses.map { LevelUse($0, answer: answer($0.answer)) },
+				uses: body.levelUses.map { use in
+					let caseRead = (use.way.first.map { $0.scopeEnum.cases[$0.position] } ?? use.member.map { $0.scopeEnum.cases[$0.position] })?.name
+					let sibling = kind == .type ? caseRead.flatMap { itemByLabel[$0] } : nil
+					return LevelUse(use, answer: answer(use.answer), levelOfSibling: sibling.flatMap { $0 == Int(use.spot) ? nil : (Int(use.spot), $0) })
+				},
 				rowCount: body.rows.count,
 				placeBuilder: Int(body.placeBuilder),
 				arguments: body.arguments.map { argument in
@@ -330,8 +337,9 @@ extension BodySteps.Dependency {
 }
 
 extension BodySteps.LevelUse {
-	fileprivate init(_ use: TypeBody.LevelUse, answer: BodySteps.Answer) {
+	fileprivate init(_ use: TypeBody.LevelUse, answer: BodySteps.Answer, levelOfSibling: (reader: Int, sibling: Int)?) {
 		self.answer = answer
+		self.levelOfSibling = levelOfSibling
 		way = use.way.map(\.position)
 		member = use.member?.position
 		made = use.made?.parts.map { part in
