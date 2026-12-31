@@ -745,7 +745,7 @@ extension LevelsRecord {
 					let caseKey = level.fillCaseKey(of: member)
 					func listing(_ notHanded: Place.NotHanded, isSendable: Bool) -> Place.NotHanded {
 						if let correction = corrections[BuiltPlace(caseKey: caseKey, isSendable: isSendable)] {
-							return Place.NotHanded(
+							Place.NotHanded(
 								// A label that the place says of some type on its way already needs only the other types that declare it.
 								labelsWithheld: (notHanded.bindsWhatItsWayDeclares ? correction.labelsWithheld.subtracting(correction.labelsWithheldOfSomeType) : correction.labelsWithheld).union(notHanded.labelsWithheld).sorted(),
 								labelsReplaced: notHanded.labelsReplaced,
@@ -760,7 +760,7 @@ extension LevelsRecord {
 								indicesNotWithheld: Set(correction.declarationsNotWithheld.lazy.compactMap { indexByDeclaration[$0] }).union(notHanded.indicesNotWithheld).sorted(),
 							)
 						} else {
-							return notHanded
+							notHanded
 						}
 					}
 					return place.listing(notHandedByPlainBuilder: listing(place.notHandedByPlainBuilder, isSendable: false), notHandedBySendableBuilder: listing(place.notHandedBySendableBuilder, isSendable: true))
