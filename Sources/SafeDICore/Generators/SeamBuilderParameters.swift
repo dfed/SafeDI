@@ -838,10 +838,27 @@ extension DependencyTreeGenerator {
 			/// Which of the tree's levels this is, `nil` for a call of a public mock.
 			var levelIndex: Int?
 
+			/// Where in `declarations` each value that the level's scope makes stands, by its position among the scope's children. A
+			/// builder isn't one.
+			private let indicesOfValues: [Int: Int]
+
 			init(declarations: [SeamSignature.Hole.UncarriedDeclaration], kinds: [DeclarationOnPath] = [], number: Int? = nil) {
 				self.declarations = declarations
 				self.kinds = kinds
 				self.number = number
+				var indicesOfValues = [Int: Int]()
+				for (index, kind) in kinds.enumerated() {
+					if let child = kind.child, !child.isBuilder {
+						indicesOfValues[child.position] = index
+					}
+				}
+				self.indicesOfValues = indicesOfValues
+			}
+
+			/// Where in `declarations` the value stands whose own tree the way on from the level leads through, if it does. Nothing in
+			/// that tree can be handed the value, which isn't made yet, and it hides those of its label further out.
+			var indexOfValueBeingMade: Int? {
+				level?.nextPosition.flatMap { indicesOfValues[$0] }
 			}
 
 			func handsOnDeclaration(at index: Int) -> Bool {
@@ -882,6 +899,8 @@ extension DependencyTreeGenerator {
 			struct Source: Hashable {
 				let list: Int
 				let index: Int
+				/// Whether the way on leads through the value's own tree (`LevelOnPath.indexOfValueBeingMade`).
+				let isBeingMade: Bool
 			}
 		}
 
@@ -925,7 +944,7 @@ extension DependencyTreeGenerator {
 		mutating func move(to call: CallPassingUpPlaces) -> Int {
 			let path = call.pathDeclarations
 			var kept = 0
-			while kept < min(path.count, levelsRead.count), let number = path[kept].number, number == levelsRead[kept].levelOnPath.number, (path[kept].level == nil) == (levelsRead[kept].levelOnPath.level == nil) {
+			while kept < min(path.count, levelsRead.count), let number = path[kept].number, number == levelsRead[kept].levelOnPath.number, (path[kept].level == nil) == (levelsRead[kept].levelOnPath.level == nil), path[kept].indexOfValueBeingMade == levelsRead[kept].levelOnPath.indexOfValueBeingMade {
 				kept += 1
 			}
 			while levelsRead.count > kept {
@@ -956,7 +975,7 @@ extension DependencyTreeGenerator {
 				levelsRead[level].isNumbered = true
 				levels[level].hasDeclarationsOfOtherLevels = levelsRead[level].countOfOtherLevels > 0
 				let list: List?
-				if levelsRead[level].countOfOtherLevels == 0, levelsRead[level].properties.count == levelsRead[level].levelOnPath.declarations.count {
+				if levelsRead[level].countOfOtherLevels == 0, levelsRead[level].properties.count == levelsRead[level].levelOnPath.declarations.count, levelsRead[level].levelOnPath.indexOfValueBeingMade == nil {
 					list = levelsRead[level].levelOnPath.number.map { .whole($0) }
 				} else {
 					work += levels[level].declarations.count
@@ -1033,12 +1052,14 @@ extension DependencyTreeGenerator {
 			let level = levels.count
 			levels.append(CallPassingUpPlaces.NearestDeclarations())
 			var read = LevelRead(levelOnPath: levelOnPath)
+			let indexOfValueBeingMade = levelOnPath.indexOfValueBeingMade
 			for (index, declaration) in levelOnPath.declarations.enumerated() {
+				let isBeingMade = index == indexOfValueBeingMade
 				let nearest = CallPassingUpPlaces.NearestDeclaration(
-					declaration: declaration,
+					declaration: isBeingMade ? declaration.beingMade : declaration,
 					level: level,
 					index: index,
-					source: levelOnPath.number.map { .init(list: $0, index: index) },
+					source: levelOnPath.number.map { .init(list: $0, index: index, isBeingMade: isBeingMade) },
 					isChild: levelOnPath.level != nil && levelOnPath.kinds[index].child != nil,
 				)
 				if let outer = positionByProperty[declaration.property] {
@@ -4672,6 +4693,12 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 		declaration.labelsHeldAboveSeam = labelsHeldAboveSeam
 		declaration.placesInTree = placesInTree
 		return declaration
+	}
+
+	/// This declaration where the way to the place leads through the tree of its own value. It still hides every declaration of its
+	/// label further out there, but has no type, so a type that receives the value only if available is handed `nil`, as in one module.
+	fileprivate var beingMade: SeamSignature.Hole.UncarriedDeclaration {
+		SeamSignature.Hole.UncarriedDeclaration(property: Property(label: property.label, typeDescription: .void(.tuple)), declaringType: declaringType, declarationLocation: declarationLocation, builtAfter: builtAfter, reason: reason)
 	}
 
 	/// This declaration, with whether a library type on the way to the place hands it on.

@@ -54,6 +54,8 @@ struct LibraryLevelFacts: Hashable {
 		let fields: [Field]
 		/// The labels whose reads by the case's fill pass wrappers (`TypeBody.Member.labelsPassingWrappers`).
 		let labelsPassingWrappers: Set<String>
+		/// `TypeBody.Member.labelBeingMade`.
+		let labelBeingMade: String?
 		/// The values among what the library hands at the case that a loop of its tree takes as parameters and the module may
 		/// read as lazy wrappers. Which types' functions take them is no fact of the level: the library's file names those types
 		/// without their modules, so what they are would follow the names on the way of each call (`CallsOfLibraryLevelGroup`).
