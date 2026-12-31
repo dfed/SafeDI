@@ -337,6 +337,9 @@ struct SeamSiteWalk {
 		let property: Property
 	}
 
+	/// The values that reading the seam's places found hidden from a place and left out, by the place's site, for
+	/// `SeamFindingsAskedOfLevels`.
+	var findingsSetAside = [SeamSignature.Hole.Site: SeamFindingsSetAside]()
 	/// What the calls inside each call's fills hide from them (`TypeFactsGraph.fillReentryHidings`), folded once per call and
 	/// the fills enclosing it, however often the seam's places are read: by the call, and the set of the keys of those fills, one
 	/// of `fillKeySets`.

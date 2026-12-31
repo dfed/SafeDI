@@ -302,7 +302,7 @@ struct SeamLevelsOfSteps {
 	}
 
 	/// The level of the type that the property of `enumCase` builds, or of the type that fills the place of what it calls.
-	fileprivate static func heldLevel(of enumCase: SeamSignature.ScopeEnum.Case) -> (key: SeamSignature.ScopeEnum.Key, fill: Fill?)? {
+	static func heldLevel(of enumCase: SeamSignature.ScopeEnum.Case) -> (key: SeamSignature.ScopeEnum.Key, fill: Fill?)? {
 		switch enumCase.kind {
 		case let .fill(innerKey, _, heldKey, _, _):
 			(heldKey, Fill(calledType: innerKey.seamType, holeType: innerKey.holeType, isSendable: innerKey.isSendable, filledType: heldKey.describedType ?? heldKey.seamType))

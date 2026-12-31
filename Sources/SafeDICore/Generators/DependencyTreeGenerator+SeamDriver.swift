@@ -2215,12 +2215,14 @@ extension DependencyTreeGenerator {
 				shapeBuilders(of: &reading)
 			}
 			if let world = reading.world {
+				var findingsSetAside = reading.siteWalk?.findingsSetAside ?? [:]
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
 				SeamCycleReentryMemo.tellLabelsOfWaysWithoutPlace(to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, among: reading.holes, scopeEnums: reading.shapedBuilders.scopeEnums, in: world.world)
 				SeamValuesTakenIntoFills(intoFillsAbove: reading.shapedBuilders.holes, from: world.world.declaration(of: world.rootVariant), in: world.world)
-					.leaveOutLabelsTakenAlong(ofPlaces: &reading.shapedBuilders.holes)
+					.leaveOutLabelsTakenAlong(ofPlaces: &reading.shapedBuilders.holes, settingAside: &findingsSetAside)
 				reading.siteWalk?.reentryMemo.tellValuesLeftOutOfLevels(to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
 				reading.siteWalk?.reentryMemo.tellReentriesOfWaysWithoutPlace(to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, among: reading.holes, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
+				SeamFindingsAskedOfLevels.tell(findingsSetAside, to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, in: world.world)
 			}
 			reading.propertiesStartingLast = reading.world.map { $0.world.propertiesStartingLast(in: $0.tree) } ?? [:]
 			reading.world = nil

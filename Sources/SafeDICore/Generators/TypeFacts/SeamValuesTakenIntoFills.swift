@@ -57,13 +57,21 @@ struct SeamValuesTakenIntoFills {
 
 	/// Takes from `holes` the declarations outside a `@Sendable` function whose label every way to the type that declares the
 	/// place takes along, and what calls that open the library type again are said to hide of such a label: the function that
-	/// builds the place is handed the value of its own round.
-	func leaveOutLabelsTakenAlong(ofPlaces holes: inout [SeamSignature.Hole]) {
+	/// builds the place is handed the value of its own round. Where the place has no field of the label, only its level can hold
+	/// the value, so what is taken out is added to `findingsSetAside`.
+	func leaveOutLabelsTakenAlong(ofPlaces holes: inout [SeamSignature.Hole], settingAside findingsSetAside: inout [SeamSignature.Hole.Site: SeamFindingsSetAside]) {
 		guard !typesReachedByLabel.isEmpty else { return }
 		for position in holes.indices where Self.canTakeValues(holes[position]) {
 			let hole = holes[position]
 			func isTakenAlong(_ label: String) -> Bool {
 				typesReachedByLabel[label]?.contains(hole.ownerType) == true
+			}
+			let labelsOfFields = Set(hole.fieldsOfEveryWay.map(\.property.label))
+			let found = hole.reenteringCallDeclarationsBeneathFill.map(SeamFindingSetAside.call)
+				+ hole.reenteringPlaceFieldsBeneathFill.map(SeamFindingSetAside.placeField)
+				+ hole.uncarriedDeclarationsOfEveryWay.filter(\.reason.isBoundOutsideSendableFunction).map(SeamFindingSetAside.declaration)
+			for finding in found where isTakenAlong(finding.property.label) && !labelsOfFields.contains(finding.property.label) {
+				findingsSetAside[hole.site, default: .init()].findings.append(finding)
 			}
 			holes[position].leaveOutReenterings(ofLabels: isTakenAlong)
 			func declarationsLeft(of declarations: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
