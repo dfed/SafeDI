@@ -91,6 +91,9 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.innerScopeNames`): one element per property of each path, once for each path. Looked up
 		/// prefix by prefix, a chain of n fills hashed n³ properties.
 		case findingCallPathLevels
+		/// Finding the node of the seam's graph that each call's inner scope is named by (`DependencyTreeGenerator.innerScopeNames`):
+		/// one element per call, builder and level, however many routes lead through the call.
+		case findingNodesOfNamedCalls
 		/// Declaring the levels a seam's or a public mock's builders are handed (`ScopeGenerator.ownScopeTypeDeclarations`):
 		/// each level filed under its hole type, each level of its hole type a root enum reads, and each value that a seam called
 		/// in a `@Sendable` level is forwarded, once for each called seam. Finding the levels
