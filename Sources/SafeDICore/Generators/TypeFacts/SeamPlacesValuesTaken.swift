@@ -73,24 +73,23 @@ struct SeamPlacesValuesTaken {
 			}
 		}
 		self.declarationByProperty = declarationByProperty
-		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, declaredAbove: labelsDeclaredAbove, in: world)
+		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, declaredAbove: labelsDeclaredAbove, tree: tree, in: world)
 	}
 
 	/// The labels that some type above each row declares and the row receives, from the types that declare them
 	/// (`labelsDeclared`) and the rows known to have one above them (`labelsDeclaredAbove`) down the edges for as long as each row
-	/// beneath receives the label. Reads each edge once per label.
-	private static func labelsDeclaredAboveByRow(from labelsDeclared: [(row: Int, label: String)], declaredAbove labelsDeclaredAbove: [(row: Int, label: String)], in world: TypeFactsGraph) -> [Int: Set<String>] {
-		var labelsReceivedByRow = [Int: Set<String>]()
+	/// beneath receives the label. Reads each edge once per label that some row receives.
+	private static func labelsDeclaredAboveByRow(from labelsDeclared: [(row: Int, label: String)], declaredAbove labelsDeclaredAbove: [(row: Int, label: String)], tree: TypeFactsTree, in world: TypeFactsGraph) -> [Int: Set<String>] {
+		let labelsReceivedByRow = tree.declarations.reduce(into: [Int: Set<String>]()) { labelsByRow, declaration in
+			let columns = world.receives.receivedIncludingFills(inRow: Int(declaration))
+			GenerationWork.record(1 + columns.count, by: .collectingValuesDeclaredInLibrary)
+			labelsByRow[Int(declaration)] = Set(columns.map { world.propertyTable[Int($0)].label })
+		}
+		let labelsReceived = labelsReceivedByRow.values.reduce(into: Set<String>()) { $0.formUnion($1) }
 		var labelsDeclaredAboveByRow = [Int: Set<String>]()
-		var pending = labelsDeclared
+		var pending = labelsDeclared.filter { labelsReceived.contains($0.label) }
 		func hand(_ label: String, to row: Int) {
-			let labelsReceived = labelsReceivedByRow[row] ?? {
-				let columns = world.receives.receivedIncludingFills(inRow: row)
-				GenerationWork.record(columns.count, by: .collectingValuesDeclaredInLibrary)
-				return Set(columns.map { world.propertyTable[Int($0)].label })
-			}()
-			labelsReceivedByRow[row] = labelsReceived
-			if labelsReceived.contains(label), labelsDeclaredAboveByRow[row, default: []].insert(label).inserted {
+			if labelsReceivedByRow[row]?.contains(label) == true, labelsDeclaredAboveByRow[row, default: []].insert(label).inserted {
 				pending.append((row, label))
 			}
 		}
