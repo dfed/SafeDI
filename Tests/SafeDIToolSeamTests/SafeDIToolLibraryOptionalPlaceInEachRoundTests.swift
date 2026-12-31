@@ -47,7 +47,7 @@ struct SafeDIToolLibraryOptionalPlaceInEachRoundTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):8:2: error: `PaperShade` receives `lamp: Lamp`, which SafeDI hands the builder for `PlainNook`’s `shade: (any Shade)?` (`shade` of `shadeOptionalSendableBuilder`) only as `lamp: Lamp?`, since `Hall`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `Hall`, or receive it on `PaperShade` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
-			\(fixtures["Halls"]!["Halls.swift"]):\(reversed ? 8 : 6):2: note: `Hall` receives `lamp: Lamp?` here.
+			\(fixtures["Halls"]!["Halls.swift"]):\(reversed ? 7 : 5):2: note: `Hall` receives `lamp: Lamp?` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)

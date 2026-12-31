@@ -3679,6 +3679,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			var valuesRefusedAtFunctionsPlace = Set<ValueOutsideFunction>()
 			var receivesRefusedInAnyForm = Set<Receive>()
 			var receivesHeldOnlyOptionally = Set<Receive>()
+			var receivesLosingValueOfRound = Set<Receive>()
 			var typesDeclaringCarriedValues = [Receive: Set<TypeDescription>]()
 			for finding in findings {
 				if case let .declarationBoundAfterSite(reader, _, _) = finding.kind {
@@ -3690,6 +3691,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type), default: []].formUnion(carried.map(\.field.declaringType))
 				} else if case let .fieldHeldOnlyOptionally(reader, _, _, _) = finding.kind {
 					receivesHeldOnlyOptionally.insert(Receive(label: reader.property.label, type: reader.type))
+					if finding.losesValueOfRoundBehindSendableBuilder {
+						receivesLosingValueOfRound.insert(Receive(label: reader.property.label, type: reader.type))
+					}
 				}
 			}
 			return findings.filter { finding in
@@ -3697,9 +3701,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					!receivesRefusedInAnyForm.contains(Receive(label: reader.property.label, type: reader.type))
 				} else if case let .declarationBoundOnCycleReentry(reader, declaration, _) = finding.kind {
 					// Where a read that may be `nil` gets the value of each round, the type that takes it only as an optional keeps it from
-					// every place of the reader.
+					// every place of the reader. A finding that keeps its place an error goes only where another one stays that does.
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type)]?.contains(declaration.declaringType) != true
-						&& !(declaration.isHandedToOptionalReads && receivesHeldOnlyOptionally.contains(Receive(label: reader.property.label, type: reader.type)))
+						&& !(declaration.isHandedToOptionalReads && (finding.losesValueOfRoundBehindSendableBuilder ? receivesLosingValueOfRound : receivesHeldOnlyOptionally).contains(Receive(label: reader.property.label, type: reader.type)))
 				} else if let value = valueOutsideFunction(of: finding), value.functionProperty != finding.hole.property {
 					!valuesRefusedAtFunctionsPlace.contains(value)
 				} else {
