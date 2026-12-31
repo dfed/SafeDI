@@ -65,8 +65,7 @@ struct SeamValuesLostInSendableLevels {
 							dependency.source.fulfillingProperty?.label ?? (SeamAssembledPlaces.isBoundByItsScope(dependency) ? nil : dependency.property.label)
 						})
 					}
-					guard !labelsReceivedByType[field.declaringType, default: []].contains(field.property.label) else { continue }
-					guard libraryLevels.reachesFill(field.property.label, through: enumCase) else { continue }
+					guard !labelsReceivedByType[field.declaringType, default: []].contains(field.property.label), libraryLevels.reachesFill(field.property.label, through: enumCase) else { continue }
 					toFollow.append((level, field))
 				}
 			}
@@ -158,14 +157,13 @@ struct SeamValuesLostInSendableLevels {
 				for scopeEnum in scopeEnums {
 					readCount += scopeEnum.cases.count
 					for enumCase in scopeEnum.cases where !SeamValuesLostInSendableLevels.labelsCarried(by: enumCase).contains(label) {
-						let awaited: Set<SeamSignature.ScopeEnum.Key>
-						switch enumCase.kind {
+						let awaited: Set<SeamSignature.ScopeEnum.Key> = switch enumCase.kind {
 						case .place:
-							awaited = []
+							[]
 						case let .nested(key, _, _), let .inner(key, _, _):
-							awaited = [key]
+							[key]
 						case let .fill(innerKey, _, key, _, _):
-							awaited = keys.contains(innerKey) ? [innerKey, key] : [key]
+							keys.contains(innerKey) ? [innerKey, key] : [key]
 						}
 						if awaited.isEmpty {
 							if levels.insert(scopeEnum.key).inserted {
