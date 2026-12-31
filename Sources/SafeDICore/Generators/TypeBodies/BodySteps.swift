@@ -50,7 +50,8 @@ struct BodySteps: Sendable {
 			case forwarded
 		}
 
-		init(label: String, type: String, isBuilder: Bool, source: Source, isOptional: Bool = false) {
+		init(label: String, type: String, isBuilder: Bool, wrapper: Int, source: Source, isOptional: Bool = false) {
+			self.wrapper = wrapper
 			self.isOptional = isOptional
 			self.label = label
 			self.type = type
@@ -64,6 +65,9 @@ struct BodySteps: Sendable {
 		let type: String
 		let isBuilder: Bool
 		let isOptional: Bool
+		/// The position of its wrapper among the kinds of property, 0 for none. A wrapper received only if available is `nil` where the
+		/// nearest declaration has another one or none.
+		let wrapper: Int
 		let source: Source
 		/// What the property goes by: its label, with its type.
 		let key: String
@@ -107,6 +111,8 @@ struct BodySteps: Sendable {
 		let start: Int
 		/// The items that this one waits for in every order of the type's properties.
 		let waitsFor: [Int]
+		/// The items that need this one themselves, so what this one builds gets `nil` for them.
+		let leftNil: [Int]
 	}
 
 	struct Read: Sendable {
@@ -285,6 +291,7 @@ extension BodySteps {
 						dependency: Int(item.dependency),
 						start: order.starts[item.property]?.rawValue ?? 0,
 						waitsFor: order.waits[item.property, default: []].compactMap { itemByProperty[$0] }.sorted(),
+						leftNil: order.leftNil[item.property, default: []].compactMap { itemByProperty[$0] }.sorted(),
 					)
 				},
 				reads: body.reads.map { Read(answer: answer($0.answer), dependency: Int($0.dependency)) },
@@ -360,6 +367,7 @@ extension BodySteps.Dependency {
 			label: dependency.property.label,
 			type: Self.builtType(of: dependency.property.typeDescription),
 			isBuilder: dependency.property.propertyType.isAnyInstantiator,
+			wrapper: Property.PropertyType.allCases.firstIndex(of: dependency.property.propertyType) ?? 0,
 			source: source,
 			isOptional: dependency.property.typeDescription.isOptional,
 		)
@@ -508,10 +516,10 @@ extension BodySteps {
 			w.list(b.dependencies) { w, d in
 				w.string(d.label); w.string(d.type)
 				switch d.source {
-				case .instantiated: w.int(d.isBuilder ? 4 : 0)
-				case .received: w.int(d.isBuilder ? 5 : 1)
-				case let .renamed(from): w.int(d.isBuilder ? 6 : 2); w.string(from)
-				case .forwarded: w.int(d.isBuilder ? 7 : 3)
+				case .instantiated: w.int((d.isBuilder ? 4 : 0) + 8 * d.wrapper)
+				case .received: w.int((d.isBuilder ? 5 : 1) + 8 * d.wrapper)
+				case let .renamed(from): w.int((d.isBuilder ? 6 : 2) + 8 * d.wrapper); w.string(from)
+				case .forwarded: w.int((d.isBuilder ? 7 : 3) + 8 * d.wrapper)
 				}
 			}
 			names(&w, b.forwardedLabels); ints(&w, b.forwardedDependencies)
@@ -523,7 +531,7 @@ extension BodySteps {
 				case .unavailable: w.int(3)
 				case .ofMock: w.int(4)
 				}
-				w.int(i.dependency); w.int(i.start); ints(&w, i.waitsFor)
+				w.int(i.dependency); w.int(i.start); ints(&w, i.waitsFor); ints(&w, i.leftNil)
 			}
 			w.list(b.reads) { answer(&$0, $1.answer); $0.int($1.dependency) }
 			w.list(b.calls) { w, c in w.int(c.item); w.int(at(c.body)); w.list(c.answers) { answer(&$0, $1) }; w.int(c.leavesOutRequiredValue ? 1 : 0) }
@@ -583,7 +591,7 @@ extension BodySteps {
 			let dependencies = r.list { r -> Dependency in
 				let label = r.string(); let type = r.string(); let source = r.int()
 				let from: Dependency.Source = switch source & 3 { case 0: .instantiated; case 1: .received; case 2: .renamed(from: r.string()); default: .forwarded }
-				return Dependency(label: label, type: type, isBuilder: source > 3, source: from)
+				return Dependency(label: label, type: type, isBuilder: source & 4 != 0, wrapper: source >> 3, source: from)
 			}
 			let forwardedLabels = names(&r); let forwardedDependencies = ints(&r)
 			let items = r.list { r -> Item in
@@ -596,7 +604,8 @@ extension BodySteps {
 				default: kind = .ofMock
 				}
 				let dependency = r.int(); let start = r.int()
-				return Item(kind: kind, dependency: dependency, start: start, waitsFor: ints(&r))
+				let waitsFor = ints(&r)
+				return Item(kind: kind, dependency: dependency, start: start, waitsFor: waitsFor, leftNil: ints(&r))
 			}
 			let reads = r.list { r -> Read in let a = answer(&r); return Read(answer: a, dependency: r.int()) }
 			let calls = r.list { r -> Call in let i = r.int(); let b = r.int(); let a = r.list { answer(&$0) }; return Call(item: i, body: b, answers: a, leavesOutRequiredValue: r.int() == 1) }

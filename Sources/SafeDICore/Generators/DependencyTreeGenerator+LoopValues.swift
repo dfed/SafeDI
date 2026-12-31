@@ -117,22 +117,22 @@ extension DependencyTreeGenerator {
 	/// Only a run with such an error makes the bodies of the other modules, as each module's own run does, from the declarations that it sees.
 	func rootsWhoseValuesAreRight(among roots: [Int], in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], trialRoots: [(Int, Bool)]) async throws -> Set<Int> {
 		let trialPath = ProcessInfo.processInfo.environment["SAFEDI_TRIAL"]
-		let clock = ContinuousClock()
+		let clock = ProcessInfo.processInfo
 		let stepsFolder = ProcessInfo.processInfo.environment["SAFEDI_TRIAL_STEPS"]
 		if let stepsFolder, let trialPath, !generatedSeamTypes.isEmpty, let name = seams.currentModule.moduleName {
-			let start = clock.now
+			let start = clock.systemUptime
 			let steps = BodySteps(of: bodies, in: declarations).encoded()
 			try Data(steps).write(to: URL(fileURLWithPath: stepsFolder + "/" + name + ".steps"))
-			try "STORED\t\(name)\t\(steps.count)\t\(clock.now - start)\t\t\n".write(toFile: trialPath + ".lib." + name, atomically: false, encoding: .utf8)
+			try "STORED\t\(name)\t\(steps.count)\t\(clock.systemUptime - start)\t\t\n".write(toFile: trialPath + ".lib." + name, atomically: false, encoding: .utf8)
 		}
-		let startOfFirst = clock.now
+		let startOfFirst = clock.systemUptime
 		let firstQuestion = isAnyValueMadeOnTwoWays()
-		let timeOfFirst = clock.now - startOfFirst
+		let timeOfFirst = clock.systemUptime - startOfFirst
 		if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_FIRST"] != nil, !firstQuestion {
 			try "SKIPPED\t\t0\t\(timeOfFirst)\t\t\n".write(toFile: trialPath ?? "/dev/null", atomically: false, encoding: .utf8)
 			return []
 		}
-		let startOfRecords = clock.now
+		let startOfRecords = clock.systemUptime
 		guard !roots.isEmpty || (trialPath != nil && !trialRoots.isEmpty), stepsFolder != nil && trialPath != nil || !seams.readsStoredSignature else { return [] }
 		let librariesByModuleName = Dictionary(grouping: seams.foreignSeams.keys) { seams.foreignSeams[$0]?.declaringModule.moduleName }
 		let librariesOfModules = librariesByModuleName.sorted { ($0.key ?? "") < ($1.key ?? "") }.map(\.value)
@@ -147,9 +147,8 @@ extension DependencyTreeGenerator {
 		}
 		if let trialPath {
 			var lines = ""
-			let timeOfRecords = clock.now - startOfRecords
+			let timeOfRecords = clock.systemUptime - startOfRecords
 			let anythingToFollow = LoopValueWalk.anythingToFollow(in: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
-			let startOfWays = clock.now
 			var fulfillingTypes = [String: String]()
 			for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap {
 				let type = BodySteps.Dependency.builtType(of: type)
@@ -159,12 +158,11 @@ extension DependencyTreeGenerator {
 				}
 			}
 			let twoWays = LoopValueWalk.isAnyValueMadeOnTwoWays(in: records, fulfillingTypes: fulfillingTypes, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType))) ? "T" : ""
-			let timeOfWays = clock.now - startOfWays
 			for (root, refused) in trialRoots {
-				let start = clock.now
+				let start = clock.systemUptime
 				var walk = LoopValueWalk(records: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
 				walk.trialFollow(root: bodies.roots[root])
-				lines += "\(refused ? "REFUSED" : "BUILT")\t\(walk.trialFlags)\(anythingToFollow)\(twoWays)\(firstQuestion ? "F" : "")\t\(walk.stepCount)\t\(clock.now - start) records \(timeOfRecords) first \(timeOfFirst)\t" + walk.wrong.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\t" + walk.unknown.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\n"
+				lines += "\(refused ? "REFUSED" : "BUILT")\t\(walk.trialFlags)\(anythingToFollow)\(twoWays)\(firstQuestion ? "F" : "")\t\(walk.stepCount)\t\(clock.systemUptime - start) records \(timeOfRecords) first \(timeOfFirst)\t" + walk.wrong.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\t" + walk.unknown.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\n"
 			}
 			if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_RULE"] != nil {
 				// The walk decides alone: a wrong value stops the app, a root that it shows right loses its findings.
