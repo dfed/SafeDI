@@ -100,4 +100,7 @@ public final class __safeDI_SharedLazyValue<Value> {
 	}
 }
 
+// Checked by hand, since Swift can’t see what the lock protects: `lock` never changes, `state` is read and written only while
+// `lock` is held, and what `state` holds is `Sendable`, a `@Sendable` closure or a `Value`.
+// safedi-source-rule: allow uncheckedConcurrency — Dan’s OK: his answer of December 31, 2026 to the question whether SafeDI may use it in this one class, for 2.4.7.
 extension __safeDI_SharedLazyValue: @unchecked Sendable where Value: Sendable {}
