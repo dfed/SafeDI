@@ -1929,7 +1929,7 @@ struct SeamLoopsThroughFills {
 		}
 		var fillKeysByStep = [SeamLevelsOfSteps.Step: Set<String>]()
 		for place in filledPlaces {
-			let labelsHanded = Set(place.hole.fields.map(\.property.label))
+			let labelsHanded = place.hole.labelsHandedOnEveryWay
 			labelsHandedByPlace[place.step.second] = labelsHandedByPlace[place.step.second]?.intersection(labelsHanded) ?? labelsHanded
 			steps += labelsHanded.count
 			for calling in callingProperties[place.call, default: []] {

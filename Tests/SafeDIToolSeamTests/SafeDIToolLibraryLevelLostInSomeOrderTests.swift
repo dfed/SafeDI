@@ -169,6 +169,59 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		}
 	}
 
+	/// `House` opens three rooms, two of them in `@Sendable` functions, and `Study` alone makes no `lock`. A later round’s `Study` gets
+	/// the level that the round before it was handed, so its lamp’s `Shade` would miss the `lock` of `Hall`, whichever room
+	/// `House` declares first.
+	@Test(arguments: 0..<6)
+	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenOnlySomeWaysThroughSecondBuilderOfPlaceMakeValue(order: Int) async {
+		func type(_ name: String, _ properties: [String], isLibraryType: Bool = false, isRoot: Bool = false, fulfilling place: String? = nil) -> String {
+			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: place, fulfilling: place.map { "(any \($0))" }, properties)
+		}
+		var rooms = [
+			"@Instantiated let attic: Instantiator<Attic>",
+			"@Instantiated let cellar: SendableInstantiator<Cellar>",
+			"@Instantiated let study: SendableInstantiator<Study>",
+		]
+		let first = rooms.remove(at: order / 2)
+		let orderedRooms = [first] + (order.isMultiple(of: 2) ? rooms : rooms.reversed())
+		let modules = LibraryOwnTreeApp(
+			name: "three rooms",
+			text: """
+			// module: Kit package: shop
+			public protocol Light: AnyObject, Sendable {}
+			\(type("Lock", []))
+			\(type("Shelf", ["@Instantiated let light: any Light"]))
+			\(type("Attic", ["@Instantiated let lock: Lock", "@Instantiated let shelf: Shelf"]))
+			\(type("Cellar", ["@Instantiated let lock: Lock", "@Instantiated let shelf: Shelf"]))
+			\(type("Study", ["@Instantiated let shelf: Shelf"]))
+			\(type("House", orderedRooms, isLibraryType: true))
+			// module: Feature package: shop
+			import Kit
+			public protocol Shading: AnyObject, Sendable {}
+			\(type("Lamp", ["@Instantiated let shade: any Shading", "@Instantiated let hall: Instantiator<Hall>"], fulfilling: "Light"))
+			\(type("Hall", ["@Instantiated let lock: Lock", "@Instantiated let house: House"]))
+			\(type("Shop", ["@Instantiated let house: SendableInstantiator<House>"], isLibraryType: true))
+			// module: App package: shop
+			import Kit
+			import Feature
+			\(type("Shade", ["@Received(onlyIfAvailable: true) let lock: Lock?"], fulfilling: "Shading"))
+			\(type("Root", ["@Instantiated let shop: Shop"], isRoot: true))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		).modules(reversed: false)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: Lock?`, which `Hall` declares between where `Shelf` instantiates `light: any Light` and where `House` instantiates it again. Inline, the `Lamp` built again receives `Hall`’s `lock`, but SafeDI can hand the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the `lock` of an earlier level of that cycle. Move `Shade` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Feature.swift"]):12:2: note: `Hall` declares `lock: Lock` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `Streets` fills the place itself, so nothing is handed up.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
