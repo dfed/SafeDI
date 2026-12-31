@@ -694,6 +694,9 @@ public struct GenerationWork: Sendable {
 		/// Walking back from a type that a library's tree builds and its module saw no declaration of, to the trees of the run
 		/// that reach it (`ModulesBeneathSelection.routes(to:callersOfVisits:)`): one element per visit on the way.
 		case walkingBackFromPlacesBeneath
+		/// Following the calls whose seams fill a place beneath down to that place, to read the modules on the way: each type
+		/// between a call and the place it fills, once for each place.
+		case walkingToPlacesThatSeamsFill
 		/// Finding the places that a public mock's `Sendable` builder fills where a test hands in no plain one
 		/// (`PublicMockPlan.sendableBuildersSteppingIn(among:indent:)`): each member of the mock's levels once for the loops the
 		/// levels are in, each member of a type's two levels once more, where it has both, and each member of a level that a
