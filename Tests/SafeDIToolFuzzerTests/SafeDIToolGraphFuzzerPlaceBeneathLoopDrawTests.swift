@@ -147,6 +147,10 @@ struct SafeDIToolGraphFuzzerPlaceBeneathLoopDrawTests: ~Copyable {
 	/// How many seeds, from 0, the floor judges.
 	private static let floorSeedCount: UInt64 = 80
 	/// The floor’s seeds whose app SafeDI accepts.
+	///
+	/// The seeds that find a library that tells too little of a later way: seed 6 is accepted too where the types on a later way
+	/// into the loop, or what a place’s other ways hold, are left out. Without the latter, seeds 0, 17 and 55 are accepted in one
+	/// property order alone as well.
 	private static let acceptedSeeds: [UInt64] = [0, 1, 5, 8, 10, 13, 14, 17, 19, 21, 23, 26, 28, 31, 33, 35, 38, 50, 55, 56, 58, 59, 62, 64, 65, 67, 69]
 
 	private var filesToDelete: [URL]
