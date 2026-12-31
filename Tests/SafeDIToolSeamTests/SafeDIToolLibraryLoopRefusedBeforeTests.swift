@@ -356,7 +356,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [223, 423, 823])
+		#expect(steps == [177, 349, 693])
 	}
 
 	// MARK: Apps

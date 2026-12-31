@@ -74,6 +74,7 @@ extension SeamSignature: BinarySchemaMember {
 				BinaryLayoutField("typesDeclaredEscaping", \.typesDeclaredEscaping),
 				BinaryLayoutField("isOfModuleWithRequiredPlaceBeneathFulfillersLevel", \.isOfModuleWithRequiredPlaceBeneathFulfillersLevel),
 				BinaryLayoutField("holeTypesEmptyInLaterRounds", \.holeTypesEmptyInLaterRounds),
+				BinaryLayoutField("holeTypesRefusedWhereFilled", \.holeTypesRefusedWhereFilled),
 			],
 			unwrittenProperties: ["callShapeOfAllButHoles", "guardTypeName"],
 		)
@@ -91,6 +92,7 @@ extension SeamSignature: BinarySchemaMember {
 			typesDeclaredEscaping: reader.read(),
 			isOfModuleWithRequiredPlaceBeneathFulfillersLevel: reader.read(),
 			holeTypesEmptyInLaterRounds: reader.read() as [HoleType]?,
+			holeTypesRefusedWhereFilled: reader.read() as [HoleType]?,
 		)
 	}
 
@@ -105,6 +107,7 @@ extension SeamSignature: BinarySchemaMember {
 		writer.write(typesDeclaredEscaping)
 		writer.write(isOfModuleWithRequiredPlaceBeneathFulfillersLevel)
 		writer.write(holeTypesEmptyInLaterRounds)
+		writer.write(holeTypesRefusedWhereFilled)
 	}
 }
 

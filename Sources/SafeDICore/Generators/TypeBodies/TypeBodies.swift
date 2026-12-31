@@ -335,6 +335,23 @@ struct TypeBodies: Sendable {
 	/// The hole types of the levels that the tree of the library's own root at the position `position` reads where nothing
 	/// can hand it any, for places that something has to build, each with the reason.
 	func levelsLacking(atRoot position: Int) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
+		reasonsLevelsLack(atRoot: position).filter { !$0.key.builtType.isOptional }
+	}
+
+	/// The hole types of the places built only if available that `levelsLacking(atRoot:)` leaves out, by the library. As long as
+	/// nothing fills such a place, `nil` is right in it, and the library can't know what a module above it fills. So the module
+	/// that fills one is told (`SeamSignature.holeTypesRefusedWhereFilled`).
+	var holeTypesRefusedWhereFilled: [TypeDescription: Set<SeamSignature.HoleType>] {
+		roots.indices.reduce(into: [:]) { holeTypes, position in
+			if let library = bodies[roots[position]].library {
+				holeTypes[library, default: []].formUnion(reasonsLevelsLack(atRoot: position).keys.lazy.filter(\.builtType.isOptional))
+			}
+		}
+	}
+
+	/// The hole types of the levels that the tree of the library's own root at the position `position` reads where nothing can
+	/// hand it any, each with the reason. `nil` is right in some places built only if available, whose levels are none of these.
+	private func reasonsLevelsLack(atRoot position: Int) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
 		let root = bodies[roots[position]]
 		var reasons = [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason]()
 		for row in root.rows {
