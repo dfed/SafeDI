@@ -323,7 +323,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 
 	/// Each door that a library declares is marked once, and what a library depends on is looked up once for all of its doors,
 	/// whether one library declares the doors or a library each.
-	@Test(arguments: [(isModuleForEach: false, steps: [10, 18, 34]), (isModuleForEach: true, steps: [18, 34, 66])])
+	@Test(arguments: [(isModuleForEach: false, steps: [4, 8, 16]), (isModuleForEach: true, steps: [12, 24, 48])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach(isModuleForEach: Bool, steps expectedSteps: [Int]) async throws {
 		var steps = [Int]()
