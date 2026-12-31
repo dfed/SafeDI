@@ -533,8 +533,7 @@ struct PublicMockPlan: Sendable {
 	var noTierParameters = [PublicMockParameter]()
 	/// The tiers, widest first: `public`, then each narrower access a parameter has.
 	let tiers: [AccessLevel]
-	/// The empty enum every call names, whose name hashes the signature.
-	let guardTypeName: String
+	let mockedType: TypeDescription
 	/// The static methods in the mocked type's extension that evaluate its own optional-typed defaults.
 	let providerDeclarations: [String]
 	/// The lines that resolve each parameter taken as `T? = nil` in place of a non-optional default, before the tree.
@@ -543,11 +542,45 @@ struct PublicMockPlan: Sendable {
 	let promotedParameterNames: [Property: String]
 	/// Every place the builders `mock()` takes reach, in the order they reach them: the mock's own, and those the calls of
 	/// other modules' public mocks in its tree pass up.
-	var holes = [SeamSignature.Hole]()
+	fileprivate(set) var holes = [SeamSignature.Hole]()
 	/// The builders `mock()` takes, as a seam takes them (`DependencyTreeGenerator.shapedBuilders`).
-	var builders = [SeamSignature.Builder]()
+	fileprivate(set) var builders = [SeamSignature.Builder]()
 	/// Every enum the builders reach: the mock's own, then those their cases hold.
-	var scopeEnums = [SeamSignature.ScopeEnum]()
+	fileprivate(set) var scopeEnums = [SeamSignature.ScopeEnum]()
+
+	/// The empty enum every call names, whose name hashes the signature. Hashing it reads every value that the builders' enums
+	/// hold, so a plan that only its parameters are read of doesn't name it, and the name worked out for one plan of a mock is
+	/// handed to the others (`namingItsGuard(_:)`).
+	var guardTypeName: String {
+		namedGuardTypeName ?? hashedGuardTypeName
+	}
+
+	/// The plan with `guardTypeName` as the name of its guard, which another plan of the same mock worked out, or which this one
+	/// did for whoever reads it again.
+	func namingItsGuard(_ guardTypeName: String?) -> Self {
+		var plan = self
+		plan.namedGuardTypeName = guardTypeName
+		return plan
+	}
+
+	fileprivate var namedGuardTypeName: String?
+
+	private var hashedGuardTypeName: String {
+		var hash = SeamSignatureHash()
+		for parameter in parameters {
+			hash.combine(parameter.name)
+			// Only where a narrower tier takes a builder under another name, so every other mock hashes what it always hashed.
+			for tierName in SeamSignature.CallShape.TierLabel.sorted(parameter.narrowerTierNames) {
+				hash.combine("\(tierName.tier.spelledOnGeneratedDeclaration) \(tierName.label)")
+			}
+			hash.combine((parameter.typeWithoutAny ?? parameter.type.withoutAny).asSource)
+			hash.combine(parameter.access.spelledOnGeneratedDeclaration)
+			hash.combine(parameter.defaultKind.rawValue)
+		}
+		// After every parameter, the builders among them and every enum they reach, as a seam hashes them.
+		SeamSignature.combine(scopeEnums: SeamSignature.scopeEnumShapes(of: scopeEnums, holes: holes), hashesLabelsBoundLater: true, into: &hash)
+		return "\(ReservedName.builderFunctionNamePrefix)\(mockedType.asIdentifier)_mock_\(hash.hexadecimal)"
+	}
 
 	/// The parameters the tier at `tier` takes, under that tier's names.
 	func parameters(ofTier tier: AccessLevel) -> [PublicMockParameter] {
@@ -1022,23 +1055,10 @@ extension ScopeGenerator {
 			parameters.append(PublicMockParameter(name: ReservedName.mockOverridesParameterName, type: overridesType, typeSource: overridesType.asSource, defaultSource: ".init()", defaultKind: .expression, access: .public, role: .overrides))
 		}
 		let tiers = [AccessLevel.public] + Set(parameters.map(\.access)).filter { $0 < .public }.sorted(by: >)
-		var hash = SeamSignatureHash()
-		for parameter in parameters {
-			hash.combine(parameter.name)
-			// Only where a narrower tier takes a builder under another name, so every other mock hashes what it always hashed.
-			for tierName in SeamSignature.CallShape.TierLabel.sorted(parameter.narrowerTierNames) {
-				hash.combine("\(tierName.tier.spelledOnGeneratedDeclaration) \(tierName.label)")
-			}
-			hash.combine((parameter.typeWithoutAny ?? parameter.type.withoutAny).asSource)
-			hash.combine(parameter.access.spelledOnGeneratedDeclaration)
-			hash.combine(parameter.defaultKind.rawValue)
-		}
-		// After every parameter, the builders among them and every enum they reach, as a seam hashes them.
-		SeamSignature.combine(scopeEnums: SeamSignature.scopeEnumShapes(of: shapedBuilders?.scopeEnums ?? [], holes: holes), hashesLabelsBoundLater: true, into: &hash)
 		var plan = PublicMockPlan(
 			parameters: parameters,
 			tiers: tiers,
-			guardTypeName: "\(ReservedName.builderFunctionNamePrefix)\(instantiable.concreteInstantiable.asIdentifier)_mock_\(hash.hexadecimal)",
+			mockedType: instantiable.concreteInstantiable,
 			providerDeclarations: providerDeclarations,
 			defaultResolutions: defaultResolutions,
 			promotedParameterNames: promotedParameterNames,
