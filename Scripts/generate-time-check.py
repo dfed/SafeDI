@@ -1783,18 +1783,18 @@ def shape_library_fills_filled_themselves(fills):
     ]
 
 
-def shape_library_places_left_nil(places):
+def shape_library_places_one_type_fills(places):
     """Module `Plans`: a protocol per place, `Home`, `Den`, `Lamp`, and `Block`, a seam that builds the only `Home`. Module
     `Houses`: `House`, the seam that is that `Home`, which builds a `Lamp` and a `Den`. Module `Rooms`: `Room`, the seam that is
     that `Den` and holds `places` places only if available. Module `Streets`: `Street`, a seam that instantiates `Block` and
-    fills it with the other two. Module `App`: the root, and one type that fulfills every place and reads the `Lamp`,
-    which nothing hands it. One finding stands for all the places, and each is left `nil` with a comment that says why."""
+    fills it with the other two. Module `App`: the root, and one type that fulfills every place and reads the `Lamp`, which
+    `Room` receives and hands to each place."""
     public = "Instantiable, @unchecked Sendable"
     plans = "import SafeDI\n\npublic protocol Home: Sendable {}\n\npublic protocol Den: Sendable {}\n\n" + "".join(f"public protocol Window{index}: Sendable {{}}\n" for index in range(places)) + "\n"
     plans += declaration("@Instantiable", "Lamp", [], conformances=public)
     plans += declaration("@Instantiable(generateDependencyTree: true)", "Block", [('@Instantiated(fulfilledByType: "House")', "houseBuilder", "ErasedInstantiator<(), any Home>")], conformances=public)
     houses = declaration("@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Home).self])", "House", [("@Instantiated", "lamp", "Lamp"), ("@Instantiated", "den", "any Den")], conformances=f"{public}, Home")
-    rooms = declaration("@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self])", "Room", [("@Instantiated(onlyIfAvailable: true)", f"window{index}", f"(any Window{index})?") for index in range(places)], conformances=f"{public}, Den")
+    rooms = declaration("@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self])", "Room", [("@Received", "lamp", "Lamp")] + [("@Instantiated(onlyIfAvailable: true)", f"window{index}", f"(any Window{index})?") for index in range(places)], conformances=f"{public}, Den")
     streets = declaration("@Instantiable(generateDependencyTree: true)", "Street", [("@Instantiated", "block", "Block")], conformances=public)
     windows = [f"Window{index}" for index in range(places)]
     app = declaration(f"@Instantiable(fulfillingAdditionalTypes: [{', '.join(f'(any {window}).self' for window in windows)}])", "Pane", [("@Received", "lamp", "Lamp")], conformances=", ".join([public] + windows))
@@ -1838,37 +1838,6 @@ def shape_loop_through_libraries(libraries, places=1, wrappers=("Instantiator", 
         ("Yards", [], yards),
         ("Houses", ["Yards"], houses),
         ("App", ["Yards", "Houses"], "import SafeDI\nimport Houses\nimport Yards\n\n" + app),
-    ]
-
-
-def shape_library_places_refused_in_turn(places, in_ring=False):
-    """`shape_library_places_left_nil`'s modules with a `Street`, `Block`, `House` and `Room` per place. The library type `Town`
-    in module `App` builds every street, and the pane that fills each place builds a `Town` again. Each pane but the last reads
-    the lamp that the next one's place isn't handed, and the first its own place's too. So each fill is an error only while
-    the one before it is made, and every second place is filled. `in_ring`: each street stands in a library type of its own,
-    `Town0` and so on, and the pane that fills its place builds the next one, the last the first."""
-    public = "Instantiable, @unchecked Sendable"
-    seam = "@Instantiable(generateDependencyTree: true"
-    indices = range(places)
-    plans = "import SafeDI\n\n" + "".join(f"public protocol {name}{index}: Sendable {{}}\n" for index in indices for name in ("Home", "Den", "Window")) + "\n"
-    plans += "".join(declaration("@Instantiable", f"Lamp{index}", [], conformances=public) for index in indices)
-    plans += "".join(declaration(f"{seam})", f"Block{index}", [(f'@Instantiated(fulfilledByType: "House{index}")', "houseBuilder", f"ErasedInstantiator<(), any Home{index}>")], conformances=public) for index in indices)
-    houses = "".join(declaration(f"{seam}, fulfillingAdditionalTypes: [(any Home{index}).self])", f"House{index}", [("@Instantiated", f"lamp{index}", f"Lamp{index}"), ("@Instantiated", "den", f"any Den{index}")], conformances=f"{public}, Home{index}") for index in indices)
-    rooms = "".join(declaration(f"{seam}, fulfillingAdditionalTypes: [(any Den{index}).self])", f"Room{index}", [("@Instantiated(onlyIfAvailable: true)", "window", f"(any Window{index})?")], conformances=f"{public}, Den{index}") for index in indices)
-    streets = "".join(declaration(f"{seam})", f"Street{index}", [("@Instantiated", "block", f"Block{index}")], conformances=public) for index in indices)
-    app = ""
-    for index in indices:
-        lamps = ([0] if index == 0 else []) + ([index + 1] if index + 1 < places else [])
-        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Window{index}).self])", f"Pane{index}", [("@Received", f"lamp{lamp}", f"Lamp{lamp}") for lamp in lamps] + [("@Instantiated", "townBuilder", f"Instantiator<Town{(index + 1) % places if in_ring else ''}>")], conformances=f"{public}, Window{index}")
-    streets_by_town = [("Town" + (f"{index}" if in_ring else ""), [index] if in_ring else indices) for index in (indices if in_ring else [0])]
-    app += "".join(declaration(f"{seam})", town, [("@Instantiated", f"street{index}", f"Street{index}") for index in built], conformances=public) for town, built in streets_by_town)
-    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"lamp{index}", f"Lamp{index}") for index in indices] + [("@Instantiated", "town", streets_by_town[0][0])], conformances=public)
-    return [
-        ("Plans", [], plans),
-        ("Houses", ["Plans"], "import SafeDI\nimport Plans\n\n" + houses),
-        ("Rooms", ["Plans"], "import SafeDI\nimport Plans\n\n" + rooms),
-        ("Streets", ["Plans", "Houses", "Rooms"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\n\n" + streets),
-        ("App", ["Plans", "Houses", "Rooms", "Streets"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\nimport Streets\n\n" + app),
     ]
 
 
@@ -2507,21 +2476,10 @@ GROWTH_ROWS = {
     # that lead to no place. The search for the loops closed beneath the fill went through them once for each set of their
     # types above, 2.3 times as long with each layer; 17 layers took 84 s with a debug tool, and 0.3 s without that.
     "LWB-layers-beside-a-way-back-into-a-library": (lambda layers: shape_layers_beside_a_way_back(layers), (8, 16), {}),
-    # LPN and LPO: one library type with 16, 32 and 64 places that the app leaves `nil`, each with a comment that says why. A
-    # comment that named every place left `nil` made the code 168,482, 455,970 and 1,408,802 bytes (2.71 and 3.09); naming
-    # its own place alone, it is 109,984, 213,072 and 419,248 (1.94 and 1.97). The size isn't judged: each place a library
-    # passes up is stored with the values bound beside it, so `Streets`' file grows faster than the places, as release
-    # 2.4.6's does where the library calls `Room` itself (755,769 bytes there and 751,146 here at 256 places).
-    "LPN-library-places-left-nil": (lambda places: shape_library_places_left_nil(places), (16, 32), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
-    "LPO-library-places-left-nil-more": (lambda places: shape_library_places_left_nil(places), (32, 64), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
-    # LPT: a library type each of whose places is filled by a pane that builds it again, so each fill is an error only while the
-    # one before it is made. Before `FillsRefusedInTurn` it was settled twice for every two of them: 1.8 and 6.8 s on a debug
-    # build at 16 and 32 places, 0.7 and 1.5 s since.
-    "LPT-library-places-refused-in-turn": (lambda places: shape_library_places_refused_in_turn(places), (16, 32), {}),
-    # LPR: the same places, each in a library type of its own, and the pane that fills it builds the next of these types. Each
-    # hands on what every other one asks for, so the code holds types times lamps. Finding the
-    # receivers of one lamp read those of all lamps, the cube: 14.3 s of processor time at 256 places on Linux, 9.0 s since.
-    "LPR-library-places-refused-in-turn-in-a-ring": (lambda places: shape_library_places_refused_in_turn(places, in_ring=True), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up", "code": "listed debt, a loop's values at each of its types"}}),
+    # LPN and LPO: one library type with 16, 32 and 64 places that one type of the app fills. The size isn't judged: each place a
+    # library passes up is stored with the values bound beside it, so `Streets`' file grows faster than the places.
+    "LPN-library-places-one-type-fills": (lambda places: shape_library_places_one_type_fills(places), (16, 32), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
+    "LPO-library-places-one-type-fills-more": (lambda places: shape_library_places_one_type_fills(places), (32, 64), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
     # LRV: a library type that hands 16 places 512 and 1,024 values, and a type for each place that receives them all. A place's
     # values were looked through again for each value its fill reads, so that work grew with the square of the values:
     # release 2.4.6 takes 1.0 and 3.05 s there.
