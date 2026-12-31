@@ -1131,7 +1131,6 @@ struct TypeBodies: Sendable {
 				// The mocked type may receive the label in another form, only if available, which declares no value.
 				let isBuiltBesideOwnLabel = bindsForTypesBeneath && labeled.map { !instantiable.dependencies[Int($0)].declares(property) } ?? false
 				item.isNeverNil = body.library != nil && (bindsForTypesBeneath && labeled == nil || isBuiltBesideOwnLabel || isBuiltOnlyIfAvailable)
-				item.isBuiltBesideOwnLabel = body.library != nil && isBuiltBesideOwnLabel
 				body.items.append(item)
 				// A mock calls one function for a type of a loop from outside the loop and around it, and hands both alike. In a
 				// library type's initializer a plain way reads the plain builder (`SeamDeclarationGraph`'s edges for the plain copy
