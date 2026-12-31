@@ -214,6 +214,64 @@ struct LoopValueWalk {
 		return (isKeyRead ? "K" : "") + (isPlaceEmpty ? "P" : "")
 	}
 
+	/// Whether a type reads a value that two types make, or that a type makes which leads back to itself.
+	static func isAnyValueMadeOnTwoWays(in records: [BodySteps], fulfillingTypes: [String: String], typesBuilt: Set<String>) -> Bool {
+		var typesByKeyMade = [String: Set<String>]()
+		var typesBuiltByType = fulfillingTypes.mapValues { [$0] }
+		var typesSeen = Set<String>()
+		var keysRead = Set<String>()
+		var keysReadOptionally = Set<String>()
+		for (index, record) in records.enumerated() {
+			for body in record.bodies where body.kind == .type && typesSeen.insert(body.type).inserted {
+				for dependency in body.dependencies {
+					// A place that a library leaves empty where the app has no such type.
+					if index > 0, dependency.isOptional, dependency.source == .instantiated, typesBuilt.contains(dependency.type) {
+						return true
+					}
+					if let keyAbove = dependency.keyAbove {
+						keysRead.insert(keyAbove)
+						if dependency.isOptional {
+							keysReadOptionally.insert(keyAbove)
+						}
+					}
+					if dependency.source != .received {
+						typesByKeyMade[dependency.key, default: []].insert(body.type)
+					}
+					if dependency.source == .instantiated {
+						typesBuiltByType[body.type, default: []].append(dependency.type)
+					}
+				}
+			}
+		}
+		for (key, types) in typesByKeyMade where keysRead.contains(key) {
+			if types.count > 1 || keysReadOptionally.contains(key) {
+				return true
+			}
+		}
+		// A type is on a loop where taking away, again and again, the types that nothing builds or that build nothing leaves it.
+		var waitsFor = [String: Int]()
+		var builders = [String: [String]]()
+		for (type, built) in typesBuiltByType {
+			let others = Set(built)
+			waitsFor[type, default: 0] += others.count
+			for other in others {
+				waitsFor[other, default: 0] += 0
+				builders[other, default: []].append(type)
+			}
+		}
+		var free = waitsFor.filter { $0.value == 0 }.map(\.key)
+		while let type = free.popLast() {
+			waitsFor[type] = nil
+			for builder in builders[type] ?? [] {
+				waitsFor[builder, default: 0] -= 1
+				if waitsFor[builder] == 0 {
+					free.append(builder)
+				}
+			}
+		}
+		return !waitsFor.isEmpty
+	}
+
 	mutating func trialFollow(root: Int) {
 		trial = true
 		func note(_: any Error, _ line: String) -> String {
@@ -258,7 +316,7 @@ struct LoopValueWalk {
 		for (index, record) in records.enumerated() {
 			levelsHeldByCase.merge(record.levelsHeldByCase) { first, _ in first }
 			// The app's own roots are never called.
-			for (type, body) in record.roots where index > 0 {
+			for (type, body) in record.roots {
 				rootByType[type] = BodyIndex(record: index, body: body)
 			}
 		}

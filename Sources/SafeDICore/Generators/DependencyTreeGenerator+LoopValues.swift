@@ -21,6 +21,93 @@
 import Foundation
 
 extension DependencyTreeGenerator {
+	/// Whether two types make a value that a third receives, a type receives a value that its app needn't have, a place may stay empty, or a
+	/// type leads back to itself: without any of these, every type gets the one value there is.
+	private func isAnyValueMadeOnTwoWays() -> Bool {
+		struct Made: Hashable {
+			let label: String
+			let type: Int
+			let isBuilder: Bool
+		}
+		var numberByType = [TypeDescription: Int]()
+		func number(of type: TypeDescription) -> Int {
+			let built = type.unwrapped.asInstantiatedType.unwrapped.asInstantiatedType.withoutAny
+			let next = numberByType.count
+			let concrete = typeDescriptionToFulfillingInstantiableMap[built]?.concreteInstantiable ?? built
+			if let number = numberByType[concrete] {
+				return number
+			} else {
+				numberByType[concrete] = next
+				return next
+			}
+		}
+		func made(_ property: Property) -> Made {
+			Made(label: property.label, type: number(of: property.typeDescription), isBuilder: property.propertyType.isAnyInstantiator)
+		}
+		var makerByValue = [Made: Int]()
+		var madeTwice = Set<Made>()
+		var received = Set<Made>()
+		var receivedOptionally = Set<Made>()
+		var typesSeen = Set<Int>()
+		var edges = [(from: Int, to: Int)]()
+		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
+			let type = number(of: instantiable.concreteInstantiable)
+			guard typesSeen.insert(type).inserted else { continue }
+			for dependency in instantiable.dependencies {
+				let value = made(dependency.property)
+				let isOptional = dependency.property.typeDescription.isOptional
+				switch dependency.source {
+				case let .instantiated(fulfillingType, _):
+					let built = fulfillingType.map { number(of: $0) } ?? value.type
+					if isOptional, typeDescriptionToFulfillingInstantiableMap[dependency.property.typeDescription.asInstantiatedType] != nil {
+						return true
+					}
+					edges.append((type, built))
+				case .received, .aliased:
+					let read = if case let .aliased(property, _, _) = dependency.source {
+						made(property)
+					} else {
+						value
+					}
+					received.insert(read)
+					if isOptional {
+						receivedOptionally.insert(read)
+					}
+					if case .received = dependency.source {
+						continue
+					}
+				case .forwarded:
+					break
+				}
+				if let maker = makerByValue.updateValue(type, forKey: value), maker != type {
+					madeTwice.insert(value)
+				}
+			}
+		}
+		if !madeTwice.isDisjoint(with: received) || receivedOptionally.contains(where: { makerByValue[$0] != nil }) {
+			return true
+		}
+		// Taking away, again and again, the types that build nothing leaves those that lead to a loop.
+		var waitsFor = [Int](repeating: 0, count: numberByType.count)
+		var builders = [[Int]](repeating: [], count: numberByType.count)
+		for edge in edges {
+			waitsFor[edge.from] += 1
+			builders[edge.to].append(edge.from)
+		}
+		var free = waitsFor.indices.filter { waitsFor[$0] == 0 }
+		var taken = 0
+		while let type = free.popLast() {
+			taken += 1
+			for builder in builders[type] {
+				waitsFor[builder] -= 1
+				if waitsFor[builder] == 0 {
+					free.append(builder)
+				}
+			}
+		}
+		return taken < waitsFor.count
+	}
+
 	/// Those of the app's roots `roots` for which `LoopValueWalk` shows that every type gets the value of the nearest type above it.
 	///
 	/// The fill findings judge what a library's signature says is lost on some way round a loop, and can't tell whether an app ever goes
@@ -37,6 +124,13 @@ extension DependencyTreeGenerator {
 			let steps = BodySteps(of: bodies, in: declarations).encoded()
 			try Data(steps).write(to: URL(fileURLWithPath: stepsFolder + "/" + name + ".steps"))
 			try "STORED\t\(name)\t\(steps.count)\t\(clock.now - start)\t\t\n".write(toFile: trialPath + ".lib." + name, atomically: false, encoding: .utf8)
+		}
+		let startOfFirst = clock.now
+		let firstQuestion = isAnyValueMadeOnTwoWays()
+		let timeOfFirst = clock.now - startOfFirst
+		if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_FIRST"] != nil, !firstQuestion {
+			try "SKIPPED\t\t0\t\(timeOfFirst)\t\t\n".write(toFile: trialPath ?? "/dev/null", atomically: false, encoding: .utf8)
+			return []
 		}
 		let startOfRecords = clock.now
 		guard !roots.isEmpty || (trialPath != nil && !trialRoots.isEmpty), stepsFolder != nil && trialPath != nil || !seams.readsStoredSignature else { return [] }
@@ -55,11 +149,22 @@ extension DependencyTreeGenerator {
 			var lines = ""
 			let timeOfRecords = clock.now - startOfRecords
 			let anythingToFollow = LoopValueWalk.anythingToFollow(in: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
+			let startOfWays = clock.now
+			var fulfillingTypes = [String: String]()
+			for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap {
+				let type = BodySteps.Dependency.builtType(of: type)
+				let concrete = BodySteps.Dependency.builtType(of: instantiable.concreteInstantiable)
+				if type != concrete {
+					fulfillingTypes[type] = concrete
+				}
+			}
+			let twoWays = LoopValueWalk.isAnyValueMadeOnTwoWays(in: records, fulfillingTypes: fulfillingTypes, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType))) ? "T" : ""
+			let timeOfWays = clock.now - startOfWays
 			for (root, refused) in trialRoots {
 				let start = clock.now
 				var walk = LoopValueWalk(records: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
 				walk.trialFollow(root: bodies.roots[root])
-				lines += "\(refused ? "REFUSED" : "BUILT")\t\(walk.trialFlags)\(anythingToFollow)\t\(walk.stepCount)\t\(clock.now - start) records \(timeOfRecords)\t" + walk.wrong.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\t" + walk.unknown.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\n"
+				lines += "\(refused ? "REFUSED" : "BUILT")\t\(walk.trialFlags)\(anythingToFollow)\(twoWays)\(firstQuestion ? "F" : "")\t\(walk.stepCount)\t\(clock.now - start) records \(timeOfRecords) first \(timeOfFirst)\t" + walk.wrong.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\t" + walk.unknown.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\n"
 			}
 			if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_RULE"] != nil {
 				// The walk decides alone: a wrong value stops the app, a root that it shows right loses its findings.

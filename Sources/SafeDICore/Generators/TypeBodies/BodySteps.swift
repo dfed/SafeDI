@@ -50,7 +50,8 @@ struct BodySteps: Sendable {
 			case forwarded
 		}
 
-		init(label: String, type: String, isBuilder: Bool, source: Source) {
+		init(label: String, type: String, isBuilder: Bool, source: Source, isOptional: Bool = false) {
+			self.isOptional = isOptional
 			self.label = label
 			self.type = type
 			self.isBuilder = isBuilder
@@ -62,6 +63,7 @@ struct BodySteps: Sendable {
 		/// The type that is built, without its wrapper, `any` or optional.
 		let type: String
 		let isBuilder: Bool
+		let isOptional: Bool
 		let source: Source
 		/// What the property goes by: its label, with its type.
 		let key: String
@@ -359,6 +361,7 @@ extension BodySteps.Dependency {
 			type: Self.builtType(of: dependency.property.typeDescription),
 			isBuilder: dependency.property.propertyType.isAnyInstantiator,
 			source: source,
+			isOptional: dependency.property.typeDescription.isOptional,
 		)
 	}
 }
