@@ -814,6 +814,18 @@ enum FillFindingsFromFacts {
 			return !places.isEmpty
 		}
 
+		/// Whether the library type that `call` builds hands `property` to a place that `fill` fills on one way to it and not on
+		/// another, where the fill reads what is above the call. A value that the library type is handed itself is handed on each way.
+		mutating func isUnboundOnSomeWay(toFill fill: DeclarationID, ofCall call: DeclarationID, _ property: Property, in world: some FillJudgeWorld) -> Bool {
+			let places = placesFilled(byFillsOf: call, in: world)[fill, default: []]
+			GenerationWork.record(places.count, by: .findingReadsOfValuesPlacesLeaveOut)
+			return places.contains { hole in
+				guard let place = hole.enumPlace, !hole.fieldsOfEveryWay.contains(where: { $0.isSeamParameter && $0.provides(property) }) else { return false }
+				let reached = placesReached(PlacesReachedKey(call: call, holeType: hole.holeType, property: property), in: world)
+				return reached.bound.contains(place.caseName) && reached.unbound.contains(place.caseName)
+			}
+		}
+
 		/// Each place that a call fills once, kept while the driver looks for errors once.
 		private var placesFilledByCall = [DeclarationID: [DeclarationID: [SeamSignature.Hole]]]()
 
@@ -900,7 +912,7 @@ enum FillFindingsFromFacts {
 					for parent in parents {
 						guard !reading.contains(parent), !holds(providedProperties(of: parent, in: world), property) else { continue }
 						if world.construction(of: declaration) == .fill, let declared = of(parent, in: world)?[declaration] {
-							guard !holds(declared, property), !isBoundOnTheWay(toFill: declaration, ofCall: parent, property, in: world) else { continue }
+							guard !holds(declared, property) || isUnboundOnSomeWay(toFill: declaration, ofCall: parent, property, in: world), !isBoundOnTheWay(toFill: declaration, ofCall: parent, property, in: world) else { continue }
 						}
 						reading.insert(parent)
 						pending.append(parent)
@@ -1073,7 +1085,7 @@ enum FillFindingsFromFacts {
 			if let made = readsByWidenedTree[widenedTree] {
 				return made
 			} else {
-				guard case let .reads(wholeTree) = treeReads(beneath: fill, closedOnByIdentity: [:], reenteringKeys: EnclosingFillKeys(), declaredByFills: &declaredByFills, in: world, work: &work) else { return reads }
+				guard case let .reads(wholeTree) = treeReads(beneath: fill, closedOnByIdentity: [:], reenteringKeys: EnclosingFillKeys(), propertiesLeftOut: propertiesLeftOut, declaredByFills: &declaredByFills, in: world, work: &work) else { return reads }
 				let added = wholeTree.reads.filter { read in
 					guard case let .receive(receive) = read else { return false }
 					return propertiesLeftOut.contains(receive.property)
@@ -1098,7 +1110,7 @@ enum FillFindingsFromFacts {
 			in world: some FillJudgeWorld,
 			work: inout Int,
 		) -> Tree {
-			switch treeReads(beneath: fill, closedOnByIdentity: closedOnByIdentity, reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work) {
+			switch treeReads(beneath: fill, closedOnByIdentity: closedOnByIdentity, reenteringKeys: reenteringKeys, propertiesLeftOut: [], declaredByFills: &declaredByFills, in: world, work: &work) {
 			case let .reads(made):
 				// Only a `SendableLazilyInstantiated` read beside a plain memo names the first reader of an instance
 				// (`sendableWrapperReadBesidePlainMemo`), found only where that finding is reported.
@@ -1230,7 +1242,9 @@ enum FillFindingsFromFacts {
 	/// call that passes it (`PassingCall`): only the finding of a call that re-enters the seam prints one
 	/// (`fieldOfReenteringPlace`) or reads one (`SeamTreeReceives.add`'s `calledSeam`), and the world declines a root that
 	/// holds such a call. A fill a call passes is no scope of its own: its tree is this tree's, beneath what the fill
-	/// declares (`declaredByFills(of:callFills:in:)`), which no path into the fill's node crosses without.
+	/// declares (`declaredByFills(of:callFills:in:)`), which no path into the fill's node crosses without. A value of
+	/// `propertiesLeftOut` crosses it where the call's library type hands the fill one on some way to its place and none on another
+	/// (`DeclaredByFillsMemo.isUnboundOnSomeWay(toFill:ofCall:_:in:)`): on that way the fill reads the value from above the call.
 	///
 	/// A cycle of the world beneath the fill closes where it re-enters the one scope of it the fill's paths enter first,
 	/// as cycle validation closes it on the scope above that it repeats. Wherever the fill closes a cycle on its path, the
@@ -1250,6 +1264,7 @@ enum FillFindingsFromFacts {
 		beneath fill: DeclarationID,
 		closedOnByIdentity: [ScopeGenerator.BuiltDeclaration: ScopeGenerator.BuiltDeclaration],
 		reenteringKeys: EnclosingFillKeys,
+		propertiesLeftOut: Set<Property>,
 		declaredByFills: inout DeclaredByFillsMemo,
 		in world: some FillJudgeWorld,
 		work: inout Int,
@@ -1379,7 +1394,9 @@ enum FillFindingsFromFacts {
 				}
 				// A fill's node is entered only beneath what the fill the call passes declares.
 				let declaredByFill = declaredByFillOfCall[declaration]
-				for target in built(from: declaration) where providedByScope[target] != nil && !holds(declaredByFill?[target] ?? [], property) && reached.insert(target).inserted {
+				for target in built(from: declaration) where providedByScope[target] != nil && !reached.contains(target) {
+					guard !holds(declaredByFill?[target] ?? [], property) || propertiesLeftOut.contains(property) && declaredByFills.isUnboundOnSomeWay(toFill: target, ofCall: declaration, property, in: world) else { continue }
+					reached.insert(target)
 					toVisit.append(target)
 				}
 			}
