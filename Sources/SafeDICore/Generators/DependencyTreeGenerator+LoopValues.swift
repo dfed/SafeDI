@@ -28,15 +28,56 @@ extension DependencyTreeGenerator {
 	/// A run that read a stored signature leaves the error, since `generate` runs again without them before it reports one: that run
 	/// settles the signatures of the other modules, which their bodies are made from.
 	/// Only a run with such an error makes the bodies of the other modules, as each module's own run does, from the declarations that it sees.
-	func rootsWhoseValuesAreRight(among roots: [Int], in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Set<Int> {
-		guard !roots.isEmpty, !seams.readsStoredSignature else { return [] }
+	func rootsWhoseValuesAreRight(among roots: [Int], in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], trialRoots: [(Int, Bool)]) async throws -> Set<Int> {
+		let trialPath = ProcessInfo.processInfo.environment["SAFEDI_TRIAL"]
+		let clock = ContinuousClock()
+		let stepsFolder = ProcessInfo.processInfo.environment["SAFEDI_TRIAL_STEPS"]
+		if let stepsFolder, let trialPath, !generatedSeamTypes.isEmpty, let name = seams.currentModule.moduleName {
+			let start = clock.now
+			let steps = BodySteps(of: bodies, in: declarations).encoded()
+			try Data(steps).write(to: URL(fileURLWithPath: stepsFolder + "/" + name + ".steps"))
+			try "STORED\t\(name)\t\(steps.count)\t\(clock.now - start)\t\t\n".write(toFile: trialPath + ".lib." + name, atomically: false, encoding: .utf8)
+		}
+		let startOfRecords = clock.now
+		guard !roots.isEmpty || (trialPath != nil && !trialRoots.isEmpty), stepsFolder != nil && trialPath != nil || !seams.readsStoredSignature else { return [] }
 		let librariesByModuleName = Dictionary(grouping: seams.foreignSeams.keys) { seams.foreignSeams[$0]?.declaringModule.moduleName }
 		let librariesOfModules = librariesByModuleName.sorted { ($0.key ?? "") < ($1.key ?? "") }.map(\.value)
 		// The first job, which names no library, lists what the app's own bodies do.
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many modules' bodies are made at once; the result is in the order of the modules' names.
 		let records = try await BoundedConcurrency.map([[]] + librariesOfModules, width: ProcessInfo.processInfo.activeProcessorCount) { libraries, _ -> BodySteps in
+			if let stepsFolder, trialPath != nil, let library = libraries.min(), let name = self.seams.foreignSeams[library]?.declaringModule.moduleName {
+				return try BodySteps(decoding: Array(Data(contentsOf: URL(fileURLWithPath: stepsFolder + "/" + name + ".steps"))))
+			}
 			guard let library = libraries.min(), let foreignSeam = self.seams.foreignSeams[library] else { return BodySteps(of: bodies, in: declarations) }
 			return try await self.bodiesOfLibraries(ofModule: foreignSeam.declaringModule, declaring: Set(libraries), seeing: foreignSeam.visibleDeclarations(), calling: foreignSeamRoots).steps
+		}
+		if let trialPath {
+			var lines = ""
+			let timeOfRecords = clock.now - startOfRecords
+			for (root, refused) in trialRoots {
+				let start = clock.now
+				var walk = LoopValueWalk(records: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
+				walk.trialFollow(root: bodies.roots[root])
+				lines += "\(refused ? "REFUSED" : "BUILT")\t\(walk.trialFlags)\t\(walk.stepCount)\t\(clock.now - start) records \(timeOfRecords)\t" + walk.wrong.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\t" + walk.unknown.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\n"
+			}
+			if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_RULE"] != nil {
+				// The walk decides alone: a wrong value stops the app, a root that it shows right loses its findings.
+				try lines.write(toFile: trialPath, atomically: false, encoding: .utf8)
+				var right = Set<Int>()
+				var wrongPlaces = [String]()
+				for (root, refused) in trialRoots {
+					var walk = LoopValueWalk(records: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
+					walk.trialFollow(root: bodies.roots[root])
+					if !refused {
+						wrongPlaces += walk.wrong.keys.sorted()
+					} else if walk.wrong.isEmpty, walk.unknown.isEmpty, walk.trialFlags.isEmpty {
+						right.insert(root)
+					}
+				}
+				if !wrongPlaces.isEmpty { throw TrialStop(description: "WALKSTOP " + wrongPlaces.joined(separator: ";")) }
+				return right
+			}
+			try lines.write(toFile: trialPath, atomically: false, encoding: .utf8)
 		}
 		var walk = LoopValueWalk(records: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
 		var rootsProvenRight = Set<Int>()
@@ -52,6 +93,8 @@ extension DependencyTreeGenerator {
 		return rootsProvenRight
 	}
 }
+
+struct TrialStop: Error, CustomStringConvertible, LocalizedError { let description: String; var errorDescription: String? { description } }
 
 extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 	/// Whether the error holds a finding that `LoopValueWalk` can prove wrong, so that a run without stored signatures can generate the root.

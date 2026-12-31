@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// Whether every type of an app gets the values that the nearest types above it make, in each round of each loop.
 ///
 /// Follows every value from the app's root through the bodies of its modules (`BodySteps`), as the code would run, and beside it what
@@ -27,7 +29,7 @@
 /// properties alone all end it with `Unproven`, and the error that asked stays (`DependencyTreeGenerator.rootsWhoseValuesAreRight(among:in:of:foreignSeamRoots:)`).
 struct LoopValueWalk {
 	/// Why the walk says nothing: a value is wrong, or the walk can't tell.
-	struct Unproven: Error {}
+	struct Unproven: Error { let line: Int; init(line: Int = #line) { self.line = line } }
 
 	/// How many steps the walks of one run take at most, about a twentieth of a second. A loop of `n` libraries that hand one another a place
 	/// takes about `n` times as many as one library, and the largest of the apps this was measured on takes a tenth of the limit.
@@ -68,6 +70,8 @@ struct LoopValueWalk {
 		case around(key: String, Value)
 		/// One of the levels that the code makes from another (`BodySteps.LevelUse.made`).
 		case made(BodyIndex, use: Int, part: Int, from: Value)
+		/// A function of a library's forwarded values, which returns what the use finds.
+		case function(Context, use: Int, from: Value)
 	}
 
 	private struct BodyIndex: Hashable {
@@ -153,6 +157,33 @@ struct LoopValueWalk {
 	private let keysReceived: Set<String>
 
 	private(set) var stepCount = 0
+	/// TRIAL
+	var trial = false
+	let verbose = ProcessInfo.processInfo.environment["SAFEDI_TRIAL_V"] != nil
+	var wrong = [String: Int]()
+	var unknown = [String: Int]()
+	var trialFlags: String { (leavesOutRequiredValue ? "L" : "") + (dependsOnPropertyOrder ? "D" : "") }
+
+	mutating func trialFollow(root: Int) {
+		trial = true
+		func note(_ error: any Error, _ line: String) -> String { "\(line)" }
+		let index = BodyIndex(record: 0, body: root)
+		do {
+			try open(Context(index, rows: [Value](repeating: .none, count: body(at: index).rowCount)), forwarded: nil, declaredAbove: [:])
+		} catch { unknown["root@\((error as? Unproven)?.line ?? 0)", default: 0] += 1 }
+		while let (context, declaredAbove) = queue.popLast() {
+			readDepth = 0
+			if stepCount > Self.stepLimit { unknown["steps", default: 0] += 1; queue = []; return }
+			do {
+				guard case let .built(called, call) = body(of: context).items[context.item].kind else { throw Unproven() }
+				let index = BodyIndex(record: context.index.record, body: called)
+				let rows = try answers(ofCall: call, in: context)
+				if try isNew(index, rows: rows, declaredAbove: declaredAbove) {
+					try open(Context(index, rows: rows), forwarded: nil, declaredAbove: declaredAbove)
+				}
+			} catch { unknown["\(body(of: context).type)@\((error as? Unproven)?.line ?? 0)", default: 0] += 1 }
+		}
+	}
 	private var lastIdentifier = 0
 	private var readDepth = 0
 	private var queue = [(context: Context, declaredAbove: [String: Nearest])]()
@@ -259,6 +290,7 @@ struct LoopValueWalk {
 		context.frame = frame
 		// The level of a sibling is only read where the sibling happens to be bound first.
 		for case let (reader, sibling)? in body.uses.map(\.levelOfSibling) where try !itemsBoundFirst(in: context.index)[reader].contains(sibling) {
+			if trial { wrong["S sibling \(body.type)", default: 0] += 1; continue }
 			throw Unproven()
 		}
 		if body.kind == .libraryCall {
@@ -313,6 +345,7 @@ struct LoopValueWalk {
 		for (value, dependency) in zip(values, dependencies) where dependency.keyAbove == nil && keysReceived.contains(dependency.key) {
 			declared[dependency.key] = Nearest(value: value, isByOrder: false)
 		}
+		if verbose { print("OPEN", context.index.record, body(of: context).type, zip(values, dependencies).map { "\($1.label)=\($0) nearest \($1.keyAbove.flatMap { declaredAbove[$0] }.map { "\($0.value)" } ?? "-")" }.joined(separator: "; ").prefix(700)) }
 		for (value, dependency) in zip(values, dependencies) {
 			switch dependency.source {
 			case .received, .renamed:
@@ -320,12 +353,20 @@ struct LoopValueWalk {
 				// A rename of a property that the type itself declares reads that one.
 				let isOfOwnProperty = keyAbove != dependency.key && dependencies.contains { $0.keyAbove == nil && $0.key == keyAbove }
 				let nearest = (isOfOwnProperty ? declared : declaredAbove)[keyAbove]
+				if trial, !value.isSame(as: nearest?.value ?? .none) {
+					let kind = if case .level = value { "LEVEL" } else if nearest?.isByOrder == true { "ORDER" } else if value.isNone { "NIL" } else if nearest?.value.isNone != false { "EXTRA" } else { "OTHER" }
+					wrong["\(kind)\(dependency.isBuilder ? "-builder" : "") \(body(of: context).type).\(dependency.label)", default: 0] += 1
+				} else if !trial {
 				guard nearest?.isByOrder != true, value.isSame(as: nearest?.value ?? .none) else { throw Unproven() }
+				}
 				if keyAbove != dependency.key {
 					declared[dependency.key] = Nearest(value: value, isByOrder: false)
 				}
 			case .instantiated:
-				guard !value.isNone || !typesBuilt.contains(dependency.type) else { throw Unproven() }
+				guard !value.isNone || !typesBuilt.contains(dependency.type) else {
+					if trial { wrong["PLACE \(body(of: context).type).\(dependency.label)", default: 0] += 1; continue }
+					throw Unproven()
+				}
 			case .forwarded:
 				break
 			}
@@ -393,7 +434,7 @@ struct LoopValueWalk {
 			if let read = argument.read {
 				value = try self.value(body.reads[read].answer, in: context)
 			} else {
-				guard let position = body.forwardedLabels.firstIndex(of: argument.label) else { throw Unproven() }
+				guard let position = body.forwardedLabels.firstIndex(of: argument.label) ?? body.forwardedLabels.firstIndex(of: label) else { throw Unproven() }
 				value = context.forwarded[position]
 			}
 			guard called.forwardedLabels.contains(label), valueByLabel.updateValue(value, forKey: label) == nil else { throw Unproven() }
@@ -526,12 +567,20 @@ struct LoopValueWalk {
 	// MARK: Reading levels
 
 	/// What a body finds by its use of the index `index` of a level; `known` is what the use reads from, where that is found already.
-	private mutating func found(byUse index: Int, in context: Context, of known: Value? = nil) throws -> Found {
+	private mutating func found(byUse index: Int, in context: Context, of known: Value? = nil, calledWith valuesOfCall: [Value]? = nil) throws -> Found {
 		defer { readDepth -= 1 }
 		try enterRead()
 		let use = body(of: context).uses[index]
-		guard !use.isFunction else { throw Unproven() }
-		var level = try follow(use.way, from: known ?? value(use.answer, in: context))
+		var levelRead = try known ?? value(use.answer, in: context)
+		if use.valuesOfFunction > 0 || use.isFunction, valuesOfCall == nil {
+			return levelRead.isNone && use.madeAround == nil && use.madeAroundMember == nil ? .value(.none) : .value(.level(.function(context, use: index, from: levelRead)))
+		}
+		if verbose { print("USE", context.index.record, body(of: context).kind, body(of: context).type, use, levelRead) }
+		if use.callsWithForwarded || body(of: context).kind == .libraryCall, case let .level(.function(owner, calledUse, from)) = levelRead {
+			let body = body(of: context)
+			levelRead = try self.found(byUse: calledUse, in: owner, of: from, calledWith: Array(context.forwarded.prefix(body.forwardedDependencies.count))).asValue()
+		}
+		var level = try follow(use.way, from: levelRead)
 		func made(_ level: Value) -> Value {
 			use.made == nil || level.isNone ? level : .level(.made(context.index, use: index, part: 0, from: level))
 		}
@@ -541,13 +590,13 @@ struct LoopValueWalk {
 		}
 		var found = Found.value(level)
 		if let position = use.member {
-			found = try member(position, of: level, handing: fieldsHanded(byUse: use, in: context))
+			found = try member(position, of: level, handing: fieldsHanded(byUse: use, in: context) + (valuesOfCall ?? []))
 		}
 		if use.made != nil, use.madeAround == nil {
 			found = try .value(made(found.asValue()))
 		}
 		if let position = use.memberOfFillersLevel {
-			found = try member(position, of: found.asValue(), handing: [])
+			found = try member(position, of: found.asValue(), handing: valuesOfCall ?? [])
 		}
 		if let keys = use.madeAroundMember {
 			let value = try found.asValue()
@@ -593,6 +642,7 @@ struct LoopValueWalk {
 			case let .read(way): return try .value(follow(way, from: from))
 			case let .made(part, outer): return .value(Self.level(ofKeys: outer, around: .level(.made(index, use: use, part: part, from: from))))
 			}
+		case .function: throw Unproven()
 		}
 	}
 
@@ -709,8 +759,9 @@ struct LoopValueWalk {
 		var cellsByFamily = [Int: [Int]]()
 
 		mutating func add(cell: Int, family: Int) {
-			structure += [-2, family]
-			cellsByFamily[family, default: []].append(cell)
+			// A slot reads alike with and without a value: which it is counts for its family alone. So values that may be missing add up too.
+			cellsByFamily[family, default: []] += [-1_000_000_000 - structure.count, cell]
+			structure.append(-1)
 		}
 	}
 
@@ -729,6 +780,12 @@ struct LoopValueWalk {
 		case let .level(.made(index, use, part, from)):
 			state.structure += [-5, index.record, index.body, use, part]
 			try add(from, to: &state)
+		case let .level(.function(owner, use, from)):
+			state.structure += [-13, owner.index.record, owner.index.body, use]
+			try add(from, to: &state)
+			for field in try fieldsHanded(byUse: body(of: owner).uses[use], in: owner) {
+				try add(field, to: &state)
+			}
 		}
 	}
 
