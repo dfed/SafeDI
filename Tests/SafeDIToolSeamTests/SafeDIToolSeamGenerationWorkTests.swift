@@ -116,6 +116,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingValuesMadeAnew,
 			.findingVariantsBuiltInEachRound,
 			.findingValuesOfLaterRounds,
+			.tellingValuesOfWaysWithoutLevel,
 			.foldingMockRootCycleErrorReach,
 			.foldingMockRootCycleLabelReach,
 			.foldingMockRootCycleSubtrees,

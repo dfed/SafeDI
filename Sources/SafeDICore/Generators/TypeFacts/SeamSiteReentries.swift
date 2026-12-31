@@ -583,7 +583,11 @@ struct SeamCycleReentryMemo {
 	/// The label alone says which value is meant, though two types of a loop can bind it for two types: a place holds one value
 	/// for a label, and the nearest declaration hides all others, as names do in Swift. Only whether that one value can be an
 	/// earlier round’s is decided here. Whether its type fits the reader is asked afterwards, of the place’s field.
-	mutating func leaveOutLabelsHandedInEachRound(ofPlaces holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
+	///
+	/// Where `areOfWaysWithoutPlace`, a way that the levels don’t name tells of the declarations, and the label is handed in each
+	/// round too where no step comes back to the place’s owner with a level of an earlier round, and each of the owner’s levels
+	/// takes the value from the function that makes it (`tellReentriesOfWaysWithoutPlace(to:of:among:scopeEnums:root:in:)`).
+	mutating func leaveOutLabelsHandedInEachRound(ofPlaces holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph, areOfWaysWithoutPlace: Bool = false) {
 		var levels = levelsOfSteps
 		let ownersByHoleType = Dictionary(grouping: holes.filter { $0.innerSeamType == nil }, by: \.holeType).mapValues { Set($0.map(\.ownerType)) }
 		var labelsOfEarlierRoundsByPlace = [SeamLevelsOfSteps.Place: SeamLoopsThroughFills.LabelsOfEarlierRounds]()
@@ -605,13 +609,15 @@ struct SeamCycleReentryMemo {
 		}
 		var labelsOfEarlierValuesByPlace = [SeamLevelsOfSteps.Place: SeamLoopsThroughFills.LabelsByType]()
 		/// Whether a level of an earlier round leads to the place with its own value of the label, past no type that binds it anew.
-		func isValueOfEarlierRound(_ label: String, at hole: SeamSignature.Hole) -> Bool {
+		func isValueOfEarlierRound(_ label: String, at hole: SeamSignature.Hole, isHandedByMakerOfEachLevel: Bool) -> Bool {
 			(hole.isSendable ? [.plainLevel, .sendableLevel] : [SeamLoopsThroughFills.Handing.plainLevel]).contains { handing in
 				let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: handing)
 				let labels = labelsOfEarlierRounds(leadingTo: place)
 				guard labels.labels.contains(label) else { return false }
 				if labels.typesHandedEarlierLevel.contains(hole.ownerType), labels.labelsHandedAnewByType[hole.ownerType]?.contains(label) != true {
 					return true
+				} else if isHandedByMakerOfEachLevel, !labels.typesHandedEarlierLevel.contains(hole.ownerType) {
+					return false
 				} else {
 					let labelsOfEarlierValues = labelsOfEarlierValuesByPlace[place] ?? loopsHandingSendableLevel.labelsOfEarlierValues(in: labels)
 					labelsOfEarlierValuesByPlace[place] = labelsOfEarlierValues
@@ -665,7 +671,7 @@ struct SeamCycleReentryMemo {
 				} else if labelsOfCase.contains(label) {
 					hole.holeType.builtType.isOptional && isOfLevelNoRoundOpened(label, at: hole)
 				} else {
-					!(labelsHeld.contains(label) || isHandedToOwner(declaration, at: hole)) || isBoundTooLate(label, at: hole) || isValueOfEarlierRound(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
+					!(labelsHeld.contains(label) || isHandedToOwner(declaration, at: hole)) || isBoundTooLate(label, at: hole) || isValueOfEarlierRound(label, at: hole, isHandedByMakerOfEachLevel: areOfWaysWithoutPlace && isHandedToOwner(declaration, at: hole)) || isLostByLevelMadeAnew(label, at: hole)
 				}
 			}.map { declaration in
 				var declaration = declaration
@@ -748,6 +754,41 @@ struct SeamCycleReentryMemo {
 			var valuesLeftOut = SeamValuesLeftOutOfLevels(scopeEnums: scopeEnums, of: seamType, bindingOnLoops: declarations, for: reads)
 			valuesLeftOut.tell(&holes)
 			guard valuesLeftOut.handsOnOptionalParameter else { break }
+		}
+	}
+
+	/// Tells each of `holes`, a type’s own places that its levels name, of the values that a way round a loop to the place among
+	/// `sites`, the places of every way, gives it anew. A way whose calls get no level of their own hands the place the level of the
+	/// first round, so what fills the place and reads such a value would get the first round’s in every later one. It doesn’t where
+	/// the levels do hand the value on, nor needs to be told of a label that another way to the place tells of.
+	mutating func tellReentriesOfWaysWithoutPlace(to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, among sites: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
+		let namedSites = Set(holes.map(\.site))
+		var declarationsByPlace = [PlaceOfType: [SeamSignature.Hole.CycleReentryDeclaration]]()
+		for site in sites where site.innerSeamType == nil && !namedSites.contains(site.site) {
+			let declarations = GenerationWork.taking(site.cycleReentryDeclarations + site.factsOfOtherWays.flatMap(\.cycleReentryDeclarations), by: .tellingValuesOfWaysWithoutLevel)
+			guard !declarations.isEmpty else { continue }
+			declarationsByPlace[PlaceOfType(site), default: []] += declarations
+		}
+		guard !declarationsByPlace.isEmpty else { return }
+		var labelsToldByPlace = [PlaceOfType: Set<String>]()
+		for hole in holes where hole.innerSeamType == nil && declarationsByPlace[PlaceOfType(hole)] != nil {
+			let facts = [(hole.cycleReentryDeclarations, hole.uncarriedDeclarations)] + hole.factsOfOtherWays.map { ($0.cycleReentryDeclarations, $0.uncarriedDeclarations) }
+			for (reentries, uncarried) in facts {
+				labelsToldByPlace[PlaceOfType(hole), default: []].formUnion(GenerationWork.taking(reentries.map(\.property.label) + uncarried.map(\.property.label), by: .tellingValuesOfWaysWithoutLevel))
+			}
+		}
+		// The places with these values alone, which tells which of them the levels hand on.
+		var placesOfWays = holes
+		for position in placesOfWays.indices where placesOfWays[position].innerSeamType == nil {
+			let place = PlaceOfType(placesOfWays[position])
+			var labels = labelsToldByPlace[place, default: []]
+			placesOfWays[position].cycleReentryDeclarations = declarationsByPlace[place, default: []].filter { labels.insert($0.property.label).inserted }
+			placesOfWays[position].uncarriedDeclarations = []
+			placesOfWays[position].factsOfOtherWays = []
+		}
+		leaveOutLabelsHandedInEachRound(ofPlaces: &placesOfWays, of: seamType, scopeEnums: scopeEnums, root: root, in: world, areOfWaysWithoutPlace: true)
+		for position in holes.indices where holes[position].innerSeamType == nil {
+			holes[position].cycleReentryDeclarations += placesOfWays[position].cycleReentryDeclarations
 		}
 	}
 
