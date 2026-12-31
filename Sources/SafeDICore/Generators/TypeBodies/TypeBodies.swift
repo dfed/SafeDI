@@ -4238,8 +4238,7 @@ struct TypeBodies: Sendable {
 			let heldType = spellings[Int(held.spelling)].typeDescription
 			let property = values[Int(held.value)].property
 			// Nearly every declaration spells the type as its readers do, which costs less to see than an order of the two.
-			guard let type = Self.type(property.typeDescription, asSpelledBy: declared), type.asSource != heldType.asSource, type.isMoreExplicitSpelling(than: heldType) else { return }
-			guard rowsGivenByOtherModules.isEmpty || !rowsGivenByOtherModules.contains(RowOfBody(body: body, row: Int(row))) || type.holdsHiddenName else { return }
+			guard let type = Self.type(property.typeDescription, asSpelledBy: declared), type.asSource != heldType.asSource, type.isMoreExplicitSpelling(than: heldType), rowsGivenByOtherModules.isEmpty || !rowsGivenByOtherModules.contains(RowOfBody(body: body, row: Int(row))) || type.holdsHiddenName else { return }
 			bodies[body].rows[Int(row)].spelling = index(ofSpelling: Property(label: property.label, typeDescription: type), of: held.value)
 			respelled.append((body, row))
 		}
