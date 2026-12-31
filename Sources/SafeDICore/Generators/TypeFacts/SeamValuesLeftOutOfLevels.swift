@@ -146,23 +146,30 @@ struct SeamValuesLeftOutOfLevels {
 	/// Whether each of `levels` is a `Sendable` one that some function takes without the plain level beside it. A `@Sendable`
 	/// function captures no plain level, so what it builds is handed the `Sendable` one alone, down to the next place of a called
 	/// library type. That place’s fill is handed both, or the `Sendable` one alone where that leads on by every step that the fill
-	/// takes, so for reads of a required value a level beneath the place counts as taken alone too.
+	/// takes, so for reads of a required value a level beneath the place counts as taken alone too. Outside such a fill, a type that
+	/// builds what fills a place, in no `@Sendable` function of its own, is handed both, since the function that builds it opens the
+	/// plain level too.
 	private static func levelsTakenAlone(among levels: [SeamSignature.ScopeEnum], positionByKey: [SeamSignature.ScopeEnum.Key: Int], for reads: Reads, work: inout Int) -> [Bool] {
+		let isTakenWithPlainLevel = levelsTakenWithPlainOnes(among: levels, positionByKey: positionByKey, work: &work)
 		var isTakenAlone = [Bool](repeating: false, count: levels.count)
+		var isVisited = isTakenAlone
 		var toVisit = [Int]()
 		func visitLevels(openedBy level: SeamSignature.ScopeEnum, throughEveryStep: Bool) {
 			for enumCase in level.cases {
-				let opened: SeamSignature.ScopeEnum.Key? = switch enumCase.kind {
+				let opened: (held: SeamSignature.ScopeEnum.Key, isByFill: Bool)? = switch enumCase.kind {
 				case let .nested(held, _, _):
-					throughEveryStep || enumCase.property?.propertyType.isSendable == true ? held : nil
+					throughEveryStep || enumCase.property?.propertyType.isSendable == true ? (held, false) : nil
 				case let .fill(_, _, held, _, _):
-					throughEveryStep && reads == .requiringValue ? held : nil
+					throughEveryStep && reads == .requiringValue ? (held, true) : nil
 				case .place, .inner:
 					nil
 				}
-				guard let held = opened, held.isSendable else { continue }
-				if let target = positionByKey[held], !isTakenAlone[target] {
+				guard let opened, opened.held.isSendable, let target = positionByKey[opened.held] else { continue }
+				if opened.isByFill || !isTakenWithPlainLevel[target] {
 					isTakenAlone[target] = true
+				}
+				if !isVisited[target] {
+					isVisited[target] = true
 					toVisit.append(target)
 				}
 			}
@@ -175,6 +182,49 @@ struct SeamValuesLeftOutOfLevels {
 			visitLevels(openedBy: levels[position], throughEveryStep: true)
 		}
 		return isTakenAlone
+	}
+
+	/// Whether the type of each of `levels` that is `Sendable` holds an open place, or builds what fills one, outside every `@Sendable`
+	/// function beneath it. Its function reads the plain level for that.
+	private static func levelsTakenWithPlainOnes(among levels: [SeamSignature.ScopeEnum], positionByKey: [SeamSignature.ScopeEnum.Key: Int], work: inout Int) -> [Bool] {
+		func positionOfSendableLevel(besides key: SeamSignature.ScopeEnum.Key) -> Int? {
+			positionByKey[.init(seamType: key.seamType, holeType: key.holeType, isSendable: true, describedType: key.describedType)]
+		}
+		var isTakenWithPlainLevel = [Bool](repeating: false, count: levels.count)
+		var levelsAbove = [[Int]](repeating: [], count: levels.count)
+		var toVisit = [Int]()
+		for level in levels {
+			work += 1 + level.cases.count
+			guard let position = positionOfSendableLevel(besides: level.key) else { continue }
+			for enumCase in level.cases where enumCase.property?.propertyType.isSendable == false {
+				let readsPlainLevel = switch enumCase.kind {
+				case .place:
+					true
+				case let .fill(innerKey, _, _, _, _):
+					!innerKey.isSendable
+				case let .nested(held, _, _):
+					positionOfSendableLevel(besides: held).map { isTakenWithPlainLevel[$0] } ?? false
+				case .inner:
+					false
+				}
+				if readsPlainLevel {
+					if !isTakenWithPlainLevel[position] {
+						isTakenWithPlainLevel[position] = true
+						toVisit.append(position)
+					}
+				} else if case let .nested(held, _, _) = enumCase.kind, let target = positionOfSendableLevel(besides: held) {
+					levelsAbove[target].append(position)
+				}
+			}
+		}
+		while let level = toVisit.popLast() {
+			for above in levelsAbove[level] where !isTakenWithPlainLevel[above] {
+				isTakenWithPlainLevel[above] = true
+				toVisit.append(above)
+			}
+			work += levelsAbove[level].count
+		}
+		return isTakenWithPlainLevel
 	}
 
 	/// Whether each of `levels` is a `Sendable` one that no function takes. A type’s function takes the plain level alone unless
