@@ -115,7 +115,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["VentFill.swift"]):10:5: error: `VentFill` receives `lamp: Lamp`, which `Nook` declares between where `House` instantiates `denBuilder: Instantiator<Den>` and where `HatFill` instantiates it again. Inline, the `Den` built again receives `Nook`’s `lamp`, but SafeDI hands the builder for `Den`’s `vent: any Vent` (`vent` of `ventBuilder`) the same values at every level of that cycle. Move `VentFill` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["VentFill.swift"]):10:5: error: `VentFill` receives `lamp: Lamp`, which `Nook` declares between where `House` instantiates `denBuilder: Instantiator<Den>` and where `HatFill` instantiates it again. Inline, the `Den` built again receives `Nook`’s `lamp`, but SafeDI can hand the builder for `Den`’s `vent: any Vent` (`vent` of `ventBuilder`) the `lamp` of an earlier level of that cycle. Move `VentFill` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Kit"]!["Nook.swift"]):8:5: note: `Nook` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -161,7 +161,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `VentFill` receives `lamp: Lamp?`, which `Nook` declares between where `House` instantiates `den: Instantiator<Den>` and where `HatFill` instantiates it again. Inline, the `Den` built again receives `Nook`’s `lamp`, but SafeDI hands the builder for `Den`’s `vent: any Vent` (`vent` of `ventBuilder`) the same values at every level of that cycle. Move `VentFill` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `VentFill` receives `lamp: Lamp?`, which `Nook` declares between where `House` instantiates `den: Instantiator<Den>` and where `HatFill` instantiates it again. Inline, the `Den` built again receives `Nook`’s `lamp`, but SafeDI can hand the builder for `Den`’s `vent: any Vent` (`vent` of `ventBuilder`) the `lamp` of an earlier level of that cycle. Move `VentFill` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Kit"]!["Kit.swift"]):\(Self.line(of: " let lamp: ", in: "Kit", of: modules)):2: note: `Nook` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -324,7 +324,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [740, 1_044, 1_652, 2_868])
+		#expect(steps == [744, 1_048, 1_656, 2_872])
 	}
 
 	/// The number of the first line of `moduleName`’s file that holds `declaration`.

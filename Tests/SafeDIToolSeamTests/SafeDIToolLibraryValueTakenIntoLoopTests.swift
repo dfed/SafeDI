@@ -146,7 +146,7 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenPlainAndSendableBuildersOpenTheWaysToOnePlace(form: (chatBuilder: String, newsBuilder: String), isNewsFirst: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Chat` declares between where `Row` instantiates `service: any Service` and where `Tabs` instantiates it again. Inline, the `LiveService` built again receives `Chat`’s `badge`, but SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) the same values at every level of that cycle. Move `BadgeLabel` to module `Pages` or a module that `Pages` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Chat` declares between where `Row` instantiates `service: any Service` and where `Tabs` instantiates it again. Inline, the `LiveService` built again receives `Chat`’s `badge`, but SafeDI can hand the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) the `badge` of an earlier level of that cycle. Move `BadgeLabel` to module `Pages` or a module that `Pages` lists among its SafeDI dependencies.
 			\(fixtures["Tabs"]!["Tabs.swift"]):15:2: note: `Chat` declares `badge: Badge` here.
 			"""
 		}) {
