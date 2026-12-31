@@ -89,9 +89,10 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenCodeWouldHandNilForRequiredValue(reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			DIAGNOSTICS3
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Badge` receives `theme: Theme`, which `SharedReader` declares outside the `@Sendable` function that builds `articleAction: any ArticleAction`, and SafeDI hands the builder for `ShareAction`’s `shareBadge: any ShareBadge` (`shareBadge` of `shareBadgeSendableBuilder`) only what that function binds. Move `Badge` to module `Sharing` or a module that `Sharing` lists among its SafeDI dependencies.
+			\(fixtures["Sharing"]!["Sharing.swift"]):\(reversed ? 12 : 13):2: note: `SharedReader` declares `theme: Theme` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.readerSharedInsideReader.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -103,9 +104,10 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenPropertyOrderDecidesWhichLevelIsTaken(reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			DIAGNOSTICS4
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Badge` receives `theme: Theme?`, which `ShareSheet` declares outside the `@Sendable` function that builds `pageAction: any PageAction`, and SafeDI hands the builder for `ShareAction`’s `shareBadge: any ShareBadge` (`shareBadge` of `shareBadgeSendableBuilder`) only what that function binds. Move `Badge` to module `Sharing` or a module that `Sharing` lists among its SafeDI dependencies.
+			\(fixtures["Sharing"]!["Sharing.swift"]):\(reversed ? 19 : 18):2: note: `ShareSheet` declares `theme: Theme` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.pageSharedFromPreview.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -120,9 +122,9 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):7:2: error: `FolderSyncLog` receives `folder: Folder`, which `LinkImport` declares outside the `@Sendable` function that builds `linkAction: any LinkAction`, and SafeDI hands the builder for `SyncLinkedLibrary`’s `syncLog: any SyncLog` (`syncLog` of `syncLogSendableBuilder`) only what that function binds. Move `FolderSyncLog` to module `Files` or a module that `Files` lists among its SafeDI dependencies.
-			\(fixtures["Files"]!["Files.swift"]):13:2: note: `LinkImport` declares `folder: Folder` here.
+			\(fixtures["Files"]!["Files.swift"]):12:2: note: `LinkImport` declares `folder: Folder` here.
 			\(fixtures["App"]!["App.swift"]):7:2: error: `FolderSyncLog` receives `folder: Folder`, which `SharedFolderLinks` declares outside the `@Sendable` function that builds `linkAction: any LinkAction`, and SafeDI hands the builder for `SyncLinkedLibrary`’s `syncLog: any SyncLog` (`syncLog` of `syncLogSendableBuilder`) only what that function binds. Move `FolderSyncLog` to module `Files` or a module that `Files` lists among its SafeDI dependencies.
-			\(fixtures["Links"]!["Links.swift"]):12:2: note: `SharedFolderLinks` declares `folder: Folder` here.
+			\(fixtures["Links"]!["Links.swift"]):11:2: note: `SharedFolderLinks` declares `folder: Folder` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.filesBesideTable(holding: ["ace", "king", "queen", "jack", "ten", "nine", "eight"]).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -133,7 +135,8 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_followsValuesToTheEnd_whenTheyStandInFewerWays() async throws {
-		#expect(try await stepsFollowed(in: Self.filesBesideTable(holding: ["ace", "king", "queen"])) == 0)
+		let stepCount = try await stepsFollowed(in: Self.filesBesideTable(holding: ["ace", "king", "queen"]))
+		#expect(stepCount == 2_963)
 	}
 
 	/// Each module that `Root` opens holds a loop of its own.
@@ -330,7 +333,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("ShareAction", conformance: "PageAction", fulfilling: "(any PageAction)", ["@Instantiated let shareBadge: any ShareBadge", "@Instantiated let shareSheetBuilder: Instantiator<ShareSheet>", "@Instantiated let sharePreviewBuilder: SendableInstantiator<SharePreview>"]))
 	\(type("SharePreview", ["@Instantiated let shareSheetBuilder: Instantiator<ShareSheet>"]))
 	\(type("ShareSheet", ["@Instantiated let theme: Theme", "@Instantiated let readerBuilder: Instantiator<Reader>"]))
-	\(type("SharingFeature", isLibraryType: true, ["@Instantiated let readerBuilder: SendableInstantiator<Reader>"]))
+	\(type("SharingFeature", isLibraryType: true, ["@Instantiated let readerBuilder: SendableInstantiator<Reader>", "@Instantiated let sharePreviewBuilder: SendableInstantiator<SharePreview>"]))
 	// module: App package: shop
 	import Reading
 	import Sharing

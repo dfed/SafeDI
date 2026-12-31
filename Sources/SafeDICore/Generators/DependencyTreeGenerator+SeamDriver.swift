@@ -926,7 +926,7 @@ extension DependencyTreeGenerator {
 	/// Such a round gets `nil` without a word. The library's own run can't refuse it, since the place is right as long as
 	/// nothing fills it, so the module that fills it is told. The library's file says which places those are
 	/// (`SeamSignature.holeTypesEmptyInLaterRounds`). Where this run read the library's sources instead, it works them out as that
-	/// module does (`holeTypesEmptyInLaterRounds(ofModule:declaring:seeing:calling:)`): once for each module, and only where the
+	/// module does (`bodiesOfLibraries(ofModule:declaring:seeing:calling:)`): once for each module, and only where the
 	/// library type reaches a dependency loop.
 	///
 	/// SafeDI 2.4.6 left the same `nil`, so an app that it built stays as it is: only one that it never built is refused
@@ -1000,8 +1000,9 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The hole types of the places that a later round of a loop finds empty, by the library type of `module` whose tree holds the
-	/// loop, as that module's own run writes its code: from the declarations it sees, `visible`.
+	/// What the bodies of the library types of `module` do, as that module's own run writes its code: from the declarations it sees,
+	/// `visible`. With it, the hole types of the places that a later round of a loop finds empty, by the library type whose tree
+	/// holds the loop.
 	func bodiesOfLibraries(
 		ofModule module: ModuleIdentity,
 		declaring libraries: Set<TypeDescription>,
@@ -1032,7 +1033,7 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// `holeTypesEmptyInLaterRounds(ofModule:declaring:seeing:calling:)` in a generator of that module, for its library types alone.
+	/// `bodiesOfLibraries(ofModule:declaring:seeing:calling:)` in a generator of that module, for its library types alone.
 	private func bodiesOfOwnLibraries(knowing knownSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (holeTypesEmpty: [TypeDescription: Set<SeamSignature.HoleType>], steps: BodySteps) {
 		// The run that asks read or computed the signatures of the library types that these call, but for those of a module that it
 		// reached through stored signatures alone.

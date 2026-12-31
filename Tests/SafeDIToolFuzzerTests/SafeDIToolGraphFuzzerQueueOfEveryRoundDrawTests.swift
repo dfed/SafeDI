@@ -130,24 +130,10 @@ struct SafeDIToolGraphFuzzerQueueOfEveryRoundDrawTests {
 		}
 	}
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	func zzz_discover() async throws {
-		for seed in UInt64(0)..<Self.floorSeedCount {
-			let work = GenerationWorkTotals()
-			let rejection = try await GenerationWork.$observer.withValue(work.observer) {
-				try await GraphFuzzerTemplateOracle.rejection(of: Drawing.graph(of: Drawing.draw(seed: seed)))
-			}
-			if rejection == nil, work.recorded.contains(where: { $0.step == .followingValuesThroughLoops }) {
-				print("DISCOVERED \(seed)")
-			}
-		}
-	}
-
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 80
 
-	private static let seedsWithEveryQueueAtHand: [UInt64] = []
+	private static let seedsWithEveryQueueAtHand: [UInt64] = [8, 18, 19, 22, 26, 27, 29, 33, 37, 65, 72]
 }

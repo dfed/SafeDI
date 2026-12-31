@@ -25,18 +25,19 @@ extension DependencyTreeGenerator {
 	///
 	/// The fill findings judge what a library's signature says is lost on some way round a loop, and can't tell whether an app ever goes
 	/// that way with another value. So before such an error is reported, the values are followed through the bodies that would be written.
-	/// With one root, a run that follows another over the same inputs, which left the error, leaves it too.
+	/// A run that read a stored signature leaves the error, since `generate` runs again without them before it reports one: that run
+	/// settles the signatures of the other modules, which their bodies are made from.
 	/// Only a run with such an error makes the bodies of the other modules, as each module's own run does, from the declarations that it sees.
 	func rootsWhoseValuesAreRight(among roots: [Int], in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Set<Int> {
-		guard !roots.isEmpty, !(hasFollowedValuesInVain && bodies.roots.count == 1) else { return [] }
+		guard !roots.isEmpty, !seams.readsStoredSignature else { return [] }
 		let librariesByModuleName = Dictionary(grouping: seams.foreignSeams.keys) { seams.foreignSeams[$0]?.declaringModule.moduleName }
-		let moduleNames = librariesByModuleName.keys.sorted { ($0 ?? "") < ($1 ?? "") }
-		let recordsOfModules = try await BoundedConcurrency.map(moduleNames, width: ProcessInfo.processInfo.activeProcessorCount) { moduleName, _ -> BodySteps? in
-			let libraries = librariesByModuleName[moduleName] ?? []
-			guard let library = libraries.min(), let foreignSeam = self.seams.foreignSeams[library] else { return nil }
+		let librariesOfModules = librariesByModuleName.sorted { ($0.key ?? "") < ($1.key ?? "") }.map(\.value)
+		// The first job, which names no library, lists what the app's own bodies do.
+		// safedi-source-rule: allow outsideRead — the processor count decides only how many modules' bodies are made at once; the result is in the order of the modules' names.
+		let records = try await BoundedConcurrency.map([[]] + librariesOfModules, width: ProcessInfo.processInfo.activeProcessorCount) { libraries, _ -> BodySteps in
+			guard let library = libraries.min(), let foreignSeam = self.seams.foreignSeams[library] else { return BodySteps(of: bodies, in: declarations) }
 			return try await self.bodiesOfLibraries(ofModule: foreignSeam.declaringModule, declaring: Set(libraries), seeing: foreignSeam.visibleDeclarations(), calling: foreignSeamRoots).steps
 		}
-		let records = [BodySteps(of: bodies, in: declarations)] + recordsOfModules.compactMap(\.self)
 		var walk = LoopValueWalk(records: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
 		var rootsProvenRight = Set<Int>()
 		for root in roots {
@@ -53,7 +54,7 @@ extension DependencyTreeGenerator {
 }
 
 extension DependencyTreeGenerator.DependencyTreeGeneratorError {
-	/// Whether the error holds a finding that `LoopValueWalk` can prove wrong, so that a run that reports it has followed the values.
+	/// Whether the error holds a finding that `LoopValueWalk` can prove wrong, so that a run without stored signatures can generate the root.
 	var isOfValueThatLoopWalkCanProveRight: Bool {
 		if case let .independentErrors(errors) = self {
 			errors.contains(where: \.isOfValueThatLoopWalkCanProveRight)
