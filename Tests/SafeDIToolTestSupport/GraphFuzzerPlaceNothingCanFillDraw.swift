@@ -46,6 +46,7 @@
 /// - A second parent that `Street` holds itself: SafeDI 2.4.6 asked for the windows there, so SafeDI refuses an app that can’t
 ///   fill them, as `SafeDIToolLibraryPlaceNothingCanFillTests` tests with a `Room` that `Street` calls.
 /// - A `Room` that builds a `House` again: `SafeDIToolLibraryPlaceNothingCanFillTests` tests it.
+/// - A place in a loop of screens that open each other: `GraphFuzzerPlaceNobodyFillsDraw`.
 /// - A mock: it builds the library’s types itself and hands their places nothing.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
