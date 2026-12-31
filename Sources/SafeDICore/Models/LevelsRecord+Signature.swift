@@ -448,6 +448,9 @@ extension StoredPublicMockPlan {
 		var replacedBesides = Set<String>()
 		var boundAboveBesides = Set<String>()
 		var labelsByPlace = [LevelsRecord.LabelsNotHanded]()
+		/// Those of `notBound` that the places withhold which the called plan doesn't tell to: the same at each place, of which the nearest are
+		/// read back.
+		var notBoundWithheld: Set<LevelsRecord.DeclarationNotHanded>?
 		func labels(_ ways: [SeamSignature.Hole]) -> LevelsRecord.LabelsNotHanded {
 			ways.reduce(into: LevelsRecord.LabelsNotHanded()) { $0.add($1) }
 		}
@@ -475,7 +478,10 @@ extension StoredPublicMockPlan {
 			boundAboveBesides.formUnion(told.boundAbove.subtracting(toldByCalled.boundAbove))
 			labelsByPlace.append(told)
 			let labelsHanded = Set(fields.lazy.map(\.label)).subtracting(toldByCalled.declarations.lazy.map(\.property.label))
-			return told.declarations == toldByCalled.declarations.union(bound.lazy.filter { !labelsHanded.contains($0.property.label) })
+			let besides = told.declarations.subtracting(toldByCalled.declarations).intersection(notBound)
+			guard besides == notBoundWithheld ?? besides else { return false }
+			notBoundWithheld = besides
+			return told.declarations == toldByCalled.declarations.union(besides).union(bound.lazy.filter { !labelsHanded.contains($0.property.label) })
 		}
 		let withheld = Set(additions.beneath.labelsWithheld)
 		let replaced = Set(additions.beneath.labelsReplaced)
