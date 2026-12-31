@@ -257,6 +257,10 @@ struct LoopValueWalk {
 		}
 		let frame = Frame(count: body.items.count)
 		context.frame = frame
+		// The level of a sibling is only read where the sibling happens to be bound first.
+		for case let (reader, sibling)? in body.uses.map(\.levelOfSibling) where try !itemsBoundFirst(in: context.index)[reader].contains(sibling) {
+			throw Unproven()
+		}
 		if body.kind == .libraryCall {
 			try openLibraryType(calledIn: context, declaredAbove: declaredAbove)
 		} else {

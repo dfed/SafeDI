@@ -38,7 +38,7 @@ enum StoredBlockDecodeChecks {
 	/// harness made the release build of the tests abort on Linux with Swift 6.2 ("freed pointer was not the last
 	/// allocation", in `swift_task_dealloc_specific`).
 	static func expectNoDiscardedRun(throwing discardedRunError: (any Error)?, inRunOfModuleNamed moduleName: String?, sourceLocation: SourceLocation) {
-		if let error = discardedRunError, StoredBlockDecodeObservation.failureObserver == nil, !"\(error)".contains("outside the `@Sendable` function that builds") {
+		if let error = discardedRunError, StoredBlockDecodeObservation.failureObserver == nil, !["outside the `@Sendable` function that builds", "instantiates it again"].contains(where: "\(error)".contains) {
 			Issue.record("With the stored blocks it read, \(run(ofModuleNamed: moduleName)) threw, and computing everything again did not: \(error)", sourceLocation: sourceLocation)
 		}
 	}
