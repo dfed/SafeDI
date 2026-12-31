@@ -474,7 +474,7 @@ public final class LevelsRecordInFiles: Sendable {
 
 		private mutating func level(at position: Int, ofPlanAt index: Int) -> LevelsRecord.Level {
 			let level = plans[index].additions.levels[position]
-			guard level.members.contains(where: { $0.kind.levelsNamed.isEmpty }) else { return level }
+			guard level.members.contains(where: \.kind.levelsNamed.isEmpty) else { return level }
 			return level.mappingPlaces { _, place in
 				let plain = notHanded(place.notHandedByPlainBuilder, ofPlanAt: index)
 				let sendable = notHanded(place.notHandedBySendableBuilder, ofPlanAt: index)
