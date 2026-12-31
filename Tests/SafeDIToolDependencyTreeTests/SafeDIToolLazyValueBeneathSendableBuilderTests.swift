@@ -396,15 +396,21 @@ struct LazyValueBeneathSendableBuilder: Sendable, CustomTestStringConvertible {
 			let instance = read.type.hasSuffix("?") ? String(read.type.dropLast()) : read.type
 			let wrapper = "LazilyInstantiated<\(instance)>"
 			let owner = read.wrapperOwners[0]
+			let declaringTypes = read.wrapperOwners.map { "`\($0)`" }.joined(separator: " and ")
+			let remedy = if lines.contains(where: { $0.hasSuffix("@Forwarded let \(read.label): \(wrapper)") }) {
+				"Declare `\(read.label)` on `\(owner)` as `@Forwarded let \(read.label): \(instance)` to fix. `\(instance)` must be `Sendable`."
+			} else {
+				"Declare `\(read.label)` on \(declaringTypes) as `Sendable\(wrapper)` to fix. A `SendableLazilyInstantiated` requires its instance type, `\(instance)`, to be `Sendable`."
+			}
 			return """
-			\(location(of: "\(read.label): \(read.type)", on: read.reader)): error: @Received property `\(read.label): \(read.type)` cannot be received inside a `@Sendable` function in chain: \(read.chain). SafeDI builds `\(read.builder)` on `\(read.builderOwner)` in a `@Sendable` function, which cannot capture `\(read.label): \(wrapper)` on `\(owner)`, because `\(wrapper)` is not `Sendable`. Declare `\(read.label)` on \(read.wrapperOwners.map { "`\($0)`" }.joined(separator: " and ")) as `Sendable\(wrapper)` to fix. A `SendableLazilyInstantiated` requires its instance type, `\(instance)`, to be `Sendable`.
+			\(location(of: "\(read.label): \(read.type)", on: read.reader)): error: @Received property `\(read.label): \(read.type)` cannot be received inside a `@Sendable` function in chain: \(read.chain). SafeDI builds `\(read.builder)` on `\(read.builderOwner)` in a `@Sendable` function, which cannot capture `\(read.label): \(wrapper)` on `\(owner)`, because `\(wrapper)` is not `Sendable`. \(remedy)
 			\(location(of: "\(read.label): \(wrapper)", on: owner[...])): note: `\(read.label): \(wrapper)` is declared here
 			"""
 		}.joined(separator: "\n")
 	}
 
 	static let all = declaringTheWrapper + [
-		// The wrapper is forwarded to the type that builds the reader, which the macro warns about: it has no way out to build.
+		// The wrapper is forwarded to the type that builds the reader, which the macro warns about: the way out is to forward the instance.
 		LazyValueBeneathSendableBuilder(
 			name: "Forwarded",
 			lines: """

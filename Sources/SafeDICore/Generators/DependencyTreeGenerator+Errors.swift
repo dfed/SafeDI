@@ -600,13 +600,19 @@ extension DependencyTreeGenerator {
 			let sendableWrapperType = "Sendable\(wrapperType.asSource)"
 			// A lazily instantiated property can also be received as its instance; the others only as themselves.
 			let receivesWrapper = !capture.receivedProperty.propertyType.isConstant
+			// The instance a lazily instantiated property stands for.
+			let instanceProperty = wrapperProperty.asUnwrappedProperty.asValidatedForDependencyCycles
 			let capturedProperty: String
 			let fix: String
+			let advisesForwardingInstance: Bool
 			if let declaringType = capture.wrapperDeclaringType {
 				capturedProperty = "`\(wrapperProperty.asSource)` on `\(declaringType.asSource)`"
 				// In source order, each type once, the first few of them. A wrapper the tree receives from outside it is left
 				// to that capture's own error, whose remedy names no declaration.
 				let receiving = captures.filter { $0.declarationLocation == capture.declarationLocation && $0.receivedProperty == capture.receivedProperty }
+				// A forwarded wrapper is deprecated, its `Sendable` twin too, so the remedy is to forward the instance, where every
+				// type the error names forwards the wrapper. A reader that takes the wrapper would have to change with it.
+				advisesForwardingInstance = wrapperProperty.propertyType.isLazilyInstantiated && !receivesWrapper && receiving.allSatisfy { $0.isWrapperForwarded && $0.otherWrapperDeclarations.isEmpty }
 				let allDeclaringTypes = receiving
 					.flatMap { other in (other.wrapperDeclaringType.map { [WrapperDeclaration(typeName: $0.asSource, location: other.wrapperDeclarationLocation)] } ?? []) + other.otherWrapperDeclarations.map { WrapperDeclaration(typeName: $0.declaringType.asSource, location: $0.declarationLocation) } }
 					.sorted(by: WrapperDeclaration.precedesInSourceOrder)
@@ -618,16 +624,25 @@ extension DependencyTreeGenerator {
 				} else {
 					allDeclaringTypes.joinedAsList
 				}
-				fix = receivesWrapper
-					? "Declare `\(label)` on \(declaringTypes), and this property, as `\(sendableWrapperType)` to fix."
-					: "Declare `\(label)` on \(declaringTypes) as `\(sendableWrapperType)` to fix."
+				fix = if advisesForwardingInstance {
+					"Declare `\(label)` on \(declaringTypes) as `@\(Dependency.Source.forwardedRawValue) let \(instanceProperty.asSource)` to fix"
+						// What the type instantiates is an object of its own, not the one its builder is handed.
+						+ (capture.sharesInstantiatedWrapper && allDeclaringTypes.count == 1 ? " or, if each \(declaringTypes) may have a `\(instanceProperty.typeDescription.asSource)` of its own, as `@\(Dependency.Source.instantiatedRawValue) let \(wrapperProperty.asSource)`, which SafeDI creates on first use." : ".")
+				} else {
+					receivesWrapper
+						? "Declare `\(label)` on \(declaringTypes), and this property, as `\(sendableWrapperType)` to fix."
+						: "Declare `\(label)` on \(declaringTypes) as `\(sendableWrapperType)` to fix."
+				}
 			} else {
+				advisesForwardingInstance = false
 				capturedProperty = "`\(wrapperProperty.asSource)`, which the tree of `\(capture.chain[0].asSource)` receives from outside it"
 				fix = "Declare `\(label)` as `\(sendableWrapperType)` where it is declared and where it is received as `\(wrapperType.asSource)` to fix."
 			}
-			let requirement = if wrapperProperty.propertyType.isLazilyInstantiated {
+			let requirement = if advisesForwardingInstance {
+				"`\(instanceProperty.typeDescription.asSource)` must be `Sendable`."
+			} else if wrapperProperty.propertyType.isLazilyInstantiated {
 				// The constant a lazily instantiated property stands for has the type of its instance.
-				"A `\(Dependency.sendableLazilyInstantiatedType)` requires its instance type, `\(wrapperProperty.asUnwrappedProperty.asValidatedForDependencyCycles.typeDescription.asSource)`, to be `Sendable`."
+				"A `\(Dependency.sendableLazilyInstantiatedType)` requires its instance type, `\(instanceProperty.typeDescription.asSource)`, to be `Sendable`."
 			} else {
 				"`\(sendableWrapperType)` builds `\(wrapperType.asInstantiatedType.asSource)` in a `@Sendable` function, so what the tree of `\(wrapperType.asInstantiatedType.asSource)` receives from outside that function must be `Sendable` too."
 			}

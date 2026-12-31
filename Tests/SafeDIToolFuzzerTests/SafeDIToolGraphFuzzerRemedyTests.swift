@@ -1456,6 +1456,92 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func remedyRuns_forwardTheInstanceAndLeaveNoErrorAtTheReceive_whenASendableBuilderFunctionCapturesAForwardedLazyWrapper() async throws {
+		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class S1_Root0: Instantiable {
+				public init(hostBuilder: Instantiator<S1_Host>) {
+					self.hostBuilder = hostBuilder
+				}
+
+				@Instantiated let hostBuilder: Instantiator<S1_Host>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_Host: Instantiable {
+				public init(t2: LazilyInstantiated<S1_T2>, t1Builder: SendableInstantiator<S1_T1>) {
+					self.t2 = t2
+					self.t1Builder = t1Builder
+				}
+
+				@Forwarded let t2: LazilyInstantiated<S1_T2>
+				@Instantiated let t1Builder: SendableInstantiator<S1_T1>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_T1: Instantiable {
+				public init(t2: S1_T2) {
+					self.t2 = t2
+				}
+
+				@Received let t2: S1_T2
+			}
+			""",
+			Self.leaf("S1_T2"),
+		])
+
+		let runs = try await Self.remedyRuns(of: fixture)
+
+		#expect(runs.map(\.remedy.kind) == [.declareAsSendableWrapper])
+		#expect(runs.first?.remedy.fixture.swiftFileContent.dropLast() == [
+			"""
+			@Instantiable(isRoot: true)
+			public final class S1_Root0: Instantiable {
+				public init(hostBuilder: Instantiator<S1_Host>) {
+					self.hostBuilder = hostBuilder
+				}
+
+				@Instantiated let hostBuilder: Instantiator<S1_Host>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_Host: Instantiable {
+				public init(t2: S1_T2, t1Builder: SendableInstantiator<S1_T1>) {
+					self.t2 = t2
+					self.t1Builder = t1Builder
+				}
+
+				@Forwarded let t2: S1_T2
+				@Instantiated let t1Builder: SendableInstantiator<S1_T1>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_T1: Instantiable {
+				public init(t2: S1_T2) {
+					self.t2 = t2
+				}
+
+				@Received let t2: S1_T2
+			}
+			""",
+		])
+		#expect(runs.map(\.errorsAtSite) == [[]])
+		#expect(runs.map {
+			if case .accepted = $0.outcome {
+				true
+			} else {
+				false
+			}
+		} == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func remedyRuns_declareOnlyTheLazyPropertyAsTheSendableWrapperAndLeaveNoErrorAtTheReceive_whenASendableBuilderFunctionCapturesItsInstance() async throws {
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
 			"""

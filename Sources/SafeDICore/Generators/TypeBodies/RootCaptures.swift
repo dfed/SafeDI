@@ -58,6 +58,8 @@ struct RootCaptures {
 		var isInLibrarysFunction = false
 		/// Whether the app made the wrapper and forwards it.
 		var isForwarded = false
+		/// Whether `declaration` is the type that forwards the wrapper, not one that would instantiate what a mock takes for it.
+		var isForwardedByDeclaringType = false
 	}
 
 	/// A `@Sendable` function that captures what it reads from outside it: the item a body builds in it, or the function
@@ -74,7 +76,7 @@ struct RootCaptures {
 	/// `wrapper` as `call` of `body`, the body of the index `bodyIndex`, hands it on to `row` of the body it calls: captured
 	/// by the `@Sendable` function the call is made in, unless one captured it before.
 	private func handing(_ wrapper: Wrapper, answering answer: TypeBody.Answer, to row: Int32, by call: TypeBody.Call, in body: TypeBody, ofIndex bodyIndex: Int) -> Wrapper {
-		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction, isForwarded: wrapper.isForwarded)
+		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction, isForwarded: wrapper.isForwarded, isForwardedByDeclaringType: wrapper.isForwardedByDeclaringType)
 		guard handed.builder == nil, handed.isInLibrarysFunction || body.captures(answer, for: call) else { return handed }
 		switch body.kind {
 		case .type, .libraryCall, .placeBuilder:
@@ -180,7 +182,14 @@ struct RootCaptures {
 					} else {
 						false
 					}
-					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations.first, isForwarded: isForwarded)
+					let wrapper = Wrapper(
+						row: Int32(row),
+						property: declared.property,
+						declaration: declarations.first,
+						isForwarded: isForwarded,
+						// A mock or a library also takes, as a parameter, what its type instantiates or receives.
+						isForwardedByDeclaringType: isForwarded && declared.dependency >= 0 && body.scope.instantiable.dependencies[Int(declared.dependency)].source == .forwarded,
+					)
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
 					let isParameter = if case .field = call.answers[row] {
 						!call.within.contains { body.calls[Int($0)].handsSendableClosure }
@@ -220,6 +229,7 @@ struct RootCaptures {
 			ownDeclaration = declaration(of: declaredAgain, in: state.body)
 			declared.property = declaredAgain.property
 			declared.declaration = ownDeclaration
+			declared.isForwardedByDeclaringType = false
 		}
 		for use in body.uses(ofRow: Int(passed.row)) {
 			steps += 1
@@ -273,7 +283,12 @@ struct RootCaptures {
 	/// creates its value for every thread (`RootReads.itemsSharingCreation`). A wrapper that the app made and forwards has
 	/// no such object: two threads that read it first at once would create two values, or crash.
 	private func isMadeByOneObject(_ wrapper: Wrapper, handedTo body: TypeBody) -> Bool {
-		!wrapper.isForwarded && !module.values[Int(body.rows[Int(wrapper.row)].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
+		!wrapper.isForwarded && isReadAsInstance(wrapper, inLoopEnteredAt: body)
+	}
+
+	/// Whether `body`, whose type is in a loop, takes the instance of `wrapper` rather than the wrapper.
+	private func isReadAsInstance(_ wrapper: Wrapper, inLoopEnteredAt body: TypeBody) -> Bool {
+		!module.values[Int(body.rows[Int(wrapper.row)].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
 	}
 
 	/// The dependency of the type of the body of the index `index` that instantiates `property`, where the module can't build
@@ -382,9 +397,13 @@ struct RootCaptures {
 		statesByReceive[receive, default: []].append(index)
 		guard reportedReceives.insert(receive).inserted else { return }
 		var chain = [TypeDescription]()
+		var entersLoop = false
 		var caller: Int? = index
 		while let state = caller {
 			steps += 1
+			if let passed = states[state].wrapper, passed.builder == nil, !passed.isInLibrarysFunction, isReadAsInstance(passed, inLoopEnteredAt: module.bodies[states[state].body]) {
+				entersLoop = true
+			}
 			// A level of a library is the library's call, which the chain names once.
 			if !module.bodies[states[state].body].formsLevel {
 				chain.append(module.bodies[states[state].body].scope.instantiable.concreteInstantiable)
@@ -405,6 +424,8 @@ struct RootCaptures {
 			wrapperProperty: declaration == nil && received.propertyType.isNonSendableWrapper && !received.typeDescription.isOptional ? received : wrapper.property,
 			wrapperDeclaringType: declaration?.declaringType,
 			wrapperDeclarationLocation: declaration?.declarationLocation,
+			isWrapperForwarded: wrapper.isForwardedByDeclaringType,
+			sharesInstantiatedWrapper: entersLoop,
 		))
 	}
 

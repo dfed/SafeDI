@@ -152,6 +152,25 @@ struct SafeDIToolSharedLazyValueTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [
+		["@Forwarded let leaf: Leaf", "leaf: Leaf,"],
+		["@Instantiated let leaf: LazilyInstantiated<Leaf>", "leaf: LazilyInstantiated<Leaf>,"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_generatesCodeThatCompiles_whenForwardedWrapperThatALoopReadsIsDeclaredAsItsErrorSays(remedy: [String]) async throws {
+		let front = Self.front
+			.replacingOccurrences(of: "@Forwarded let leaf: LazilyInstantiated<Leaf>", with: remedy[0])
+			.replacingOccurrences(of: "leaf: LazilyInstantiated<Leaf>,", with: remedy[1])
+		#expect(front != Self.front)
+
+		// `executeSafeDIToolTest` compiles what it generates.
+		_ = try await executeSafeDIToolTest(
+			swiftFileContent: [Self.rootOfFront, Self.leaf, front, Self.page, Self.detail],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_throwsError_whenLoopReadsAForwardedWrapperAndOneThatATypeDeclares(declaresOwnFirst: Bool) async {
@@ -262,7 +281,7 @@ struct SafeDIToolSharedLazyValueTests: ~Copyable {
 	/// What SafeDI reports where `Page`, built again beneath `Detail`’s `Sendable` builder, reads the wrapper that `Front` forwards.
 	private static func diagnosticsOfForwardedWrapper(readAt page: String, declaredAt front: String) -> String {
 		"""
-		\(page):8:5: error: @Received property `leaf: Leaf` cannot be received inside a `@Sendable` function in chain: Root -> Front -> Page -> Detail -> Page. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Page` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<Leaf>` on `Front`, because `LazilyInstantiated<Leaf>` is not `Sendable`. Declare `leaf` on `Front` as `SendableLazilyInstantiated<Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Leaf`, to be `Sendable`.
+		\(page):8:5: error: @Received property `leaf: Leaf` cannot be received inside a `@Sendable` function in chain: Root -> Front -> Page -> Detail -> Page. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Page` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<Leaf>` on `Front`, because `LazilyInstantiated<Leaf>` is not `Sendable`. Declare `leaf` on `Front` as `@Forwarded let leaf: Leaf` to fix or, if each `Front` may have a `Leaf` of its own, as `@Instantiated let leaf: LazilyInstantiated<Leaf>`, which SafeDI creates on first use. `Leaf` must be `Sendable`.
 		\(front):8:5: note: `leaf: LazilyInstantiated<Leaf>` is declared here
 		"""
 	}
