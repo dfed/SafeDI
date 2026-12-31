@@ -847,7 +847,7 @@ extension DependencyTreeGenerator {
 		return DeclaredTypeNames(
 			moduleNamesByTypeName: moduleNamesByTypeName,
 			importKindsByTypeName: importKindsByTypeName,
-			isConcreteByNameOfEmittingModule: Dictionary(uniqueKeysWithValues: namesOfEmittingModule.map { ($0, concreteNamesOfEmittingModule.contains($0)) }),
+			isConcreteByNameOfEmittingModule: namesOfEmittingModule.reduce(into: [:]) { $0[$1] = concreteNamesOfEmittingModule.contains($1) },
 			dependencyModuleNames: dependencyModuleNames,
 			imports: imports,
 		)
