@@ -144,7 +144,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(zip(stepsOfModules[0], stepsOfModules[1]).map(-))
 		}
-		#expect(steps == [[2_536, 1_104], [3_706, 1_104], [4_928, 1_104], [6_214, 1_104]])
+		#expect(steps == [[2_474, 1_266], [3_524, 1_266], [4_562, 1_266], [5_600, 1_266]])
 	}
 
 	/// `Room` opens two chains of types, and at each rung both open one type with a window. The two ways to that window are
@@ -169,7 +169,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (libraries == 0 ? [1_304, 2_384, 4_608, 9_200] : [4_416, 6_408, 10_584, 19_368]))
+		#expect(steps == (libraries == 0 ? [1_304, 2_384, 4_608, 9_200] : [4_323, 6_315, 10_491, 19_275]))
 	}
 
 	// MARK: Private
