@@ -239,6 +239,20 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [2_484, 15_034, 100_326])
 	}
 
+	/// `House` opens N rooms, each room opens a library's gate of its own, and what fills the gate opens all the rooms again. So N ways
+	/// lead to the window of each room beneath each gate, about N³ in all, and about 2N values reach each. A way tells of the few
+	/// that it brings otherwise than an earlier way, so what is read for each way doesn't grow with N.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsAsMuchForEachWay_howeverManyRoomsTheFillOfEachRoomsGateOpensAgain() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for rooms in [3, 6, 12] {
+			try await work.append(countedWork(of: Self.houseOfRoomsWhoseGatesLeadBackToThemAll(rooms)))
+		}
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [228, 1_410, 9_876])
+		#expect(work.map { $0[.readingValuesOnSeamWays, default: 0] } == [1_130, 7_442, 52_466])
+	}
+
 	/// N shelves in a row each hold a place whose fill opens the first of them again, so N² ways lead to the place of `Room`, and
 	/// each tells of the 2N lamps on the shelves. Nearly all of them tell a lamp with the declarations of an earlier way, which
 	/// needs no hash of what these hold.
@@ -1105,6 +1119,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 				finalClass("Room", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (0..<count).map { "@Instantiated let gate\($0): SendableInstantiator<Gate\($0)>" }),
 				fill("Pole", of: "Post", ["@Instantiated let room: Instantiator<Room>"]),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
+			], importing: ["Porches"]),
+		]
+	}
+
+	private static func houseOfRoomsWhoseGatesLeadBackToThemAll(_ count: Int) -> [ModuleFixture] {
+		let gates = (0..<count).map { seamFixtureType(named: "Gate\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shed: Shed"]) }
+		let rooms = (0..<count).map { finalClass("Room\($0)", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let gate\($0): Instantiator<Gate\($0)>"]) }
+		let opened = (0..<count).map { "@Instantiated let room\($0): Instantiator<Room\($0)>" }
+		return [
+			module("Porches", [placeProtocol("Post"), seamFixtureType(named: "Shed", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"])] + gates),
+			module("Houses", [placeProtocol("Window")] + rooms + [
+				fill("Pole", of: "Post", opened),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: opened),
 			], importing: ["Porches"]),
 		]
 	}

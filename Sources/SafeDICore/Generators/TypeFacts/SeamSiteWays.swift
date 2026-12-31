@@ -417,6 +417,13 @@ struct SeamSiteWays {
 		visitCountByScope[visits[visit].scope] == 1
 	}
 
+	/// `form` as it is where a loop through a fill binds the label anew, whichever type it comes back to.
+	private func withoutTypeOfLoopThroughFill(_ form: Form?) -> Form? {
+		guard var form, origins[Int(form.origin)].reentryThroughFill != Self.none else { return form }
+		form.origin = originWithoutTypeOfLoop[Int(form.origin)]
+		return form
+	}
+
 	/// The forms the labels reach one scope in on the visits looked at so far.
 	struct FormsTold {
 		/// The labels that reach the scope on `visit` in a form not looked at yet, and those bound on a loop through a fill that comes
@@ -455,6 +462,79 @@ struct SeamSiteWays {
 		private var laterTypesOfLoopsThroughFills = Set<Int32>()
 	}
 
+	/// The contents that the ways to one place told of the labels so far, where a loop through a fill hands the place nothing by the
+	/// type it comes back to: how a label reaches the place’s scope, what the fills around the place hide of it, and which round of a
+	/// loop hands it on. Two ways that tell a label alike in all of them tell the place the same of it, whichever fills they enter.
+	struct ContentsTold {
+		/// The type whose function hands a label on as a parameter, nearest to the place.
+		struct CycleParameter: Hashable {
+			let level: Int
+			let isOfLaterRound: Bool
+		}
+
+		/// - Parameters:
+		///   - firstVisit: The visit of the first way to the place.
+		///   - parameters: The parameters of loops’ functions on that way, by label.
+		init(firstVisit: Int, parameters: [String: CycleParameter]) {
+			self.firstVisit = firstVisit
+			firstParameters = parameters
+		}
+
+		/// Those of `labels`, or of every label where that is `nil`, that the way of `visit` tells unlike every way before.
+		/// - Parameter hidden: What the fills around the place hide from it, compared with what those on the first way do.
+		mutating func labelsUnlikeBefore(on visit: Int, of ways: SeamSiteWays, among labels: Set<String>?, hidden: DependencyTreeGenerator.HiddenInsideFills.Compared, parameters: [String: CycleParameter]) -> Set<String> {
+			let first = ways.visits[firstVisit]
+			let visit = ways.visits[visit]
+			var labelsUnlikeBefore = Set<String>()
+			func compare(_ label: Int32, _ form: Form?) {
+				let name = ways.labels[Int(label)]
+				let form = ways.withoutTypeOfLoopThroughFill(form)
+				let isUnlikeFirst = form != ways.withoutTypeOfLoopThroughFill(first.forms[label])
+					|| hidden.labelsHiddenUnlikeFirst.contains(name)
+					|| parameters[name] != firstParameters[name]
+				if hidden.labelsNotCompared.contains(name) {
+					labelsUnlikeBefore.insert(name)
+				} else if isUnlikeFirst, laterContents.insert(Contents(label: label, form: form, hidden: hidden.contents.numberByLabel[name], parameter: parameters[name])).inserted {
+					labelsUnlikeBefore.insert(name)
+				}
+			}
+			// The order decides nothing, since each label is compared on its own.
+			func compare(_ names: some Sequence<String>) {
+				for name in names {
+					if let label = ways.numberByLabel[name] {
+						compare(label, visit.forms[label])
+					} else {
+						labelsUnlikeBefore.insert(name)
+					}
+				}
+			}
+			if let labels {
+				GenerationWork.record(labels.count, by: .comparingFormsOfSeamWays)
+				compare(labels)
+			} else {
+				GenerationWork.record(visit.forms.count + hidden.labelsHiddenUnlikeFirst.count + parameters.count + firstParameters.count, by: .comparingFormsOfSeamWays)
+				visit.forms.forEachDifference(from: first.forms, tellsEveryLabel: false, compare)
+				compare(hidden.labelsHiddenUnlikeFirst)
+				compare(hidden.labelsNotCompared)
+				compare(parameters.keys)
+				compare(firstParameters.keys)
+			}
+			return labelsUnlikeBefore
+		}
+
+		private struct Contents: Hashable {
+			let label: Int32
+			let form: Form?
+			let hidden: Int?
+			let parameter: CycleParameter?
+		}
+
+		private let firstVisit: Int
+		private let firstParameters: [String: CycleParameter]
+		/// What ways other than the first told of a label unlike it.
+		private var laterContents = Set<Contents>()
+	}
+
 	/// The key whose subtree stands for that of a scope the walk builds with `key`: `key` where some visit has it, and else
 	/// that of the visit of the scope that builds most nearly what `key` does, or `nil` where the walk visits no such scope.
 	/// Readers that ask per type, not per route, read each scope as its visits build it.
@@ -477,6 +557,18 @@ struct SeamSiteWays {
 		visits = builder.visits
 		visitCountByScope = builder.visitsByScope.map(\.count)
 		labels = builder.labels.values
+		numberByLabel = Dictionary(uniqueKeysWithValues: zip(labels, 0...))
+		origins = builder.origins.values
+		var firstByOrigin = [Origin: Int32]()
+		originWithoutTypeOfLoop = origins.enumerated().map { number, origin in
+			guard origin.reentryThroughFill != Self.none else { return Int32(number) }
+			var origin = origin
+			origin.reentryThroughFill = 0
+			let first = firstByOrigin[origin] ?? Int32(number)
+			firstByOrigin[origin] = first
+			return first
+		}
+		someLoopClosesOnFilledPlace = builder.reentries.values.contains { $0.closedOnDeclaringDeclaration < 0 }
 		labelsBoundOnLoopsByType = builder.labelsBoundOnLoopsByType
 		childVisits = builder.childVisits
 		childrenByVisit = builder.childrenByVisit
@@ -489,6 +581,14 @@ struct SeamSiteWays {
 	private let visitCountByScope: [Int]
 	/// The labels by number.
 	private let labels: [String]
+	private let numberByLabel: [String: Int32]
+	/// The origins by number (`Form.origin`).
+	private let origins: [Origin]
+	/// By each origin’s number, that of the first which differs from it at most in the type that a loop through a fill comes back to.
+	private let originWithoutTypeOfLoop: [Int32]
+	/// Whether a loop comes back to what fills another library type’s place. An error names the type that declares the place, which
+	/// no form tells apart.
+	let someLoopClosesOnFilledPlace: Bool
 	/// The labels bound on the loops through a fill that come back to each type (`Visit.typesOfLoopsThroughFills`).
 	private let labelsBoundOnLoopsByType: [Int32: Set<String>]
 	/// By visit, the visit of each child the walk enters from it, by the child's index.
@@ -545,7 +645,7 @@ struct SeamSiteWays {
 		/// By list, the number of its first declaration among those of every list.
 		private let firstDeclarationByList: [Int]
 		private var sendableFunctions = Numbered<SeamSignature.Places.SendableFunctionOpened>()
-		private var reentries = Numbered<Reentry>()
+		private(set) var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
 		/// By fill and the variant that makes its call, whether a scope beneath it can tell of it, once asked.
 		private var isToldOfByFillAndCaller = [RowPair: Bool]()
@@ -556,7 +656,7 @@ struct SeamSiteWays {
 		private var loopsComingBack = [DeclarationID: LoopsComingBack?]()
 		/// By fill, what `labelsSomeWayLacks(toPlaceFilledBy:)` found, once asked.
 		private var labelsSomeWayLacksByFillLevel = [SeamPlacesLevelID: NumberedLabels]()
-		private var origins = Numbered<Origin>()
+		private(set) var origins = Numbered<Origin>()
 		/// The blocks that the visits' forms share, each content once.
 		private var blocksOfForms = Set<FormsByLabel.Block>()
 		/// The number of the origin of each declaration that hides none, by the number it has there (`Origin.declaration`).

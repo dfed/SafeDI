@@ -925,7 +925,7 @@ extension SeamAssembledPlaces {
 	///
 	/// Each place's declarations are read once per `memo`, in one pass over the calls of the place's loop, never once per
 	/// way around it. `labelsLostByLevelsMadeAnew` gains the labels that only a level made anew loses.
-	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.BoundOnRoute, labelsLostByLevelsMadeAnew: inout Set<String>, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
+	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.BoundOnRoute, labels labelNumbers: inout SeamSignature.Places.RouteAnswers.LabelNumbers, labelsLostByLevelsMadeAnew: inout Set<String>, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 		let world = drafts.world
 		func concreteType(of declaration: DeclarationID) -> TypeDescription {
 			world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
@@ -961,6 +961,10 @@ extension SeamAssembledPlaces {
 			knownPositionsBoundAt = positions
 			return positions
 		}
+		/// Where the route binds `label`, or `nil` where it doesn’t.
+		func positionBoundAt(_ label: String) -> Int? {
+			answers.tellsOfEveryLabel ? positionsBoundAt()[label] : answers.position(of: label, in: places, labels: &labelNumbers)
+		}
 		/// The labels that the called library type hands a fill of the route on only some of the ways to its place, by the frame of
 		/// what the fill builds.
 		lazy var labelsSomeWayLacksByFrame = walk.route.enumerated().reduce(into: [Int: Set<String>]()) { labelsByFrame, element in
@@ -995,7 +999,7 @@ extension SeamAssembledPlaces {
 		func isTold(_ label: String, atFrame frame: Int, isThroughFill: Bool) -> Bool {
 			// Most labels of an inner loop were told by an outer one.
 			guard !labelsOfReentries.contains(label), label != siteLabel else { return false }
-			guard let position = positionsBoundAt()[label], position >= frame else { return true }
+			guard let position = positionBoundAt(label), position >= frame else { return true }
 			return isThroughFill && !isBoundOnEveryWay(label, at: position, beneath: frame)
 		}
 		/// Tells of those of `declarationsBetween` that `isIncluded` names by position. With `isHandedValuesOfOwner`, what a loop through a
@@ -1059,7 +1063,7 @@ extension SeamAssembledPlaces {
 			// Few labels are looked up one by one. Where the loops bind more of them than the site has above it, the labels bound
 			// beneath each frame are gathered once, and each loop compares a word for each 64 of them.
 			let labelCount = (loopsHandingOn + loopsHandingOnInSendableFunctions).reduce(0) { $0 + $1.labels.count } + loopsMakingLevelsAnew.reduce(0) { $0 + memo.countOfLabels(onLoopsOf: $1, before: owner.concreteInstantiable, leadingTo: holeType, in: world) }
-			let looksLabelsUp = labelCount <= frames.count || labelCount <= positionsBoundAt().count + frames.count
+			let looksLabelsUp = labelCount <= frames.count || answers.tellsOfEveryLabel && labelCount <= positionsBoundAt().count + frames.count
 			/// Whether a loop that comes back to `frame` can tell of one of the `labels` that it binds: neither an outer frame told of it nor
 			/// is it bound beneath the frame.
 			func mayTell(ofAnyOf labels: [String], atFrame frame: Int) -> Bool {
@@ -1068,7 +1072,7 @@ extension SeamAssembledPlaces {
 				return labels.contains { label in
 					labelsRead += 1
 					guard !labelsOfReentries.contains(label), label != siteLabel else { return false }
-					guard let position = positionsBoundAt()[label], position >= frame else { return true }
+					guard let position = positionBoundAt(label), position >= frame else { return true }
 					return labelsSomeWayLacksByFrame[position]?.contains(label) == true
 				}
 			}
