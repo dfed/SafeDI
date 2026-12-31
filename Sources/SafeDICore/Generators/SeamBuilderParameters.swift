@@ -104,6 +104,9 @@ extension DependencyTreeGenerator {
 		passedUpHole.reenteringPlaceFields = inner.reenteringPlaceFields
 		passedUpHole.declarationsHiddenByFields = inner.declarationsHiddenByFields
 		passedUpHole.factsOfOtherWays = inner.factsOfOtherWays
+		if inner.hidesWayWithoutValue {
+			passedUpHole.hidesWayWithoutValue = true
+		}
 		return passedUpHole
 	}
 
@@ -447,6 +450,22 @@ extension DependencyTreeGenerator {
 				}, work: &workInOrder)
 			}
 		}
+		// What only a caller of the seam hands it, if it has one, counts as bound above every place, so no way is told to lack it.
+		let labelsHandedOnlyIfAvailable = Set(parameters.lazy.filter(\.isOnlyIfAvailable).map(\.property.label))
+		var labelsSomeWayLacksByFilledHole = [ObjectIdentifier: Set<String>]()
+		/// Whether some way to a place filled on `ways` lacks a value that the seam takes only if available, and `hole`, the place
+		/// they lead to, doesn’t say so.
+		func hidesWayWithoutValue(_ hole: SeamSignature.Hole, reachedAlong ways: [WayToSite]) -> Bool {
+			guard !labelsHandedOnlyIfAvailable.isEmpty else { return false }
+			var labels = Set<String>()
+			for fillAround in GenerationWork.taking(ways.flatMap(\.fillsAround), by: .comparingFormsOfSeamWays) {
+				guard let filledHole = fillAround.hole else { continue }
+				let labelsSomeWayLacks = labelsSomeWayLacksByFilledHole[filledHole.identity] ?? filledHole.labelsTold.ofFieldsSomeWayLacks.intersection(labelsHandedOnlyIfAvailable)
+				labelsSomeWayLacksByFilledHole[filledHole.identity] = labelsSomeWayLacks
+				labels.formUnion(labelsSomeWayLacks.subtracting(fillAround.declaredLabels))
+			}
+			return !labels.isEmpty && hole.labelsTold.hidesWay(without: labels)
+		}
 		var holes = [SeamSignature.Hole]()
 		for (index, (ownSite, ways)) in zip(ownSites, waysBySite).enumerated() {
 			let internalName = builderInternalNames.internalName(ofBuilderLabeled: builderLabels[index])
@@ -479,7 +498,10 @@ extension DependencyTreeGenerator {
 					proof: proof,
 				), labelsTold: way.labelsToldAnew)
 			}
-			if let hole = SeamSignature.Hole.joining(telling: holeOfEachWay) {
+			if var hole = SeamSignature.Hole.joining(telling: holeOfEachWay) {
+				if hidesWayWithoutValue(hole, reachedAlong: ways) {
+					hole.hidesWayWithoutValue = true
+				}
 				holes.append(hole)
 			}
 		}
@@ -2604,12 +2626,11 @@ extension DependencyTreeGenerator {
 				guard let fields = irreconcilableFields[label], emittingFill.readsLabel(label) else { continue }
 				findings.append(.init(hole: firstPlace, kind: .fieldFormsDifferBetweenPlaces(label: label, fields: fields, seamModule: firstPlace.scopeSeamModule)))
 			}
-			// The fill takes the scope value the inner seam handed it (`Scope.Fill.innerScopeParameter`), which the dispatchers
-			// that lead to the case pass on: a dispatcher both root enums reach could pass only one root enum's value. It takes
-			// that value where its tree builds a place or a call that passes one up, which the walk finds, whatever kind of place
-			// the call is to the place graph: a fulfilling call made in a `@Sendable` fill is a plain place there
-			// (`SeamDeclarationGraph.placeHolding`), and its fill is reached from both root enums all the same.
-			if Set(places.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1, let place = emittingFill.firstPlaceBuilt() {
+			// Each root enum has a case and a fill of its own, so a fill that builds a place is handed the levels of its own way. But
+			// where a place of the called library lies inside a fill of a library beneath it, some way to that fill can lack a value
+			// that the library takes only if available, and its signature lists it as handed on every way (`hidesWayWithoutValue`).
+			// A reader in this fill’s place would get `nil` there, or an outer value, without a word. This finding can go once a signature tells of such ways.
+			if Set(places.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1, places.contains(where: \.hidesWayWithoutValue), let place = emittingFill.firstPlaceBuilt() {
 				// The case's places are of a builder of either root enum, so the message names both, whichever the call presents first.
 				findings.append(.init(
 					hole: firstPlace,
