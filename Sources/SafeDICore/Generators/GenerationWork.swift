@@ -218,7 +218,9 @@ public struct GenerationWork: Sendable {
 		/// and what each type from the call to that hole is called with
 		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`); then, once per hole and what is
 		/// hidden from it, each label that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
-		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here.
+		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here. And finding the
+		/// further ways to such calls, through a scope that another way enters first: at each scope, the fills that a call beneath
+		/// it enters again, and each step of the way that is told of one of them.
 		case gatheringHiddenValuesOfFills
 		/// Making what the calls inside a fill hide from it as an error names it, for the labels that some place reads
 		/// (`HiddenFromFill.OfLabel`): one for each declaration of the label on the way to each of those calls. A place whose
