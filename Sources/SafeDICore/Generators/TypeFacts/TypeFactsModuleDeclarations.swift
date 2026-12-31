@@ -147,13 +147,24 @@ struct TypeFactsModuleDeclarations {
 		var starts = [Property: SiblingOrder.Start]()
 		/// The siblings that a property waits for.
 		var waits = [Property: [Property]]()
+		/// The siblings that a property receives only if available and never gets, since they need the property themselves.
+		var leftNil = [Property: [Property]]()
 	}
 
 	/// The order of what `declaration` binds, as `children(of:startingAfterSiblings:)` sorts it, without what the declared order decides.
 	func orderInEveryPropertyOrder(of declaration: Int, startingAfterSiblings starts: [Property: SiblingOrder.Start]) -> OrderInEveryPropertyOrder {
 		let built = graph.edgeIndices(from: declaration).filter { filledHoleByEdge[Int32($0)] == nil }.map { Int(graph.edgeTargets[$0]) }
-		let siblingGraph = SiblingOrder.siblingGraph(of: siblings(of: built, startingAfterSiblings: starts), receives: orderColumns.receives.ofChildren(of: declaration), facts: orderColumns.facts)
+		let children = siblings(of: built, startingAfterSiblings: starts)
+		let siblingGraph = SiblingOrder.siblingGraph(of: children, receives: orderColumns.receives.ofChildren(of: declaration), facts: orderColumns.facts)
 		var order = OrderInEveryPropertyOrder(starts: starts)
+		let leftNil = siblingGraph.receivesLeftNil.filter { $0.receiver != $0.sibling }
+		// The builders of a loop are handed one another all the same.
+		let handedInLoop = leftNil.isEmpty ? [] : SiblingOrder.loops(of: children, graph: siblingGraph, facts: orderColumns.facts).reboundByChild
+		for pair in leftNil where !handedInLoop[pair.receiver].contains(pair.sibling) {
+			if let receiver = graph.nodes[built[pair.receiver]].property, let sibling = graph.nodes[built[pair.sibling]].property {
+				order.leftNil[receiver, default: []].append(sibling)
+			}
+		}
 		// Which of the siblings that receive one another only if available gets `nil` can follow from the declared order. A sibling
 		// never gets itself in any order.
 		guard siblingGraph.receivesLeftNil.allSatisfy({ $0.receiver == $0.sibling }) else { return order }

@@ -535,7 +535,7 @@ extension DependencyTreeGenerator {
 		var refused = Set<Int>()
 		// A root whose only errors the bodies prove wrong is generated.
 		let rootsWithCheckedErrors = roots.indices.filter { $0 < rootScopesToGenerate.rootScopes.count && judgements[$0]?.findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) == true }
-		let rootsProvenRight = try await rootsWhoseValuesAreRight(among: rootsWithCheckedErrors, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
+		let rootsProvenRight = try await rootsWhoseValuesAreRight(among: rootsWithCheckedErrors, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots, trialRoots: seams.foreignSeams.isEmpty ? [] : roots.indices.filter { $0 < rootScopesToGenerate.rootScopes.count }.map { ($0, judgements[$0] != nil) })
 		for (index, root) in roots.enumerated() {
 			guard let recorded = judgements[index], !rootsProvenRight.contains(index) else { continue }
 			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))
@@ -1014,7 +1014,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The hole types built only if available that a library type's own code leaves empty where a loop builds their owners again.
-	private struct HoleTypesFoundEmpty {
+	struct HoleTypesFoundEmpty {
 		/// `SeamSignature.holeTypesEmptyInLaterRounds`.
 		let inLaterRounds: Set<SeamSignature.HoleType>
 		/// `SeamSignature.holeTypesRefusedWhereFilled`.
