@@ -157,8 +157,24 @@ struct SeamPlacesValuesTaken {
 	/// where no level lists them: some way there hands the value on not at all, only if available, or from an earlier round. So
 	/// does a way through a plain level that a `@Sendable` function makes anew, where the type that declares the value can't hand
 	/// it on.
-	static func labelsLacking(atPlaces holes: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum], among labelsByType: [TypeDescription: Set<String>], instantiables: [TypeDescription: Instantiable]) -> Set<String> {
+	///
+	/// A place that no level hands the value at all goes without it only where a type above the place declares it. Elsewhere the
+	/// value is the seam’s own parameter, which the seam’s caller holds, and a level that listed it would hide it there.
+	static func labelsLacking(atPlaces holes: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum], of seam: TypeDescription, among labelsByType: [TypeDescription: Set<String>], instantiables: [TypeDescription: Instantiable]) -> Set<String> {
 		var labelsLacking = Set<String>()
+		let labelsTaken = labelsByType.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+		var labelsDeclaredByType = [TypeDescription: Set<String>]()
+		func labelsDeclared(by type: TypeDescription) -> Set<String> {
+			if let labels = labelsDeclaredByType[type] {
+				return labels
+			} else {
+				let dependencies = instantiables[type]?.dependencies ?? []
+				GenerationWork.record(1 + dependencies.count, by: .collectingValuesDeclaredInLibrary)
+				let labels = Set(dependencies.filter { !$0.source.isReceived }.map(\.property.label)).intersection(labelsTaken)
+				labelsDeclaredByType[type] = labels
+				return labels
+			}
+		}
 		for hole in holes {
 			GenerationWork.record(1 + hole.typesToOwner.count + hole.fields.count, by: .collectingValuesDeclaredInLibrary)
 			var labels = hole.typesToOwner.reduce(into: Set<String>()) { $0.formUnion(labelsByType[$1.type] ?? []) }
@@ -167,13 +183,14 @@ struct SeamPlacesValuesTaken {
 			labels.subtract(hole.fields.filter { field in
 				!field.isReceivedOnlyIfAvailable && !field.property.typeDescription.isOptional && !labelsOfEarlierRounds.contains(field.property.label)
 			}.map(\.property.label))
-			labelsLacking.formUnion(labels)
+			let labelsHandedOn = Set(hole.fields.map(\.property.label))
+			let labelsDeclaredAbove = ([seam] + hole.typesToOwner.map(\.type)).reduce(into: Set<String>()) { $0.formUnion(labelsDeclared(by: $1)) }
+			labelsLacking.formUnion(labels.filter { labelsHandedOn.contains($0) || labelsDeclaredAbove.contains($0) })
 		}
-		let labelsTaken = labelsByType.values.reduce(into: Set<String>()) { $0.formUnion($1) }
 		for scopeEnum in scopeEnums where scopeEnum.key.isSendable {
-			guard let type = scopeEnum.key.describedType, let dependencies = instantiables[type]?.dependencies else { continue }
-			GenerationWork.record(dependencies.count + scopeEnum.cases.count, by: .collectingValuesDeclaredInLibrary)
-			let labels = Set(dependencies.filter { !$0.source.isReceived }.map(\.property.label)).intersection(labelsTaken)
+			guard let type = scopeEnum.key.describedType else { continue }
+			GenerationWork.record(1 + scopeEnum.cases.count, by: .collectingValuesDeclaredInLibrary)
+			let labels = labelsDeclared(by: type)
 			guard !labels.isEmpty else { continue }
 			for enumCase in scopeEnum.cases {
 				guard case let .nested(level, _, _) = enumCase.kind, !level.isSendable else { continue }

@@ -2321,7 +2321,7 @@ extension DependencyTreeGenerator {
 			} else {
 				let unread = reading
 				try readPlaces(of: &reading, listing: [])
-				let labelsLacking = SeamPlacesValuesTaken.labelsLacking(atPlaces: reading.shapedBuilders.holes, scopeEnums: reading.shapedBuilders.scopeEnums, among: labelsByType, instantiables: instantiables)
+				let labelsLacking = SeamPlacesValuesTaken.labelsLacking(atPlaces: reading.shapedBuilders.holes, scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable, among: labelsByType, instantiables: instantiables)
 				if !labelsLacking.isEmpty {
 					reading = unread
 					try readPlaces(of: &reading, listing: labelsLacking)
