@@ -3663,8 +3663,9 @@ struct CalledBuilders: Sendable {
 	}
 
 	/// Of each enum that some level leads to, the values that the levels above it bind themselves on some way: of each label those of
-	/// the first two types found to declare it, which tell whether one type alone does. A caller’s own value isn’t among them. An enum
-	/// is read again only where a further way to it brings one that it had not.
+	/// the first two types found to declare it, which tell whether one type alone does. A caller’s own value isn’t among them, nor is
+	/// one that a library type on the way only receives, which its caller hands it or leaves `nil`. An enum is read again only where a
+	/// further way to it brings one that it had not.
 	func fieldsBoundAboveLevels() -> [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]] {
 		var fieldsByKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]()
 		var declaringTypesByKey = [SeamSignature.ScopeEnum.Key: [String: [TypeDescription]]]()
@@ -3679,7 +3680,7 @@ struct CalledBuilders: Sendable {
 				case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _): key
 				}
 				guard let keyBeneath else { continue }
-				let fields = GenerationWork.taking(fieldsAdded + (isStart ? (enumCase.values?.fields ?? []).filter { !$0.isSeamParameter && !$0.isDeferredParameter && !$0.isBoundByPublicMockRoot } : []), by: .listingLabelsOutOfReach)
+				let fields = GenerationWork.taking(fieldsAdded + (isStart ? (enumCase.values?.fields ?? []).filter { !$0.isSeamParameter && $0.seamParameterOrigin == nil && !$0.isDeferredParameter && !$0.isBoundByPublicMockRoot } : []), by: .listingLabelsOutOfReach)
 				let fieldsBeneath = fields.filter { field in
 					let declaringTypes = declaringTypesByKey[keyBeneath]?[field.property.label] ?? []
 					guard declaringTypes.count < 2, !declaringTypes.contains(field.declaringType) else { return false }
