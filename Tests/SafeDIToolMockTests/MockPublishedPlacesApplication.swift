@@ -1617,7 +1617,7 @@ extension MockLibraryTypesApplication {
 				public protocol Motor {}
 
 				@Instantiable
-				public final class Lamp: Instantiable {
+				public final class Lamp: Instantiable, Sendable {
 				    public init() {}
 				}
 
