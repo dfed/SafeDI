@@ -646,6 +646,17 @@ extension TypeFactsGraph {
 			return isAbove
 		}
 		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
+		var labelsMadeByHole = [ObjectIdentifier: Set<String>]()
+		/// What the library makes on every way to `hole`, read once for all calls that pass a fill for it.
+		func labelsMade(onEveryWayTo hole: SeamSignature.Hole) -> Set<String> {
+			if let known = labelsMadeByHole[hole.identity] {
+				return known
+			} else {
+				let labels = hole.labelsMadeOnEveryWay
+				labelsMadeByHole[hole.identity] = labels
+				return labels
+			}
+		}
 		// When this fold first met each state. Other folds number the states too, so only this orders what the fold records.
 		var orderByState = [Int: Int]()
 		let keysInsideCall = keySet(inside: call, fillEdges: callFills, enclosedBy: enclosingKeys)
@@ -866,9 +877,13 @@ extension TypeFactsGraph {
 					if let property = property(of: declaration) {
 						let calledType = scope(of: declaration).instantiable.concreteInstantiable
 						let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole)
-						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter {
+						let isBehindSendableFunction = statesBehind.contains(state)
+						// A value of the place stays outside the `@Sendable` function, but where the library type opened there makes one on
+						// every way to its place, the call hands the fill the one of its own round.
+						let labelsMadeAnew = isBehindSendableFunction ? labelsMade(onEveryWayTo: fillEdge.hole) : []
+						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter && !labelsMadeAnew.contains(field.property.label) {
 							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: place, callProperty: property, calledSeam: calledType, isBehindSendableFunction: statesBehindInOneRound.contains(state)))
-							if statesBehind.contains(state) {
+							if isBehindSendableFunction {
 								hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
 							}
 						}
