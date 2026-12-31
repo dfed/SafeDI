@@ -143,6 +143,9 @@ public struct GenerationWork: Sendable {
 		/// level along without a case for it, and the steps beneath the loops once
 		/// (`SeamLoopsThroughFills.typesLosing(_:onLoopsOf:leadingTo:levels:)`).
 		case findingValuesOfLaterRounds
+		/// Telling a type’s own places of the values that ways to them without a level of their own give anew
+		/// (`SeamCycleReentryMemo.tellReentriesOfWaysWithoutPlace(to:of:among:scopeEnums:root:in:)`): each value of each such way, once.
+		case tellingValuesOfWaysWithoutLevel
 		/// Finding which values of a seam's loops the levels of some round leave out (`SeamValuesLeftOutOfLevels`): the steps of
 		/// the seam's tree and what its types bind once, then each step between two levels once for every 64 declarations among
 		/// which one of the two levels leaves a value out, and again where a loop brings its level a further value.
