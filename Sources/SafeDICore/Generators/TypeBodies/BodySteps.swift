@@ -43,7 +43,9 @@ struct BodySteps: Sendable {
 	/// A dependency of the type that the body is of.
 	struct Dependency: Sendable {
 		enum Source: Equatable, Sendable {
-			case instantiated
+			/// Built by the type of this position among the module's names, where the property names one (`fulfilledByType:`), or else by one
+			/// that fulfills the property's type.
+			case instantiated(by: Int?)
 			case received
 			/// Received as this property, which has another name.
 			case renamed(from: Key)
@@ -67,6 +69,15 @@ struct BodySteps: Sendable {
 
 		var isBuilder: Bool {
 			key.isBuilder
+		}
+
+		/// Whether the type that has the property makes its value.
+		var isMadeByItsType: Bool {
+			if case .instantiated = source {
+				true
+			} else {
+				false
+			}
 		}
 
 		/// The key of what a type above declares for this dependency, where it is received.
@@ -383,9 +394,18 @@ extension BodySteps {
 }
 
 extension BodySteps.Dependency {
+	/// Whether `type` wraps an optional, as `LazilyInstantiated<Service?>` does.
+	private static func isWrapperOfOptional(_ type: TypeDescription) -> Bool {
+		if case let .simple(_, generics) = type {
+			type.asInstantiatedType != type && generics.contains { $0.isOptional }
+		} else {
+			false
+		}
+	}
+
 	fileprivate init(_ dependency: Dependency, names: inout BodySteps.Names) {
 		let source: Source = switch dependency.source {
-		case .instantiated: .instantiated
+		case let .instantiated(fulfillingType, _): .instantiated(by: fulfillingType.map { names.position(of: Self.typeBuilt(of: $0)) })
 		case .received: .received
 		case let .aliased(fulfillingProperty, _, _): .renamed(from: names.key(of: fulfillingProperty))
 		case .forwarded: .forwarded
@@ -393,7 +413,7 @@ extension BodySteps.Dependency {
 		self.init(
 			key: names.key(of: dependency.property),
 			// A wrapper of an optional hands on `nil` just as an optional wrapper does.
-			isOptional: dependency.property.typeDescription.isOptional || dependency.property.typeDescription.asInstantiatedType.isOptional,
+			isOptional: dependency.property.typeDescription.isOptional || Self.isWrapperOfOptional(dependency.property.typeDescription),
 			wrapper: Property.PropertyType.allCases.firstIndex(of: dependency.property.propertyType) ?? 0,
 			source: source,
 		)
@@ -544,7 +564,11 @@ extension BodySteps {
 			w.list(b.dependencies) { w, d in
 				w.string(all[d.key.label]); w.string(all[d.key.type])
 				switch d.source {
-				case .instantiated: w.int((d.isBuilder ? 4 : 0) + 8 * d.wrapper + (d.isOptional ? 64 : 0))
+				case let .instantiated(by):
+					w.int((d.isBuilder ? 4 : 0) + 8 * d.wrapper + (d.isOptional ? 64 : 0) + (by == nil ? 0 : 128))
+					if let by {
+						w.string(all[by])
+					}
 				case .received: w.int((d.isBuilder ? 5 : 1) + 8 * d.wrapper + (d.isOptional ? 64 : 0))
 				case let .renamed(from): w.int((d.isBuilder ? 6 : 2) + 8 * d.wrapper + (d.isOptional ? 64 : 0) + (from.isBuilder ? 128 : 0)); w.string(all[from.label]); w.string(all[from.type])
 				case .forwarded: w.int((d.isBuilder ? 7 : 3) + 8 * d.wrapper + (d.isOptional ? 64 : 0))
@@ -618,7 +642,7 @@ extension BodySteps {
 			let type = r.name()
 			let dependencies = r.list { r -> Dependency in
 				let label = r.name(); let type = r.name(); let source = r.int()
-				let from: Dependency.Source = switch source & 3 { case 0: .instantiated; case 1: .received; case 2: .renamed(from: Dependency.Key(label: r.name(), type: r.name(), isBuilder: source & 128 != 0)); default: .forwarded }
+				let from: Dependency.Source = switch source & 3 { case 0: .instantiated(by: source & 128 != 0 ? r.name() : nil); case 1: .received; case 2: .renamed(from: Dependency.Key(label: r.name(), type: r.name(), isBuilder: source & 128 != 0)); default: .forwarded }
 				return Dependency(key: Dependency.Key(label: label, type: type, isBuilder: source & 4 != 0), isOptional: source & 64 != 0, wrapper: (source >> 3) & 7, source: from)
 			}
 			let forwardedLabels = names(&r); let forwardedDependencies = ints(&r)

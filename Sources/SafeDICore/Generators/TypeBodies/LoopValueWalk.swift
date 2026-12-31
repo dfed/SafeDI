@@ -525,7 +525,7 @@ struct LoopValueWalk {
 		} else {
 			let values = try valuesOfDependencies(in: context)
 			let declared = try declarationsBeneath(context, values: values, declaredAbove: declaredAbove)
-			for (item, dependency) in body.items.map(\.dependency).enumerated() where body.dependency(at: dependency)?.source == .instantiated && !values[dependency].isNone {
+			for (item, dependency) in body.items.map(\.dependency).enumerated() where body.dependency(at: dependency)?.isMadeByItsType == true && !values[dependency].isNone {
 				// A type without properties has no value to compare, and nothing beneath it.
 				if case let .built(called, _) = body.items[item].kind, case let made = self.body(at: BodyIndex(record: context.index.record, body: called)), made.kind == .type, made.dependencies.isEmpty {
 					continue
@@ -619,8 +619,8 @@ struct LoopValueWalk {
 				if keyAbove != number.key {
 					declared[number.key] = Nearest(value: value, declaredAs: dependency)
 				}
-			case .instantiated:
-				guard !value.isNone || !typesBuilt.contains(name(dependency.key.type, in: context.index)) else {
+			case let .instantiated(by):
+				guard !value.isNone || !typesBuilt.contains(name(by ?? dependency.key.type, in: context.index)) else {
 					if trial {
 						wrong["PLACE \(name(body(of: context).type, in: context.index)).\(name(dependency.key.label, in: context.index))", default: 0] += 1; continue
 					}
@@ -767,7 +767,18 @@ struct LoopValueWalk {
 	// MARK: Reading values
 
 	private mutating func answers(ofCall call: Int, in context: Context) throws -> [Value] {
-		try body(of: context).calls[call].answers.map { try value($0, in: context) }
+		let values = try body(of: context).calls[call].answers.map { try value($0, in: context) }
+		// The call of a library type hands its builders on what a function of a level returns, not the function.
+		return try body(of: context).kind == .libraryCall ? values.map { try levelReturned(by: $0, calledIn: context) } : values
+	}
+
+	/// What `value` returns where it is a function of a level that the type of `context` calls with what it is forwarded, or else `value`.
+	private mutating func levelReturned(by value: Value, calledIn context: Context) throws -> Value {
+		if case let .level(.function(owner, use, from)) = value {
+			try found(byUse: use, in: owner, of: from, calledWith: Array(context.forwarded.prefix(body(of: context).forwardedDependencies.count))).asValue()
+		} else {
+			value
+		}
 	}
 
 	private mutating func value(_ answer: BodySteps.Answer, in context: Context) throws -> Value {
@@ -893,9 +904,8 @@ struct LoopValueWalk {
 		if use.valuesOfFunction > 0 || use.isFunction, valuesOfCall == nil {
 			return levelRead.isNone && use.madeAround == nil && use.madeAroundMember == nil ? .value(.none) : .value(.level(.function(context, use: index, from: levelRead)))
 		}
-		if use.callsWithForwarded || body(of: context).kind == .libraryCall, case let .level(.function(owner, calledUse, from)) = levelRead {
-			let body = body(of: context)
-			levelRead = try self.found(byUse: calledUse, in: owner, of: from, calledWith: Array(context.forwarded.prefix(body.forwardedDependencies.count))).asValue()
+		if use.callsWithForwarded || body(of: context).kind == .libraryCall {
+			levelRead = try levelReturned(by: levelRead, calledIn: context)
 		}
 		var level = try follow(use.way, from: levelRead)
 		func made(_ level: Value) -> Value {
