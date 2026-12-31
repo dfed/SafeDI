@@ -25,6 +25,7 @@ struct DeclaredTypeNames: Sendable {
 	///     SafeDITool does not know.
 	///   - importKindsByTypeName: The words that each module’s declarations of a type that isn’t `@Instantiable`, of each
 	///     name, are imported by themselves with (`PlainTypeDeclaration.importKind`).
+	///   - isConcreteByNameOfEmittingModule: See the property.
 	///   - dependencyModuleNames: The modules that the named module depends on, or some of them and through these the rest, as
 	///     far as SafeDITool is told.
 	///   - imports: The imports of the named module, as far as SafeDITool is told, or `nil` where
@@ -32,11 +33,13 @@ struct DeclaredTypeNames: Sendable {
 	init(
 		moduleNamesByTypeName: [String: Set<String?>] = [:],
 		importKindsByTypeName: [String: [String?: Set<String>]] = [:],
+		isConcreteByNameOfEmittingModule: [String: Bool] = [:],
 		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
 		imports: (@Sendable (_ moduleName: String) -> [ModuleImport])? = nil,
 	) {
 		self.moduleNamesByTypeName = moduleNamesByTypeName
 		self.importKindsByTypeName = importKindsByTypeName
+		self.isConcreteByNameOfEmittingModule = isConcreteByNameOfEmittingModule
 		self.dependencyModuleNames = dependencyModuleNames
 		self.imports = imports
 	}
@@ -61,16 +64,10 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName[name, default: []].contains { $0 != moduleName }
 	}
 
-	/// The names that the module named `moduleName` declares types by, each with whether SafeDI knows that the type is a
-	/// class, a struct, an actor or an enum, which `any` can’t be written before. It doesn’t know so of a protocol or of a
+	/// The names that the module generated code is written for declares types by, each with whether SafeDI knows that the type is
+	/// a class, a struct, an actor or an enum, which `any` can’t be written before. It doesn’t know so of a protocol or of a
 	/// typealias.
-	func namesDeclared(inModuleNamed moduleName: String, instantiableTypeNames: Set<String>) -> [String: Bool] {
-		var isConcreteByName = [String: Bool]()
-		for (name, moduleNames) in moduleNamesByTypeName where moduleNames.contains(moduleName) {
-			isConcreteByName[name] = instantiableTypeNames.contains(name) || importKindsByTypeName[name]?[moduleName] != nil
-		}
-		return isConcreteByName
-	}
+	let isConcreteByNameOfEmittingModule: [String: Bool]
 
 	/// The module that declares the type that the module named `moduleName` writes as `name`, or `nil` where SafeDI reads no
 	/// declaration of it or can’t tell which of several it means, and where a type has that module’s own name, so that

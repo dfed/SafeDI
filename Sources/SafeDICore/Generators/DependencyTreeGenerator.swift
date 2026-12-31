@@ -135,6 +135,7 @@ public actor DependencyTreeGenerator {
 		let declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
 			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
 			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
+			emittingModuleName: emittingModule?.identity.moduleName,
 			dependencyModuleNames: dependencyModuleNames,
 			importStatementsOfModule: emittingModule?.importStatementsOfModule,
 		)
@@ -143,15 +144,16 @@ public actor DependencyTreeGenerator {
 			nil
 		} else {
 			namesHiddenByCaller ?? emittingModule?.identity.moduleName.flatMap { moduleName in
-				NamesHiddenByModule(moduleName: moduleName, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap.values)
+				NamesHiddenByModule(moduleName: moduleName, declaredTypeNames: declaredTypeNames)
 			}
 		}
-		let typeDescriptionToFulfillingInstantiableMap = hiddenNames?.marked(in: typeDescriptionToFulfillingInstantiableMap) ?? typeDescriptionToFulfillingInstantiableMap
+		var typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap
+		let declarationsInInterningOrder = Self.declarationsInInterningOrder(of: &typeDescriptionToFulfillingInstantiableMap, marking: &hiddenNames)
 		self.hiddenNames = hiddenNames
 		self.typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap
 		// What the declarations spell is interned first, in the order of their keys, which no arrival order decides. The
 		// order assigns the IDs, which only an `==` reads, never output: the tests intern in other orders to show it.
-		internerSpace = ConstructionInternerSpace(declarationsOf: Self.declarationsInInterningOrder(of: typeDescriptionToFulfillingInstantiableMap))
+		internerSpace = ConstructionInternerSpace(declarationsOf: declarationsInInterningOrder)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
 			plainTypeDeclarations: plainTypeDeclarations,
@@ -655,11 +657,34 @@ public actor DependencyTreeGenerator {
 	/// The declarations of `instantiables` in the order a generator interns them: the order of their keys, which no arrival
 	/// order decides, or the order the tests set (`ConstructionInternerObservation.declarationOrder`).
 	static func declarationsInInterningOrder(of instantiables: [TypeDescription: Instantiable]) -> [Instantiable] {
-		let declarations = instantiables.map { (order: TypeDescription.ScopeOrderKey($0.key), declaration: $0.value) }
+		var instantiables = instantiables
+		var hiddenNames: NamesHiddenByModule?
+		return declarationsInInterningOrder(of: &instantiables, marking: &hiddenNames)
+	}
+
+	/// What `declarationsInInterningOrder(of:)` returns, with the names that the module hides marked in the declarations and in
+	/// `instantiables` in the same reading.
+	private static func declarationsInInterningOrder(of instantiables: inout [TypeDescription: Instantiable], marking hiddenNames: inout NamesHiddenByModule?) -> [Instantiable] {
+		var orderedDeclarations = [(order: TypeDescription.ScopeOrderKey, declaration: Instantiable)]()
+		orderedDeclarations.reserveCapacity(instantiables.count)
+		readEach(of: &instantiables, marking: &hiddenNames) { orderedDeclarations.append((order: TypeDescription.ScopeOrderKey($0), declaration: $1)) }
+		let declarations = orderedDeclarations
 			.sorted { $0.order.precedes($1.order) }
 			.map(\.declaration)
 		guard let declarationOrder = ConstructionInternerObservation.declarationOrder else { return declarations }
 		return declarationOrder(declarations.count).map { declarations[$0] }
+	}
+
+	/// Hands `read` each declaration of `instantiables` once, with the names that the module hides marked in it and in
+	/// `instantiables`, so that marking them takes no reading of its own.
+	static func readEach(of instantiables: inout [TypeDescription: Instantiable], marking hiddenNames: inout NamesHiddenByModule?, _ read: (TypeDescription, Instantiable) -> Void) {
+		for (type, instantiable) in instantiables {
+			let markedInstantiable = hiddenNames?.marked(instantiable)
+			if let markedInstantiable {
+				instantiables[type] = markedInstantiable
+			}
+			read(type, markedInstantiable ?? instantiable)
+		}
 	}
 
 	/// See `init`.

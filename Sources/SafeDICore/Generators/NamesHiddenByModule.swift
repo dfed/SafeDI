@@ -26,29 +26,27 @@
 public struct NamesHiddenByModule: Sendable {
 	/// - Parameters:
 	///   - moduleName: The module that generated code is written for.
-	///   - instantiables: Every declaration that the run reads.
-	init(moduleName: String, declaredTypeNames: DeclaredTypeNames, instantiables: some Sequence<Instantiable>) {
+	///   - declaredTypeNames: The names that every declaration the run reads declares, collected for that module.
+	init(moduleName: String, declaredTypeNames: DeclaredTypeNames) {
 		self.moduleName = moduleName
 		self.declaredTypeNames = declaredTypeNames
-		isConcreteByName = declaredTypeNames.namesDeclared(
-			inModuleNamed: moduleName,
-			instantiableTypeNames: Set(instantiables.lazy.filter { $0.moduleName == moduleName }.compactMap(\.concreteInstantiable.outermostTypeName)),
-		)
+		isConcreteByName = declaredTypeNames.isConcreteByNameOfEmittingModule
 	}
 
-	/// `instantiables` with each name that the module hides marked in what the members of other modules’ declarations spell.
-	mutating func marked(in instantiables: [TypeDescription: Instantiable]) -> [TypeDescription: Instantiable] {
-		guard !isConcreteByName.isEmpty else { return instantiables }
-		GenerationWork.record(instantiables.count, by: .markingHiddenNames)
-		var marked = instantiables
-		for (type, instantiable) in instantiables {
-			guard let declaringModuleName = instantiable.moduleName, declaringModuleName != moduleName, hidesName(spelledBy: instantiable) else { continue }
-			var markedInstantiable = instantiable.respellingMembers { markedType($0, writtenInModuleNamed: declaringModuleName) }
-			// Generated code names a type nested in one of a hidden name (`Space.Pin`) where it builds it.
-			markedInstantiable.instantiableTypes = instantiable.instantiableTypes.map { markedType($0, writtenInModuleNamed: declaringModuleName) ?? $0 }
-			marked[type] = markedInstantiable
-		}
-		return marked
+	/// `instantiable` with each name that the module hides marked in what its members spell, or `nil` where it is the module’s
+	/// own or spells none. Asked while a pass reads the declaration for another reason, so that no run reads the declarations
+	/// once more for it.
+	mutating func marked(_ instantiable: Instantiable) -> Instantiable? {
+		let isConcreteByName = isConcreteByName
+		let namesHiddenName = { (type: TypeDescription) in type.namesOutermostName { isConcreteByName[$0] != nil } }
+		guard !isConcreteByName.isEmpty, let declaringModuleName = instantiable.moduleName, declaringModuleName != moduleName,
+		      instantiable.instantiableTypes.contains(where: namesHiddenName) || instantiable.membersSpellType(where: namesHiddenName)
+		else { return nil }
+		GenerationWork.record(1, by: .markingHiddenNames)
+		var markedInstantiable = instantiable.respellingMembers { markedType($0, writtenInModuleNamed: declaringModuleName) }
+		// Generated code names a type nested in one of a hidden name (`Space.Pin`) where it builds it.
+		markedInstantiable.instantiableTypes = instantiable.instantiableTypes.map { markedType($0, writtenInModuleNamed: declaringModuleName) ?? $0 }
+		return markedInstantiable
 	}
 
 	/// Whether another module declares a type of one of the names. Reads each name once.
@@ -89,10 +87,6 @@ public struct NamesHiddenByModule: Sendable {
 	/// Each name, with whether `any` can’t be written before the module’s type of the name.
 	fileprivate let isConcreteByName: [String: Bool]
 	private var modulesBeneath = DeclaredTypeNames.ModulesBeneath()
-
-	private func hidesName(spelledBy instantiable: Instantiable) -> Bool {
-		(instantiable.instantiableTypes + instantiable.typesMembersSpell).contains { $0.namesOutermostName { isConcreteByName[$0] != nil } }
-	}
 
 	fileprivate mutating func markedType(_ type: TypeDescription, writtenInModuleNamed writingModuleName: String) -> TypeDescription? {
 		type.replacingOutermostNamesIfAny { name, generics, isAfterAnyOrBeforeMember in
