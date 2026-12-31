@@ -31,19 +31,23 @@ import Foundation
 /// What the screens between `Feed` and `Saved` do with the draft decides which function hands it on, so each cell says whether
 /// `Author`, `Topic`, `Search` and `Saved` leave it out, require it or receive it only if available.
 ///
+/// In the cells of `DraftMaker.root` the app's `Root` makes the draft, `Feed` leaves it out, and `Banner`, which opens
+/// nothing and stands beside the way to `Badge`, makes a draft of its own. `Badge` requires the draft, which no screen does.
+///
 /// In the cells of the second shape (`Shape.shelves`) the loop leads through two libraries. `Browse`'s `Shelf` makes the draft
 /// and has the place `stand`, which `Reading`'s `Stand` fills. `Stand` has the place `badge` and opens `Browse`'s `Catalog`
 /// through a `SendableInstantiator`, which opens a `Shelf` again. `Stand` may receive the draft only if available where the
 /// `Badge` beneath it requires it, since every `Shelf` around a `Stand` makes one.
 ///
 /// The probe walks two rounds along both ways from `Feed` to `Saved`, or three rounds of shelves, and reads whether each
-/// `Badge` holds the draft of the `Feed` or `Shelf` it was opened from. SafeDI 2.4.6 reads the same in every cell.
+/// `Badge` holds the draft of the `Feed` or `Shelf` it was opened from, or the app's. SafeDI 2.4.6 reads the same in every cell.
 ///
 /// Every type's name starts with `M<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
 /// Cells not listed, each with its reason:
-/// - A `Badge` that requires the draft where no screen between `Feed` and `Saved` requires it: SafeDI refuses it, as 2.4.6 does.
+/// - A `Badge` that requires the draft where no screen between `Feed` and `Saved` requires it and `Feed` makes it: SafeDI refuses it, as
+///   2.4.6 does.
 /// - A `Stand` that also opens a `Shelf` by itself (`standOpensShelf`) where the `Catalog`'s builder is a plain one, where
 ///   `Stand` leaves the draft out, or where it receives it only if available and `Badge` requires it: SafeDI refuses each, as
 ///   2.4.6 does.
@@ -57,9 +61,21 @@ enum GraphFuzzerPlaceBehindMixedStepsDraw {
 		case onlyIfAvailable
 	}
 
+	/// The screen that opens `Banner`.
+	enum BannerOpener: CaseIterable, Equatable {
+		case search
+		case topic
+	}
+
+	/// The type that makes the draft that `Badge` holds.
+	enum DraftMaker: Equatable {
+		case feed
+		case root(besideBannerOpenedBy: BannerOpener)
+	}
+
 	/// Which loop a cell has, and what its types do with the draft.
 	enum Shape: Equatable {
-		case screens(author: Receipt, topic: Receipt, search: Receipt, saved: Receipt)
+		case screens(author: Receipt, topic: Receipt, search: Receipt, saved: Receipt, maker: DraftMaker)
 		case shelves(stand: Receipt, catalogOpensShelfInSendableFunction: Bool, standOpensShelf: Bool)
 	}
 
@@ -78,13 +94,15 @@ enum GraphFuzzerPlaceBehindMixedStepsDraw {
 
 	/// Every mix of receipts that SafeDI accepts. The order of the properties and the integration change from cell to cell, and
 	/// each mix of the second shape stands in both orders.
-	static let cells: [Cell] = (screens + shelves).enumerated().map { number, cell in
+	static let cells: [Cell] = (screens + shelves + screensBesideBanner).enumerated().map { number, cell in
 		Cell(number: number, shape: cell.shape, badge: cell.badge, isReversed: cell.isReversed, integration: cell.integration)
 	}
 
 	private typealias CellBeforeNumbering = (shape: Shape, badge: Receipt, isReversed: Bool, integration: MultiModuleIntegration)
 
 	private static let receipts: [Receipt] = [.required, .onlyIfAvailable]
+
+	private static let receiptsButRequired: [Receipt] = [.none, .onlyIfAvailable]
 
 	private static let screens: [CellBeforeNumbering] = Receipt.allCases.flatMap { author in
 		Receipt.allCases.flatMap { topic in
@@ -100,11 +118,25 @@ enum GraphFuzzerPlaceBehindMixedStepsDraw {
 		let (author, topic, search, saved) = cell.receiptsOnTheWay
 		guard cell.badge == .onlyIfAvailable || [author, topic, search, saved].contains(.required) else { return nil }
 		return (
-			shape: .screens(author: author, topic: topic, search: search, saved: saved),
+			shape: .screens(author: author, topic: topic, search: search, saved: saved, maker: .feed),
 			badge: cell.badge,
 			isReversed: (number + number / 4) & 1 == 1,
 			integration: (number / 2 + number / 12) & 1 == 1 ? .moduleInfo : .swiftPackagePlugin,
 		)
+	}
+
+	private static let screensBesideBanner: [CellBeforeNumbering] = BannerOpener.allCases.flatMap { opener in
+		receiptsButRequired.flatMap { author in
+			receiptsButRequired.flatMap { topic in
+				receiptsButRequired.map { search in
+					Shape.screens(author: author, topic: topic, search: search, saved: .onlyIfAvailable, maker: .root(besideBannerOpenedBy: opener))
+				}
+			}
+		}
+	}
+	.enumerated()
+	.map { number, shape in
+		(shape: shape, badge: .required, isReversed: (number + number / 4) & 1 == 1, integration: (number / 2 + number / 8) & 1 == 1 ? .moduleInfo : .swiftPackagePlugin)
 	}
 
 	private static let shelves: [CellBeforeNumbering] = Receipt.allCases.flatMap { stand in
@@ -151,8 +183,9 @@ enum GraphFuzzerPlaceBehindMixedStepsDraw {
 		}
 		let root = "@Instantiable(generateDependencyTree: true)"
 		let badge = type("Badge", attribute: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badging).self])", conformance: "\(prefix)Badging, ", draft(cell.badge))
-		func app(holding library: String) -> String {
-			badge + "\n" + type("Root", attribute: "@Instantiable(isRoot: true)", [("@Instantiated", library.lowercased(), "\(prefix)\(library)")])
+		let madeDraft: Property = ("@Instantiated", "draft", "\(prefix)Draft")
+		func app(holding library: String, making properties: [Property] = []) -> String {
+			badge + "\n" + type("Root", attribute: "@Instantiable(isRoot: true)", [("@Instantiated", library.lowercased(), "\(prefix)\(library)")] + properties)
 		}
 		func module(_ name: String, _ declarations: [String], dependencies: [String] = []) -> ModuleFixture {
 			ModuleFixture(name: name, packageName: "\(name.lowercased())pkg", swiftFileContentByFilePath: ["\(name).swift": (dependencies + ["SafeDI"]).map { "import \($0)\n" }.joined() + "\n" + declarations.joined(separator: "\n")], dependencies: dependencies)
@@ -160,20 +193,27 @@ enum GraphFuzzerPlaceBehindMixedStepsDraw {
 		let badging = "public protocol \(prefix)Badging: AnyObject, Sendable {}\n"
 		let badgePlace: Property = ("@Instantiated", "badge", "any \(prefix)Badging")
 		switch cell.shape {
-		case let .screens(author, topic, search, saved):
+		case let .screens(author, topic, search, saved, maker):
+			let (feedMakes, rootMakes, bannerOpener): ([Property], [Property], BannerOpener?) = switch maker {
+			case .feed: ([madeDraft], [], nil)
+			case let .root(opener): ([], [madeDraft], opener)
+			}
+			func banner(openedBy opener: BannerOpener) -> [Property] {
+				opener == bannerOpener ? [opens("Banner")] : []
+			}
 			return [
 				module("Browse", [
 					badging,
 					type("Draft"),
-					type("Feed", [opens("Post"), opens("Author"), ("@Instantiated", "draft", "\(prefix)Draft")]),
+					type("Feed", [opens("Post"), opens("Author")] + feedMakes),
 					type("Post", [opens("Search")]),
 					type("Author", [opens("Search"), opens("Topic")] + draft(author)),
-					type("Search", [opens("Topic"), opens("Feed", wrapper: "SendableInstantiator")] + draft(search)),
-					type("Topic", [opens("Saved")] + draft(topic)),
+					type("Search", [opens("Topic"), opens("Feed", wrapper: "SendableInstantiator")] + draft(search) + banner(openedBy: .search)),
+					type("Topic", [opens("Saved")] + draft(topic) + banner(openedBy: .topic)),
 					type("Saved", [opens("Author")] + draft(saved) + [badgePlace]),
 					type("Home", attribute: root, [opens("Feed")]),
-				]),
-				module("App", [app(holding: "Home")], dependencies: ["Browse"]),
+				] + (bannerOpener == nil ? [] : [type("Banner", [madeDraft])])),
+				module("App", [app(holding: "Home", making: rootMakes)], dependencies: ["Browse"]),
 			]
 		case let .shelves(stand, catalogOpensShelfInSendableFunction, standOpensShelf):
 			return [
@@ -181,7 +221,7 @@ enum GraphFuzzerPlaceBehindMixedStepsDraw {
 					"public protocol \(prefix)Standing: AnyObject, Sendable {}\n",
 					badging,
 					type("Draft"),
-					type("Shelf", [("@Instantiated", "stand", "any \(prefix)Standing"), ("@Instantiated", "draft", "\(prefix)Draft")]),
+					type("Shelf", [("@Instantiated", "stand", "any \(prefix)Standing"), madeDraft]),
 					type("Catalog", attribute: root, [opens("Shelf", wrapper: catalogOpensShelfInSendableFunction ? "SendableInstantiator" : "Instantiator")]),
 				]),
 				module("Reading", [
@@ -204,11 +244,16 @@ enum GraphFuzzerPlaceBehindMixedStepsDraw {
 		let statements: [String]
 		let readCount: Int
 		switch cell.shape {
-		case .screens:
+		case let .screens(_, _, _, _, maker):
+			let draft = switch maker {
+			case .feed: "feed.draft"
+			case .root: "root.draft"
+			}
 			statements = [
-				"var feed = \(prefix)Root().home.feedBuilder.instantiate()",
+				"let root = \(prefix)Root()",
+				"var feed = root.home.feedBuilder.instantiate()",
 				"var reads = [Bool]()",
-				"func read(_ topic: \(prefix)Topic, _ feed: \(prefix)Feed) -> \(prefix)Saved { let saved = topic.savedBuilder.instantiate(); reads.append((saved.badge as? \(prefix)Badge)?.draft === feed.draft); return saved }",
+				"func read(_ topic: \(prefix)Topic, _ feed: \(prefix)Feed) -> \(prefix)Saved { let saved = topic.savedBuilder.instantiate(); reads.append((saved.badge as? \(prefix)Badge)?.draft === \(draft)); return saved }",
 				"for _ in 0..<2 { let author = feed.authorBuilder.instantiate(); let search = feed.postBuilder.instantiate().searchBuilder.instantiate(); _ = read(search.topicBuilder.instantiate(), feed); let again = read(author.topicBuilder.instantiate(), feed).authorBuilder.instantiate(); _ = read(again.topicBuilder.instantiate(), feed); let next = again.searchBuilder.instantiate(); _ = read(next.topicBuilder.instantiate(), feed); feed = next.feedBuilder.instantiate() }",
 			]
 			readCount = 8
