@@ -229,10 +229,14 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		/// `HatFill` opens `Den` through a `Sendable` builder. What fills `cap` in the `Room` beneath makes the lamp, and `Den`’s function
 		/// hands it a `Sendable` level alone, though the plain one leads the same way and holds the lamp.
 		case capIsBeneathSendableDen
+		/// All that `Hall` opens is plain but for its own place beside `Room`. `Room` makes the lamp, and its nook’s way back is a
+		/// `Sendable` builder, in whose function `Room`’s place is filled from the level of `Hall`’s.
+		case nookOpensRoomAgainBesideHall
 
 		var maker: String {
 			switch self {
 			case .denIsBehindLoft: "Shelf"
+			case .nookOpensRoomAgainBesideHall: "Room"
 			case .placeIsSendableBuilder, .capIsBeneathSendableDen: "CapFill"
 			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .shelfRequiresLampFromAbove: "Nook"
 			}
@@ -241,7 +245,7 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		var makerModule: String {
 			switch self {
 			case .placeIsSendableBuilder, .capIsBeneathSendableDen: "Middle"
-			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .shelfRequiresLampFromAbove, .denIsBehindLoft: "Kit"
+			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .shelfRequiresLampFromAbove, .denIsBehindLoft, .nookOpensRoomAgainBesideHall: "Kit"
 			}
 		}
 
@@ -268,6 +272,8 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 				declaresBetween("`House` instantiates `den: SendableInstantiator<Den>`", "HatFill", "Den", "`HatFill`’s `vent: any Vent`", "ventSendableBuilder")
 			case .capIsBeneathSendableDen:
 				declaresBetween("`House` instantiates `room: Instantiator<Room>`", "CapFill", "Room", "`HatFill`’s `vent: any Vent`", "ventSendableBuilder")
+			case .nookOpensRoomAgainBesideHall:
+				declaresBetween("`Room` instantiates `hat: ErasedInstantiator<(), any Hat>`", "Room", "Room", "`HatFill`’s `vent: any Vent`", "ventSendableBuilder")
 			}
 		}
 
@@ -388,6 +394,20 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 						("HatFill", ["@Instantiated let den: SendableInstantiator<Den>", vent]),
 						("Den", ["@Instantiated let room: Instantiator<Room>", lamp]),
 						("House", ["@Instantiated let room: Instantiator<Room>"]),
+					],
+					isRemedied: isRemedied,
+					isMock: isMock,
+				)
+			case .nookOpensRoomAgainBesideHall:
+				Self.app(
+					kit: [
+						("Nook", ["@Instantiated let room: SendableInstantiator<Room>"]),
+						("Room", ["@Instantiated(fulfilledByType: \"HatFill\") let hat: ErasedInstantiator<(), any Hat>", lamp, "@Instantiated let nook: Nook"]),
+						("Hall", ["@Instantiated(fulfilledByType: \"HatFill\") let hat: SendableErasedInstantiator<(), any Hat>", room]),
+					],
+					middle: [
+						("HatFill", [room, vent]),
+						("House", ["@Instantiated let hall: Hall"]),
 					],
 					isRemedied: isRemedied,
 					isMock: isMock,

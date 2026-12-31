@@ -58,6 +58,8 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 			("`House` instantiates `den: SendableInstantiator<Den>`", "HatFill", "Den", "SendableBuilder")
 		case .capIsBeneathSendableDen:
 			("`House` instantiates `room: Instantiator<Room>`", "CapFill", "Room", "SendableBuilder")
+		case .nookOpensRoomAgainBesideHall:
+			("`Room` instantiates `hat: ErasedInstantiator<(), any Hat>`", "Room", "Room", "SendableBuilder")
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
