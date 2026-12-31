@@ -152,6 +152,18 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
+	/// `Row` takes a badge only if available, and `News` hands it the one that `Pages` was given, which the thread-safe builder of
+	/// `Tabs` on the loop takes along. So `Pages` holds it in a `SendableLazilyInstantiated`, also where `Chat`, which makes one
+	/// itself, comes first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesBadgeIntoSendableBuilder_whenOnlyTheSecondWayToThePlaceReadsTheCallers(isNewsFirst: Bool) async throws {
+		let app = Self.appMakingTheBadgeOnOneWay(rowOfNews: "@Instantiated public let row: Row", chatBuilder: "Instantiator", newsBuilder: "Instantiator", tabsBuilder: "SendableInstantiator", rowReceivesBadge: true, isNewsFirst: isNewsFirst)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+	}
+
 	/// `Tabs` opens one of `Chat` and `News` with a thread-safe builder and the other with a plain one. One function builds the label
 	/// for both, and in a `@Sendable` one it can take none of the badges that `Chat` made before. The library’s own run refuses
 	/// every order. SafeDI once built the app where `News` comes first with the plain builder, and handed that label none.
@@ -251,14 +263,14 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	}
 
 	/// `Tabs` opens `Chat`, which makes a badge, with a `chatBuilder` and `News`, which doesn’t, with a `newsBuilder`, and
-	/// `LiveService` opens `Tabs` again with a `tabsBuilder`.
-	private static func appMakingTheBadgeOnOneWay(rowOfNews: String, chatBuilder: String, newsBuilder: String, tabsBuilder: String = "Instantiator", isNewsFirst: Bool = false) -> LibraryOwnTreeApp {
+	/// `LiveService` opens `Tabs` again with a `tabsBuilder`. Where `rowReceivesBadge`, `Row` takes the badge too, if available.
+	private static func appMakingTheBadgeOnOneWay(rowOfNews: String, chatBuilder: String, newsBuilder: String, tabsBuilder: String = "Instantiator", rowReceivesBadge: Bool = false, isNewsFirst: Bool = false) -> LibraryOwnTreeApp {
 		let builders = ["@Instantiated public let chatBuilder: \(chatBuilder)<Chat>", "@Instantiated public let newsBuilder: \(newsBuilder)<News>"]
 		return LibraryOwnTreeApp(name: "makes-the-badge-on-one-way", text: """
 		// module: Tabs package: Port
 		public protocol Service: AnyObject, Sendable {}
 		\(type("Badge", "", []))
-		\(type("Row", "", ["@Instantiated public let service: any Service"]))
+		\(type("Row", "", ["@Instantiated public let service: any Service"] + (rowReceivesBadge ? ["@Received(onlyIfAvailable: true) public let badge: Badge?"] : [])))
 		\(type("Chat", "", ["@Instantiated public let badge: Badge", "@Instantiated public let row: Row"]))
 		\(type("News", "", [rowOfNews]))
 		\(type("Tabs", "generateDependencyTree: true", isNewsFirst ? builders.reversed() : builders))

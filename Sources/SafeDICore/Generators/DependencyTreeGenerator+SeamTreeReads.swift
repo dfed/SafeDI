@@ -468,8 +468,9 @@ extension DependencyTreeGenerator.ParameterReads {
 	}
 
 	/// The labels each node's subtree in `graph` reads from above it, as `TypeFactsWorld.labels(of:)` holds them, but with
-	/// what each fill binds from its site's struct hidden along the fill's edge (`TypeFactsReceives.boundFromScopeStruct(atEdge:)`),
-	/// as `receivers(in:of:instantiables:)` declares a fill's struct-bound labels (`ScopeGenerator.fillStructBoundLabels`).
+	/// what each fill binds from its site's struct on every way to its place hidden along the fill's edge
+	/// (`TypeFactsReceives.hiddenFromCaller(atEdge:)`). A value that only some way carries the fill reads from the caller on the
+	/// other ways, and which way comes first depends on the order of properties.
 	/// A fold of the graph's label IDs over the labels each node reads itself, as the graph's own reads take them: an
 	/// alias its fulfilling label, a scope its property's label, its receives, and the fulfilling labels of its aliases of
 	/// what it does not create. A call's reads of the caller for the fills it passes, which the graph's reads count at the
@@ -502,10 +503,10 @@ extension DependencyTreeGenerator.ParameterReads {
 				ownColumns.append(Self.ownLabels(of: nodes[index]).map(column(of:)))
 				boundColumns.append(graph.worldBindings(of: index).map { column(of: graph.labelTexts[Int($0.label)]) })
 			}
-			var structBoundColumns = [[Int32]]()
-			structBoundColumns.reserveCapacity(graph.graph.edgeCount)
+			var hiddenColumns = [[Int32]]()
+			hiddenColumns.reserveCapacity(graph.graph.edgeCount)
 			for edge in 0..<graph.graph.edgeCount {
-				structBoundColumns.append(graph.propertiesBoundFromScopeStruct(atEdge: edge).map { column(of: $0.label) })
+				hiddenColumns.append(graph.propertiesHiddenFromCaller(atEdge: edge).map { column(of: $0.label) })
 			}
 			let columnCount = texts.count
 			let own = BitRows(rowCount: nodes.count, columnCount: columnCount) { index, insert in
@@ -515,13 +516,13 @@ extension DependencyTreeGenerator.ParameterReads {
 				boundColumns[index].forEach(insert)
 			}
 			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: columnCount) { edge, insert in
-				structBoundColumns[edge].forEach(insert)
+				hiddenColumns[edge].forEach(insert)
 			}
 			GenerationWork.record(texts.count, by: .readingParameterLabelsOfFacts)
 			GenerationWork.record(texts.count + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount, by: .sizingWorldFoldColumns)
 			self.texts = texts
 			boundColumnsByNode = boundColumns
-			structBoundColumnsByEdge = structBoundColumns
+			hiddenColumnsByEdge = hiddenColumns
 			self.hiddenAtEdge = hiddenAtEdge
 			reads = ReadsFromAbove(graph: graph.graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge)
 		}
@@ -548,15 +549,15 @@ extension DependencyTreeGenerator.ParameterReads {
 			for node in view.tree.declarations {
 				columns.formUnion(boundColumnsByNode[Int(node)])
 				for edge in view.world.graph.edgeIndices(from: Int(node)) {
-					columns.formUnion(structBoundColumnsByEdge[edge])
+					columns.formUnion(hiddenColumnsByEdge[edge])
 				}
 			}
 			return columns.sorted()
 		}
 
 		/// Whether the fill along `edge`, by its position among the graph's edges, binds the label at `column` from its
-		/// site's struct.
-		func edge(_ edge: Int, bindsFromScopeStruct column: Int32) -> Bool {
+		/// site's struct on every way to its place.
+		func edge(_ edge: Int, hides column: Int32) -> Bool {
 			hiddenAtEdge.contains(column, inRow: edge)
 		}
 
@@ -601,7 +602,7 @@ extension DependencyTreeGenerator.ParameterReads {
 
 		private let texts: [String]
 		private let boundColumnsByNode: [[Int32]]
-		private let structBoundColumnsByEdge: [[Int32]]
+		private let hiddenColumnsByEdge: [[Int32]]
 		private let reads: ReadsFromAbove
 		private let hiddenAtEdge: BitRows
 	}
@@ -634,7 +635,7 @@ extension DependencyTreeGenerator.ParameterReads {
 				let target = graph.graph.edgeTargets[edge]
 				let labelsOfTarget = readsBeneathFills.labels(of: target)
 				var targetBoundLabels = Set<Int32>()
-				for label in labelsOfTarget where boundLabels.contains(label) || readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
+				for label in labelsOfTarget where boundLabels.contains(label) || readsBeneathFills.edge(edge, hides: label) {
 					targetBoundLabels.insert(label)
 				}
 				pending.append(Visit(node: target, boundLabels: targetBoundLabels))
@@ -672,7 +673,7 @@ extension DependencyTreeGenerator.ParameterReads {
 				for edge in graph.graph.edgeIndices(from: node) {
 					let target = Int(graph.graph.edgeTargets[edge])
 					if let column {
-						guard !readsBeneathFills.edge(edge, bindsFromScopeStruct: column) else { continue }
+						guard !readsBeneathFills.edge(edge, hides: column) else { continue }
 					}
 					if graph.graph.nodes[target].key.leaf == .hole {
 						return true
@@ -723,11 +724,11 @@ extension DependencyTreeGenerator.ParameterReads {
 				// inside a `SendableInstantiator`'s builder that builds the seam again and passes the fill on
 				// (`TypeFactsFill.buildsInSendableFunction`, the tree's `ScopeGenerator.buildsInSendableFunction(ofFill:)`).
 				if graph.buildsTargetInSendableFunction(atEdge: edge) || fillEdgesBuiltInSendableFunction.contains(Int32(edge)) {
-					for label in labelsOfTarget where !boundLabels.contains(label) && !readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
+					for label in labelsOfTarget where !boundLabels.contains(label) && !readsBeneathFills.edge(edge, hides: label) {
 						labels.insert(readsBeneathFills.text(of: label))
 					}
 				} else {
-					pending.append(Visit(node: target, boundLabels: Set(labelsOfTarget.filter { boundLabels.contains($0) || readsBeneathFills.edge(edge, bindsFromScopeStruct: $0) })))
+					pending.append(Visit(node: target, boundLabels: Set(labelsOfTarget.filter { boundLabels.contains($0) || readsBeneathFills.edge(edge, hides: $0) })))
 				}
 			}
 		}
@@ -792,12 +793,6 @@ extension TypeFactsGraph {
 	/// (`TypeFactsReceives.hiddenFromCaller(atEdge:)`), empty for an edge that is no fill.
 	fileprivate func propertiesHiddenFromCaller(atEdge edge: Int) -> [Property] {
 		receives.hiddenFromCaller(atEdge: edge).map { propertyTable[Int($0)] }
-	}
-
-	/// What the fill along `edge` binds from its site's struct (`TypeFactsReceives.boundFromScopeStruct(atEdge:)`), empty
-	/// for an edge that is no fill.
-	fileprivate func propertiesBoundFromScopeStruct(atEdge edge: Int) -> [Property] {
-		receives.boundFromScopeStruct(atEdge: edge).map { propertyTable[Int($0)] }
 	}
 
 	/// Whether a hole of `tree` is beneath its root along the edges that are no fills.
