@@ -1829,6 +1829,12 @@ struct SeamLoopsThroughFills {
 			steps += 1
 			return part
 		}
+		/// Lets the part `place` lead to what fills it. A loop that the place itself isn’t on is entered by this step, for the property
+		/// that `hole` is declared for.
+		func link(_ place: Int, to filling: Int, filling hole: SeamSignature.Hole) {
+			parts[place].beneath.append(filling)
+			calledForByStep[NumberPair(place, filling)] = CallingProperty(type: hole.ownerType, property: hole.property)
+		}
 		/// The number of the part that leads to `declaration`, which notes on the declaration's first read what it binds. A fill that
 		/// a call passes on by name (`isPassedOn`) is the one around that call, whose part leads to all beneath it already.
 		func part(of declaration: DeclarationID, filling hole: SeamSignature.Hole?, isPassedOn: Bool) -> Int {
@@ -1837,7 +1843,7 @@ struct SeamLoopsThroughFills {
 				let place = part(.place(declaration, of: hole.scopeSeamType), of: hole.scopeSeamType, isPlace: true, boundBy: [.place(hole, reenteringType: world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable)])
 				placesByDeclaration[declaration, default: [:]][hole.scopeSeamType] = place
 				fillKeysByPlace[place] = [hole.fillKey]
-				parts[place].beneath.append(filling)
+				link(place, to: filling, filling: hole)
 				return place
 			} else if let hole, let place = placesByDeclaration[declaration]?[hole.scopeSeamType] {
 				// Another way through the library type to what the same fill fills. It can bind what the ways before it only hand on.
@@ -1875,7 +1881,7 @@ struct SeamLoopsThroughFills {
 					let filling = part(.filling(type), of: hole.scopeSeamType, isPlace: false, boundBy: [binder])
 					partByDeclaration[declaration] = filling
 					fillingByDeclaration[declaration] = filling
-					parts[place].beneath.append(filling)
+					link(place, to: filling, filling: hole)
 				}
 				return place
 			}
