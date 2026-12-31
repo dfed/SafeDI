@@ -40,7 +40,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, notesWhoseLinksOpenNotebook, filesBesideScreensThatOpenEachOther, libraryWhoseSharedFolderIsSearched], [false, true])
+	@Test(arguments: [filesThatSyncLinkedLibraries, playerWhoseEveryWayRoundMakesQueue, notesWhoseLinksOpenNotebook, filesBesideScreensThatOpenEachOther, libraryWhoseSharedFolderIsSearched, albumsThatGuestsShare(onlyIfAvailable: false), albumsThatGuestsShare(onlyIfAvailable: true)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryRoundNearestValue_whenNoWayRoundLosesIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -310,6 +310,35 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("FolderBreadcrumb", conformance: "Breadcrumb", fulfilling: "(any Breadcrumb)", ["@Received(onlyIfAvailable: true) let folder: Folder?"]))
 	\(type("Root", isRoot: true, ["@Instantiated let filesFeature: FilesFeature"]))
 	""")
+
+	/// `PlayerFeature` makes an account above `BrowseTab`, whose place for the share button it passes up, and `GuestAlbum` one on every later
+	/// way to that place. The screens hand on the nearest, so nothing asks the caller of `PlayerFeature` for its account.
+	static func albumsThatGuestsShare(onlyIfAvailable: Bool) -> LibraryOwnTreeApp {
+		app("a related album opens the album screen again for a guest\(onlyIfAvailable ? ", whose account a link may lack" : "")", """
+		// module: Albums package: shop
+		public protocol TrackMenu: Sendable {}
+		public protocol RelatedAlbum: Sendable {}
+		\(type("Account", []))
+		\(type("TrackList", ["@Instantiated let trackMenu: LazilyInstantiated<any TrackMenu>", "@Received let account: Account"]))
+		\(type("AlbumScreen", isLibraryType: true, ["@Instantiated let trackListBuilder: Instantiator<TrackList>", "@Instantiated(fulfilledByType: \"GuestAlbum\") let relatedAlbumBuilder: ErasedInstantiator<(), any RelatedAlbum>"]))
+		// module: Browsing package: shop
+		import Albums
+		public protocol ShareButton: Sendable {}
+		\(type("GuestAlbum", conformance: "RelatedAlbum", fulfilling: "(any RelatedAlbum)", ["@Instantiated let albumScreenBuilder: Instantiator<AlbumScreen>", "@Instantiated let account: Account"]))
+		\(type("TrackActions", conformance: "TrackMenu", fulfilling: "(any TrackMenu)", ["@Instantiated let shareButton: any ShareButton"]))
+		\(type("BrowseTab", isLibraryType: true, ["@Instantiated let albumScreenBuilder: SendableInstantiator<AlbumScreen>"]))
+		// module: Player package: shop
+		import Albums
+		import Browsing
+		\(type("PlayerFeature", isLibraryType: true, ["@Instantiated let browseTabBuilder: Instantiator<BrowseTab>", "@Instantiated let account: Account"]))
+		// module: App package: shop
+		import Albums
+		import Browsing
+		import Player
+		\(type("ShareLink", conformance: "ShareButton", fulfilling: "(any ShareButton)", [onlyIfAvailable ? "@Received(onlyIfAvailable: true) let account: Account?" : "@Received let account: Account"]))
+		\(type("Root", isRoot: true, ["@Instantiated let playerFeature: PlayerFeature"]))
+		""")
+	}
 
 	static let feedWhoseGuestTabLosesProfile = app("the feed’s guest tab makes a profile outside the loop", """
 	// module: Feed package: shop
