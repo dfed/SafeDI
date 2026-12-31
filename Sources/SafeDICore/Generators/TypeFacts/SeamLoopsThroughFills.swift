@@ -677,7 +677,7 @@ struct SeamLoopsThroughFills {
 		/// The labels that each type of the seam’s own tree binds, with the types that declare them.
 		fileprivate(set) var boundByType = [TypeDescription: [(label: String, declaringType: TypeDescription)]]()
 		/// The places of a library type that each fill fills.
-		fileprivate(set) var placesByFillStep = [SeamLevelsOfSteps.Step: [FilledPlace]]()
+		let placesByFillStep: [SeamLevelsOfSteps.Step: [FilledPlace]]
 		/// The steps by which the loops build each type of the seam’s own tree again, once `addStepsBuildingAgain(to:)` has found them.
 		fileprivate(set) var stepsBuildingAgainByType = [TypeDescription: Set<SeamLevelsOfSteps.Step>]()
 	}

@@ -1098,6 +1098,5 @@ extension SeamSignature.Hole.CycleReentryDeclaration {
 	/// `declaration`, whose value at `place` is another than one module's, as `UncarriedDeclaration.init(_:isBoundFromCallersArgument:)`.
 	fileprivate init(_ declaration: LevelsRecord.DeclarationNotHanded, at place: LevelsRecord.Place) {
 		self.init(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: nil, parameterTakingType: nil, closedOnProperty: place.property, closedOnBuiltType: place.instantiatedType, closedOnDeclaringType: place.ownerType, reenteringType: place.ownerType)
-		isReadFromRecord = true
 	}
 }

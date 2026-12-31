@@ -721,9 +721,8 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	/// `Middle` builds `Hall` inline, whose initializer is public, and doesn’t list `Bottom`, so `Page`’s plan leaves `Lamp` open: the
 	/// mock of `Home` calls `Lamp`’s mock for it, and needs its plan, though the mock it calls leads to `Lamp` through types with
 	/// public mocks alone.
-	@Test
-	mutating func generate_callsMockOfATypeBeneath_whenModuleOfTheCalledMockBuildsTheTypeBetweenInline() async throws {
-		let integration = MultiModuleIntegration.moduleInfo
+	@Test(arguments: MultiModuleIntegration.allCases)
+	mutating func generate_callsMockOfATypeBeneath_whenModuleOfTheCalledMockBuildsTheTypeBetweenInline(integration: MultiModuleIntegration) async throws {
 		let modules = [
 			ModuleFixture(name: "Bottom", packageName: "shop", swiftFileContentByFilePath: ["Bottom.swift": """
 			import SafeDI
@@ -734,13 +733,15 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 			import Bottom
 			import SafeDI
 
+			\(Self.type("Attic", attribute: "(generateMock: .public)", properties: []))
+
 			\(Self.type("Hall", attribute: "(generateMock: .public)", properties: ["@Instantiated public let lamp: Lamp"]))
 			"""], dependencies: ["Bottom"]),
 			ModuleFixture(name: "Top", packageName: "shop", swiftFileContentByFilePath: ["Top.swift": """
 			import Middle
 			import SafeDI
 
-			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let hall: Hall"]))
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let attic: Attic", "@Instantiated public let hall: Hall"]))
 			"""], dependencies: ["Middle"]),
 			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
 			import Bottom

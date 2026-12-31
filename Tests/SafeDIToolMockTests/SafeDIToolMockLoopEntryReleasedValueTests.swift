@@ -1251,6 +1251,40 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen` receives its desk under a second name, `table`, and `Tone` needs that one. The mock makes the desk before a tone, so
+	/// the desk’s `Live` gets none, though the test passes one for `Screen`.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesReaderNil_whenPassedValueNeedsWhatBuildsReaderUnderSecondName(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: [
+					("@Received", "tone", "Tone"),
+					("@Received(fulfilledByDependencyNamed: \"desk\", ofType: Desk.self)", "table", "Desk"),
+				]),
+				FixtureType("Tone", properties: [
+					("@Received", "table", "Desk"),
+				]),
+				FixtureType("Desk", properties: [
+					("@Instantiated", "live", "Live"),
+				]),
+				FixtureType("Live", properties: [
+					("@Received(onlyIfAvailable: true)", "tone", "Tone?"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			let tone = Tone(table: Desk(live: Live(tone: nil)))
+			let screen = Screen.mock(tone: tone)
+			print(screen.tone === tone ? "set" : "another", screen.table.live.tone == nil ? "nil" : "a tone")
+			"""#,
+			printed: """
+			set nil
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

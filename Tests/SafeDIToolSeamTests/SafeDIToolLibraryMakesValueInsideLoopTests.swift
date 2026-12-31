@@ -191,6 +191,32 @@ struct SafeDIToolLibraryMakesValueInsideLoopTests: ~Copyable {
 		#expect((counts[2] - counts[1]) * 10 <= (counts[1] - counts[0]) * 2 * 11)
 	}
 
+	/// Of `House`’s two ways to the `Lamp` only one stands in a `@Sendable` function. The walk that looks for the lock in hand comes to
+	/// the `Porch` on both.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsUnreachableOpenPlace_whenOnlyOneWayToTheLampStandsInSendableFunction(reversed: Bool) async {
+		let modules = Self.appOfTwoWaysToTheLamp.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Feature", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!.compilerPath(of: "Feature.swift")):\(Self.line(of: "@Instantiated public let shade: any Shading", in: "Feature", of: modules)):2: error: SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shading` in module `Feature` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Hall`, `Porch` and `Nook` make their locks lazily, which a `@Sendable` function can’t take along. The `Glower` further in makes a
+	/// plain one, which it can, so every `Shade` of the next round reads that one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundTheLockOneModuleDoes_whenGlowerMakesPlainLockBeneathLazyOnes(reversed: Bool) async throws {
+		let app = Self.appOfPlainLockBeneathLazyOnes
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+	}
+
 	// MARK: Apps
 
 	/// - Parameters:
@@ -273,6 +299,75 @@ struct SafeDIToolLibraryMakesValueInsideLoopTests: ~Copyable {
 				type("Shade", "fulfillingAdditionalTypes: [(any Shading).self]", conformingTo: "Shading", holding: ["@Received(onlyIfAvailable: true) public let lock: Lock?"]),
 				type("Root", "isRoot: true", holding: ["@Instantiated public let shop: Shop"]),
 			]),
+		])
+	}
+
+	private static var appOfTwoWaysToTheLamp: LibraryOwnTreeApp {
+		app(named: "makes-value-inside-loop-of-two-ways", of: [
+			("Kit", [
+				"public protocol Light: AnyObject, Sendable {}\npublic protocol Glow: AnyObject, Sendable {}",
+				type("Lock", holding: []),
+				type("Shelf", holding: ["@Instantiated public let light: any Light"]),
+				type("Attic", holding: ["@Instantiated public let shelf: Shelf"]),
+				type("Cellar", holding: ["@Instantiated public let shelf: Shelf"]),
+				type("House", "generateDependencyTree: true", holding: ["@Instantiated public let atticBuilder: SendableInstantiator<Attic>", "@Instantiated public let cellar: Cellar"]),
+				type("Nook", holding: ["@Instantiated public let glow: any Glow"]),
+				type("Porch", holding: ["@Instantiated public let lock: LazilyInstantiated<Lock>", "@Instantiated public let nook: Nook"]),
+				type("Barn", "generateDependencyTree: true", holding: ["@Instantiated public let porchBuilder: Instantiator<Porch>"]),
+			]),
+			("Feature", [
+				"public protocol Shading: AnyObject, Sendable {}",
+				type("Lamp", "fulfillingAdditionalTypes: [(any Light).self]", conformingTo: "Light", holding: [
+					"@Instantiated public let lock: Lock",
+					"@Instantiated public let hallBuilder: SendableInstantiator<Hall>",
+					"@Instantiated public let shade: any Shading",
+				]),
+				type("Hall", holding: ["@Instantiated public let barnBuilder: SendableInstantiator<Barn>"]),
+				type("Glower", "fulfillingAdditionalTypes: [(any Glow).self]", conformingTo: "Glow", holding: [
+					"@Instantiated public let barnBuilder: SendableInstantiator<Barn>",
+					"@Instantiated public let houseBuilder: Instantiator<House>",
+				]),
+				type("Shop", "generateDependencyTree: true", holding: ["@Instantiated public let house: House"]),
+			]),
+			appModule,
+		])
+	}
+
+	private static var appOfPlainLockBeneathLazyOnes: LibraryOwnTreeApp {
+		app(named: "makes-value-inside-loop-of-lazy-locks", of: [
+			("Kit", [
+				"public protocol Light: AnyObject, Sendable {}\npublic protocol Glow: AnyObject, Sendable {}",
+				type("Lock", holding: []),
+				type("Shelf", holding: ["@Instantiated public let light: any Light", "@Received(onlyIfAvailable: true) public let lock: Lock?"]),
+				type("Attic", holding: ["@Instantiated public let shelf: Shelf"]),
+				type("Cellar", holding: ["@Instantiated public let shelf: Shelf"]),
+				type("House", "generateDependencyTree: true", holding: ["@Instantiated public let cellarBuilder: Instantiator<Cellar>", "@Instantiated public let attic: Attic"]),
+				type("Nook", holding: ["@Instantiated public let glow: any Glow", "@Instantiated public let lock: LazilyInstantiated<Lock>"]),
+				type("Porch", holding: ["@Instantiated public let lock: LazilyInstantiated<Lock>", "@Instantiated public let nook: Nook"]),
+				type("Barn", "generateDependencyTree: true", holding: ["@Instantiated public let porch: Porch"]),
+			]),
+			("Feature", [
+				"public protocol Shading: AnyObject, Sendable {}",
+				type("Lamp", "fulfillingAdditionalTypes: [(any Light).self]", conformingTo: "Light", holding: [
+					"@Instantiated public let hallBuilder: Instantiator<Hall>",
+					"@Instantiated public let shade: any Shading",
+				]),
+				type("Hall", holding: ["@Instantiated public let barnBuilder: SendableInstantiator<Barn>", "@Instantiated public let lock: LazilyInstantiated<Lock>"]),
+				type("Glower", "fulfillingAdditionalTypes: [(any Glow).self]", conformingTo: "Glow", holding: [
+					"@Instantiated public let lock: Lock",
+					"@Instantiated public let houseBuilder: Instantiator<House>",
+					"@Instantiated public let barnBuilder: Instantiator<Barn>",
+				]),
+				type("Shop", "generateDependencyTree: true", holding: ["@Instantiated public let house: House"]),
+			]),
+			appModule,
+		])
+	}
+
+	private static var appModule: (name: String, declarations: [String]) {
+		("App", [
+			type("Shade", "fulfillingAdditionalTypes: [(any Shading).self]", conformingTo: "Shading", holding: ["@Received(onlyIfAvailable: true) public let lock: Lock?"]),
+			type("Root", "isRoot: true", holding: ["@Instantiated public let shop: Shop"]),
 		])
 	}
 
