@@ -510,7 +510,7 @@ extension SeamSiteWalk {
 			for (path, leadsToOwnPlace) in paths {
 				if !leadsToOwnPlace {
 					for declaration in path.declarations {
-						hidden.declarationsOnPathsToOtherPlaces[declaration.property.label, default: []].append(declaration)
+						hidden.declarationsOnPathsToOtherPlaces[declaration.property.label, default: []].append(.init(declaration: declaration, callingType: path.callingType))
 					}
 				} else if let callingType = path.callingType {
 					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam, isMadeByFill: false)
@@ -601,7 +601,7 @@ extension SeamSiteWalk {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
 					let hidden = hiddenPosition(ofFill: fill)
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, labelsHandedByPlaces: labelsHandedByPlaces, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, filling: filledHole, on: walk), hiddenPosition: hidden))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, filledType: instantiable(of: step.callee).concreteInstantiable, declaredLabels: declaredBeneath, labelsHandedByPlaces: labelsHandedByPlaces, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, filling: filledHole, on: walk), hiddenPosition: hidden))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
 						labelsHandedByPlaces[property.label] = nil
@@ -611,8 +611,12 @@ extension SeamSiteWalk {
 						if !field.isSeamParameter {
 							labelsHandedByPlaces[field.property.label] = nil
 						} else if isNew || labelsHandedByPlaces[field.property.label] != nil {
-							let typesBeneath = labelsHandedByPlaces[field.property.label]?.receivingTypes ?? []
-							labelsHandedByPlaces[field.property.label] = DependencyTreeGenerator.HandedByPlaces(receivingTypes: typesBeneath.union([field.declaringType]), isLeftThroughSendableFunction: isFillBeforeSendableFunction)
+							let handedBeneath = labelsHandedByPlaces[field.property.label]
+							labelsHandedByPlaces[field.property.label] = DependencyTreeGenerator.HandedByPlaces(
+								receivingTypes: (handedBeneath?.receivingTypes ?? []).union([field.declaringType]),
+								isLeftThroughSendableFunction: isFillBeforeSendableFunction,
+								isOnlyOptional: handedBeneath?.isOnlyOptional == true || field.property.typeDescription.isOptional,
+							)
 						}
 					}
 				case .property, .filled:

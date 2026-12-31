@@ -168,6 +168,33 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 		)
 	}
 
+	/// The `Room` receives the `Hall`’s lamp only if available, so it hands the `Window` an optional one, which can’t give the `Pane` the
+	/// lamp that it requires. The `Pane` silently got the `Root`’s lamp in every round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenPlaceOfFillersLibraryTypeRequiresValueThatRoundHandsOnOnlyIfAvailable(reversed: Bool) async {
+		let modules = Self.app(paneBuilder: "ErasedInstantiator", isBuilderInPanel: true, requiresLamp: true).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp`, which `Hall` declares between where `House` instantiates `roomBuilder: ErasedInstantiator<(), any Den>` and where `Porch` instantiates it again. Inline, the `Room` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Panel`’s `paneBuilder: ErasedInstantiator<(), any Glass>` (`paneBuilder` of `pane_GlassBuilder`) the same values at every level of that cycle. Declare `@Received let lamp: Lamp` on `Room`, so each `Room` receives the `lamp` of its own level and hands it on, or move `Pane` to module `Panels` or a module that `Panels` lists among its SafeDI dependencies.
+			\(fixtures["Halls"]!.compilerPath(of: "Halls.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Halls", of: modules)):2: note: `Hall` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// What the error advises: the `Room` requires the lamp, so it hands the `Window` its round’s, and the `Root`’s in the first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundTheLampOneModuleDoes_whenTypeAroundFilledPlaceRequiresLampToo(reversed: Bool) async throws {
+		try await compareLampsOfRounds(
+			in: Self.app(paneBuilder: "ErasedInstantiator", isBuilderInPanel: true, requiresLamp: true, isRequiredByRoom: true),
+			reversed: reversed,
+			lamps: "[lamp(in: first) === root.lamp, lamp(in: second) === hall(of: first).lamp, lamp(in: third) === hall(of: second).lamp]",
+		)
+	}
+
 	/// Each lamp of the `Hall` is one more value that a round hands the `Window`, and that the `Panel`’s builder leaves out.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -197,9 +224,12 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 	///   - readsLamp: Whether the app’s `Pane` receives the first lamp.
 	///   - isLampMadeByRoot: Whether the app’s `Root` makes the lamps, which the `Hall` then receives, and the `Porch` opens a `Room` by a
 	///     `Sendable` builder.
-	private static func app(paneBuilder: String, isBuilderInPanel: Bool = false, streetOpens: String = "house: House", lampCount: Int = 1, readsLamp: Bool = true, isLampMadeByRoot: Bool = false) -> LibraryOwnTreeApp {
+	///   - requiresLamp: Whether the `Pane` requires the first lamp, of which the `Root` makes one beside the `Hall`’s.
+	///   - isRequiredByRoom: Whether the `Room` requires the lamps too.
+	private static func app(paneBuilder: String, isBuilderInPanel: Bool = false, streetOpens: String = "house: House", lampCount: Int = 1, readsLamp: Bool = true, isLampMadeByRoot: Bool = false, requiresLamp: Bool = false, isRequiredByRoom: Bool = false) -> LibraryOwnTreeApp {
 		let lamps = (0..<lampCount).map { $0 == 0 ? (label: "lamp", type: "Lamp") : (label: "lamp\($0)", type: "Lamp\($0)") }
 		let received = { (lamp: (label: String, type: String)) in "@Received(onlyIfAvailable: true) public let \(lamp.label): \(lamp.type)?" }
+		let required = { (lamp: (label: String, type: String)) in "@Received public let \(lamp.label): \(lamp.type)" }
 		let made = lamps.map { "@Instantiated public let \($0.label): \($0.type)" }
 		func opening(_ name: String, as protocolName: String, by builder: String = "ErasedInstantiator") -> String {
 			"@Instantiated(fulfilledByType: \"\(name)\") public let \(name.lowercased())Builder: \(builder)<(), any \(protocolName)>"
@@ -220,7 +250,7 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 			"// module: Halls package: Town\nimport Base",
 			feature("Hall", "Way", [opening("Porch", as: "Gate")] + (isLampMadeByRoot ? lamps.map(received) : made)),
 			"// module: Rooms package: Town\nimport Base",
-			feature("Room", "Den", [opening("Hall", as: "Way"), "@Instantiated(onlyIfAvailable: true) public let window: (any View)?"] + lamps.map(received)),
+			feature("Room", "Den", [opening("Hall", as: "Way"), "@Instantiated(onlyIfAvailable: true) public let window: (any View)?"] + lamps.map(isRequiredByRoom ? required : received)),
 		]
 		lines += panels
 		lines += [
@@ -228,10 +258,10 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 			type("Window", "fulfillingAdditionalTypes: [(any View).self]", conformingTo: "View", holding: [isBuilderInPanel ? "@Instantiated public let panel: Panel" : paneOpening]),
 			type("Street", "generateDependencyTree: true", holding: ["@Instantiated public let \(streetOpens)"]),
 			"// module: App package: Town\nimport Base\nimport Porches\nimport Halls\nimport Rooms\(importOfPanels)\nimport Town",
-			type("Pane", "fulfillingAdditionalTypes: [(any Glass).self]", conformingTo: "Glass", holding: readsLamp ? [received(lamps[0])] : []),
-			type("Root", "isRoot: true", holding: (isLampMadeByRoot ? made : []) + ["@Instantiated public let street: Street"]),
+			type("Pane", "fulfillingAdditionalTypes: [(any Glass).self]", conformingTo: "Glass", holding: readsLamp ? [requiresLamp ? required(lamps[0]) : received(lamps[0])] : []),
+			type("Root", "isRoot: true", holding: (isLampMadeByRoot || requiresLamp ? made : []) + ["@Instantiated public let street: Street"]),
 		]
-		var app = LibraryOwnTreeApp(name: "value-outside-fillers-place-\(paneBuilder)\(isBuilderInPanel ? "-in-panel" : "")-\(lampCount)\(isLampMadeByRoot ? "-made-by-root" : "")", text: lines.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		var app = LibraryOwnTreeApp(name: "value-outside-fillers-place-\(paneBuilder)\(isBuilderInPanel ? "-in-panel" : "")-\(lampCount)\(isLampMadeByRoot ? "-made-by-root" : "")\(requiresLamp ? "-required" : "")\(isRequiredByRoom ? "-by-room" : "")", text: lines.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		app.dependsOnlyOnImports = true
 		return app
 	}
