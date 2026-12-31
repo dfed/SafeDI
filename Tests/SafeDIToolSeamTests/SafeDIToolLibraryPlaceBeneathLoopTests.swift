@@ -226,6 +226,14 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 		try await compareWithOneModule(Self.app(Self.oneNookMakesLampForShelfThatTakesOptionalOne, librariesAround: librariesAround), reversed: reversed)
 	}
 
+	/// Nothing opens itself again. `House` only receives a lamp, so its levels hold the one that the app makes, which `VentFill` reads
+	/// there itself. The place beneath is a `Sendable` builder, whose function takes nothing from those levels.
+	@Test(arguments: [1, 2], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsThePlaceTheAppsLamp_whenLibraryTypeAroundItOnlyReceivesOne(librariesAround: Int, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(Self.houseReceivesLamp, librariesAround: librariesAround, lastPlaceIsSendableBuilder: true), reversed: reversed)
+	}
+
 	// MARK: Growth
 
 	/// Each library reads what the one before tells of its place, once.
@@ -321,6 +329,18 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 			("Den", ["@Instantiated let room: Room"]),
 			("House", ["@Instantiated let den: SendableInstantiator<Den>"]),
 		],
+	)
+
+	private static let houseReceivesLamp: LibraryOwnTreeApp = SafeDIToolLibraryValueLeftOutOfLevelTests.Loop.app(
+		kit: [
+			("Room", ["@Instantiated let nook: Nook"]),
+			("Nook", ["@Instantiated let vent: any Vent"]),
+		],
+		middle: [
+			("Den", ["@Instantiated let room: Room"]),
+			("House", ["@Instantiated let den: Den", "@Received(onlyIfAvailable: true) let lamp: Lamp?"]),
+		],
+		readsOnlyIfAvailable: true,
 	)
 
 	/// `Room`’s two places are filled by `Middle`: `CapFill` opens the next `Room` and makes a lamp, and `HatFill` receives one.
