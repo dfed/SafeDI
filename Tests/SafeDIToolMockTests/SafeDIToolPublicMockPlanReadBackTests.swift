@@ -1796,6 +1796,41 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		}
 	}
 
+	/// The same where `Home` has a public mock too, so that the module of `Root` reads its stored plan.
+	@Test
+	mutating func generate_reportsTheValueLeftOut_whenTheTypeThatLosesItHasAPublicMock() async {
+		await assertThrowsError(containing: "error: `Home` receives `basket: Basket?`, which `Cart`’s tree builds where it instantiates `Cart` again") {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.ringOfScreens(homeReceivesBasket: true, asLibraryTypes: true, homeHasPublicMock: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Orders` opens `Home` and `Cart`, whose ways lead back to `Home` as well, and `Home` opens `Wallet`, which opens `Orders`:
+	/// `Wallet`’s circle fills `Home`’s place again on a way of its own. The harness compares what every module writes with the
+	/// plans and without them.
+	@Test
+	mutating func generate_storesPlans_whenAMockEntersACircleOfModulesWithAWayAcross() async throws {
+		let gate = "@Instantiated(onlyIfAvailable: true) public let gate: (any Gate)?"
+		let screens: [(name: String, attribute: String, initializerAccess: String, properties: [String])] = [
+			(name: "Home", attribute: "(generateDependencyTree: true)", initializerAccess: "public ", properties: ["@Instantiated(fulfilledByType: \"Wallet\") public let next: ErasedInstantiator<(), any Screen>", gate]),
+			(name: "Search", attribute: "(generateDependencyTree: true)", initializerAccess: "public ", properties: ["@Instantiated public let basket: Basket", "@Instantiated public let next: Instantiator<Home>"]),
+			(name: "Cart", attribute: "(generateDependencyTree: true, generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let next: Instantiator<Search>"]),
+			(name: "Orders", attribute: "(generateDependencyTree: true, generateMock: .public)", initializerAccess: "", properties: ["@Instantiated(fulfilledByType: \"Home\") public let start: ErasedInstantiator<(), any Screen>", "@Instantiated public let next: Instantiator<Cart>"]),
+			(name: "Wallet", attribute: "(generateDependencyTree: true, generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let next: Instantiator<Orders>"]),
+		]
+		var modules = [ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": "import SafeDI\n\npublic protocol Gate: AnyObject, Sendable {}\n\npublic protocol Screen: AnyObject {}\n\n" + Self.type("Basket", attribute: "(generateMock: .public)", properties: [])])]
+		for screen in screens {
+			let dependencies = modules.map(\.name)
+			modules.append(ModuleFixture(
+				name: "\(screen.name)Feature",
+				packageName: "shop",
+				swiftFileContentByFilePath: ["\(screen.name).swift": (dependencies + ["SafeDI"]).map { "import \($0)\n" }.joined() + "\n" + Self.type(screen.name, attribute: screen.attribute, conformances: "Screen, ", initializerAccess: screen.initializerAccess, properties: screen.properties)],
+				dependencies: dependencies,
+			))
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(["CartFeature", "OrdersFeature", "WalletFeature"].map { output.modules[$0]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) } == [["Cart"], ["Orders"], ["Wallet"]])
+	}
+
 	/// `Page` holds types that each leave a `gate` open. What a way binds of that label is what the types on it declare, so the
 	/// file lists for no place what the others declare.
 	@Test
@@ -2187,12 +2222,12 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 
 	/// Three modules whose screens open each other in a ring, in which `Cart` leads straight back to `Home` too, beneath an app that sees all.
 	/// `Search` makes a `basket`, or `Home` does and `Search` receives it only if available.
-	private static func ringOfScreens(homeMakesBasket: Bool = false, homeReceivesBasket: Bool = false, asLibraryTypes: Bool = false) -> [ModuleFixture] {
+	private static func ringOfScreens(homeMakesBasket: Bool = false, homeReceivesBasket: Bool = false, asLibraryTypes: Bool = false, homeHasPublicMock: Bool = false) -> [ModuleFixture] {
 		let tree = asLibraryTypes ? "(generateDependencyTree: true)" : ""
 		let publicMock = asLibraryTypes ? "(generateDependencyTree: true, generateMock: .public)" : "(generateMock: .public)"
 		let modules: [(name: String, dependencies: [String], declarations: String)] = [
 			(name: "Kit", dependencies: [], declarations: "public protocol Screen: AnyObject {}\n\n" + type("Basket", attribute: "(generateMock: .public)", properties: [])),
-			(name: "HomeFeature", dependencies: ["Kit"], declarations: type("Home", attribute: tree, conformances: "Screen, ", properties: ["@Instantiated(fulfilledByType: \"Cart\") public let next: ErasedInstantiator<(), any Screen>"] + (homeMakesBasket ? ["@Instantiated public let basket: Basket"] : homeReceivesBasket ? ["@Received(onlyIfAvailable: true) public let basket: Basket?"] : []))),
+			(name: "HomeFeature", dependencies: ["Kit"], declarations: type("Home", attribute: homeHasPublicMock ? publicMock : tree, conformances: "Screen, ", initializerAccess: homeHasPublicMock ? "" : "public ", properties: ["@Instantiated(fulfilledByType: \"Cart\") public let next: ErasedInstantiator<(), any Screen>"] + (homeMakesBasket ? ["@Instantiated public let basket: Basket"] : homeReceivesBasket ? ["@Received(onlyIfAvailable: true) public let basket: Basket?"] : []))),
 			(name: "SearchFeature", dependencies: ["HomeFeature", "Kit"], declarations: type("Search", attribute: publicMock, initializerAccess: "", properties: [homeMakesBasket ? "@Received(onlyIfAvailable: true) public let basket: Basket?" : "@Instantiated public let basket: Basket", "@Instantiated public let next: Instantiator<Home>"])),
 			(name: "CartFeature", dependencies: ["Kit", "SearchFeature"], declarations: type("Cart", attribute: publicMock, conformances: "Screen, ", initializerAccess: "", properties: ["@Instantiated(fulfilledByType: \"Home\") public let start: ErasedInstantiator<(), any Screen>", "@Instantiated public let next: Instantiator<Search>"])),
 			(name: "App", dependencies: ["CartFeature", "HomeFeature", "Kit", "SearchFeature"], declarations: type("Root", attribute: asLibraryTypes ? "(isRoot: true, generateMock: true)" : "(generateMock: true)", properties: ["@Instantiated public let home: Home"])),

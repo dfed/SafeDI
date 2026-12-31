@@ -270,9 +270,6 @@ extension LevelsRecord {
 					hiddenByFields: facts.declarationsHiddenByFields,
 				)
 			}
-			for way in hole.waysFromOtherRoot {
-				add(ofWaysTo: way, builder: builder)
-			}
 		}
 
 		/// Adds what one way to `hole` says of the labels of these lists.
