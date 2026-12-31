@@ -286,6 +286,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
 		// Only a run that reads other modules’ files walks them.
 		.walkingBackFromPlacesBeneath: Unit(of: .module, asserting: .flatInRoots),
+		.walkingToPlacesThatSeamsFill: Unit(of: .module, asserting: .flatInRoots),
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
