@@ -2326,8 +2326,8 @@ struct RootCode {
 	/// their names, since it is made in the closure that is called with them. Where the body has bound the member first, it is
 	/// read by that name (`namesOfMembersReadFirst(in:apartFrom:)`).
 	///
-	/// Deliberate gap (item 130 of the 2.4.8 list): so the function keeps `handed`, what the library around it is forwarded, as
-	/// long as the inner builder lives, read or not. `draftFillCases` in `SeamScopeEnumsByType.swift` says why.
+	/// So the function keeps `handed`, what the library around it is forwarded, as long as the inner builder lives. Where the
+	/// module that fills the place doesn’t read it, that module gets an error (`TypeBodies.valuesKeptUnread()`).
 	private static func source(readingMember step: TypeBody.LevelStep, of level: String, namedFirst name: String = "", asFunctionOf valuesOfFunction: Int, takingStruct takesStruct: Bool, handing handed: [(name: String, value: String)] = [], writtenIn typeOfLibrary: TypeDescription?) -> String {
 		let enumCase = step.scopeEnum.cases[step.position]
 		let member = name.isEmpty ? "\(level).\(enumCase.name)" : name

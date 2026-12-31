@@ -309,6 +309,10 @@ public struct GenerationWork: Sendable {
 		/// Judging the values that the tiers a module's roots call library types on omit (`TypeBodies.valuesTiersOmit`): each
 		/// call of a body above a call that omits a parameter, and each property of the body, once for each parameter omitted.
 		case judgingValuesTiersOmit
+		/// Finding the values that a builder of another module’s library type would keep unread (`TypeBodies.valuesKeptUnread()`):
+		/// each case of a `Sendable` level that the module’s calls reach, each value it hands and each answer of a call it makes, and,
+		/// where a value is found, each step of the way to a place that the call passes up, once.
+		case findingValuesKeptUnread
 		/// Judging the values a mock root's tree holds for parameters the tiers of other modules' public mocks it calls omit,
 		/// from a place graph of its world (`PublicMockTierOmissionsFromPlaces`): each level of the graph, once for each label a
 		/// call that omits a parameter reads.
