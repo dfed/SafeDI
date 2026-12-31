@@ -385,14 +385,143 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 	}
 
 	@Test
-	func mirror_skipsMockTakingRequiredParameter_whenTheMockedTypeInstantiatesAnInstanceTheMockCannotBuild() {
+	func mirror_skipsMockOfTreeOnlyAnAppAboveCanHold_whenTheMockedTypeInstantiatesATypeNoDeclarationBuilds() {
 		// The mock takes the unbuildable `token` its mocked type instantiates, which no forwarded declaration stands for.
 		let fixture = Self.fixture([
 			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let token: S1_Token"]),
 			"public final class S1_Token {}\n",
 		])
 
-		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.requiredParameter)))
+		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.typeOnlyAnAppCanBuild)))
+	}
+
+	@Test
+	func mirror_skipsMockOfTreeOnlyAnAppAboveCanHold_whenATypeBeneathInstantiatesWhatTheMockedTypeReceivesAndNoDeclarationBuilds() {
+		// A mirror could forward the `token` that `S1_Screen` receives, but `S1_Editor` instantiates one of its own.
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Received let token: LazilyInstantiated<S1_Token>", "@Instantiated let editor: S1_Editor"]),
+			Self.type("S1_Editor", properties: ["@Instantiated let token: S1_Token"]),
+			"public final class S1_Token {}\n",
+		])
+
+		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.typeOnlyAnAppCanBuild)))
+	}
+
+	@Test
+	func mirror_skipsMockOfTreeNoAppCanHold_whenItsTreeAlsoInstantiatesATypeNoDeclarationBuilds() {
+		// An app above could build `S1_Token`, but the first `S1_Page` takes another.
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Received let page: S1_Page", "@Instantiated let token: S1_Token"]),
+			Self.type("S1_Page", properties: ["@Forwarded let page: S1_Page"]),
+			"public final class S1_Token {}\n",
+		])
+
+		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "page", type: "S1_Page"), GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.treeNoAppCanHold)))
+	}
+
+	@Test
+	func mirrorSkips_countOnlyTreesNoAppCanHoldAsImpossible_whenAnAppAboveTheModuleCanHoldTheOthers() {
+		#expect(GraphFuzzerMirrorSkip.allCases.filter(\.isOfTreeProductionCannotBuild) == [.treeNoAppCanHold, .requiredOptionalReceiveOfNonOptionalDeclaration, .requiredReceiveOfUncreatedAlias])
+	}
+
+	@Test
+	func mirror_forwardsWrapper_whenMockTakesValueItsTreeReceivesOnlyLazily() throws {
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Received let session: LazilyInstantiated<S1_Session>"]),
+			"public final class S1_Session {}\n",
+		])
+
+		#expect(try Self.mirror(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "session", type: "S1_Session")]).declarations.map { "\($0.attribute) \($0.property)" } == ["@Forwarded session: LazilyInstantiated<S1_Session>"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_skipsMockOfTreeNoAppCanHold_whenMakingTheFirstMockedInstanceTakesAnother() async throws {
+		// A `S1_Screen` needs a `S1_Page` that needs a `S1_Screen`, both by value.
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Forwarded let page: S1_Page"]),
+			Self.type("S1_Page", properties: ["@Received let screen: S1_Screen"]),
+		])
+		let generatedFiles = try await Self.generatedFiles(of: GraphFuzzerOracle.toolOutcome(of: fixture))
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
+
+		#expect(plan.modelFailures == [])
+		#expect(plan.skips.map { "\($0.typeName): \($0.skip)" } == ["S1_Screen: treeNoAppCanHold"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_skipsMockOfTreeNoAppCanHold_whenMakingTheFirstInstanceTheMockTakesTakesAnother() async throws {
+		// The mock of `S1_Screen` takes the `S1_Page` its `S1_Editor` receives, and a `S1_Page` forwards a `S1_Page`.
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let editor: S1_Editor"]),
+			Self.type("S1_Editor", properties: ["@Received let page: S1_Page"]),
+			Self.type("S1_Page", properties: ["@Forwarded let page: S1_Page"]),
+		])
+		let generatedFiles = try await Self.generatedFiles(of: GraphFuzzerOracle.toolOutcome(of: fixture))
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
+
+		#expect(plan.modelFailures == [])
+		#expect(plan.skips.map { "\($0.typeName): \($0.skip)" } == ["S1_Screen: treeNoAppCanHold"])
+	}
+
+	@Test
+	func model_saysNoAppCanCallABuilder_whenMakingTheFirstValueItTakesTakesAnother() {
+		let model = GraphFuzzerMockMirrorModel(fixture: Self.fixture([
+			Self.type("S1_Page", properties: ["@Forwarded let page: S1_Page"]),
+			Self.type("S1_Detail", properties: ["@Forwarded let previous: S1_Detail?"]),
+		]))
+
+		#expect(["Instantiator<S1_Page>", "ErasedInstantiator<S1_Page, S1_AnyPage>", "ErasedInstantiator<(count: Int, page: S1_Page), S1_AnyPage>", "Instantiator<S1_Detail>"].map(model.canAnAppCall(builderOfType:)) == [false, false, false, true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_comparesMockOnTheMainActor_whenOnlyTheMainActorBuildsItsTree() async throws {
+		let fixture = Self.fixture([
+			"""
+			@MainActor
+			@Instantiable(mockAttributes: "@MainActor")
+			public final class S1_MainLoader: Instantiable {
+				public init() {}
+			}
+
+			""",
+			"""
+			@MainActor
+			@Instantiable(mockAttributes: "@MainActor", generateMock: true)
+			public final class S1_MainShelf: Instantiable {
+				public init(mainLoader: S1_MainLoader) {
+					self.mainLoader = mainLoader
+				}
+
+				@Instantiated let mainLoader: S1_MainLoader
+			}
+
+			""",
+		])
+		let generatedFiles = try await Self.generatedFiles(of: GraphFuzzerOracle.toolOutcome(of: fixture))
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
+
+		#expect(plan.modelFailures == [])
+		#expect(plan.mirrors.map { [$0.featureExpression, $0.knownRightExpression, $0.source(conformance: "")] } == [[
+			"MainActor.assumeIsolated { S1_MainShelf.mock() }",
+			"MainActor.assumeIsolated { S1_ZMirror0().differentialMirrorValue }",
+			"""
+			@MainActor
+			@Instantiable(isRoot: true)
+			public final class S1_ZMirror0: Instantiable {
+				public init(mainLoader: S1_MainLoader) {
+					self.mainLoader = mainLoader
+					differentialMirrorValue = S1_MainShelf(mainLoader: mainLoader)
+				}
+
+				@Instantiated let mainLoader: S1_MainLoader
+				let differentialMirrorValue: S1_MainShelf
+			}
+
+			""",
+		]])
 	}
 
 	@Test
@@ -588,11 +717,41 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func plan_skipsMockTakingRequiredParameter_whenTheHarnessHasNoSampleOfIt() async throws {
-		// No type of the graph fulfills the forwarded existential.
+	func plan_handsMockAClassOfItsOwn_whenNothingConformsToAForwardedProtocolWithoutRequirements() async throws {
 		let fixture = Self.fixture([
 			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Forwarded let session: any S1_SessionProtocol"]),
 			"public protocol S1_SessionProtocol {}\n",
+		])
+		let generatedFiles = try await Self.generatedFiles(of: GraphFuzzerOracle.toolOutcome(of: fixture))
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
+
+		#expect(plan.modelFailures == [])
+		#expect(plan.mirrors.map(\.mockArguments) == [["session: differentialValueSample({ () -> any S1_SessionProtocol in final class ConformingSample: S1_SessionProtocol {}; return ConformingSample() }())"]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_mirrorsMock_whenItSpellsAReceivedTuplesLabelInBackticksAndTheTreeDoesNot() async throws {
+		let builderType = "ErasedInstantiator<(default: Int, count: Int), S1_AnyPage>"
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Received let pageBuilder: \(builderType)"]),
+			"public final class S1_AnyPage {}\n",
+		])
+		let generatedFiles = try await Self.generatedFiles(of: GraphFuzzerOracle.toolOutcome(of: fixture))
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
+
+		#expect(try #require(generatedFiles["S1_Screen+SafeDIMock.swift"]).contains("`default`: Int"))
+		#expect(plan.modelFailures == [])
+		#expect(plan.mirrors.map { $0.declarations.map(\.property) } == [[GraphFuzzerMirrorProperty(label: "pageBuilder", type: builderType)]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_skipsMockTakingRequiredParameter_whenTheHarnessHasNoSampleOfIt() async throws {
+		// No type of the graph fulfills the forwarded existential, and the harness writes no conformance to what it asks for.
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Forwarded let session: any S1_SessionProtocol"]),
+			"public protocol S1_SessionProtocol {\n\tvar token: String { get }\n}\n",
 		])
 		let generatedFiles = try await Self.generatedFiles(of: GraphFuzzerOracle.toolOutcome(of: fixture))
 		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
@@ -775,7 +934,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func sampleValues_holdAValueOfEveryForwardedTupleElementButTheExistential_whenTheGraphDeclaresItsHelperTypes() {
+	func sampleValues_holdAValueOfEveryForwardedTupleElement_whenTheGraphDeclaresItsHelperTypes() {
 		let fixture = Self.fixture(GraphFuzzerForwardedTupleElement.allCases.compactMap { $0.helperDeclaration(prefix: "S1_", areSendable: true).map { $0 + "\n" } })
 		let samples = Self.samples(of: fixture)
 
@@ -793,7 +952,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			"{ }", "{ }",
 			"{ _ in \"\" }", "{ _ in \"\" }",
 			"nil", "nil",
-			"none", "none",
+			"differentialValueSample({ () -> any S1_ForwardedTupleProtocol in final class ConformingSample: S1_ForwardedTupleProtocol {}; return ConformingSample() }())",
+			"differentialValueSample({ () -> any S1_ForwardedTupleProtocol in final class ConformingSample: S1_ForwardedTupleProtocol {}; return ConformingSample() }())",
 			"nil", "nil",
 			"(x: nil, y: \"\")", "(x: nil, y: \"\")",
 			"{ }", "{ }",

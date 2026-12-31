@@ -6398,7 +6398,7 @@ struct SafeDIToolGraphFuzzerTests {
 		defer { try? FileManager.default.removeItem(at: directory) }
 		let report = directory.appendingPathComponent("report")
 		let summary = directory.appendingPathComponent("summary")
-		let counts = GraphFuzzerNotKnownCounts(mocksWithoutMirror: 4, mocksOfTreesProductionCannotBuild: 3, graphsWithUnopenedBuilders: 2, unopenedBuilders: 7, undescribedGraphs: 1)
+		let counts = GraphFuzzerNotKnownCounts(mocksWithoutMirror: 4, mocksOfTreesProductionCannotBuild: 3, graphsWithUnopenedBuilders: 2, unopenedBuilders: 7, buildersNoAppCanCall: 6, undescribedGraphs: 1)
 		try "seed 12\nfinished 12\nnot-known base \(counts.reportField)\ncompleted 1 graphs\n".write(to: report, atomically: true, encoding: .utf8)
 		let script = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -6411,7 +6411,7 @@ struct SafeDIToolGraphFuzzerTests {
 		)
 
 		let lines = try String(contentsOf: summary, encoding: .utf8).split(separator: "\n")
-		#expect(lines.prefix(2) == ["### Graph fuzzer", "**Not known** (base corpus): mocksWithoutMirror=4,mocksOfTreesProductionCannotBuild=3,graphsWithUnopenedBuilders=2,unopenedBuilders=7,undescribedGraphs=1"])
+		#expect(lines.prefix(2) == ["### Graph fuzzer", "**Not known** (base corpus): mocksWithoutMirror=4,mocksOfTreesProductionCannotBuild=3,graphsWithUnopenedBuilders=2,unopenedBuilders=7,buildersNoAppCanCall=6,undescribedGraphs=1"])
 	}
 
 	@Test
@@ -8464,7 +8464,6 @@ struct SafeDIToolGraphFuzzerTests {
 			.twoFormsOfOneLabel: 361,
 			.requiredOptionalReceiveOfNonOptionalDeclaration: 51,
 			.requiredReceiveOfUncreatedAlias: 40,
-			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
 			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
