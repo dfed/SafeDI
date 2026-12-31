@@ -2743,7 +2743,13 @@ extension DependencyTreeGenerator {
 			// This rejection keeps a builder struct's re-entry of a reopened level safe, which carries nothing bound above it (the
 			// reopened level's deliberate gap in `SeamScopeEnumsByType.routeStep`).
 			if !isHandedNil, let declaration = values.declarationsReboundByCycles.first(where: { !$0.isHandedToOptionalReads || !property.typeDescription.isOptional }) {
-				findings.append(.init(hole: hole, kind: .declarationBoundOnCycleReentry(reader: reader, declaration: declaration, seamModule: seamModule)))
+				// A read that may be `nil` gets the value of each round. Where a type on the way takes it only as an optional, that
+				// alone keeps it from a read that requires it, and the error names the type that can require it too.
+				if declaration.isHandedToOptionalReads, !onlyIfAvailable, !sameLabelFields.contains(where: { $0.provides(property) }), let field = sameLabelFields.first(where: { $0.holdsOnlyOptionally(property) }) {
+					findings.append(.init(hole: hole, kind: .fieldHeldOnlyOptionally(reader: reader, field: field, seamModule: seamModule)))
+				} else {
+					findings.append(.init(hole: hole, kind: .declarationBoundOnCycleReentry(reader: reader, declaration: declaration, seamModule: seamModule)))
+				}
 			} else if !isHandedNil, !values.reenteringCallDeclarations.isEmpty, let findingOfOrder = findingOfLaterDeclaration() {
 				findings.append(findingOfOrder)
 			} else if !isHandedNil, case let reenteringCallDeclarations = values.reenteringCallDeclarations, !reenteringCallDeclarations.isEmpty, !missesDeclarationOutsideSendableFunction(besides: reenteringCallDeclarations) {
@@ -3669,6 +3675,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			}
 			var valuesRefusedAtFunctionsPlace = Set<ValueOutsideFunction>()
 			var receivesRefusedInAnyForm = Set<Receive>()
+			var receivesHeldOnlyOptionally = Set<Receive>()
 			var typesDeclaringCarriedValues = [Receive: Set<TypeDescription>]()
 			for finding in findings {
 				if case let .declarationBoundAfterSite(reader, _, _) = finding.kind {
@@ -3678,13 +3685,18 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					}
 				} else if case let .fieldOfReenteringPlace(reader, _, carried, _, _, _) = finding.kind {
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type), default: []].formUnion(carried.map(\.field.declaringType))
+				} else if case let .fieldHeldOnlyOptionally(reader, _, _) = finding.kind {
+					receivesHeldOnlyOptionally.insert(Receive(label: reader.property.label, type: reader.type))
 				}
 			}
 			return findings.filter { finding in
 				if case let .fieldHeldOnSomeWaysOnly(reader, _, _) = finding.kind {
 					!receivesRefusedInAnyForm.contains(Receive(label: reader.property.label, type: reader.type))
 				} else if case let .declarationBoundOnCycleReentry(reader, declaration, _) = finding.kind {
+					// Where a read that may be `nil` gets the value of each round, the type that takes it only as an optional keeps it from
+					// every place of the reader.
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type)]?.contains(declaration.declaringType) != true
+						&& !(declaration.isHandedToOptionalReads && receivesHeldOnlyOptionally.contains(Receive(label: reader.property.label, type: reader.type)))
 				} else if let value = valueOutsideFunction(of: finding), value.functionProperty != finding.hole.property {
 					!valuesRefusedAtFunctionsPlace.contains(value)
 				} else {
