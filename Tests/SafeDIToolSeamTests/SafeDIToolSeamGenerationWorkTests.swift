@@ -64,6 +64,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolLibraryFillInSendableLoopTests` counts it.
 		// Settling the labels of levels runs only where a level of a library’s loop leaves out a value:
 		// `SafeDIToolLibraryValueLeftOutOfLevelTests` counts it.
+		// Marking names that a module hides runs only where the module declares a type of the name another module’s type has:
+		// `SafeDIToolLibraryTypeNamedLikeAppTypeTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
@@ -153,6 +155,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.makingDeclarationsHiddenFromFills,
 			.makingRecordFactsMissingFromModule,
 			.makingRecordFactsStoreOfARun,
+			.markingHiddenNames,
 			.mergingFillFindings,
 			.numberingFormsOfPublicMocks,
 			.orderingCycleParameters,
