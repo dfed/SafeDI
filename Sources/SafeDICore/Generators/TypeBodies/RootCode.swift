@@ -1710,13 +1710,32 @@ struct RootCode {
 				// A closure's arguments have no labels.
 				spelled = Expression.call(function: functionNames[called], arguments: arguments.map(\.value).joined(separator: ", ")).spelled
 			case .type, .libraryCall, .level:
-				let closure = module.bodies[Int(call.body)].placeBuilder >= 0
-					? ["\(ReservedName.levelPlaceBuilderParameterName): { \(Self.closureParameters(closureParameterNames(ofCallAt: Int32(index), in: function), capturing: isInsideClosure || !call.within.isEmpty ? [] : capturedFields(at: spot, onlyWithinCalls: true, in: function)))\(spelled) }"]
-					: []
+				let closure = if module.bodies[Int(call.body)].placeBuilder < 0 {
+					[String]()
+				} else if handsOwnClosureOn(callAt: Int32(index), spelledInside: spelled, in: function) {
+					["\(ReservedName.levelPlaceBuilderParameterName): \(ReservedName.levelPlaceBuilderParameterName)"]
+				} else {
+					["\(ReservedName.levelPlaceBuilderParameterName): { \(Self.closureParameters(closureParameterNames(ofCallAt: Int32(index), in: function), capturing: isInsideClosure || !call.within.isEmpty ? [] : capturedFields(at: spot, onlyWithinCalls: true, in: function)))\(spelled) }"]
+				}
 				spelled = Expression.call(function: functionNames[called], arguments: (arguments.map(\.spelled) + closure).joined(separator: ", ")).spelled
 			}
 		}
 		return spelled
+	}
+
+	/// Whether the closure that the call `call` hands a level's function would only call the closure that `function` takes itself, with
+	/// the same values in the same order (`spelled` is what it would do). The function's own closure is then handed on as it is: a new
+	/// one around it would be one layer more each time a loop of types comes back here, kept for as long as the app goes round the
+	/// loop.
+	///
+	/// A `@Sendable` closure is handed on only where the function takes a `@Sendable` one. A closure around one that isn’t has Swift
+	/// name the capture, as it did before.
+	private func handsOwnClosureOn(callAt call: Int32, spelledInside spelled: String, in function: Int) -> Bool {
+		let body = module.bodies[reads.functions[function].body]
+		guard body.placeBuilder >= 0 else { return false }
+		let calledPlaceBuilder = module.bodies[Int(module.bodies[Int(body.calls[Int(call)].body)].placeBuilder)]
+		guard module.bodies[Int(body.placeBuilder)].isSendable || !calledPlaceBuilder.isSendable else { return false }
+		return spelled == Expression.call(function: ReservedName.levelPlaceBuilderParameterName, arguments: closureParameterNames(ofCallAt: call, in: function).joined(separator: ", ")).spelled
 	}
 
 	/// What a closure inside the member at `spot` of a level's function captures of the struct the member takes its values in:

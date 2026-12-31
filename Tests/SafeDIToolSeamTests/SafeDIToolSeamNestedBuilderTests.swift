@@ -3977,7 +3977,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Mid_F747218786E8B4D0<__safeDI_Built>(__safeDI_placeBuilder: @escaping (User) -> __safeDI_Built) -> __safeDI_Middle_Mid.__safeDI_GadgetCarrier<__safeDI_Built> {
-			    .init(helper: __safeDI_level_Helper_4BA37932E9A1DF5A(__safeDI_placeBuilder: { user in __safeDI_placeBuilder(user) }))
+			    .init(helper: __safeDI_level_Helper_4BA37932E9A1DF5A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 			}
 
 			nonisolated func __safeDI_level_Helper_4BA37932E9A1DF5A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (User) -> __safeDI_Built) -> __safeDI_Lower_Helper.__safeDI_GadgetCarrier<__safeDI_Built> {

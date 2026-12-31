@@ -1350,11 +1350,11 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Inner_B5DE6097F33ED541<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Logger) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
-		    .init(innermost_Sendable: __safeDI_level_Innermost_EC6DC873A5DB3654(__safeDI_placeBuilder: { logger in __safeDI_placeBuilder(logger) }))
+		    .init(innermost_Sendable: __safeDI_level_Innermost_EC6DC873A5DB3654(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Innermost_EC6DC873A5DB3654<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Logger) -> __safeDI_Built) -> __safeDI_Feature_Innermost.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
-		    .init(detailBuilder: { __safeDI_level_Innermost_08D58023380E80C9(__safeDI_placeBuilder: { logger in __safeDI_placeBuilder(logger) }) })
+		    .init(detailBuilder: { __safeDI_level_Innermost_08D58023380E80C9(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		}
 
 		nonisolated func __safeDI_level_Innermost_08D58023380E80C9<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Logger) -> __safeDI_Built) -> __safeDI_Feature_Innermost.__safeDI_ServiceCarrier_Detail<__safeDI_Built> {
@@ -3057,7 +3057,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
-		    .init(service: { values_id in __safeDI_placeBuilder(values_id) }, next: { values_id, values_service in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) })
+		    .init(service: { values_id in __safeDI_placeBuilder(values_id) }, next: { values_id, values_service in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		}
 
 		extension Root {
@@ -3066,7 +3066,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id in __safeDI_inner_serviceBuilder_(tag: values_tag, id: id) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
+		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
 		        }
 		        func __safeDI_inner_serviceBuilder_(tag: Tag, id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 		            .init(gadget: { _ in LiveGadget(tag: tag, id: id) })

@@ -148,7 +148,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id in __safeDI_inner_serviceBuilder_(tag: values_tag, id: id) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
+			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
 			        }
 			        func __safeDI_inner_serviceBuilder_(tag: Tag, id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(tag: tag, id: id) })
@@ -277,7 +277,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(innerBuilder_serviceBuilder: { values in __safeDI_innerBuilder_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id in __safeDI_innerBuilder_serviceBuilder_(tag: values_tag, id: id) }) }, inner_serviceBuilder: { values in __safeDI_innerBuilder_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id in __safeDI_innerBuilder_serviceBuilder_(tag: values_tag, id: id) }) })
 			        }
 			        func __safeDI_innerBuilder_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
+			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
 			        }
 			        func __safeDI_innerBuilder_serviceBuilder_(tag: Tag, id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(tag: tag, id: id) })
@@ -432,7 +432,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			    .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }), service: { values_screenBuilder in __safeDI_placeBuilder() })
+			    .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder() })
 			}
 
 			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -583,7 +583,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id in __safeDI_inner_serviceBuilder_(tag: values_tag, id: id) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
+			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
 			        }
 			        func __safeDI_inner_serviceBuilder_(tag: Tag, id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(widget: { values in __safeDI_widget(tag: tag, tool: values.tool, id: id) })
@@ -734,7 +734,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id in __safeDI_inner_serviceBuilder_(id: id) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
+			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
 			        }
 			        func __safeDI_inner_serviceBuilder_(id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(holder_partBuilder: { _ in __safeDI_level_Holder_62BF2984379ADD15(__safeDI_placeBuilder: { label in __safeDI_holder_partBuilder(label: label, id: id) }) })
@@ -853,7 +853,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(session: values.session, __safeDI_placeBuilder: { session in __safeDI_inner_serviceBuilder_(session: session) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(session: Session, __safeDI_placeBuilder: @escaping (Session) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { session_handed in __safeDI_placeBuilder(session_handed) }), service: { values_screenBuilder in __safeDI_placeBuilder(session) })
+			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(session) })
 			        }
 			        func __safeDI_inner_serviceBuilder_(session: Session) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(session: session) })
@@ -967,7 +967,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { session_handed in __safeDI_inner_serviceBuilder_(session: session_handed) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Session) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { session_handed in __safeDI_placeBuilder(session_handed) }), service: { values_screenBuilder in __safeDI_placeBuilder(session) })
+			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(session) })
 			        }
 			        func __safeDI_inner_serviceBuilder_(session: Session) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(session: session) })
@@ -1097,7 +1097,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			}
 
 			nonisolated func __safeDI_level_Inner_B5DE6097F33ED541<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
-			    .init(screenBuilder: { __safeDI_level_Inner_10C866D383716ABD(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) })
+			    .init(screenBuilder: { __safeDI_level_Inner_10C866D383716ABD(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			}
 
 			nonisolated func __safeDI_level_Inner_10C866D383716ABD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -1448,7 +1448,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder_: { _ in __safeDI_inner_serviceBuilder_(__safeDI_placeBuilder: { id in __safeDI_inner_serviceBuilder__(id: id) }) }, inner_serviceBuilder: { values in LiveGadget(id: nil) })
 			        }
 			        func __safeDI_inner_serviceBuilder_<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
+			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
 			        }
 			        func __safeDI_inner_serviceBuilder__(id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { values in LiveGadget(id: id) })
@@ -1568,7 +1568,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id in __safeDI_inner_serviceBuilder_(id: id) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(panel: __safeDI_level_Inner_CD25C9E0542C74AA(__safeDI_placeBuilder: { __safeDI_placeBuilder(nil) }), screenBuilder: { values_panel in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) })
+			            .init(panel: __safeDI_level_Inner_CD25C9E0542C74AA(__safeDI_placeBuilder: { __safeDI_placeBuilder(nil) }), screenBuilder: { values_panel in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			        }
 			        func __safeDI_inner_serviceBuilder_(id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(id: id) })
@@ -1690,7 +1690,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { session_handed in __safeDI_inner_serviceBuilder_(session: session_handed) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Session) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { session_handed in __safeDI_placeBuilder(session_handed) }), panel: { values_screenBuilder in __safeDI_level_Inner_CD25C9E0542C74AA(__safeDI_placeBuilder: { __safeDI_placeBuilder(session) }) })
+			            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder), panel: { values_screenBuilder in __safeDI_level_Inner_CD25C9E0542C74AA(__safeDI_placeBuilder: { __safeDI_placeBuilder(session) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder_(session: Session) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(session: session) })
@@ -1833,7 +1833,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id in __safeDI_level_Outer_9148E0D45A07433D(__safeDI_placeBuilder: { __safeDI_placeBuilder(id) }) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-		            .init(screenBuilder: __safeDI_level_Inner_289BC57053CB6AE4(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
+		            .init(screenBuilder: __safeDI_level_Inner_289BC57053CB6AE4(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
 		        }
 		        func __safeDI_outer_gadgetBuilder_(id: Int?) -> __safeDI_Upper_Top.SafeDIScope_Gizmo.DefaultGadget_Scope.__safeDI_Builder<any Gizmo> {
 		            .init(gizmo: { _ in LiveGizmo(id: id) })
@@ -1962,7 +1962,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			    .init(screenBuilder: { values_id in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) }, service: { values_id, values_screenBuilder in __safeDI_placeBuilder(values_id) })
+			    .init(screenBuilder: { values_id in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder) }, service: { values_id, values_screenBuilder in __safeDI_placeBuilder(values_id) })
 			}
 
 			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -2089,7 +2089,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_DeepB_5179B712611D6B1D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_DeepB.__safeDI_ServiceCarrier<__safeDI_Built> {
-			    .init(screenBuilder: __safeDI_level_DeepB_0ADD5697EE68F98C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }))
+			    .init(screenBuilder: __safeDI_level_DeepB_0ADD5697EE68F98C(__safeDI_placeBuilder: __safeDI_placeBuilder))
 			}
 
 			nonisolated func __safeDI_level_DeepB_0ADD5697EE68F98C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_DeepB.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -2106,7 +2106,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id in __safeDI_inner_serviceBuilder_(id: id) }) })
 			        }
 			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(deepB: __safeDI_level_DeepB_5179B712611D6B1D(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_deepB, values_deepA in __safeDI_placeBuilder(nil) }, deepA: __safeDI_level_DeepA_D74336C04D9A28DE(__safeDI_placeBuilder: { __safeDI_placeBuilder(nil) }))
+			            .init(deepB: __safeDI_level_DeepB_5179B712611D6B1D(__safeDI_placeBuilder: __safeDI_placeBuilder), service: { values_deepB, values_deepA in __safeDI_placeBuilder(nil) }, deepA: __safeDI_level_DeepA_D74336C04D9A28DE(__safeDI_placeBuilder: { __safeDI_placeBuilder(nil) }))
 			        }
 			        func __safeDI_inner_serviceBuilder_(id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(id: id) })
@@ -2236,7 +2236,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_defaultService_AnyServiceSendableBuilder: { _ in __safeDI_inner_defaultService_AnyServiceSendableBuilder(__safeDI_placeBuilder: { id in __safeDI_inner_defaultService_AnyServiceSendableBuilder_(id: id) }) }, inner_defaultService_AnyServiceSendableBuilder_: { _ in __safeDI_inner_defaultService_AnyServiceSendableBuilder_(id: nil) })
 			        }
 			        @Sendable nonisolated func __safeDI_inner_defaultService_AnyServiceSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_DefaultService_AnyServiceSendableCarrier<__safeDI_Built> {
-			            .init(screenBuilder: { __safeDI_level_Inner_068FA8391678976C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) }, makeService: { { _ in __safeDI_placeBuilder(nil) } })
+			            .init(screenBuilder: { __safeDI_level_Inner_068FA8391678976C(__safeDI_placeBuilder: __safeDI_placeBuilder) }, makeService: { { _ in __safeDI_placeBuilder(nil) } })
 			        }
 			        @Sendable nonisolated func __safeDI_inner_defaultService_AnyServiceSendableBuilder_(id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(id: id) })
@@ -2344,7 +2344,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Inner_7E253B20C19FD780<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier<__safeDI_Built> {
-			    .init(screenBuilder: __safeDI_level_Inner_1E09CB013E6C2DB3(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }))
+			    .init(screenBuilder: __safeDI_level_Inner_1E09CB013E6C2DB3(__safeDI_placeBuilder: __safeDI_placeBuilder))
 			}
 
 			nonisolated func __safeDI_level_Inner_1E09CB013E6C2DB3<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier_Screen<__safeDI_Built> {
@@ -2473,7 +2473,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(inner_defaultService_ServiceBuilder: { values in __safeDI_inner_defaultService_ServiceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id in __safeDI_inner_defaultService_ServiceBuilder_(id: id, tag: values_tag) }) })
 			        }
 			        func __safeDI_inner_defaultService_ServiceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier<__safeDI_Built> {
-			            .init(screenBuilder: __safeDI_level_Inner_1E09CB013E6C2DB3(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), serviceBuilder: { values_screenBuilder in { [level = __safeDI_placeBuilder(nil)] _ in level } })
+			            .init(screenBuilder: __safeDI_level_Inner_1E09CB013E6C2DB3(__safeDI_placeBuilder: __safeDI_placeBuilder), serviceBuilder: { values_screenBuilder in { [level = __safeDI_placeBuilder(nil)] _ in level } })
 			        }
 			        func __safeDI_inner_defaultService_ServiceBuilder_(id: Int?, tag: Tag) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { values in LiveGadget(id: id, name: values.name, tag: tag) })
@@ -2715,7 +2715,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Inner_7E253B20C19FD780<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier<__safeDI_Built> {
-			    .init(screenBuilder: __safeDI_level_Inner_1E09CB013E6C2DB3(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }))
+			    .init(screenBuilder: __safeDI_level_Inner_1E09CB013E6C2DB3(__safeDI_placeBuilder: __safeDI_placeBuilder))
 			}
 
 			nonisolated func __safeDI_level_Inner_1E09CB013E6C2DB3<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier_Screen<__safeDI_Built> {
@@ -2853,7 +2853,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-			    .init(rowBuilder: __safeDI_level_Inner_7A35E832B935B1BC(__safeDI_placeBuilder: { __safeDI_placeBuilder() }), screenBuilder: { values_rowBuilder in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			    .init(rowBuilder: __safeDI_level_Inner_7A35E832B935B1BC(__safeDI_placeBuilder: __safeDI_placeBuilder), screenBuilder: { values_rowBuilder in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			}
 
 			nonisolated func __safeDI_level_Inner_7A35E832B935B1BC<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Row<__safeDI_Built> {
@@ -2861,7 +2861,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			}
 
 			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
-			    .init(service: { values_session in __safeDI_placeBuilder() }, rowBuilder: { values_session, values_service in __safeDI_level_Inner_7A35E832B935B1BC(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			    .init(service: { values_session in __safeDI_placeBuilder() }, rowBuilder: { values_session, values_service in __safeDI_level_Inner_7A35E832B935B1BC(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			}
 
 			extension Root {

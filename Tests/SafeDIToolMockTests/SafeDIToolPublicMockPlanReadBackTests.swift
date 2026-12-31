@@ -1593,7 +1593,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		            return Cart.__safeDI_mock(home_ScreenBuilder: home_ScreenBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_home_ScreenBuilder())
 		        }
 		        func __safeDI_next_cart_ScreenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Search.SafeDIMockScope_Cart_Screen.__safeDI_Builder<__safeDI_Built> {
-		            .init(next: { values in __safeDI_next_3(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		            .init(next: { values in __safeDI_next_3(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		        }
 		        func __safeDI_next_3<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Search.SafeDIMockScope_Cart_Screen.Home_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(next: { _ in { _ in __safeDI_placeBuilder() } })
@@ -1724,7 +1724,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		            return Cart.__safeDI_mock(home_ScreenBuilder: home_ScreenBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_home_ScreenBuilder(), basket: basket)
 		        }
 		        func __safeDI_next_cart_ScreenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Search.SafeDIMockScope_Cart_Screen.__safeDI_Builder<__safeDI_Built> {
-		            .init(next: { values in __safeDI_next_3(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		            .init(next: { values in __safeDI_next_3(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		        }
 		        func __safeDI_next_3<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Search.SafeDIMockScope_Cart_Screen.Home_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(next: { values in { _ in __safeDI_placeBuilder() } })
