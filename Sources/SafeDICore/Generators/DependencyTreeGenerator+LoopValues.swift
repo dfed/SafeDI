@@ -74,7 +74,9 @@ extension DependencyTreeGenerator {
 						right.insert(root)
 					}
 				}
-				if !wrongPlaces.isEmpty { throw TrialStop(description: "WALKSTOP " + wrongPlaces.joined(separator: ";")) }
+				if !wrongPlaces.isEmpty {
+					throw TrialStop(description: "WALKSTOP " + wrongPlaces.joined(separator: ";"))
+				}
 				return right
 			}
 			try lines.write(toFile: trialPath, atomically: false, encoding: .utf8)
@@ -94,7 +96,9 @@ extension DependencyTreeGenerator {
 	}
 }
 
-struct TrialStop: Error, CustomStringConvertible, LocalizedError { let description: String; var errorDescription: String? { description } }
+struct TrialStop: Error, CustomStringConvertible, LocalizedError { let description: String; var errorDescription: String? {
+	description
+} }
 
 extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 	/// Whether the error holds a finding that `LoopValueWalk` can prove wrong, so that a run without stored signatures can generate the root.

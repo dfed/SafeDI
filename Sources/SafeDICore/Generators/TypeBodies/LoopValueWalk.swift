@@ -29,7 +29,9 @@ import Foundation
 /// properties alone all end it with `Unproven`, and the error that asked stays (`DependencyTreeGenerator.rootsWhoseValuesAreRight(among:in:of:foreignSeamRoots:)`).
 struct LoopValueWalk {
 	/// Why the walk says nothing: a value is wrong, or the walk can't tell.
-	struct Unproven: Error { let line: Int; init(line: Int = #line) { self.line = line } }
+	struct Unproven: Error { let line: Int; init(line: Int = #line) {
+		self.line = line
+	} }
 
 	/// How many steps the walks of one run take at most, about a twentieth of a second. A loop of `n` libraries that hand one another a place
 	/// takes about `n` times as many as one library, and the largest of the apps this was measured on takes a tenth of the limit.
@@ -162,18 +164,24 @@ struct LoopValueWalk {
 	let verbose = ProcessInfo.processInfo.environment["SAFEDI_TRIAL_V"] != nil
 	var wrong = [String: Int]()
 	var unknown = [String: Int]()
-	var trialFlags: String { (leavesOutRequiredValue ? "L" : "") + (dependsOnPropertyOrder ? "D" : "") }
+	var trialFlags: String {
+		(leavesOutRequiredValue ? "L" : "") + (dependsOnPropertyOrder ? "D" : "")
+	}
 
 	mutating func trialFollow(root: Int) {
 		trial = true
-		func note(_ error: any Error, _ line: String) -> String { "\(line)" }
+		func note(_: any Error, _ line: String) -> String {
+			"\(line)"
+		}
 		let index = BodyIndex(record: 0, body: root)
 		do {
 			try open(Context(index, rows: [Value](repeating: .none, count: body(at: index).rowCount)), forwarded: nil, declaredAbove: [:])
 		} catch { unknown["root@\((error as? Unproven)?.line ?? 0)", default: 0] += 1 }
 		while let (context, declaredAbove) = queue.popLast() {
 			readDepth = 0
-			if stepCount > Self.stepLimit { unknown["steps", default: 0] += 1; queue = []; return }
+			if stepCount > Self.stepLimit {
+				unknown["steps", default: 0] += 1; queue = []; return
+			}
 			do {
 				guard case let .built(called, call) = body(of: context).items[context.item].kind else { throw Unproven() }
 				let index = BodyIndex(record: context.index.record, body: called)
@@ -184,6 +192,7 @@ struct LoopValueWalk {
 			} catch { unknown["\(body(of: context).type)@\((error as? Unproven)?.line ?? 0)", default: 0] += 1 }
 		}
 	}
+
 	private var lastIdentifier = 0
 	private var readDepth = 0
 	private var queue = [(context: Context, declaredAbove: [String: Nearest])]()
@@ -290,7 +299,9 @@ struct LoopValueWalk {
 		context.frame = frame
 		// The level of a sibling is only read where the sibling happens to be bound first.
 		for case let (reader, sibling)? in body.uses.map(\.levelOfSibling) where try !itemsBoundFirst(in: context.index)[reader].contains(sibling) {
-			if trial { wrong["S sibling \(body.type)", default: 0] += 1; continue }
+			if trial {
+				wrong["S sibling \(body.type)", default: 0] += 1; continue
+			}
 			throw Unproven()
 		}
 		if body.kind == .libraryCall {
@@ -345,7 +356,9 @@ struct LoopValueWalk {
 		for (value, dependency) in zip(values, dependencies) where dependency.keyAbove == nil && keysReceived.contains(dependency.key) {
 			declared[dependency.key] = Nearest(value: value, isByOrder: false)
 		}
-		if verbose { print("OPEN", context.index.record, body(of: context).type, zip(values, dependencies).map { "\($1.label)=\($0) nearest \($1.keyAbove.flatMap { declaredAbove[$0] }.map { "\($0.value)" } ?? "-")" }.joined(separator: "; ").prefix(700)) }
+		if verbose {
+			print("OPEN", context.index.record, body(of: context).type, zip(values, dependencies).map { "\($1.label)=\($0) nearest \($1.keyAbove.flatMap { declaredAbove[$0] }.map { "\($0.value)" } ?? "-")" }.joined(separator: "; ").prefix(700))
+		}
 		for (value, dependency) in zip(values, dependencies) {
 			switch dependency.source {
 			case .received, .renamed:
@@ -354,17 +367,29 @@ struct LoopValueWalk {
 				let isOfOwnProperty = keyAbove != dependency.key && dependencies.contains { $0.keyAbove == nil && $0.key == keyAbove }
 				let nearest = (isOfOwnProperty ? declared : declaredAbove)[keyAbove]
 				if trial, !value.isSame(as: nearest?.value ?? .none) {
-					let kind = if case .level = value { "LEVEL" } else if nearest?.isByOrder == true { "ORDER" } else if value.isNone { "NIL" } else if nearest?.value.isNone != false { "EXTRA" } else { "OTHER" }
+					let kind = if case .level = value {
+						"LEVEL"
+					} else if nearest?.isByOrder == true {
+						"ORDER"
+					} else if value.isNone {
+						"NIL"
+					} else if nearest?.value.isNone != false {
+						"EXTRA"
+					} else {
+						"OTHER"
+					}
 					wrong["\(kind)\(dependency.isBuilder ? "-builder" : "") \(body(of: context).type).\(dependency.label)", default: 0] += 1
 				} else if !trial {
-				guard nearest?.isByOrder != true, value.isSame(as: nearest?.value ?? .none) else { throw Unproven() }
+					guard nearest?.isByOrder != true, value.isSame(as: nearest?.value ?? .none) else { throw Unproven() }
 				}
 				if keyAbove != dependency.key {
 					declared[dependency.key] = Nearest(value: value, isByOrder: false)
 				}
 			case .instantiated:
 				guard !value.isNone || !typesBuilt.contains(dependency.type) else {
-					if trial { wrong["PLACE \(body(of: context).type).\(dependency.label)", default: 0] += 1; continue }
+					if trial {
+						wrong["PLACE \(body(of: context).type).\(dependency.label)", default: 0] += 1; continue
+					}
 					throw Unproven()
 				}
 			case .forwarded:
@@ -577,7 +602,9 @@ struct LoopValueWalk {
 		if use.valuesOfFunction > 0 || use.isFunction, valuesOfCall == nil {
 			return levelRead.isNone && use.madeAround == nil && use.madeAroundMember == nil ? .value(.none) : .value(.level(.function(context, use: index, from: levelRead)))
 		}
-		if verbose { print("USE", context.index.record, body(of: context).kind, body(of: context).type, use, levelRead) }
+		if verbose {
+			print("USE", context.index.record, body(of: context).kind, body(of: context).type, use, levelRead)
+		}
 		if use.callsWithForwarded || body(of: context).kind == .libraryCall, case let .level(.function(owner, calledUse, from)) = levelRead {
 			let body = body(of: context)
 			levelRead = try self.found(byUse: calledUse, in: owner, of: from, calledWith: Array(context.forwarded.prefix(body.forwardedDependencies.count))).asValue()

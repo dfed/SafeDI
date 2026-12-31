@@ -379,38 +379,69 @@ struct StepsWriter {
 	var strings = [String: Int]()
 	mutating func int(_ value: Int) {
 		var rest = UInt64(bitPattern: Int64((value << 1) ^ (value >> 63)))
-		while rest > 127 { bytes.append(UInt8(rest & 127) | 128); rest >>= 7 }
+		while rest > 127 {
+			bytes.append(UInt8(rest & 127) | 128); rest >>= 7
+		}
 		bytes.append(UInt8(rest))
 	}
+
 	mutating func string(_ value: String) {
-		if let index = strings[value] { int(index); return }
+		if let index = strings[value] {
+			int(index); return
+		}
 		int(strings.count); strings[value] = strings.count
 		int(value.utf8.count); bytes += Array(value.utf8)
 	}
-	mutating func list<T>(_ values: [T], _ write: (inout StepsWriter, T) -> Void) { int(values.count); for value in values { write(&self, value) } }
+
+	mutating func list<T>(_ values: [T], _ write: (inout StepsWriter, T) -> Void) {
+		int(values.count); for value in values {
+			write(&self, value)
+		}
+	}
 }
+
 struct StepsReader {
 	let bytes: [UInt8]
 	var at = 0
 	var strings = [String]()
-	init(_ bytes: [UInt8]) { self.bytes = bytes }
+	init(_ bytes: [UInt8]) {
+		self.bytes = bytes
+	}
+
 	mutating func int() -> Int {
 		var result: UInt64 = 0; var shift: UInt64 = 0
-		while true { let byte = bytes[at]; at += 1; result |= UInt64(byte & 127) << shift; shift += 7; if byte < 128 { break } }
+		while true {
+			let byte = bytes[at]; at += 1; result |= UInt64(byte & 127) << shift; shift += 7; if byte < 128 {
+				break
+			}
+		}
 		return Int(bitPattern: UInt(result >> 1)) ^ -Int(result & 1)
 	}
+
 	mutating func string() -> String {
 		let index = int()
-		if index < strings.count { return strings[index] }
-		let count = int(); let value = String(decoding: bytes[at ..< at + count], as: UTF8.self); at += count; strings.append(value); return value
+		if index < strings.count {
+			return strings[index]
+		}
+		let count = int(); let value = String(decoding: bytes[at..<at + count], as: UTF8.self); at += count; strings.append(value); return value
 	}
-	mutating func list<T>(_ read: (inout StepsReader) -> T) -> [T] { let count = int(); var values = [T](); values.reserveCapacity(count); for _ in 0 ..< count { values.append(read(&self)) }; return values }
+
+	mutating func list<T>(_ read: (inout StepsReader) -> T) -> [T] {
+		let count = int(); var values = [T](); values.reserveCapacity(count); for _ in 0..<count {
+			values.append(read(&self))
+		}; return values
+	}
 }
+
 extension BodySteps {
 	func encoded() -> [UInt8] {
 		var w = StepsWriter()
-		func ints(_ w: inout StepsWriter, _ v: [Int]) { w.list(v) { $0.int($1) } }
-		func names(_ w: inout StepsWriter, _ v: [String]) { w.list(v) { $0.string($1) } }
+		func ints(_ w: inout StepsWriter, _ v: [Int]) {
+			w.list(v) { $0.int($1) }
+		}
+		func names(_ w: inout StepsWriter, _ v: [String]) {
+			w.list(v) { $0.string($1) }
+		}
 		func answer(_ w: inout StepsWriter, _ a: Answer) {
 			switch a {
 			case let .item(v): w.int(0); w.int(v)
@@ -424,16 +455,30 @@ extension BodySteps {
 		}
 		// Only what the library types reach.
 		var number = [Int: Int](); var order = [Int]()
-		func reach(_ i: Int) { if i >= 0, number[i] == nil { number[i] = order.count; order.append(i) } }
-		for (_, body) in roots.sorted(by: { $0.key < $1.key }) { reach(body) }
+		func reach(_ i: Int) {
+			if i >= 0, number[i] == nil {
+				number[i] = order.count; order.append(i)
+			}
+		}
+		for (_, body) in roots.sorted(by: { $0.key < $1.key }) {
+			reach(body)
+		}
 		var next = 0
 		while next < order.count {
 			let body = bodies[order[next]]; next += 1
-			for item in body.items { if case let .built(b, _) = item.kind { reach(b) } }
-			for call in body.calls { reach(call.body) }
+			for item in body.items {
+				if case let .built(b, _) = item.kind {
+					reach(b)
+				}
+			}
+			for call in body.calls {
+				reach(call.body)
+			}
 			reach(body.placeBuilder)
 		}
-		func at(_ i: Int) -> Int { number[i] ?? -1 }
+		func at(_ i: Int) -> Int {
+			number[i] ?? -1
+		}
 		w.int(entersLoopAtTwoTypes ? 1 : 0)
 		w.list(roots.sorted { $0.key < $1.key }) { $0.string($1.key); $0.int(at($1.value)) }
 		w.list(levelsHeldByCase.sorted { $0.key < $1.key }) { $0.string($1.key); $0.list($1.value) { names(&$0, $1) } }
@@ -465,10 +510,18 @@ extension BodySteps {
 			w.list(b.uses) { w, u in
 				answer(&w, u.answer); ints(&w, u.way); w.int(u.member ?? -1)
 				w.int((u.made == nil ? 0 : 1) + (u.madeAround == nil ? 0 : 2) + (u.madeAroundMember == nil ? 0 : 4) + (u.isFunction ? 8 : 0) + (u.callsWithForwarded ? 32 : 0) + 64 * u.valuesOfFunction + (u.levelOfSibling == nil ? 0 : 16))
-				if let made = u.made { w.list(made) { $0.list($1) { w, m in switch m { case let .read(way): w.int(0); ints(&w, way); case let .made(p, o): w.int(1); w.int(p); names(&w, o) } } } }
-				if let around = u.madeAround { names(&w, around) }
-				if let around = u.madeAroundMember { names(&w, around) }
-				if let sibling = u.levelOfSibling { w.int(sibling.reader); w.int(sibling.sibling) }
+				if let made = u.made {
+					w.list(made) { $0.list($1) { w, m in switch m { case let .read(way): w.int(0); ints(&w, way); case let .made(p, o): w.int(1); w.int(p); names(&w, o) } } }
+				}
+				if let around = u.madeAround {
+					names(&w, around)
+				}
+				if let around = u.madeAroundMember {
+					names(&w, around)
+				}
+				if let sibling = u.levelOfSibling {
+					w.int(sibling.reader); w.int(sibling.sibling)
+				}
 				w.int(u.levelsHeldInMade); w.int(u.levelsHeldByMember); ints(&w, u.fields); w.int(u.memberOfFillersLevel ?? -1)
 			}
 			w.int(b.rowCount); w.int(at(b.placeBuilder))
@@ -481,9 +534,15 @@ extension BodySteps {
 
 	init(decoding bytes: [UInt8]) {
 		var r = StepsReader(bytes)
-		func ints(_ r: inout StepsReader) -> [Int] { r.list { $0.int() } }
-		func names(_ r: inout StepsReader) -> [String] { r.list { $0.string() } }
-		func optional(_ v: Int) -> Int? { v < 0 ? nil : v }
+		func ints(_ r: inout StepsReader) -> [Int] {
+			r.list { $0.int() }
+		}
+		func names(_ r: inout StepsReader) -> [String] {
+			r.list { $0.string() }
+		}
+		func optional(_ v: Int) -> Int? {
+			v < 0 ? nil : v
+		}
 		func answer(_ r: inout StepsReader) -> Answer {
 			switch r.int() {
 			case 0: return .item(r.int())
@@ -523,11 +582,17 @@ extension BodySteps {
 			let calls = r.list { r -> Call in let i = r.int(); let b = r.int(); let a = r.list { answer(&$0) }; return Call(item: i, body: b, answers: a, leavesOutRequiredValue: r.int() == 1) }
 			let uses = r.list { r -> LevelUse in
 				let a = answer(&r); let way = ints(&r); let member = optional(r.int()); let flags = r.int()
-				let made = flags & 1 == 0 ? nil : r.list { $0.list { r -> MadeMember in if r.int() == 0 { return .read(ints(&r)) }; let p = r.int(); return .made(part: p, outer: names(&r)) } }
+				let made = flags & 1 == 0 ? nil : r.list { $0.list {
+					r -> MadeMember in if r.int() == 0 {
+						return .read(ints(&r))
+					}; let p = r.int(); return .made(part: p, outer: names(&r))
+				} }
 				let around = flags & 2 == 0 ? nil : names(&r)
 				let aroundMember = flags & 4 == 0 ? nil : names(&r)
 				var sibling: (reader: Int, sibling: Int)?
-				if flags & 16 != 0 { let one = r.int(); sibling = (one, r.int()) }
+				if flags & 16 != 0 {
+					let one = r.int(); sibling = (one, r.int())
+				}
 				let held = r.int(); let heldBy = r.int(); let fields = ints(&r)
 				return LevelUse(answer: a, way: way, member: member, made: made, madeAround: around, levelsHeldInMade: held, madeAroundMember: aroundMember, levelsHeldByMember: heldBy, fields: fields, memberOfFillersLevel: optional(r.int()), isFunction: flags & 8 != 0, valuesOfFunction: flags >> 6, callsWithForwarded: flags & 32 != 0, levelOfSibling: sibling)
 			}
