@@ -1136,8 +1136,9 @@ struct SeamSiteWalk {
 		}
 		// What this reading keeps where it is the first of two.
 		var sitesReadNow = [SiteRead?]()
-		// The declaration each answer is, made once: every way through a level tells of the same ones.
-		var uncarriedByAnswer = [UncarriedAnswer: (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int)]()
+		// The declaration each answer is, made once: every way through a level tells of the same ones. The graph's declaration
+		// isn't kept beside it: a copy for each answer was nearly half of a wide library's memory.
+		var uncarriedByAnswer = [UncarriedAnswer: (uncarried: SeamSignature.Hole.UncarriedDeclaration, level: Int)]()
 		/// What is bound above a scope that a loop comes back to in a `@Sendable` function, for the sites beneath it.
 		struct AboveLoop {
 			let route: SeamSignature.Places.Route
@@ -1359,11 +1360,14 @@ struct SeamSiteWalk {
 						case .boundOutsideSendableFunction:
 							UncarriedAnswer(answer: answer, levelOfOwner: route.levels.last, levelOfFillOpened: answers.levelOfLastFillOpened)
 						}
-						let (uncarried, graphDeclaration, level) = uncarriedByAnswer[key] ?? query.uncarriedDeclarationAndGraphDeclaration(of: answer, among: answers)
-						uncarriedByAnswer[key] = (uncarried, graphDeclaration, level)
+						let (uncarried, level) = uncarriedByAnswer[key] ?? {
+							let (uncarried, _, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, among: answers)
+							return (uncarried, level)
+						}()
+						uncarriedByAnswer[key] = (uncarried, level)
 						// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
 						// scope of the answer's level declares it.
-						if graphDeclaration.buildability != nil, let position = positionByLevel[level], scopesOnRoute.indices.contains(position) {
+						if uncarried.isBuildableAboveSeam, let position = positionByLevel[level], scopesOnRoute.indices.contains(position) {
 							buildableTrees.append((Int32(uncarriedDeclarations.count), Int32(scopesOnRoute[position])))
 						}
 						uncarriedDeclarations.append(uncarried)
