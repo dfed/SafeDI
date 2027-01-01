@@ -24,9 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A library’s `Profile` opens the screens of the app’s loop again and leaves their `badge` to the app. Each `Detail` hands its
-/// badge the item it was opened with, so no screen above a `Detail` has an item to hand on, and the way into the loop has none to
-/// give. SafeDI took the badge’s receive of the item for one that every screen of the loop has, whose functions then required it.
+/// A library’s `Profile` opens the library’s `List` again, and leaves a badge in each `Detail` and a banner of its own to the app.
+/// Each `Detail` hands its badge the item it was opened with, so the app’s functions and levels that lead to the banner need no
+/// item, and the way into the loop has none to give. SafeDI took the badge’s receive of the item for one of theirs, so they
+/// required it and were passed `nil`, which Swift refuses.
 struct SafeDIToolLibraryLoopPlaceReadsValueOfItsOwnScreenTests: ~Copyable {
 	// MARK: Initialization
 
@@ -58,10 +59,12 @@ struct SafeDIToolLibraryLoopPlaceReadsValueOfItsOwnScreenTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app(isItemProtocol: false, cartReadsItem: cartReadsItem, isMock: true))
 	}
 
-	/// What a library type hands each place is read once for each place that the loop leads to, and each screen of the loop is walked once.
+	/// Each screen’s function leads to every other screen, so their bodies are walked in 10n² + 26n + 24 steps for n of them. What
+	/// the library hands each place, which counts the builders of the screens before it, is read once for each place, in n² + 9n
+	/// more, and not again for each function that leads there.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_walksLoopsFunctionsInProportionToScreens_whenEachScreenHandsPlaceItsOwnValue() async throws {
+	mutating func generate_readsWhatEachPlaceIsHandedOnce_whenFunctionOfEachScreenLeadsToEveryPlace() async throws {
 		var steps = [Int]()
 		for detailCount in [2, 4, 8, 16] {
 			let modules = Self.app(isItemProtocol: false, cartReadsItem: false, detailCount: detailCount).modules(reversed: false)
@@ -73,7 +76,7 @@ struct SafeDIToolLibraryLoopPlaceReadsValueOfItsOwnScreenTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .walkingCycleFunctionBodies ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [])
+		#expect(steps == [138, 340, 1008, 3400])
 	}
 
 	// MARK: Private
@@ -107,6 +110,7 @@ struct SafeDIToolLibraryLoopPlaceReadsValueOfItsOwnScreenTests: ~Copyable {
 			text: """
 			// module: Names package: shop
 			public protocol Badge: AnyObject, Sendable {}
+			public protocol Banner: AnyObject, Sendable {}
 			public protocol Profile: AnyObject, Sendable {}
 			\(isItemProtocol ? "public protocol Item: AnyObject, Sendable {}\npublic final class Product: Item {\n\tpublic init() {}\n}" : "public final class Item: Sendable {\n\tpublic init() {}\n}")
 			public final class User: Sendable {
@@ -118,7 +122,7 @@ struct SafeDIToolLibraryLoopPlaceReadsValueOfItsOwnScreenTests: ~Copyable {
 			\(details.map { type($0, ["@Instantiated public let cartBuilder: Instantiator<Cart>", "@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?", "@Forwarded public let item: \(item)"]) }.joined(separator: "\n"))
 			\(type("Cart", ["@Instantiated public let listBuilder: Instantiator<List>"] + (cartReadsItem ? ["@Received(onlyIfAvailable: true) public let item: \(optionalItem)"] : [])))
 			\(isMock ? "@Instantiable\nfinal class Helper: Instantiable, Sendable {\n\tinit() {}\n}" : "")
-			\(type("ProfileScreen", attribute: "@Instantiable(generateDependencyTree: true\(publicMock), fulfillingAdditionalTypes: [(any Profile).self])", conformance: "Profile", isInitializerPublic: !isMock, (isMock ? ["@Instantiated let helper: Helper"] : []) + ["@Forwarded public let user: User", "@Instantiated public let listBuilder: Instantiator<List>"]))
+			\(type("ProfileScreen", attribute: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Profile).self]\(publicMock))", conformance: "Profile", isInitializerPublic: !isMock, (isMock ? ["@Instantiated let helper: Helper"] : []) + ["@Forwarded public let user: User", "@Instantiated public let listBuilder: Instantiator<List>", "@Instantiated(onlyIfAvailable: true) public let banner: (any Banner)?"]))
 			// module: App package: shop
 			import Names
 			import Screens
