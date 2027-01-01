@@ -390,8 +390,8 @@ extension CalledBuilders {
 	/// so such a label, by its place's site in `labelsSomeInnerRouteLacksBySite` (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`),
 	/// is read of the caller's scope too. A call's record finds it once (`ScopeRecord.caseFieldsByCaseKey`), for the tree's
 	/// fills, the records' and the per-type facts' fill rows.
-	static func caseFields(of places: [SeamSignature.Hole], labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]) -> ScopeGenerator.CaseFields {
-		var caseFields = ScopeGenerator.caseFields(of: places)
+	static func caseFields(of places: [SeamSignature.Hole], labelsHiddenOnWholeWays: [Set<String>], labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]) -> ScopeGenerator.CaseFields {
+		var caseFields = ScopeGenerator.caseFields(of: places, labelsHiddenOnWholeWays: labelsHiddenOnWholeWays)
 		let fieldLabels = Set(caseFields.fields.map(\.property.label))
 		for place in places {
 			caseFields.callerReadLabels.formUnion(labelsSomeInnerRouteLacksBySite[place.site, default: []].intersection(fieldLabels))

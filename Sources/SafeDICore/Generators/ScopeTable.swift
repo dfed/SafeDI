@@ -280,29 +280,31 @@ final class ScopeRecord: Sendable {
 		self.fillIndices = fillIndices
 		let calledBuilders = filledPlaces.isEmpty ? nil : scope.calledBuilders
 		var labelsSomeInnerRouteLacksBySite = [SeamSignature.Hole.Site: Set<String>]()
-		var placesByCaseKey = [String: [SeamSignature.Hole]]()
+		var placesByCaseKey = [String: [(hole: SeamSignature.Hole, labelsHiddenOnWholeWays: [Set<String>])]]()
+		var labelsNotHandedToFillBySite = [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded]()
 		for hole in filledPlaces {
 			if let labels = calledBuilders?.innerScopeReaders.labelsSomeInnerRouteLacks(of: hole), !labels.isEmpty {
 				labelsSomeInnerRouteLacksBySite[hole.site] = labels
 			}
+			let labelsHiddenOnWholeWays = hole.labelsHiddenOnWholeWays
 			if hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append((hole, labelsHiddenOnWholeWays))
+			}
+			if scope.publicMockCall == nil {
+				let labels = hole.labelsNoFillIsHandedOnSomeWay(labelsHiddenOnWholeWays: labelsHiddenOnWholeWays)
+				if !labels.isEmpty {
+					labelsNotHandedToFillBySite[hole.site] = labels
+				}
+			} else {
+				// Read for the case alone here, where any other call reads the same declarations for its fills.
+				GenerationWork.record(hole.uncarriedDeclarations.count, by: .joiningFieldsOfACase)
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
 		// A call that holds one place per case fills each case once, but the case's fill binds what every place of the case
 		// carries on every way to it, and reads of the caller what some way's levels leave out (`ScopeGenerator.caseFields(of:)`).
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
-			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
-		}
-		var labelsNotHandedToFillBySite = [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded]()
-		if scope.publicMockCall == nil {
-			for hole in filledPlaces {
-				let labels = hole.labelsNoFillIsHandedOnSomeWay
-				if !labels.isEmpty {
-					labelsNotHandedToFillBySite[hole.site] = labels
-				}
-			}
+			CalledBuilders.caseFields(of: places.map(\.hole), labelsHiddenOnWholeWays: places.flatMap(\.labelsHiddenOnWholeWays), labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
 		self.labelsNotHandedToFillBySite = labelsNotHandedToFillBySite
 		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
