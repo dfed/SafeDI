@@ -197,6 +197,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingRowsOfMockParameters,
 			.writingLoopsOfRoot,
 			.walkingBackFromPlacesBeneath,
+			.walkingToPlacesThatSeamsFill,
 		])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {

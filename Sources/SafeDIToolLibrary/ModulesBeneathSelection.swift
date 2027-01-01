@@ -31,7 +31,8 @@ import SafeDICore
 /// At another module's seam the walk goes through the seam's tree, and a type the seam's module does not read is a hole: a
 /// need of this run unless a seam between this run's tree and the hole fills it, which that seam's module does when it reads
 /// a type that fulfills the hole. The run needs the fill and, to reach it, every type between its tree and the hole, since
-/// a run builds a type's tree only through the declarations it read.
+/// a run builds a type's tree only through the declarations it read. Where the hole is one of a type that a seam between
+/// fills another library's hole with, those include the types from that seam's call down to the hole it fills.
 ///
 /// A root's tree that needs a type nothing read declares does not build, so reading for it can only fix the build or report
 /// what a complete list reports. A seam's tree takes such a type as a builder, which is a hole and builds; reading for it does
@@ -167,6 +168,25 @@ struct ModulesBeneathSelection {
 		let types: [TypeDescription]
 	}
 
+	/// A step of a route from the type whose dependency on a seam makes the call that fills a hole to the type that fills it. The
+	/// types between the call and the hole aren't on the route itself.
+	private struct FillStep: Hashable {
+		let callerKey: Visit.Key
+		let fillKey: Visit.Key
+	}
+
+	/// How a hole is reached from the trees this run generates.
+	private struct Routes {
+		/// The visits on every route from one of those trees on which no seam fills the hole.
+		let keysFromThisRunsTrees: Set<Visit.Key>
+		/// The fill of each seam that fills the hole on a route.
+		let fillsOfSeamsBetween: [(visit: Visit, callerKey: Visit.Key)]
+		/// The visits after each visit on a route to the hole, whether or not a seam fills it there.
+		let calleesOfKeys: [Visit.Key: [Visit.Key]]
+		/// The visits whose seam's module fills the hole.
+		let keysFilledBySeam: Set<Visit.Key>
+	}
+
 	private struct Visit {
 		let declaration: Declaration
 		let walk: Walk
@@ -293,6 +313,8 @@ struct ModulesBeneathSelection {
 		var visitedKeys = Set<Visit.Key>()
 		var callersOfVisits = [Visit.Key: Set<Visit.Key>]()
 		var holes = [Hole]()
+		/// The holes, by their index in `holes`, that each seam between this run's trees and a hole fills.
+		var holesFilledByStep = [FillStep: Set<Int>]()
 		/// Of `startingVisits`, how many the walk has started from.
 		var startingVisitCount = 0
 		/// Of `declarationsRead`, how many the walk has checked against `typesQualifyingFoundTypes`.
@@ -329,12 +351,16 @@ struct ModulesBeneathSelection {
 		walkState.startingVisitCount = startingVisits.count
 		var reachesTypeNothingReadDeclares = false
 		var fileIndicesToRead = Set<Int>()
+		var stepsToHolesThisRunFills = [FillStep]()
 		let dependenciesFoundUndeclared = walkState.dependenciesFoundUndeclared
 		walkState.dependenciesFoundUndeclared = []
 		for (visit, types) in dependenciesFoundUndeclared {
 			visitDependency(ofTypes: types, of: visit, walkingFrom: visit.walkOfDependencies, walkState: &walkState, reachesTypeNothingReadDeclares: &reachesTypeNothingReadDeclares, fileIndicesToRead: &fileIndicesToRead)
 		}
+		var foundFillStep = false
 		repeat {
+			foundFillStep = false
+			stepsToHolesThisRunFills = []
 			while let visit = walkState.visitsToMake.popLast() {
 				guard walkState.visitedKeys.insert(visit.key).inserted else { continue }
 				let instantiable = visit.declaration.instantiable
@@ -368,7 +394,7 @@ struct ModulesBeneathSelection {
 					}
 				}
 			}
-			for hole in walkState.holes {
+			for (holeIndex, hole) in walkState.holes.enumerated() {
 				guard otherModules.declare(anyOf: hole.types) || hole.types.contains(where: { declarationIndicesByType[$0] != nil }) else {
 					// Nothing fills the hole on any route, and a tree of this run leads to each visit, so the hole is open there.
 					// Walking back from each such hole costs the holes times the visits above them.
@@ -379,11 +405,15 @@ struct ModulesBeneathSelection {
 				let routes = routes(to: hole, callersOfVisits: walkState.callersOfVisits)
 				for fill in routes.fillsOfSeamsBetween {
 					walkState.callersOfVisits[fill.visit.key, default: []].insert(fill.callerKey)
+					if walkState.holesFilledByStep[FillStep(callerKey: fill.callerKey, fillKey: fill.visit.key), default: []].insert(holeIndex).inserted {
+						foundFillStep = true
+					}
 					walkState.visitsToMake.append(fill.visit)
 				}
 				guard !routes.keysFromThisRunsTrees.isEmpty else { continue }
 				if let fill = declaration(amongTypes: hole.types, recordingMoreQualifiedTypesIn: &walkState.typesQualifyingFoundTypes) {
 					walkState.visitsToMake.append(Visit(declaration: fill, walk: .tree))
+					stepsToHolesThisRunFills += fillSteps(among: routes.keysFromThisRunsTrees, on: routes, walkState: walkState)
 					for key in routes.keysFromThisRunsTrees where declarationIndicesByType[key.concreteType] == nil {
 						reachesTypeNothingReadDeclares = true
 						fileIndicesToRead.formUnion(fileIndicesDeclaringType[key.concreteType] ?? [])
@@ -394,7 +424,12 @@ struct ModulesBeneathSelection {
 				}
 			}
 			walkState.visitsToMake.removeAll { walkState.visitedKeys.contains($0.key) }
-		} while !walkState.visitsToMake.isEmpty
+			// A step found can lead to a hole judged before it, so the last round is one that finds nothing new.
+		} while !walkState.visitsToMake.isEmpty || foundFillStep
+		for key in keysOnRoutesToHoles(filledAt: stepsToHolesThisRunFills, walkState: walkState) where declarationIndicesByType[key.concreteType] == nil {
+			reachesTypeNothingReadDeclares = true
+			fileIndicesToRead.formUnion(fileIndicesDeclaringType[key.concreteType] ?? [])
+		}
 		return (reachesTypeNothingReadDeclares: reachesTypeNothingReadDeclares, fileIndicesToRead: fileIndicesToRead)
 	}
 
@@ -417,12 +452,69 @@ struct ModulesBeneathSelection {
 		}
 	}
 
-	/// How `hole` is reached, walking back from its owner through the callers of each visit: the visits on every route from
-	/// a tree this run generates on which no seam fills it, and the fill of each seam that fills it on a route.
+	/// The steps from a visit among `keys` to the type that a seam it calls fills a hole with, on `routes`.
+	private func fillSteps(among keys: Set<Visit.Key>, on routes: Routes, walkState: WalkState) -> [FillStep] {
+		keys.flatMap { key in
+			routes.calleesOfKeys[key, default: []].map { FillStep(callerKey: key, fillKey: $0) }
+		}.filter { walkState.holesFilledByStep[$0] != nil }
+	}
+
+	/// The visits between the call that makes each of `steps` and the holes the step fills. Where a seam's fill has a hole of
+	/// its own, a run fills that one only if it reads every type down to it: those above the seam's call, those between the
+	/// call and the hole that the seam fills, and those of the fill. A hole that a fill's own tree reaches can itself be
+	/// filled that way, so each step found is followed in turn.
+	///
+	/// Each step is followed once, and each hole's routes are found once and each of their visits taken once, however many
+	/// seams fill the hole, so it costs no more than judging those holes once does.
+	private func keysOnRoutesToHoles(filledAt steps: [FillStep], walkState: WalkState) -> Set<Visit.Key> {
+		var keysBetween = Set<Visit.Key>()
+		var stepsFollowed = Set<FillStep>()
+		var stepsToFollow = steps
+		var filledHolesByIndex = [Int: (routes: Routes, keysReached: Set<Visit.Key>)]()
+		while let step = stepsToFollow.popLast() {
+			guard stepsFollowed.insert(step).inserted else { continue }
+			for holeIndex in walkState.holesFilledByStep[step, default: []] {
+				let routes: Routes
+				var keysReached: Set<Visit.Key>
+				if let filledHole = filledHolesByIndex.removeValue(forKey: holeIndex) {
+					(routes, keysReached) = filledHole
+				} else {
+					routes = self.routes(to: walkState.holes[holeIndex], callersOfVisits: walkState.callersOfVisits)
+					keysReached = []
+				}
+				let keysFound = Self.keys(from: routes.calleesOfKeys[step.callerKey, default: []], on: routes.calleesOfKeys, except: routes.keysFilledBySeam, addingTo: &keysReached)
+				GenerationWork.record(keysFound.count, by: .walkingToPlacesThatSeamsFill)
+				keysBetween.formUnion(keysFound)
+				stepsToFollow += fillSteps(among: keysFound.union([step.callerKey]), on: routes, walkState: walkState)
+				filledHolesByIndex[holeIndex] = (routes: routes, keysReached: keysReached)
+			}
+		}
+		return keysBetween
+	}
+
+	/// `keys` and every visit after them that `keysReached` lacks, without those of `keysLeftOut` and what only they lead to,
+	/// which it adds to `keysReached`.
+	private static func keys(
+		from keys: [Visit.Key],
+		on calleesOfKeys: [Visit.Key: [Visit.Key]],
+		except keysLeftOut: Set<Visit.Key>,
+		addingTo keysReached: inout Set<Visit.Key>,
+	) -> Set<Visit.Key> {
+		var keysFound = Set<Visit.Key>()
+		var keysToWalk = keys
+		while let key = keysToWalk.popLast() {
+			guard !keysLeftOut.contains(key), keysReached.insert(key).inserted else { continue }
+			keysFound.insert(key)
+			keysToWalk += calleesOfKeys[key, default: []]
+		}
+		return keysFound
+	}
+
+	/// How `hole` is reached, walking back from its owner through the callers of each visit.
 	private func routes(
 		to hole: Hole,
 		callersOfVisits: [Visit.Key: Set<Visit.Key>],
-	) -> (keysFromThisRunsTrees: Set<Visit.Key>, fillsOfSeamsBetween: [(visit: Visit, callerKey: Visit.Key)]) {
+	) -> Routes {
 		var fillsOfSeamsBetween = [(visit: Visit, callerKey: Visit.Key)]()
 		var keysWalked = Set<Visit.Key>()
 		var keysFilledBySeam = Set<Visit.Key>()
@@ -446,14 +538,10 @@ struct ModulesBeneathSelection {
 			}
 		}
 		// Forward again from this run's trees, since a route walked back can end at a seam that fills the hole.
-		var keysFromThisRunsTrees = Set<Visit.Key>()
-		keysToWalk = keysInThisRunsTrees
-		while let key = keysToWalk.popLast() {
-			guard keysFromThisRunsTrees.insert(key).inserted else { continue }
-			keysToWalk += calleesOfKeys[key, default: []].filter { !keysFilledBySeam.contains($0) }
-		}
+		var keysReached = Set<Visit.Key>()
+		let keysFromThisRunsTrees = Self.keys(from: keysInThisRunsTrees, on: calleesOfKeys, except: keysFilledBySeam, addingTo: &keysReached)
 		GenerationWork.record(keysWalked.count, by: .walkingBackFromPlacesBeneath)
-		return (keysFromThisRunsTrees: keysFromThisRunsTrees, fillsOfSeamsBetween: fillsOfSeamsBetween)
+		return Routes(keysFromThisRunsTrees: keysFromThisRunsTrees, fillsOfSeamsBetween: fillsOfSeamsBetween, calleesOfKeys: calleesOfKeys, keysFilledBySeam: keysFilledBySeam)
 	}
 
 	/// The declaration read of the first of `types` that one declares, recording each type before it in
