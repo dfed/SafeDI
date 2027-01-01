@@ -1091,13 +1091,21 @@ public actor DependencyTreeGenerator {
 			try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(root.ownSeamRoot != nil) {
 				try rootCode.declareFunctionsForActorsOnce()
 			}
-			let code = if let seamRoot = root.ownSeamRoot {
+			let hiddenTypeNames = TypeNamesHiddenInExtension(
+				in: scope.instantiable.concreteInstantiable,
+				functionNamed: "init",
+				building: bodiesReached.lazy.map(\.scope.instantiable),
+				fulfilledBy: bodies.instantiables,
+				declaredTypeNames: declaredTypeNames,
+			)
+			let linesBeforeBody = hiddenTypeNames.linesInBody.map { "\($0)\n" }.joined()
+			let extensionCode = if let seamRoot = root.ownSeamRoot {
 				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
 					try ScopeGenerator.seamRootCode(
 						of: scope.instantiable,
 						seamRoot: seamRoot,
-						narrowestTierBody: rootCode.body(),
+						narrowestTierBody: linesBeforeBody + rootCode.body(),
 						// Only a parameter held in a wrapper asks what the code reads.
 						labelsReadOfParameters: seamRoot.signature.parameters.contains(where: \.isDeferred) ? rootCode.labelsReadOfForwarded() : [],
 						// What the library hands its caller is spelled as any type of its tree declares it.
@@ -1106,8 +1114,9 @@ public actor DependencyTreeGenerator {
 					)
 				}
 			} else {
-				try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: rootCode.body()) ?? ""
+				try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: linesBeforeBody + rootCode.body()) ?? ""
 			}
+			let code = hiddenTypeNames.linesAtFileScope + extensionCode
 			var written = written(as: code, fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(reading: &typesOfValues)) { $0.formUnion($1.fulfillers) })
 			// In the order the root's calls reach them, which follows the order properties are declared in.
 			written.functionsDeclaredOncePerModule = rootCode.namesOfFunctionsDeclaredOncePerModule.compactMap { functionsDeclaredOnce[$0] }

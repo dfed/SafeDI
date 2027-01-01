@@ -255,12 +255,22 @@ public enum ReservedName: Hashable, Sendable {
 	///
 	/// A project raises SafeDI in all its modules at once, so these names can be removed again.
 	static func seamTypeAliasName(ofSeamType seamType: TypeDescription, inModuleNamed moduleName: String) -> String {
-		let names = [moduleName] + seamType.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)
-		let spelledNames = names.map { name in
+		"\(builderFunctionNamePrefix)\(joined(namesOf: seamType, after: [moduleName]))".spelledAsIdentifier
+	}
+
+	/// The name of the file’s own type alias of the type that `name` names at file scope, which the function `functionName` generated
+	/// into an extension of `extendedType` reads where the extended type has a nested type of the name (`TypeNamesHiddenInExtension`).
+	/// It ends in an underscore, as no name of a seam’s type alias does.
+	static func typeAliasName(ofFileScopeTypeNamed name: String, in extendedType: TypeDescription, functionNamed functionName: String) -> String {
+		"\(builderFunctionNamePrefix)\(joined(namesOf: .nested(name: name, parentType: extendedType, generics: []), after: [functionName]))_"
+	}
+
+	/// `names` and the names of `type` from the outermost, as one part of an identifier, apart for any two that differ.
+	private static func joined(namesOf type: TypeDescription, after names: [String]) -> String {
+		(names + type.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)).map { name in
 			let spelledName = name.split(separator: "_", omittingEmptySubsequences: false).map(String.init).joined(separator: "_0")
 			return spelledName.hasPrefix("0") ? "_1\(spelledName.dropFirst())" : spelledName
-		}
-		return "\(builderFunctionNamePrefix)\(spelledNames.joined(separator: "_"))".spelledAsIdentifier
+		}.joined(separator: "_")
 	}
 
 	/// The name of the module that declares the type alias `seamTypeAliasName(ofSeamType:inModuleNamed:)` of `seam`: `nil` where

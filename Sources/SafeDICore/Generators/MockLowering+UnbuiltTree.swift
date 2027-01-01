@@ -216,7 +216,8 @@ extension ScopeGenerator {
 		let passedUpBuilderLabels = Set(signature.passedUpBuilders.map(\.label))
 		let builderNamesApart = signature.passedUpBuilders.map { (label: $0.label, internalName: $0.internalName) }
 			+ signature.seamMockBuilders.filter { !passedUpBuilderLabels.contains($0.label) }.map { (label: $0.label, internalName: $0.internalName) }
-		var bindingLines = builderNamesApart
+		var bindingLines = layout.hiddenTypeNames.linesInBody
+		bindingLines += builderNamesApart
 			.filter { $0.internalName != $0.label }
 			.enumerated()
 			.sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }
@@ -258,11 +259,11 @@ extension ScopeGenerator {
 		}).union(signature.instancesReadThroughWrapperParameters))
 		if let publicMockRoot {
 			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
-			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
+			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, linesBeforeExtension: layout.hiddenTypeNames.linesAtFileScope, context: context)
 			return MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse, fulfillersOfWorld: fulfillersOfWorld)
 		}
 		return MockLowering.Result(
-			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
+			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, linesBeforeExtension: layout.hiddenTypeNames.linesAtFileScope, context: context),
 			configurations: layout.surface.configurations,
 			calledHomeRows: layout.calledHomeRows,
 			moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse,

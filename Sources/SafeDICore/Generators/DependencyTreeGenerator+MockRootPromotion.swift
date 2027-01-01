@@ -805,7 +805,17 @@ extension DependencyTreeGenerator {
 		var moduleNamesByTypeName = [String: Set<String?>]()
 		var namesOfEmittingModule = Set<String>()
 		var concreteNamesOfEmittingModule = Set<String>()
+		var namesOfNestedTypesByEnclosingType = [TypeDescription: Set<String>]()
+		func record(_ type: TypeDescription) {
+			if case let .nested(name, parentType, _) = type {
+				namesOfNestedTypesByEnclosingType[parentType.strippingGenerics, default: []].insert(name)
+			}
+		}
+		for declaration in plainTypeDeclarations where declaration.isVisibleOutsideItsFile {
+			record(declaration.typeDescription)
+		}
 		for instantiable in instantiables {
+			record(instantiable.concreteInstantiable)
 			let isOfEmittingModule = emittingModuleName != nil && instantiable.moduleName == emittingModuleName
 			if isOfEmittingModule, let name = instantiable.concreteInstantiable.outermostTypeName {
 				concreteNamesOfEmittingModule.insert(name)
@@ -848,6 +858,7 @@ extension DependencyTreeGenerator {
 			moduleNamesByTypeName: moduleNamesByTypeName,
 			importKindsByTypeName: importKindsByTypeName,
 			isConcreteByNameOfEmittingModule: namesOfEmittingModule.reduce(into: [:]) { $0[$1] = concreteNamesOfEmittingModule.contains($1) },
+			namesOfNestedTypesByEnclosingType: namesOfNestedTypesByEnclosingType,
 			dependencyModuleNames: dependencyModuleNames,
 			imports: imports,
 		)

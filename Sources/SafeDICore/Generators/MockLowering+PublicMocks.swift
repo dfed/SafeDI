@@ -80,6 +80,7 @@ extension ScopeGenerator {
 	/// and `__safeDI_mock` pair of each tier, which takes `signature`'s parameters, the overrides last, the narrowest tier's
 	/// binding each node and returning the type built from them, and the guard enum. `plan` is the plan the promoted nodes'
 	/// parameters and the calls' builders are named from: the walk's, or, for a root that builds no tree, its world's.
+	/// `linesBeforeExtension` stand at file scope before the extension (`TypeNamesHiddenInExtension.linesAtFileScope`).
 	static func publicMock(
 		of instantiable: Instantiable,
 		plan: PublicMockPlan,
@@ -90,6 +91,7 @@ extension ScopeGenerator {
 		rootRenames: [String: [TypeDescription: String]],
 		unavailableProperties: Set<Property>,
 		instancesReadByValue: Set<Property>,
+		linesBeforeExtension: String,
 		context: MockContext,
 	) -> MockLowering.Result {
 		let indent = Self.standardIndent
@@ -106,7 +108,7 @@ extension ScopeGenerator {
 			},
 			uniquingKeysWith: { first, _ in first },
 		)
-		var lines = ["extension \(typeName) {"]
+		var lines = ["\(linesBeforeExtension)extension \(typeName) {"]
 		if !plan.providerDeclarations.isEmpty {
 			// The providers of the type's own optional-typed defaults, which the parameters default to.
 			if let marker = publicMockContext.unreadTypeComment?.markerLine(namedBy: plan.parameters.filter { $0.defaultKind == .provider }.map(\.type), indent: indent) {

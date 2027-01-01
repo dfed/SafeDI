@@ -26,6 +26,8 @@ struct DeclaredTypeNames: Sendable {
 	///   - importKindsByTypeName: The words that each module’s declarations of a type that isn’t `@Instantiable`, of each
 	///     name, are imported by themselves with (`PlainTypeDeclaration.importKind`).
 	///   - isConcreteByNameOfEmittingModule: See the property.
+	///   - namesOfNestedTypesByEnclosingType: The names of the types that code outside their files can name in each type, without its
+	///     generic arguments.
 	///   - dependencyModuleNames: The modules that the named module depends on, or some of them and through these the rest, as
 	///     far as SafeDITool is told.
 	///   - imports: The imports of the named module, as far as SafeDITool is told, or `nil` where
@@ -34,12 +36,14 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName: [String: Set<String?>] = [:],
 		importKindsByTypeName: [String: [String?: Set<String>]] = [:],
 		isConcreteByNameOfEmittingModule: [String: Bool] = [:],
+		namesOfNestedTypesByEnclosingType: [TypeDescription: Set<String>] = [:],
 		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
 		imports: (@Sendable (_ moduleName: String) -> [ModuleImport])? = nil,
 	) {
 		self.moduleNamesByTypeName = moduleNamesByTypeName
 		self.importKindsByTypeName = importKindsByTypeName
 		self.isConcreteByNameOfEmittingModule = isConcreteByNameOfEmittingModule
+		self.namesOfNestedTypesByEnclosingType = namesOfNestedTypesByEnclosingType
 		self.dependencyModuleNames = dependencyModuleNames
 		self.imports = imports
 	}
@@ -56,6 +60,11 @@ struct DeclaredTypeNames: Sendable {
 	/// Whether any module declares a type named `name`.
 	func contains(_ name: String) -> Bool {
 		moduleNamesByTypeName[name] != nil
+	}
+
+	/// The names of the types nested in `type` that a type at file scope has too, in no order.
+	func namesAtFileScope(ofTypesNestedIn type: TypeDescription) -> Set<String> {
+		namesOfNestedTypesByEnclosingType[type.strippingGenerics, default: []].filter(contains)
 	}
 
 	/// Whether a module other than the one named `moduleName` declares a type named `name`. A declaration of an unknown
@@ -75,6 +84,9 @@ struct DeclaredTypeNames: Sendable {
 	/// a class, a struct, an actor or an enum, which `any` can’t be written before. It doesn’t know so of a protocol or of a
 	/// typealias.
 	let isConcreteByNameOfEmittingModule: [String: Bool]
+
+	/// See `init`.
+	private let namesOfNestedTypesByEnclosingType: [TypeDescription: Set<String>]
 
 	/// What the modules asked about depend on, each found once (`moduleNamesPossiblyDeclaring(_:writtenInModuleNamed:reading:)`),
 	/// and what they import (`moduleMayMean(_:declaredInOneOfModulesNamed:writtenInModuleNamed:reading:)`).

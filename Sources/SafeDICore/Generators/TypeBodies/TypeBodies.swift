@@ -447,7 +447,7 @@ struct TypeBodies: Sendable {
 
 	/// Each declaration the module sees, by each type it fulfills.
 	let instantiables: [TypeDescription: Instantiable]
-	private let declaredTypeNames: DeclaredTypeNames
+	let declaredTypeNames: DeclaredTypeNames
 	private let makeMentionedDeclarations: @Sendable () -> TypeAccessProof.MentionedDeclarations
 	/// The body of each root of the declarations, in their order.
 	private(set) var roots = [Int]()

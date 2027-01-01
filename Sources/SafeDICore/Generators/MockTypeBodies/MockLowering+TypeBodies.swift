@@ -57,6 +57,13 @@ extension MockLowering {
 				bindings: bindings,
 				calledHomeRows: types.calledHomes(of: reads),
 				moduleEnteredPlacesUse: moduleEnteredPlacesUse,
+				hiddenTypeNames: TypeNamesHiddenInExtension(
+					in: instantiable.concreteInstantiable,
+					functionNamed: "mock",
+					building: reads.functions.lazy.map { module.bodies[$0.body].scope.instantiable },
+					fulfilledBy: module.instantiables,
+					declaredTypeNames: module.declaredTypeNames,
+				),
 			),
 			types.fulfillers(of: reads),
 		)
