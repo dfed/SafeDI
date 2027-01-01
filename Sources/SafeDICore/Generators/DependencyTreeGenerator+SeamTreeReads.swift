@@ -33,15 +33,17 @@ extension DependencyTreeGenerator {
 		var receivers: [SeamReceiver]
 		/// The names the tree's declarations declare `@escaping` (`ScopeGenerator.typesDeclaredEscaping`).
 		var typesDeclaredEscaping: Set<TypeDescription>
-		/// The labels whose value a loop in the tree can hand the seam anew (`TypeFactsGraph.labelsDeclaredAnew(in:)`).
+		/// The labels whose value a loop in the tree can hand the seam anew (`TypeFactsGraph.labelsDeclaredAnew(in:ofLoopOf:)`).
 		var labelsDeclaredAnew: Set<String>
 		/// The name of every builder function the tree declares, with and without the functions that build its hole sites'
 		/// wrappers.
 		private var builderFunctionNames: (includingHoleSites: Set<String>, excludingHoleSites: Set<String>)
 
 		/// What the tree of `view` holds at its root.
-		/// - Parameter readsFromAbove: What each node of the view's world receives from above it, one fold for every tree.
-		init(view: SeamFactsView, readsFromAbove: ReadsOfSubtrees, instantiables: [TypeDescription: Instantiable]) {
+		/// - Parameters:
+		///   - readsFromAbove: What each node of the view's world receives from above it, one fold for every tree.
+		///   - seamsBuiltTogether: The seams that call one another with this one, itself included, or none where nothing builds it again.
+		init(view: SeamFactsView, readsFromAbove: ReadsOfSubtrees, instantiables: [TypeDescription: Instantiable], seamsBuiltTogether: Set<TypeDescription>) {
 			let world = view.world
 			let root = Int(view.seam)
 			func propertiesOfRoot(in rows: BitRows) -> Set<Property> {
@@ -51,7 +53,7 @@ extension DependencyTreeGenerator {
 			requiredAliasFulfillingProperties = propertiesOfRoot(in: world.receives.requiredAliasFulfilling)
 			typesDeclaredEscaping = Set(world.typesDeclaredEscaping(in: view.tree).map { world.typeTable[Int($0)] })
 			receivers = FactsReceiversWalk(view: view, readsFromAbove: readsFromAbove, instantiables: instantiables).receivers
-			labelsDeclaredAnew = world.labelsDeclaredAnew(in: view.tree)
+			labelsDeclaredAnew = world.labelsDeclaredAnew(in: view.tree, ofLoopOf: seamsBuiltTogether)
 			builderFunctionNames = world.builderFunctionNames(of: view.tree)
 		}
 
@@ -797,14 +799,20 @@ extension TypeFactsGraph {
 
 	/// The labels that some type of `tree` declares a value for, and those that a seam which the tree calls binds itself for its
 	/// places, or may hand on anew in a loop of its own: a type beneath, which builds the tree's seam again, hands it that value
-	/// in place of the one the seam's caller handed it. A call of the seam itself tells nothing new, and the places of a seam that no
-	/// loop builds again lead to no second call. Each type's dependencies are looked at once, and the values that the places of
-	/// each seam on a loop take.
-	fileprivate func labelsDeclaredAnew(in tree: TypeFactsTree) -> Set<String> {
+	/// in place of the one the seam's caller handed it. Each type's dependencies are looked at once, and the values that the
+	/// places of each seam on a loop take.
+	///
+	/// The tree holds a seam it calls as one node, so a loop that leads through another seam of `loopSeams` doesn't show in it.
+	/// What those declare is found in their own trees and joined once all are settled
+	/// (`DependencyTreeGenerator.SettledSeamComponent.markingParametersSameInLaterRounds`), so a call of one of them tells nothing
+	/// here. The places of any other seam count wherever `loopSeams` names one, since what fills them can build it again. Elsewhere
+	/// the places of a seam that no loop builds again lead to no second call.
+	fileprivate func labelsDeclaredAnew(in tree: TypeFactsTree, ofLoopOf loopSeams: Set<TypeDescription>) -> Set<String> {
 		var labels = Set<String>()
 		var typesRead = Set<TypeDescription>()
 		var seamsReadOnLoop = Set<TypeDescription>()
 		let seamType = graph.nodes[Int(declaration(of: tree.rootVariant))].scope.instantiable.concreteInstantiable
+		let isBuiltAgain = !loopSeams.isEmpty
 		var steps = 0
 		for declaration in tree.declarations {
 			let scope = graph.nodes[Int(declaration)].scope
@@ -819,14 +827,14 @@ extension TypeFactsGraph {
 						continue
 					}
 				}
-				if let seamCall = scope.seamCall, type != seamType {
+				if let seamCall = scope.seamCall, type != seamType, !loopSeams.contains(type) {
 					steps += seamCall.parameters.count
-					labels.formUnion(seamCall.parameters.lazy.filter { $0.isDeferred && !$0.isSameInLaterRounds }.map(\.property.label))
+					labels.formUnion(seamCall.parameters.lazy.filter { !$0.isSameInLaterRounds }.map(\.property.label))
 				}
 			}
 			guard let seamCall = scope.seamCall,
 			      type != seamType,
-			      graph.holdsReenteredFill || cycleFacts.map({ $0.cycleGroups[Int(declaration)] >= 0 }) == true,
+			      isBuiltAgain || graph.holdsReenteredFill || cycleFacts.map({ $0.cycleGroups[Int(declaration)] >= 0 }) == true,
 			      seamsReadOnLoop.insert(type).inserted
 			else { continue }
 			for hole in seamCall.holes {

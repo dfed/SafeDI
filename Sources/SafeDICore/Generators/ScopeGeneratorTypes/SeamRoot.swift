@@ -57,6 +57,9 @@ struct SeamRoot: Sendable {
 	/// The module's bodies are then made from these seam roots, and its signatures aren't settled a second time
 	/// (`DependencyTreeGenerator.bodiesOfLibraries(ofModule:declaring:seeing:calling:)`).
 	var isSettledLeavingNoPlaceNil = false
+	/// The labels that the seam's own tree declares a value for (`TypeFactsGraph.labelsDeclaredAnew(in:ofLoopOf:)`), until the seams
+	/// that call one another are settled and their signatures tell it. Empty for a seam of another module.
+	var labelsDeclaredAnew = Set<String>()
 
 	/// A builder of an initializer that is kept beside the one that takes them all.
 	struct BuilderBesideFulfillersLevels: Sendable {

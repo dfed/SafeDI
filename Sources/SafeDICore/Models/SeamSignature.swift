@@ -227,11 +227,11 @@ public struct SeamSignature: Sendable {
 		/// own initializer's other arguments: widening that initializer makes it more visible only up to that access, so a
 		/// remedy offers it only for a level no wider. `public` for a pass-through.
 		public let otherInitializerArgumentsAccess: AccessLevel
-		/// Whether every later round of a loop in the seam's tree that builds the seam again hands it the value that the caller
-		/// handed the first: no type of the tree declares the parameter's label anew (`TypeFactsGraph.labelsDeclaredAnew(in:)`).
-		/// Known for a deferred parameter alone, and `false` wherever it isn't known. Neither the call shape nor the guard covers
-		/// it, since a call passes the same arguments either way.
-		public let isSameInLaterRounds: Bool
+		/// Whether every later round of a loop that builds the seam again within its module hands it the value that the caller
+		/// handed the first: no type in the tree of the seam, or of a seam it calls that calls it again, declares the parameter's
+		/// label anew (`TypeFactsGraph.labelsDeclaredAnew(in:ofLoopOf:)`). `false` wherever it isn't known. Neither the call shape
+		/// nor the guard covers it, since a call passes the same arguments either way.
+		public fileprivate(set) var isSameInLaterRounds: Bool
 	}
 
 	/// A build site in the seam's tree of an `@Instantiated` property whose type no production `@Instantiable`
@@ -2091,6 +2091,14 @@ public struct SeamSignature: Sendable {
 		guardTypeName = Self.guardTypeName(of: seamType, callShape: callShapeOfAllButHoles)
 	}
 
+	/// Tells of each parameter whether every later round hands the seam the same value (`Parameter.isSameInLaterRounds`), from the
+	/// labels that some type on the seam's loops declares anew.
+	mutating func markParametersSameInLaterRounds(whereLabelsDeclaredAnewAre labelsDeclaredAnew: Set<String>) {
+		for index in parameters.indices {
+			parameters[index].isSameInLaterRounds = !labelsDeclaredAnew.contains(parameters[index].property.label)
+		}
+	}
+
 	/// The route from a root enum nested by type to a call's case: the cases on it hold the scope values its fills take, whose
 	/// names the seam's own generation settles. No caller reads a route, so it is no field of a signature.
 	struct CallRoute {
@@ -2105,7 +2113,7 @@ public struct SeamSignature: Sendable {
 	public let seamType: TypeDescription
 	/// The parameters of the narrowest tier, which takes every one: the seam's own `@Received` and `@Forwarded`
 	/// properties in declaration order, then the pass-throughs in label order.
-	public let parameters: [Parameter]
+	public private(set) var parameters: [Parameter]
 	/// Every place the seam's generated initializer's builders reach: the seam's own and each inner seam's it passes up, one
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.

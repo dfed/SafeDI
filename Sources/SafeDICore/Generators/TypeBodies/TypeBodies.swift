@@ -1476,7 +1476,7 @@ struct TypeBodies: Sendable {
 		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
 		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:isHandedOnInEveryRound:)`).
 		let areReachedAgain = handsLazyWrappers ? Self.levelsReachedAgain(of: arrows, in: components) : levels.map { _ in false }
-		let labelsSameInLaterRounds = Set((libraryCall?.parameters ?? []).lazy.filter(\.isSameInLaterRounds).map(\.property.label))
+		let labelsSameInLaterRounds = Set((libraryCall?.parameters ?? []).lazy.filter { $0.isDeferred && $0.isSameInLaterRounds }.map(\.property.label))
 		let labelsSeeminglyHandedOn = takesValuesFromOutsideLoops && areReachedAgain.contains(true)
 			? Self.labelsHandedOnInEveryRound(among: levels.flatMap { places.enumsByKey[$0.key]?.cases ?? [] }, handedTo: libraryCall)
 			: []

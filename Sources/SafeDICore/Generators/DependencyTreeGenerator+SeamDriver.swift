@@ -1634,6 +1634,29 @@ extension DependencyTreeGenerator {
 		let leavesPlaceNil: Bool
 		/// Whether the last pass changed a seam's signature.
 		let changedInitializers: Bool
+
+		/// This component with the parameters marked that every later round hands the same value
+		/// (`SeamSignature.Parameter.isSameInLaterRounds`). A later round of any of the component's seams can lead through the tree of
+		/// every other, each of which holds the seams it calls as single nodes, so what one of them declares anew counts for all.
+		/// Nothing that a pass reads depends on it, so it is told once the passes are done.
+		var markingParametersSameInLaterRounds: SettledSeamComponent {
+			let labelsDeclaredAnew = seamRoots.reduce(into: Set<String>()) { $0.formUnion($1.1?.labelsDeclaredAnew ?? []) }
+			GenerationWork.record(seamRoots.reduce(0) { $0 + ($1.1.map { $0.labelsDeclaredAnew.count + $0.signature.parameters.count } ?? 0) }, by: .findingLabelsDeclaredAnew)
+			return SettledSeamComponent(
+				seamRoots: seamRoots.map { seamType, seamRoot in
+					guard let seamRoot, !seamRoot.signature.parameters.isEmpty else { return (seamType, seamRoot) }
+					var signature = seamRoot.signature
+					signature.markParametersSameInLaterRounds(whereLabelsDeclaredAnewAre: labelsDeclaredAnew)
+					return (seamType, seamRoot.with(signature: signature))
+				},
+				errors: errors,
+				failedSeams: failedSeams,
+				placesLeftNil: placesLeftNil,
+				placesFoundNil: placesFoundNil,
+				leavesPlaceNil: leavesPlaceNil,
+				changedInitializers: changedInitializers,
+			)
+		}
 	}
 
 	/// What one task of a level settled, in its components' order.
@@ -1681,11 +1704,12 @@ extension DependencyTreeGenerator {
 	/// Settles `inputs`, components of one level of `seamSignatures`, from the roots and enums of the seams each reaches.
 	private static func settle(_ inputs: [SeamComponentInput], context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> [SettledSeamComponent] {
 		try groups(of: inputs, context: context).flatMap { group in
-			if isLoop(group[0], context: context) {
+			let settled = if isLoop(group[0], context: context) {
 				[try settleLoop(group[0], context: context, baseFrozenScopeMap: baseFrozenScopeMap)]
 			} else {
 				try settle(together: group, context: context, baseFrozenScopeMap: baseFrozenScopeMap)
 			}
+			return settled.map(\.markingParametersSameInLaterRounds)
 		}
 	}
 
@@ -1984,6 +2008,7 @@ extension DependencyTreeGenerator {
 					baseFrozenScopeMap: baseFrozenScopeMap,
 					recordFacts: &passRecordFacts,
 					callsMade: &callsMade,
+					seamsOfLoop: isLoop ? components[0].plan.component : [],
 				)
 				for reading in readings {
 					let index = reading.component
@@ -2131,7 +2156,7 @@ extension DependencyTreeGenerator {
 	/// Reads the signature of each of `seams`, which one pass reads from the signatures `knownSeamRoots` holds, in the order
 	/// given: each step for every seam before the next step. With them, the places that the seams' trees leave `nil` because
 	/// filling them is an error, beside those of `placesLeftNil`, and whether they leave places `nil` whose fills lead to required
-	/// ones.
+	/// ones. `seamsOfLoop` names the component where its seams call one another, or its one seam itself.
 	private static func seamReadings(
 		of seams: [(component: Int, seam: Instantiable)],
 		reaching reachableTypeDescriptions: Set<TypeDescription>,
@@ -2143,6 +2168,7 @@ extension DependencyTreeGenerator {
 		baseFrozenScopeMap: FrozenScopeMap,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 		callsMade: inout SeamCallsMade,
+		seamsOfLoop: Set<TypeDescription>,
 	) -> (readings: [SeamReading], placesLeftNil: [PlaceOfCallLeftNil], leavesPlacesThatLeadToRequiredOnesNil: Bool) {
 		recordFacts.removeAll()
 		let instantiables = context.instantiables
@@ -2208,7 +2234,7 @@ extension DependencyTreeGenerator {
 			for (tree, index) in undecided.enumerated() {
 				let view = SeamFactsView(world: world, tree: world.tree(ofRoot: tree))
 				readings[index].world = view
-				readings[index].reads = SeamTreeReads(view: view, readsFromAbove: readsFromAbove, instantiables: instantiables)
+				readings[index].reads = SeamTreeReads(view: view, readsFromAbove: readsFromAbove, instantiables: instantiables, seamsBuiltTogether: seamsOfLoop)
 				if let observer = SeamDrawnFillsObservation.observer {
 					observer(readings[index].seam.concreteInstantiable.asSource, SeamDrawnFillsObservation.drawnFillKeys(of: view))
 				}
@@ -3390,7 +3416,7 @@ extension DependencyTreeGenerator {
 					internalName = "\(internalName)_".spelledAsJoinedIdentifier
 				}
 			}
-			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess, isSameInLaterRounds: parameter.isDeferred && !reads.labelsDeclaredAnew.contains(parameter.property.label))
+			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess)
 		}
 		return SeamParameters(parameters: parameters, noTierParameters: noTierParameters, builderFunctionNames: builderFunctionNames)
 	}
@@ -3531,6 +3557,7 @@ extension DependencyTreeGenerator {
 			} ? nil : builders
 		}
 		seamRoot.placesLeftNil = placesLeftNil
+		seamRoot.labelsDeclaredAnew = reads.labelsDeclaredAnew
 		return seamRoot
 	}
 
