@@ -50,7 +50,7 @@ struct InstantiableCodingTests {
 			"access", "conformanceListNamesOtherTypes", "conformanceListNamesSendable", "customMockName", "declarationLocation", "declarationType", "dependencies",
 			"dependencyLabelsInUnselectedClauses", "dependencyLabelsInsideConditionalBlocks", "enclosingTypeAccess",
 			"generateMock", "generatedInitializerAttributes", "generatesDependencyTree", "initializer", "instantiableTypes",
-			"isInsideCompilerDecidedBlock", "isRoot", "mockAttributes", "mockDeclarationAccess", "mockDeclarationLocation",
+			"isInsideCompilerDecidedBlock", "isRoot", "mayTakeIsolationFromElsewhere", "mockAttributes", "mockDeclarationAccess", "mockDeclarationLocation",
 			"mockGenerationArgumentRange", "mockInitializer", "mockOnly", "mockReturnType", "otherInitializers",
 		])
 	}

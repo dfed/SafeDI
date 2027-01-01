@@ -278,6 +278,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 4, column: 1),
 				),
 				declarationLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 3, column: 1),
+				mayTakeIsolationFromElsewhere: true,
 				conformanceListNamesOtherTypes: true,
 			),
 		])
@@ -359,6 +360,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 1),
 				),
 				declarationLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
+				mayTakeIsolationFromElsewhere: true,
 				conformanceListNamesOtherTypes: true,
 			),
 			Instantiable(
@@ -423,6 +425,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 1),
 				),
 				declarationLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
+				mayTakeIsolationFromElsewhere: true,
 				conformanceListNamesOtherTypes: true,
 			),
 			Instantiable(
