@@ -25,7 +25,8 @@ extension SeamSignature.Places {
 	/// One pass up the route per site: linear in the route's levels and their declarations.
 	///
 	/// No step of `GenerationWork` counts this reading, nor that of the loops that ask the same route (`BoundOnRoute`). It grows with
-	/// the ways times the levels on each, up to the cube of a loop’s types where each of them enters the loop.
+	/// the ways times the levels on each. For a library whose rooms each open every room again it grows eight times from 16 to
+	/// 32 rooms, and all that `generate` does for that library about ten times from 32 to 64.
 	public struct RouteAnswers: Sendable {
 		public let route: Route
 		public private(set) var fields = [SeamSignature.Hole.Field]()
