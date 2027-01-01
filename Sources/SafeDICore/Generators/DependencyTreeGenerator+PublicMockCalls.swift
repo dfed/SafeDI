@@ -759,6 +759,9 @@ extension DependencyTreeGenerator {
 		      seams.foreignSeams[instantiable.concreteInstantiable] == nil,
 		      !seams.generatedSeams.contains(instantiable.concreteInstantiable)
 		else { return nil }
+		guard !seams.seamsBuiltInline.contains(instantiable.concreteInstantiable) else {
+			return "// Built inline, not with the initializer SafeDI generates for `\(instantiable.concreteInstantiable.asSource)`, so that no builder keeps a forwarded value alive that nothing here reads."
+		}
 		return "// Built inline: SafeDI does not know which module declares `\(instantiable.concreteInstantiable.asSource)`, so this tree cannot call the initializer SafeDI generates for it."
 	}
 }

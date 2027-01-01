@@ -625,7 +625,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -637,7 +637,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Label) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { label in __safeDI_placeBuilder(label) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -1556,7 +1556,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -1568,7 +1568,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -2075,7 +2075,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -2087,7 +2087,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -2298,7 +2298,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -2306,7 +2306,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -2314,7 +2314,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -2684,7 +2684,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_BF5CAA480B5314B3<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_9BDED6BFFE64CD75(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_9BDED6BFFE64CD75(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_9BDED6BFFE64CD75<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -2692,7 +2692,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_2A84976F6D9D7F7B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_9AE01C5E1722768C(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_9AE01C5E1722768C(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_9AE01C5E1722768C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -2700,7 +2700,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_802939CABD64BE29<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_9AE01C5E1722768C(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_9AE01C5E1722768C(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -2754,7 +2754,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -2762,7 +2762,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -2770,7 +2770,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -2820,7 +2820,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -2828,7 +2828,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -2836,7 +2836,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -2907,7 +2907,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -2915,7 +2915,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -2923,7 +2923,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -2972,7 +2972,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -2984,7 +2984,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -3034,7 +3034,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -3046,7 +3046,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -3096,7 +3096,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -3108,7 +3108,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -3158,7 +3158,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -3170,7 +3170,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -3387,7 +3387,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -3399,7 +3399,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -3445,7 +3445,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -3457,7 +3457,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -3803,7 +3803,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -3811,7 +3811,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -3819,7 +3819,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4106,7 +4106,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4114,7 +4114,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -4122,7 +4122,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4174,7 +4174,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4186,7 +4186,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X?) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4236,7 +4236,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4248,7 +4248,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (X) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { x in __safeDI_placeBuilder(x) }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4295,7 +4295,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4307,7 +4307,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4359,7 +4359,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4371,7 +4371,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4403,7 +4403,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_2BEB523DEA708D7D(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_2BEB523DEA708D7D(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_2BEB523DEA708D7D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4415,7 +4415,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_E40FF6668C8E754C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_E40FF6668C8E754C(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4554,7 +4554,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4562,7 +4562,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -4570,7 +4570,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4716,7 +4716,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4724,7 +4724,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -4732,7 +4732,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -4877,7 +4877,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -4885,11 +4885,11 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Outer_874F0C63FB021FA3<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(relay: __safeDI_level_Relay_460B4D14C6915EBD(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(relay: __safeDI_level_Relay_460B4D14C6915EBD(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -4897,7 +4897,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -5038,7 +5038,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -5046,7 +5046,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -5054,7 +5054,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -5205,7 +5205,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Relay_F7F582D5040F7C66<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_0A2AC1423E6592AB<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -5213,7 +5213,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_278C2F33D2E594CC<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -5751,7 +5751,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Relay_F7F582D5040F7C66<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Label) -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { label in __safeDI_placeBuilder(label) }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_0A2AC1423E6592AB<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Label) -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -5759,7 +5759,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_278C2F33D2E594CC<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Label) -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { label in __safeDI_placeBuilder(label) }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -6470,7 +6470,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
-		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -6478,7 +6478,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_460B4D14C6915EBD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -6486,7 +6486,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_F7F582D5040F7C66<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_0A2AC1423E6592AB<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -6494,7 +6494,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_278C2F33D2E594CC<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -6653,7 +6653,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Top_6B40862F47B43789<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstSendableCarrier<__safeDI_Built> {
-		    .init(subABuilder: { __safeDI_level_SubA_BF6A283444502270(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		    .init(subABuilder: { __safeDI_level_SubA_BF6A283444502270(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		}
 
 		nonisolated func __safeDI_level_SubA_BF6A283444502270<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
@@ -6661,7 +6661,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Relay_F7F582D5040F7C66<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_0A2AC1423E6592AB<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -6669,7 +6669,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_278C2F33D2E594CC<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {
@@ -6840,7 +6840,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Relay_F7F582D5040F7C66<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_SubB_0A2AC1423E6592AB<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
@@ -6848,7 +6848,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Top_278C2F33D2E594CC<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
-		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(subB: __safeDI_level_SubB_0A2AC1423E6592AB(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		extension Root {

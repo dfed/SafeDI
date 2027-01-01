@@ -2904,7 +2904,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Service_87F8DDF0F60D2A8B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cache) -> __safeDI_Built) -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
-		    .init(profile: { values_analytics in __safeDI_level_Service_4A7EA61AC1C971FD(__safeDI_placeBuilder: { cache in __safeDI_placeBuilder(cache) }) })
+		    .init(profile: { values_analytics in __safeDI_level_Service_4A7EA61AC1C971FD(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		}
 
 		nonisolated func __safeDI_level_Service_4A7EA61AC1C971FD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cache) -> __safeDI_Built) -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Built> {

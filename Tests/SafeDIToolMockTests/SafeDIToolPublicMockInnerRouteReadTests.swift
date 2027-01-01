@@ -386,7 +386,7 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 		            .init(deeper_widgetBuilder: { _ in __safeDI_deeper_widgetBuilder(__safeDI_placeBuilder: { token in __safeDI_deeper_widgetBuilder_(__safeDI_placeBuilder: { __safeDI_placeBuilder(token) }) }) })
 		        }
 		        func __safeDI_deeper_widgetBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token?) -> __safeDI_Built) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<__safeDI_Built> {
-		            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { token in __safeDI_placeBuilder(token) }) })
+		            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		        }
 		        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token?) -> __safeDI_Built) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(widget: { values in __safeDI_placeBuilder(values.token) })
