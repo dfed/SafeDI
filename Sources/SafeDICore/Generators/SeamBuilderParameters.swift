@@ -1259,19 +1259,19 @@ extension DependencyTreeGenerator {
 			if let known = numberByLists[lists] {
 				return known
 			} else {
-				var numbersByLabel = [String: [[Int]]]()
+				var partsByLabel = [String: [Int]]()
 				for (position, list) in lists.enumerated() {
-					let numbersOfList = position < UnreadableInsideFills.countOfCallDeclarationLists
-						? reenterings.callDeclarations.numbersByLabel(in: list, work: &workOfUnreadable)
-						: reenterings.placeFields.numbersByLabel(in: list, work: &workOfUnreadable)
-					for (label, numbers) in numbersOfList {
-						numbersByLabel[label, default: Array(repeating: [], count: lists.count)][position] = numbers
+					let partsOfList = position < UnreadableInsideFills.countOfCallDeclarationLists
+						? reenterings.callDeclarations.partsByLabel(in: list, work: &workOfUnreadable)
+						: reenterings.placeFields.partsByLabel(in: list, work: &workOfUnreadable)
+					for (label, part) in partsOfList {
+						partsByLabel[label, default: Array(repeating: -1, count: lists.count)][position] = part
 					}
 				}
 				// Only equal contents have equal numbers, whichever is numbered first.
-				let numberByLabel = numbersByLabel.mapValues { numbers in
-					let number = numberByContents[numbers] ?? numberByContents.count
-					numberByContents[numbers] = number
+				let numberByLabel = partsByLabel.mapValues { parts in
+					let number = numberByContents[parts] ?? numberByContents.count
+					numberByContents[parts] = number
 					return number
 				}
 				let number = contentsByNumber.count
@@ -1371,7 +1371,7 @@ extension DependencyTreeGenerator {
 		private var unreadableByNumbers = [[Int]: UnreadableInsideFills]()
 		private var contentsByNumber = [Contents]()
 		private var numberByLists = [[Int]: Int]()
-		private var numberByContents = [[[Int]]: Int]()
+		private var numberByContents = [[Int]: Int]()
 		/// By two numbers of contents, the labels that they hide unlike each other.
 		private var labelsHiddenUnlike = [NumberPair: Set<String>]()
 		/// What the calls inside the fills pass on, by the numbers that `UnreadableInsideFills` holds.
@@ -1400,25 +1400,30 @@ extension DependencyTreeGenerator {
 				}
 				return unhidden
 			}
-			let callDeclarations = unhidden(\.reenteringCallDeclarations, reenterings: &reenterings)
-			var callDeclarationsNotHandedOn = [Int]()
-			for (declaredLabels, _, isLeftThroughSendableFunction, hidden) in fills {
-				for ofLabel in isLeftThroughSendableFunction ? hidden.reenteringCallDeclarations : hidden.reenteringCallDeclarationsNotHandedOn where !declaredLabels.contains(ofLabel.label) {
-					callDeclarationsNotHandedOn += ofLabel.declarations(numberedIn: &reenterings)
+			// Of what calls pass on, a fill gives the parts of its labels, each gathered once for all the places inside it.
+			var partCount = 0
+			func list(
+				_ declarations: KeyPath<HiddenFromFill, [HiddenFromFill.OfLabel<Int>]>,
+				ofFillsNotLeft declarationsOfFillsNotLeft: KeyPath<HiddenFromFill, [HiddenFromFill.OfLabel<Int>]>,
+				in table: WritableKeyPath<ReenteringTables, ReenteringTable<some Any>>,
+				reenterings: inout ReenteringTables,
+			) -> Int {
+				var parts = [Int]()
+				for (declaredLabels, _, isLeftThroughSendableFunction, hidden) in fills {
+					for ofLabel in hidden[keyPath: isLeftThroughSendableFunction ? declarations : declarationsOfFillsNotLeft] where !declaredLabels.contains(ofLabel.label) {
+						if let part = ofLabel.part(of: table, in: &reenterings) {
+							parts.append(part)
+						}
+					}
 				}
+				partCount += parts.count
+				return reenterings[keyPath: table].list(ofParts: parts)
 			}
-			reenteringCallDeclarationsPassedByFills = reenterings.callDeclarations.list(of: unhidden(\.reenteringCallDeclarationsPassedByFills, reenterings: &reenterings))
-			let placeFields = unhidden(\.reenteringPlaceFields, reenterings: &reenterings)
-			var placeFieldsNotHandedOn = [Int]()
-			for (declaredLabels, _, isLeftThroughSendableFunction, hidden) in fills {
-				for ofLabel in isLeftThroughSendableFunction ? hidden.reenteringPlaceFields : hidden.reenteringPlaceFieldsNotHandedOn where !declaredLabels.contains(ofLabel.label) {
-					placeFieldsNotHandedOn += ofLabel.declarations(numberedIn: &reenterings)
-				}
-			}
-			reenteringCallDeclarations = reenterings.callDeclarations.list(of: callDeclarations)
-			reenteringPlaceFields = reenterings.placeFields.list(of: placeFields)
-			reenteringPlaceFieldsNotHandedOn = reenterings.placeFields.list(of: placeFieldsNotHandedOn)
-			reenteringCallDeclarationsNotHandedOn = reenterings.callDeclarations.list(of: callDeclarationsNotHandedOn)
+			reenteringCallDeclarations = list(\.reenteringCallDeclarations, ofFillsNotLeft: \.reenteringCallDeclarations, in: \.callDeclarations, reenterings: &reenterings)
+			reenteringCallDeclarationsNotHandedOn = list(\.reenteringCallDeclarations, ofFillsNotLeft: \.reenteringCallDeclarationsNotHandedOn, in: \.callDeclarations, reenterings: &reenterings)
+			reenteringCallDeclarationsPassedByFills = list(\.reenteringCallDeclarationsPassedByFills, ofFillsNotLeft: \.reenteringCallDeclarationsPassedByFills, in: \.callDeclarations, reenterings: &reenterings)
+			reenteringPlaceFields = list(\.reenteringPlaceFields, ofFillsNotLeft: \.reenteringPlaceFields, in: \.placeFields, reenterings: &reenterings)
+			reenteringPlaceFieldsNotHandedOn = list(\.reenteringPlaceFields, ofFillsNotLeft: \.reenteringPlaceFieldsNotHandedOn, in: \.placeFields, reenterings: &reenterings)
 			calledCopyDeclarations = unhidden(\.calledCopyDeclarations, reenterings: &reenterings)
 			carriedByReenteringCalls = unhidden(\.carriedByReenteringCalls, reenterings: &reenterings)
 			declarationsOutsideReenteringPlaces = unhidden(\.declarationsOutsideReenteringPlaces, reenterings: &reenterings)
@@ -1439,7 +1444,7 @@ extension DependencyTreeGenerator {
 				}
 			}
 			self.handedByPlacesAlone = handedByPlacesAlone
-			readCount = handedByPlacesAlone.count + callDeclarations.count + declarationsOutsideReenteringPlaces.count + placeFields.count + calledCopyDeclarations.count + carriedByReenteringCalls.count + handedToFillsAlone.count
+			readCount = handedByPlacesAlone.count + partCount + declarationsOutsideReenteringPlaces.count + calledCopyDeclarations.count + carriedByReenteringCalls.count + handedToFillsAlone.count
 		}
 
 		/// What a place inside several fills cannot read, `parts` what each of them alone hides, outermost first.
@@ -1684,7 +1689,21 @@ extension DependencyTreeGenerator {
 				}
 			}
 
+			/// The part that holds the declarations in `table`, where they are numbers of it, or `nil` where there are none.
+			fileprivate func part(of table: WritableKeyPath<ReenteringTables, ReenteringTable<some Any>>, in reenterings: inout ReenteringTables) -> Int? where Declaration == Int {
+				if let madePart {
+					return madePart
+				} else {
+					let numbers = declarations(numberedIn: &reenterings)
+					let part = numbers.isEmpty ? nil : reenterings[keyPath: table].part(of: numbers, labeled: label)
+					madePart = .some(part)
+					return part
+				}
+			}
+
 			private var madeDeclarations: [Declaration]?
+			/// The number of the part that holds `madeDeclarations`, where those are numbers, or `nil` where there are none.
+			private var madePart: Int??
 			private let makingDeclarations: (inout ReenteringTables) -> [Declaration]
 		}
 
@@ -1758,11 +1777,6 @@ extension DependencyTreeGenerator {
 			func contains(_ label: String) -> Bool {
 				labels.contains(label) || (labelsOfFirstWay.contains(label) && !labelsTold.contains(label))
 			}
-
-			/// Whether one of `others` is among them.
-			func containsAny(of others: Set<String>) -> Bool {
-				!labels.isDisjoint(with: others) || (others.count < labelsOfFirstWay.count ? others : labelsOfFirstWay).contains { others.contains($0) && contains($0) }
-			}
 		}
 	}
 
@@ -1797,42 +1811,70 @@ extension DependencyTreeGenerator {
 		/// The list of `numbers`, which may name a declaration more than once and in any order.
 		mutating func list(of numbers: [Int]) -> Int {
 			guard !numbers.isEmpty else { return ReenteringTables.emptyList }
+			return list(ofParts: Dictionary(grouping: numbers) { declarations[$0].declaration.label }.map { part(of: $1, labeled: $0) })
+		}
+
+		/// The part that holds `numbers`, which all declare `label` and may stand in any order.
+		mutating func part(of numbers: [Int], labeled label: String) -> Int {
 			var numbersInOrder = [Int]()
 			for number in numbers.sorted() where number != numbersInOrder.last {
 				numbersInOrder.append(number)
 			}
-			if let list = listByNumbers[numbersInOrder] {
+			if let part = partByNumbers[numbersInOrder] {
+				return part
+			} else {
+				partByNumbers[numbersInOrder] = parts.count
+				parts.append((label, numbersInOrder))
+				return parts.count - 1
+			}
+		}
+
+		/// The list of what `parts` hold, which may name a part, or a label, more than once and in any order.
+		mutating func list(ofParts parts: [Int]) -> Int {
+			guard !parts.isEmpty else { return ReenteringTables.emptyList }
+			var partByLabel = [String: Int](minimumCapacity: parts.count)
+			for part in parts {
+				let label = self.parts[part].label
+				if let other = partByLabel[label], other != part {
+					partByLabel[label] = self.part(of: self.parts[other].numbers + self.parts[part].numbers, labeled: label)
+				} else {
+					partByLabel[label] = part
+				}
+			}
+			let partsInOrder = partByLabel.values.sorted()
+			if let list = listByParts[partsInOrder] {
 				return list
 			} else {
-				listByNumbers[numbersInOrder] = lists.count
-				lists.append((numbersInOrder, Set(numbersInOrder.map { declarations[$0].declaration.label })))
+				listByParts[partsInOrder] = lists.count
+				lists.append(partsInOrder)
 				return lists.count - 1
 			}
 		}
 
-		/// The numbers of what `list` holds, by label, in rising order.
-		func numbersByLabel(in list: Int, work: inout Int) -> [String: [Int]] {
-			work += lists[list].numbers.count
-			return Dictionary(grouping: lists[list].numbers) { declarations[$0].declaration.label }
+		/// The parts that `list` holds, by label.
+		func partsByLabel(in list: Int, work: inout Int) -> [(label: String, part: Int)] {
+			work += lists[list].count
+			return lists[list].map { (parts[$0].label, $0) }
 		}
 
 		/// `list` without what has one of `labels`: `list` itself where it holds none of them.
 		mutating func list(_ list: Int, leavingOut labels: PresentedPlace.LabelsOfFields, work: inout Int) -> Int {
-			let (numbers, labelsOfList) = lists[list]
-			guard labels.containsAny(of: labelsOfList) else { return list }
-			work += numbers.count
-			return self.list(of: numbers.filter { !labels.contains(declarations[$0].declaration.label) })
+			let partsOfList = lists[list]
+			work += partsOfList.count
+			let partsKept = partsOfList.filter { !labels.contains(parts[$0].label) }
+			return partsKept.count == partsOfList.count ? list : self.list(ofParts: partsKept)
 		}
 
 		/// What `list` holds.
 		func declarations(in list: Int, work: inout Int) -> [Declaration] {
-			work += lists[list].numbers.count
-			return lists[list].numbers.map { declarations[$0].declaration }
+			let numbers = numbers(in: list)
+			work += numbers.count
+			return numbers.map { declarations[$0].declaration }
 		}
 
 		/// `list` without what `isLeftOut` names.
 		mutating func list(_ list: Int, leavingOut isLeftOut: (Declaration) -> Bool, work: inout Int) -> Int {
-			let numbers = lists[list].numbers
+			let numbers = numbers(in: list)
 			work += numbers.count
 			return self.list(of: numbers.filter { !isLeftOut(declarations[$0].declaration) })
 		}
@@ -1842,9 +1884,9 @@ extension DependencyTreeGenerator {
 			if let known = listByLabelSetByList[list]?[labels.number] {
 				return known
 			} else {
-				let numbers = lists[list].numbers
-				work += numbers.count
-				let listOfLabels = self.list(of: numbers.filter { labels.labels.contains(declarations[$0].declaration.label) })
+				let partsOfList = lists[list]
+				work += partsOfList.count
+				let listOfLabels = self.list(ofParts: partsOfList.filter { labels.labels.contains(parts[$0].label) })
 				listByLabelSetByList[list, default: [:]][labels.number] = listOfLabels
 				return listOfLabels
 			}
@@ -1854,15 +1896,24 @@ extension DependencyTreeGenerator {
 		mutating func union(of lists: [Int], work: inout Int) -> Int {
 			let listsInOrder = Set(lists).subtracting([ReenteringTables.emptyList]).sorted()
 			guard listsInOrder.count > 1 else { return listsInOrder.first ?? ReenteringTables.emptyList }
-			if let known = unionByLists[listsInOrder] {
+			return union(ofDistinct: listsInOrder, work: &work)
+		}
+
+		private mutating func union(ofDistinct lists: [Int], work: inout Int) -> Int {
+			if let known = unionByLists[lists] {
 				return known
 			} else {
-				let numbers = listsInOrder.flatMap { self.lists[$0].numbers }
-				work += numbers.count
-				let union = list(of: numbers)
-				unionByLists[listsInOrder] = union
+				let partsOfLists = lists.flatMap { self.lists[$0] }
+				work += partsOfLists.count
+				let union = list(ofParts: partsOfLists)
+				unionByLists[lists] = union
 				return union
 			}
+		}
+
+		/// The numbers of what `list` holds, in rising order.
+		private func numbers(in list: Int) -> [Int] {
+			lists[list].flatMap { parts[$0].numbers }.sorted()
 		}
 
 		/// What `lists` hold, each once, in the order of where each is declared, then of what tells two apart, so no walk's
@@ -1870,19 +1921,11 @@ extension DependencyTreeGenerator {
 		/// deterministic. Made once for all the places told of the same.
 		mutating func inSourceOrder(_ lists: ReenteringLists, work: inout Int) -> [Declaration] {
 			guard !lists.lists.isEmpty else { return [] }
-			let union: Int
-			if let known = unionByLists[lists.lists] {
-				union = known
-			} else {
-				let numbers = lists.lists.flatMap { self.lists[$0].numbers }
-				work += numbers.count
-				union = list(of: numbers)
-				unionByLists[lists.lists] = union
-			}
+			let union = union(ofDistinct: lists.lists, work: &work)
 			if let declarationsInOrder = declarationsInOrderByList[union] {
 				return declarationsInOrder
 			} else {
-				let declarationsInOrder = self.lists[union].numbers.map { declarations[$0] }.sorted { first, second in
+				let declarationsInOrder = numbers(in: union).map { declarations[$0] }.sorted { first, second in
 					if first.declaration.declaredAt != second.declaration.declaredAt {
 						Dependency.DeclarationLocation.precedesInSourceOrder(first.declaration.declaredAt, second.declaration.declaredAt)
 					} else {
@@ -1896,8 +1939,12 @@ extension DependencyTreeGenerator {
 
 		private var declarations = [(declaration: Declaration, identity: [String])]()
 		private var numberByIdentity = [[String]: Int]()
-		private var lists: [(numbers: [Int], labels: Set<String>)] = [([], [])]
-		private var listByNumbers = [[Int]: Int]()
+		/// What lists hold of one label, each once: the numbers in rising order.
+		private var parts = [(label: String, numbers: [Int])]()
+		private var partByNumbers = [[Int]: Int]()
+		/// Each list by its parts, in rising order, one of each label.
+		private var lists = [[Int]]([[]])
+		private var listByParts = [[Int]: Int]()
 		/// Of lists told of together, by their numbers, the list of what they hold.
 		private var unionByLists = [[Int]: Int]()
 		private var declarationsInOrderByList = [Int: [Declaration]]()

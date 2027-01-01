@@ -167,14 +167,15 @@ extension SeamSignature.Hole {
 
 		/// `nil` where the facts hold what isn't shared.
 		init?(_ facts: FactsOfOtherWay) {
-			guard facts.reenteringCallDeclarations.isEmpty, facts.declarationsHiddenByFields.isEmpty, facts.typesTakingParameters.isEmpty else { return nil }
-			self = if facts.uncarriedDeclarations.count == 1, facts.fields.isEmpty, facts.cycleReentryDeclarations.isEmpty, facts.reenteringPlaceFields.isEmpty {
+			guard facts.declarationsHiddenByFields.isEmpty, facts.typesTakingParameters.isEmpty else { return nil }
+			self = if facts.uncarriedDeclarations.count == 1, facts.fields.isEmpty, facts.cycleReentryDeclarations.isEmpty, facts.reenteringCallDeclarations.isEmpty, facts.reenteringPlaceFields.isEmpty {
 				.oneUncarriedDeclaration(facts.uncarriedDeclarations[0].identity)
 			} else {
 				.lists(IdentityOfLists(
 					fields: facts.fields.map(\.identity),
 					uncarriedDeclarations: facts.uncarriedDeclarations.map(\.identity),
 					cycleReentryDeclarations: facts.cycleReentryDeclarations.map(\.identity),
+					reenteringCallDeclarations: facts.reenteringCallDeclarations.addressOfElements,
 					reenteringPlaceFields: facts.reenteringPlaceFields.addressOfElements,
 				))
 			}
@@ -185,6 +186,7 @@ extension SeamSignature.Hole {
 		let fields: [ObjectIdentifier]
 		let uncarriedDeclarations: [ObjectIdentifier]
 		let cycleReentryDeclarations: [ObjectIdentifier]
+		let reenteringCallDeclarations: UnsafeRawPointer?
 		let reenteringPlaceFields: UnsafeRawPointer?
 	}
 
@@ -232,6 +234,29 @@ extension SeamSignature.Hole {
 			}
 		}
 
+		/// `declarations` by label, in the order in which they first name one. Many ways share one list of them.
+		mutating func byLabel(_ declarations: [ReenteringCallDeclaration]) -> [(label: String, declarations: [ReenteringCallDeclaration])] {
+			guard let address = declarations.addressOfElements else { return [] }
+			if let known = callDeclarationsByLabel[address] {
+				return known
+			} else {
+				var indexByLabel = [String: Int]()
+				var declarationsByLabel = [(label: String, declarations: [ReenteringCallDeclaration])]()
+				for declaration in declarations {
+					let label = declaration.property.label
+					if let index = indexByLabel[label] {
+						declarationsByLabel[index].declarations.append(declaration)
+					} else {
+						indexByLabel[label] = declarationsByLabel.count
+						declarationsByLabel.append((label, [declaration]))
+					}
+				}
+				callDeclarationsByLabel[address] = declarationsByLabel
+				return declarationsByLabel
+			}
+		}
+
+		private var callDeclarationsByLabel = [UnsafeRawPointer: [(label: String, declarations: [ReenteringCallDeclaration])]]()
 		private var listsOfOne = [ObjectIdentifier: [UncarriedDeclaration]]()
 		private var placeFieldsByLabel = [UnsafeRawPointer: [(label: String, fields: [ReenteringPlaceField])]]()
 		/// The fields of one label, by the values that they share. Holding them keeps their identities their own.
@@ -943,8 +968,8 @@ extension SeamSignature.Hole {
 		for declaration in cycleReentryDeclarations where labels?.contains(declaration.property.label) != false {
 			facts[index(of: declaration.property.label)].cycleReentryDeclarations.append(declaration)
 		}
-		for declaration in reenteringCallDeclarations where labels?.contains(declaration.property.label) != false {
-			facts[index(of: declaration.property.label)].reenteringCallDeclarations.append(declaration)
+		for (label, declarations) in listsOfLabels.byLabel(reenteringCallDeclarations) where labels?.contains(label) != false {
+			facts[index(of: label)].reenteringCallDeclarations = declarations
 		}
 		for (label, fields) in listsOfLabels.byLabel(reenteringPlaceFields) where labels?.contains(label) != false {
 			facts[index(of: label)].reenteringPlaceFields = fields

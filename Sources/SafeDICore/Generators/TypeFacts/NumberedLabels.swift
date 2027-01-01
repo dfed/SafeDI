@@ -61,6 +61,10 @@ struct NumberedLabels {
 		}
 	}
 
+	var isEmpty: Bool {
+		words.allSatisfy { $0 == 0 }
+	}
+
 	func contains(_ number: Int) -> Bool {
 		number / 64 < words.count && words[number / 64] & (1 << UInt64(number % 64)) != 0
 	}

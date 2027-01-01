@@ -185,6 +185,39 @@ struct SeamSiteWays {
 			}
 		}
 
+		/// Gives the labels of `bound`, all of one block, the forms it has for them. Nearly every visit brings a level a block that
+		/// another did, and is handed the one that came of it.
+		mutating func bind(_ bound: BoundByLevel, knownBlocks: inout [BlockBound: (block: Block, labelCount: Int)]) {
+			while blocks.count <= bound.block {
+				blocks.append(Block())
+			}
+			let key = BlockBound(level: bound.level, number: bound.block, block: blocks[bound.block])
+			if let known = knownBlocks[key] {
+				blocks[bound.block] = known.block
+				count += known.labelCount
+			} else {
+				let earlierCount = count
+				for (label, form) in bound.forms {
+					self[label] = form
+				}
+				knownBlocks[key] = (blocks[bound.block], count - earlierCount)
+			}
+		}
+
+		/// The forms that a level gives labels of one block, whatever reaches it.
+		struct BoundByLevel {
+			let level: Int
+			let block: Int
+			var forms: [(label: Int32, form: Form)]
+		}
+
+		/// The block of `number` that a level is brought.
+		struct BlockBound: Hashable {
+			let level: Int
+			let number: Int
+			let block: Block
+		}
+
 		mutating func enterSendableFunction(_ function: Int32) {
 			for block in blocks.indices {
 				for position in blocks[block].positions {
@@ -664,6 +697,8 @@ struct SeamSiteWays {
 		private(set) var origins = Numbered<Origin>()
 		/// The blocks that the visits' forms share, each content once.
 		private var blocksOfForms = Set<FormsByLabel.Block>()
+		private var formsBoundByLevel = [Int: [FormsByLabel.BoundByLevel]?]()
+		private var knownBlocks = [FormsByLabel.BlockBound: (block: FormsByLabel.Block, labelCount: Int)]()
 		/// The number of the origin of each declaration that hides none, by the number it has there (`Origin.declaration`).
 		private var originByDeclaration: [Int32]
 		private(set) var labels = Numbered<String>()
@@ -1256,6 +1291,13 @@ struct SeamSiteWays {
 					if let function = bindingLevel.opensSendableFunction {
 						forms.enterSendableFunction(sendableFunctions.number(of: function))
 					}
+					let bindsEveryLabel = position > 0 || bindingLevel.isMadeSendableByClosingCall || labelsTaken == nil
+					if bindsEveryLabel, position < levels.count - 1 || labelsSomeWayLacks.isEmpty, let bound = formsBound(byLevel: level) {
+						for boundOfBlock in bound {
+							forms.bind(boundOfBlock, knownBlocks: &knownBlocks)
+						}
+						continue
+					}
 					let firstDeclaration = firstDeclarationByList[bindingLevel.declarationList]
 					let listed = declarations(ofList: bindingLevel.declarationList)
 					for index in listed.indices {
@@ -1305,6 +1347,39 @@ struct SeamSiteWays {
 			}
 			forms.shareBlocks(unlike: visits[visit].forms, among: &blocksOfForms)
 			return forms
+		}
+
+		/// The forms that `level` gives the labels it binds, by block, where it gives them whatever reaches it, or `nil` where it
+		/// hides what it is brought. Read once for each level.
+		private mutating func formsBound(byLevel level: Int) -> [FormsByLabel.BoundByLevel]? {
+			if let known = formsBoundByLevel[level] {
+				return known
+			} else {
+				let bindingLevel = places.places.levels[level]
+				let listed = declarations(ofList: bindingLevel.declarationList)
+				var bound: [FormsByLabel.BoundByLevel]?
+				if !listed.contains(where: \.hides) {
+					var indexByBlock = [Int: Int]()
+					var boundByBlock = [FormsByLabel.BoundByLevel]()
+					for index in listed.indices {
+						let declaration = (firstDeclarationByList[bindingLevel.declarationList] + index) * SeamSignature.Places.ChildFacts.Placement.allCases.count + listed[index].placement(in: bindingLevel, child: places.places.declarationLists[bindingLevel.declarationList][index].child).rawValue
+						if originByDeclaration[declaration] == SeamSiteWays.none {
+							originByDeclaration[declaration] = origins.number(of: Origin(declaration: Int32(declaration)))
+						}
+						let block = Int(listed[index].label) / FormsByLabel.Block.size
+						let form = (listed[index].label, Form(origin: originByDeclaration[declaration]))
+						if let index = indexByBlock[block] {
+							boundByBlock[index].forms.append(form)
+						} else {
+							indexByBlock[block] = boundByBlock.count
+							boundByBlock.append(FormsByLabel.BoundByLevel(level: level, block: block, forms: [form]))
+						}
+					}
+					bound = boundByBlock
+				}
+				formsBoundByLevel[level] = .some(bound)
+				return bound
+			}
 		}
 
 		/// The labels the function of the scope of `visit` takes as cycle parameters at its place beneath `declarationsAbove`, or
