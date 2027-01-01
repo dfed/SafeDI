@@ -23,6 +23,9 @@ extension SeamSignature.Places {
 	/// whose nearest declaration no field of the place carries, and the declarations a fill's field hides. The per-site
 	/// hole contents from facts (`SeamSiteWalk`) and the places oracle of the tests both read it, so the two never differ.
 	/// One pass up the route per site: linear in the route's levels and their declarations.
+	///
+	/// No step of `GenerationWork` counts this reading, nor that of the loops that ask the same route (`BoundOnRoute`). It grows with
+	/// the ways times the levels on each, up to the cube of a loop’s types where each of them enters the loop.
 	public struct RouteAnswers: Sendable {
 		public let route: Route
 		public private(set) var fields = [SeamSignature.Hole.Field]()
@@ -73,13 +76,11 @@ extension SeamSignature.Places {
 				positionsOfLaterRounds: positionsOfLaterRounds,
 			)
 			self.binding = binding
-			// The levels were looked at once for the functions they open.
-			var workCount = route.levels.count
 			if let labelsTold {
 				// Only the last declaration of each label is the place’s, and no loop reads the others off these answers.
 				var labelsLeft = labelsTold
 				for position in route.levels.indices.reversed() where !labelsLeft.isEmpty {
-					for bind in binding.binds(at: position, on: route, ofLabels: labelsLeft, in: places, labels: &labels, workCount: &workCount).reversed() {
+					for bind in binding.binds(at: position, on: route, ofLabels: labelsLeft, in: places, labels: &labels).reversed() {
 						let label = places.declarationsBeforeAnyNextProperty(ofLevel: route.levels[position])[bind.declaration].field.property.label
 						guard labelsLeft.remove(label) != nil else { continue }
 						binds.append(bind)
@@ -92,14 +93,13 @@ extension SeamSignature.Places {
 			} else {
 				binds.reserveCapacity(route.levels.reduce(0) { $0 + places.declarationLists[places.levels[$1].declarationList].count })
 				for position in route.levels.indices {
-					for bind in binding.binds(at: position, on: route, ofLabels: nil, in: places, labels: &labels, workCount: &workCount) {
+					for bind in binding.binds(at: position, on: route, ofLabels: nil, in: places, labels: &labels) {
 						// A label bound again moves to its later place, without a look at the labels between.
 						labels.lastBindByNumber[bind.label] = binds.count
 						binds.append(bind)
 					}
 				}
 			}
-			GenerationWork.record(workCount, by: .readingValuesOnSeamWays)
 			let lastOpeningIsOfFill = lastOpening.map { fillEntriesOpenedByClosingCalls[$0] != nil } ?? false
 			levelOfLastFillOpened = lastOpeningIsOfFill ? lastOpening.map { route.levels[$0] } : nil
 			// A closing call opens a fill's function inside the fill's closure, which binds the fill's fields: the function of the
@@ -182,18 +182,16 @@ extension SeamSignature.Places {
 			let positionsOfLaterRounds: Set<Int>
 
 			/// What the level at `position` of `route` binds of `labelsTold`, or of every label where that is `nil`, in the order it binds
-			/// them. `workCount` gains the level and the declarations looked at.
-			func binds(at position: Int, on route: Route, ofLabels labelsTold: Set<String>?, in places: SeamSignature.Places, labels: inout LabelNumbers, workCount: inout Int) -> [Bind] {
+			/// them.
+			func binds(at position: Int, on route: Route, ofLabels labelsTold: Set<String>?, in places: SeamSignature.Places, labels: inout LabelNumbers) -> [Bind] {
 				let level = places.levels[route.levels[position]]
 				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: route.levels[position])
 				let numbers = labels.numbers(ofList: level.declarationList, in: places)
-				workCount += 1
 				var indices: [Int]
 				if let labelsTaken = cycleParameterLabelsAtPosition?[position], !level.isMadeSendableByClosingCall, let firstParameter = labels.firstCycleParameter(ofList: level.declarationList) {
 					// The parameters the place takes stand where the level lists its first, in the order the place takes them.
 					let taken = labelsTaken.compactMap { label in declarations.firstIndex { $0.isCycleParameter && $0.field.property.label == label } }
 					indices = declarations.indices.filter { !declarations[$0].isCycleParameter || $0 == firstParameter }.flatMap { $0 == firstParameter ? taken : [$0] }
-					workCount += declarations.count
 					if let labelsTold {
 						indices.removeAll { !labelsTold.contains(declarations[$0].field.property.label) }
 					}
@@ -204,10 +202,8 @@ extension SeamSignature.Places {
 					} else {
 						declarations.indices.filter { labelsTold.contains(declarations[$0].field.property.label) }
 					}
-					workCount += min(labelsTold.count, declarations.count)
 				} else {
 					indices = Array(declarations.indices)
-					workCount += indices.count
 				}
 				return indices.compactMap { index in
 					if case let .handedByLevelsAlone(_, place) = declarations[index].reason, !siteOpensSendableFunction, lastOpening.map({ $0 < position || $0 == position && !place.property.propertyType.isSendable }) != false {
@@ -328,19 +324,15 @@ extension SeamSignature.Places {
 		/// That position for `label` alone where it is `firstPosition` or beneath it, read off the levels from the last one up, and the
 		/// number of levels read for it.
 		func position(of label: String, from firstPosition: Int, in places: SeamSignature.Places, labels: inout RouteAnswers.LabelNumbers) -> (position: Int?, levelsRead: Int) {
-			var workCount = 0
-			defer { GenerationWork.record(workCount, by: .readingValuesOnSeamWays) }
 			let position = route.levels.indices.dropFirst(firstPosition).last { position in
-				binding.binds(at: position, on: route, ofLabels: [label], in: places, labels: &labels, workCount: &workCount).contains { !$0.isOfLaterRound }
+				binding.binds(at: position, on: route, ofLabels: [label], in: places, labels: &labels).contains { !$0.isOfLaterRound }
 			}
 			return (position, route.levels.count - (position ?? firstPosition))
 		}
 
 		/// The labels that the level at `position` binds, but for the cycle parameters of a later round’s function.
 		func labelsBound(at position: Int, in places: SeamSignature.Places, labels: inout RouteAnswers.LabelNumbers) -> [String] {
-			var workCount = 0
-			defer { GenerationWork.record(workCount, by: .readingValuesOnSeamWays) }
-			return binding.binds(at: position, on: route, ofLabels: nil, in: places, labels: &labels, workCount: &workCount).filter { !$0.isOfLaterRound }.map { label(of: $0, in: places) }
+			binding.binds(at: position, on: route, ofLabels: nil, in: places, labels: &labels).filter { !$0.isOfLaterRound }.map { label(of: $0, in: places) }
 		}
 
 		private func label(of bind: RouteAnswers.Bind, in places: SeamSignature.Places) -> String {
@@ -349,7 +341,7 @@ extension SeamSignature.Places {
 
 		/// How many declarations the levels of the route list.
 		func declarationCount(in places: SeamSignature.Places) -> Int {
-			GenerationWork.taking(route.levels, by: .readingValuesOnSeamWays).reduce(0) { $0 + places.declarationLists[places.levels[$1].declarationList].count }
+			route.levels.reduce(0) { $0 + places.declarationLists[places.levels[$1].declarationList].count }
 		}
 
 		let route: Route

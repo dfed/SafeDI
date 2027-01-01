@@ -186,10 +186,6 @@ public struct GenerationWork: Sendable {
 		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way. Where a way comes back to a
 		/// type of a loop, also each label that the loop binds.
 		case comparingFormsOfSeamWays
-		/// Reading what the levels of a way to a place of a seam bind (`SeamSignature.Places.RouteAnswers`): each level looked at and
-		/// each declaration read, once for each look. Once every way read the declarations of every label, though most ways bring few of them otherwise than an
-		/// earlier one.
-		case readingValuesOnSeamWays
 		/// Keeping the forms that the labels reach the scopes of a seam's tree in (`SeamSiteWays.FormsByLabel.shareBlocks(unlike:among:)`):
 		/// each form in a block of labels whose forms no earlier route to any scope has alike, once. It grows with the memory that the routes
 		/// hold. Each route once kept a form of each label, so screens that all lead back to the hub that opens them kept one for each
