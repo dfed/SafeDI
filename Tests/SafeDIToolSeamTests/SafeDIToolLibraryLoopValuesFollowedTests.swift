@@ -85,8 +85,10 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		)
 	}
 
-	/// The same apps, except that the app's module keeps its tree in a library type of its own, which its root builds.
-	@Test(arguments: [filesThatSyncLinkedLibraries, filesBesideScreensThatOpenEachOther].map(keepingTreeInLibraryType), [false, true])
+	/// The same apps, except that the app's module keeps its tree in a library type of its own, which its root builds. The third one takes its
+	/// folder from the root, as every type does that would otherwise find none. The last one may take a lock from the root, which its code hands a
+	/// `@Sendable` function too.
+	@Test(arguments: [filesThatSyncLinkedLibraries, filesBesideScreensThatOpenEachOther].map { keepingTreeInLibraryType($0) } + [filesWhoseLibraryTypeTakesFolder, shopWhoseShadeMayTakeLock], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryRoundNearestValue_whenLibraryTypeOfAppsModuleHoldsTheLoop(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -102,17 +104,18 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		)
 	}
 
-	/// `ProfileBadge` would find no profile either where the tree is in a library type of the app's module.
-	@Test
+	/// `ProfileBadge` would find no profile either where the tree is in a library type of the app's module. Where the root makes a profile
+	/// too, the badge would be handed that one, or none, instead of the guest's.
+	@Test(arguments: [nil, "profile: Profile"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenWayRoundLosesValueInLibraryTypeOfAppsModule() async {
+	mutating func generate_throwsError_whenWayRoundLosesValueInLibraryTypeOfAppsModule(valueOfRoot: String?) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):7:2: error: `ProfileBadge` receives `profile: Profile?`, which `GuestTab` declares outside the `@Sendable` function that builds `postActions: any PostActions`, and SafeDI hands the builder for `CommentActions`’s `authorBadge: any AuthorBadge` (`authorBadge` of `authorBadgeSendableBuilder`) only what that function binds. Move `ProfileBadge` to module `Social` or a module that `Social` lists among its SafeDI dependencies.
 			\(fixtures["Feed"]!["Feed.swift"]):15:2: note: `GuestTab` declares `profile: Profile` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.keepingTreeInLibraryType(Self.feedWhoseGuestTabLosesProfile).modules(reversed: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.keepingTreeInLibraryType(Self.feedWhoseGuestTabLosesProfile, besideValueOfRoot: valueOfRoot).modules(reversed: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -280,6 +283,14 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("FolderSyncLog", conformance: "SyncLog", fulfilling: "(any SyncLog)", ["@Received let folder: Folder"]))
 	\(type("Root", isRoot: true, ["@Instantiated let folder: Folder", "@Instantiated let files: FilesService"]))
 	""")
+
+	/// The library type of the app's module makes no folder, so it needs one of its caller.
+	private static var filesWhoseLibraryTypeTakesFolder: LibraryOwnTreeApp {
+		let text = filesThatSyncLinkedLibraries.text.components(separatedBy: "@Instantiable(isRoot: true)")[0]
+		return keepingTreeInLibraryType(app(filesThatSyncLinkedLibraries.name, """
+		\(text)\(type("Root", isRoot: true, ["@Instantiated let files: FilesService"]))
+		"""), besideValueOfRoot: "folder: Folder")
+	}
 
 	/// The builder of `Tag` hands `Page`, which it leads to, the builder itself.
 	private static var filesBesideScreensThatOpenEachOther: LibraryOwnTreeApp {
@@ -500,6 +511,34 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("Root", isRoot: true, ["@Instantiated let street: Street"]))
 	""")
 
+	/// `FrontFrame` holds the lock that its callers may hand it in a plain wrapper, and hands it to the `@Sendable` builder of a shade.
+	private static let shopWhoseShadeMayTakeLock = app("a shade in a library type of the app’s module may take a lock of its callers", """
+	// module: Kit package: shop
+	public protocol Light: AnyObject, Sendable {}
+	public protocol Glow: AnyObject, Sendable {}
+	\(type("Lock", []))
+	\(type("Shelf", ["@Instantiated let light: any Light"]))
+	\(type("Attic", ["@Instantiated let lock: Lock", "@Instantiated let shelf: Shelf"]))
+	\(type("Cellar", ["@Instantiated let shelf: Shelf"]))
+	\(type("House", isLibraryType: true, ["@Instantiated let attic: Attic", "@Instantiated let cellarBuilder: Instantiator<Cellar>"]))
+	\(type("Nook", ["@Received(onlyIfAvailable: true) let lock: Lock?", "@Instantiated(fulfilledByType: \"Glower\") let glowBuilder: ErasedInstantiator<(), any Glow>"]))
+	\(type("Porch", ["@Instantiated(fulfilledByType: \"Glower\") let glowBuilder: ErasedInstantiator<(), any Glow>"]))
+	\(type("Barn", isLibraryType: true, ["@Instantiated let nook: Nook", "@Instantiated let porch: Porch"]))
+	// module: Feature package: shop
+	import Kit
+	public protocol Shading: AnyObject, Sendable {}
+	\(type("Lamp", conformance: "Light", fulfilling: "(any Light)", ["@Instantiated let hallBuilder: Instantiator<Hall>", "@Instantiated(fulfilledByType: \"Shade\") let shadeBuilder: ErasedInstantiator<(), any Shading>"]))
+	\(type("Hall", ["@Instantiated let lock: Lock", "@Instantiated let barnBuilder: SendableInstantiator<Barn>"]))
+	\(type("Glower", conformance: "Glow", fulfilling: "(any Glow)", ["@Instantiated let houseBuilder: Instantiator<House>"]))
+	\(type("Shop", isLibraryType: true, ["@Instantiated let house: House", "@Received(onlyIfAvailable: true) let lock: Lock?"]))
+	// module: App package: shop
+	import Kit
+	import Feature
+	\(type("Shade", conformance: "Shading", fulfilling: "(any Shading)", ["@Received(onlyIfAvailable: true) let lock: Lock?"]))
+	\(type("FrontFrame", isLibraryType: true, ["@Instantiated let shop: Shop"]))
+	\(type("Root", isRoot: true, ["@Instantiated let frontFrame: FrontFrame"]))
+	""")
+
 	private static func houseWithYardBesideFoyer(inCellar: Bool) -> LibraryOwnTreeApp {
 		app("a door of the yard leads back to the foyer", """
 		// module: Doors package: shop
@@ -564,13 +603,13 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	}
 
 	/// `app`, where what its root builds is in the tree of a library type of the same module, which the root builds instead.
-	private static func keepingTreeInLibraryType(_ app: LibraryOwnTreeApp) -> LibraryOwnTreeApp {
+	private static func keepingTreeInLibraryType(_ app: LibraryOwnTreeApp, besideValueOfRoot valueOfRoot: String? = nil) -> LibraryOwnTreeApp {
 		let text = app.text
 			.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(generateDependencyTree: true)")
 			.replacingOccurrences(of: "class Root:", with: "class RootFeature:")
-		return self.app("\(app.name), in a library type of the app’s module", """
+		return self.app("\(app.name), in a library type of the app’s module\(valueOfRoot.map { ", beside `\($0)` of the root" } ?? "")", """
 		\(text)
-		\(type("Root", isRoot: true, ["@Instantiated let rootFeature: RootFeature"]))
+		\(type("Root", isRoot: true, (valueOfRoot.map { ["@Instantiated let \($0)"] } ?? []) + ["@Instantiated let rootFeature: RootFeature"]))
 		""")
 	}
 

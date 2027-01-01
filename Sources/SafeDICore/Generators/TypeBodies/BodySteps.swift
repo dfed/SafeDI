@@ -403,6 +403,16 @@ extension BodySteps.Dependency {
 		}
 	}
 
+	/// Whether `property` may hold no value: a wrapper of an optional hands on `nil` just as an optional wrapper does.
+	static func isOptional(_ property: Property) -> Bool {
+		property.typeDescription.isOptional || isWrapperOfOptional(property.typeDescription.unwrapped)
+	}
+
+	/// The number of the wrapper that `property` has (`wrapper`).
+	static func wrapper(of property: Property) -> Int {
+		2 * (Property.PropertyType.allCases.firstIndex(of: property.propertyType) ?? 0) + (isWrapperOfOptional(property.typeDescription.unwrapped) ? 1 : 0)
+	}
+
 	fileprivate init(_ dependency: Dependency, names: inout BodySteps.Names) {
 		let source: Source = switch dependency.source {
 		case let .instantiated(fulfillingType, _): .instantiated(by: fulfillingType.map { names.position(of: Self.typeBuilt(of: $0)) })
@@ -410,12 +420,10 @@ extension BodySteps.Dependency {
 		case let .aliased(fulfillingProperty, _, _): .renamed(from: names.key(of: fulfillingProperty))
 		case .forwarded: .forwarded
 		}
-		let wrapsOptional = Self.isWrapperOfOptional(dependency.property.typeDescription.unwrapped)
 		self.init(
 			key: names.key(of: dependency.property),
-			// A wrapper of an optional hands on `nil` just as an optional wrapper does.
-			isOptional: dependency.property.typeDescription.isOptional || wrapsOptional,
-			wrapper: 2 * (Property.PropertyType.allCases.firstIndex(of: dependency.property.propertyType) ?? 0) + (wrapsOptional ? 1 : 0),
+			isOptional: Self.isOptional(dependency.property),
+			wrapper: Self.wrapper(of: dependency.property),
 			source: source,
 		)
 	}

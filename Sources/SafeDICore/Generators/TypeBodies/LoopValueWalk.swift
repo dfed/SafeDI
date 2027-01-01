@@ -220,6 +220,10 @@ struct LoopValueWalk {
 		static let level = -2
 
 		init(value: Value, declaredAs dependency: BodySteps.Dependency, by declaringBody: BodyIndex) {
+			self.init(value: value, wrapper: dependency.wrapper, isOptional: dependency.isOptional, by: declaringBody)
+		}
+
+		init(value: Value, wrapper: Int, isOptional: Bool, by declaringBody: BodyIndex) {
 			self.declaringBody = declaringBody
 			switch value {
 			case .none: (cell, family) = (Self.none, -1)
@@ -228,8 +232,8 @@ struct LoopValueWalk {
 			}
 			isByOrder = false
 			canBeMissing = false
-			wrapper = dependency.wrapper
-			isOptionalWrapper = dependency.wrapper != 0 && dependency.isOptional
+			self.wrapper = wrapper
+			isOptionalWrapper = wrapper != 0 && isOptional
 		}
 
 		/// That the module of the library type `libraryType` builds a type of its own for a place, by the number `key` of that type.
@@ -420,6 +424,17 @@ struct LoopValueWalk {
 		let keyAbove: Int?
 	}
 
+	/// A value that the callers of a library type hand it, by its position among the labels that the type's body is forwarded.
+	private struct ValueOfCallers {
+		let position: Int
+		let key: Int
+		let wrapper: Int
+		let isOptional: Bool
+	}
+
+	/// By the library type's body among the app's own, what its callers hand it that some type receives.
+	private let valuesOfCallersByBody: [Int: [ValueOfCallers]]
+
 	/// Whether Swift would reject the app's code for a value that it leaves out, on a way that no value takes too.
 	private let leavesOutRequiredValue: Bool
 	/// Whether the code of a library would hand on other values if its properties had another order (`BodySteps.entersLoopAtTwoTypes`).
@@ -470,7 +485,7 @@ struct LoopValueWalk {
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
 
-	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, typesBuilt: @escaping () -> Set<String>) {
+	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, valuesOfCallers: [Int: [Property]], typesBuilt: @escaping () -> Set<String>) {
 		self.records = records
 		self.namesOfOtherTypes = namesOfOtherTypes
 		self.typesToldApart = typesToldApart
@@ -544,6 +559,15 @@ struct LoopValueWalk {
 			}
 		}
 		self.keysReceived = keysReceived
+		valuesOfCallersByBody = valuesOfCallers.mapValues { values in
+			values.enumerated().compactMap { position, value in
+				guard let label = positionByName[value.label],
+				      let type = positionByName[BodySteps.Dependency.typeBuilt(of: value.typeDescription).asSource],
+				      let key = numberByKey[BodySteps.Dependency.Key(label: label, type: type, isBuilder: value.propertyType.isAnyInstantiator)],
+				      keysReceived.contains(key) else { return nil }
+				return ValueOfCallers(position: position, key: key, wrapper: BodySteps.Dependency.wrapper(of: value), isOptional: BodySteps.Dependency.isOptional(value))
+			}
+		}
 		let namesToldApart = typesToldApart.reduce(into: Set()) { $0.formUnion($1) }.sorted()
 		keyByTypeToldApart = Dictionary(zip(namesToldApart, firstKeyByKey.count...)) { first, _ in first }
 		firstKeyByKey += firstKeyByKey.count..<(firstKeyByKey.count + namesToldApart.count)
@@ -610,7 +634,8 @@ struct LoopValueWalk {
 		for root in roots {
 			let index = BodyIndex(record: 0, body: root)
 			do {
-				try await open(Context(index, rows: [Value](repeating: .none, count: body(at: index).rowCount)), forwarded: nil, declaredAbove: Declared())
+				let (forwarded, declaredAbove) = handedByCallers(to: index)
+				try await open(Context(index, rows: [Value](repeating: .none, count: body(at: index).rowCount)), forwarded: forwarded, declaredAbove: declaredAbove)
 			} catch {
 				reasonNotFollowed = reasonNotFollowed ?? (error as? Untold)?.reason ?? .meetsUnknownCode
 			}
@@ -638,6 +663,20 @@ struct LoopValueWalk {
 			rootsNotFollowed: reasonNotFollowed.map { reason in Dictionary(roots.indices.map { ($0, reason) }) { first, _ in first } } ?? [:],
 			provesEveryValueRight: reasonNotFollowed == nil && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling && !readsValueOfLaterSibling,
 		)
+	}
+
+	/// What the callers of the library type whose body is at `index` hand it: for each label a value of its own, which is the nearest one for all
+	/// that the type builds until a type beneath makes another. `nil` and nothing for a root.
+	private mutating func handedByCallers(to index: BodyIndex) -> (forwarded: [Value]?, declaredAbove: Declared) {
+		var declaredAbove = Declared()
+		guard let valuesOfCallers = valuesOfCallersByBody[index.body] else { return (nil, declaredAbove) }
+		var forwarded = body(at: index).forwardedLabels.map { _ in newCell(ofProperty: nil) }
+		for value in valuesOfCallers {
+			let cell = newCell(ofProperty: value.key)
+			forwarded[value.position] = cell
+			declaredAbove[value.key] = Nearest(value: cell, wrapper: value.wrapper, isOptional: value.isOptional, by: index)
+		}
+		return (forwarded, declaredAbove)
 	}
 
 	/// Notes that the type of `context` gets a wrong value for its dependency `dependency`: once for each property, of the kind that
