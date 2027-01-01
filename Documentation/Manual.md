@@ -892,7 +892,7 @@ A rename with `onlyIfAvailable: true` has an optional type. It is `nil` wherever
 
 A rename cannot start from another rename on the same type. Start it from the property the first rename starts from.
 
-A rename may keep the original label, to change only the type. A type below `LoggedInView` can declare `@Received(fulfilledByDependencyNamed: "userManager", ofType: UserManager.self) private let userManager: UserVendor`. Types below that type then receive `userManager` only as a `UserVendor`.
+A rename may keep the original label, to change only the type. A type below `LoggedInView` can declare `@Received(fulfilledByDependencyNamed: "userManager", ofType: UserManager.self) private let userManager: UserVendor`. Types below that type then receive `userManager` only as a `UserVendor`. The rename itself reads `userManager` above its type. If a nearer type above declares `userManager` with another type, the build fails, as for any other received property, even with `onlyIfAvailable: true`.
 
 In a [dependency cycle](#dependency-cycles), a rename that keeps its label is the nearest declaration of that label for the type built again. So a rename received only if available that keeps its label and type and wraps the value, as `erasedToConcreteExistential: true` does, wraps the wrapper of the round before: one wrapper deeper each time around the cycle. To wrap only once, give the rename a new label.
 
