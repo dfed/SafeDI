@@ -309,14 +309,78 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		try await compareWithOneModule(Self.loopThroughCellars(cellarReceives: ["@Received(fulfilledByDependencyNamed: \"key\", ofType: Key.self, onlyIfAvailable: true) let spare: Key?"], paneReceives: [key]), reversed: reversed)
 	}
 
+	/// A public mock of `Shell` hands `Title` no page and no detail either, as the finished app does, whether `Screens` has one public
+	/// mock or several, which share the functions of the loop, and whether `Shell` stands in a module of its own.
+	@Test(arguments: [
+		"@Received(fulfilledByDependencyNamed: \"detail\", ofType: Detail.self, onlyIfAvailable: true) let owner: Detail?",
+		"@Received(fulfilledByDependencyNamed: \"page\", ofType: Page.self, onlyIfAvailable: true) let owner: Page?",
+	], [(mockedTypes: ["Shell"], feature: "", reversed: false), (["Shell"], "// module: Feature package: shop\nimport Screens", true), (["Shell", "Page", "Detail"], "", true), (["Shell", "Page", "Detail"], "// module: Feature package: shop\nimport Screens", false)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTitleOfPublicMockNoScreen_whenTitleWouldLikeTheScreenThatBuildsIt(titleReceives: String, form: (mockedTypes: [String], feature: String, reversed: Bool)) async throws {
+		func declaration(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, _ declarations: [String]) -> String {
+			let text = SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, declarations)
+			guard form.mockedTypes.contains(name) else { return text }
+			return isLibraryType
+				? text.replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public")
+				: text.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+		}
+		let app = Self.app(name: "title-of-public-mock", text: """
+		// module: Screens package: shop
+		public protocol Banner: AnyObject, Sendable {}
+		\(declaration("Page", ["@Instantiated let detail: Detail"]))
+		\(declaration("Detail", ["@Instantiated let cart: Cart"]))
+		\(declaration("Cart", ["@Instantiated let title: Title", "@Instantiated let pageBuilder: SendableInstantiator<Page>"]))
+		\(declaration("Title", [titleReceives, "@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]))
+		\(form.feature)
+		\(declaration("Shell", isLibraryType: true, ["@Instantiated let page: Page"]))
+		// module: App package: shop
+		import Screens\(form.feature.isEmpty ? "" : "\nimport Feature")
+		\(declaration("Root", isRoot: true, ["@Instantiated let shell: Shell"]))
+		""")
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: form.reversed),
+			oneModule: app.oneModule(reversed: form.reversed),
+			probe: "Root().shell",
+			splitProbe: "Shell.mock()",
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
 	/// function takes is read where a level lists it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_collectsWhatTheTypesDeclareOnce_whenMoreTypesBuiltInSendableFunctionsReceiveTheKey() async throws {
+		let collected = try await collectedForMoreCellars(cellarReceives: "@Received let key: Key", paneReceives: "@Received let key: Key")
+		#expect(collected[0] > 0)
+		#expect(collected[2] - collected[1] == collected[1] - collected[0])
+	}
+
+	/// Finding which values every call hands follows each call of the tree once. That is what a receive under another name costs beyond
+	/// one under the value’s own name, and each type more adds as much of it as the one before.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsEachCallOnce_whenMoreTypesBuiltInSendableFunctionsRenameTheKeyOnlyIfAvailable() async throws {
+		let paneReceives = "@Received(onlyIfAvailable: true) let key: Key?"
+		let collectedUnderAnotherName = try await collectedForMoreCellars(cellarReceives: "@Received(fulfilledByDependencyNamed: \"key\", ofType: Key.self, onlyIfAvailable: true) let spare: Key?", paneReceives: paneReceives)
+		let collectedUnderItsOwnName = try await collectedForMoreCellars(cellarReceives: paneReceives, paneReceives: paneReceives)
+		let collected = zip(collectedUnderAnotherName, collectedUnderItsOwnName).map { $0 - $1 }
+		#expect(collected[0] > 0)
+		#expect(collected[2] - collected[1] == collected[1] - collected[0])
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// What collecting the values that functions take counts for 4, 8 and 12 cellars.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func collectedForMoreCellars(cellarReceives: String, paneReceives: String) async throws -> [Int] {
 		var collected = [Int]()
 		for count in [4, 8, 12] {
-			let app = Self.loopThroughCellars(cellarReceives: ["@Received let key: Key"], cellarCount: count, paneReceives: ["@Received let key: Key"])
+			let app = Self.loopThroughCellars(cellarReceives: [cellarReceives], cellarCount: count, paneReceives: [paneReceives])
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
@@ -325,13 +389,8 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 			filesToDelete += files
 			collected.append(work.recorded.reduce(0) { $1.step == .collectingValuesDeclaredInLibrary ? $0 + $1.elementCount : $0 })
 		}
-		#expect(collected[0] > 0)
-		#expect(collected[2] - collected[1] == collected[1] - collected[0])
+		return collected
 	}
-
-	// MARK: Private
-
-	private var filesToDelete: [URL]
 
 	/// `Hall` opens the loop, which leads through `Attic`’s `Sendable` builder back to it, and beside that round `Cellar`, `Shelf` and
 	/// `Passage`, which all have plain builders. Each `Cellar` opens a `Shelf` of its own, or all open one, and the app fills its window.
