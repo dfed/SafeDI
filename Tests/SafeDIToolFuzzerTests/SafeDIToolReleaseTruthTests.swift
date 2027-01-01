@@ -1,0 +1,620 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// Release acceptance's rule for values that are right (`GraphFuzzerReleaseRule`) over a small app of two modules. Both releases
+/// are this tree's tool, whose output a script edits, so that a planted fault goes the way a release's code goes: compiled,
+/// called by the probes and compared by value.
+struct SafeDIToolReleaseTruthTests {
+	// MARK: Tests
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isRight_whenTheOlderReleaseAloneLeavesAValueOut() async throws {
+		let truth = try await Self.truth(older: [.leavesTheBadgeOut], current: []).name
+		#expect(truth == "only-this-tree-is-right")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isRight_whenBothReleasesCreateObjectsInAnotherOrderThanOneModule() async throws {
+		let truth = try await Self.truth(older: [.leavesTheBadgeOut, .createsTheTokenFirst], current: [.createsTheTokenFirst]).name
+		#expect(truth == "only-this-tree-is-right")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [Edit.createsTheTokenFirst, .makesATokenMore])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isRightOnlyAsInOneModule_whenTheOlderReleaseAloneCreatesObjectsOtherwise(edit: Edit) async throws {
+		let truth = try await Self.truth(older: [.leavesTheBadgeOut, edit], current: []).name
+		#expect(truth == "only-this-tree-is-right passes-only-because-one-module-does-the-same")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isRight_whenTheOlderReleaseAloneLeavesAnEscapingAttributeOut() async throws {
+		let truth = try await Self.truth(older: [.leavesTheBadgeOut, .leavesEscapingOutInOneModule], current: [], adding: .closureHandedOn).name
+		#expect(truth == "only-this-tree-is-right")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isUnclear_whenTheReleasesBuildTheGraphAlike() async throws {
+		#expect(try await Self.truth(older: [], current: []) == .unclear("the graph doesn’t differ when it is compared on its own"))
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isRight_whenAnAppShowsWhatTheOlderReleaseLeavesOutOfALibrarysType() async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "").name
+		#expect(truth == "only-this-tree-is-right")
+	}
+
+	/// The app differs at one place of `badge`, the library’s type at two.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenAnAppShowsOneOfTwoDifferencesOfALabel() async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "leavesTheBadgeInTheTabOfAnApp")
+		#expect(truth.name.components(separatedBy: " at probe")[0] == "unclear: the app of `S1_ZFinishedApp` doesn’t show the difference")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenTheOlderReleaseRefusesTheAppThatHasToShowTheDifference() async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "refusesAnApp")
+		#expect(truth.name.components(separatedBy: " at probe")[0] == "unclear: the older release refuses the app of `S1_ZFinishedApp`, which can’t show the difference")
+	}
+
+	/// The graph's type lacks a badge in the older release, and its app in this tree, as in one module.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenAnAppLacksTheValueInThisTreeInsteadOfTheOlderRelease() async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "leavesTheBadgeOutOfOneModuleAlone", andThisTree: "leavesTheBadgeOutOfAnApp")
+		#expect(truth.name.components(separatedBy: " at probe")[0] == "unclear: the app of `S1_ZFinishedApp` doesn’t show the difference")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenTheAppThatTheOlderReleaseRefusesKeepsMoreAliveThanOneModule() async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "refusesAnApp", andThisTree: "keepsTheBadgeOfAnApp")
+		#expect(truth.name.components(separatedBy: ": probe")[0] == "something-else-changes: the app of `S1_ZFinishedApp`, which the older release refuses, keeps more alive than one module")
+	}
+
+	/// The app of a library whose badge the app doesn’t make has to show nothing, where nobody has it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isRight_whenTheAppOfNeitherReleaseCompiles() async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "breaksAnAppWithoutTheBadge", breaksAnAppWithoutTheBadge: true).name
+		#expect(truth == "only-this-tree-is-right")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenTheAppOfThisTreeAloneDoesNotCompile() async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "", breaksAnAppWithoutTheBadge: true)
+		#expect(truth.name.components(separatedBy: ": The feature path")[0] == "unclear: the app of `S1_ZFinishedApp` can’t be compared with the truth")
+	}
+
+	/// The planted faults. The older release leaves a value out in each, a difference that the rule covers on its own.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: Fault.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenThisTreeHasAPlantedFault(fault: Fault) async throws {
+		let truth = try await Self.truth(older: fault.older, current: fault.current, onlyWhereReversed: fault.isOnlyInReversedProperties, adding: fault.addition)
+		#expect(Self.kind(of: truth) == fault.kind, "\(truth.name)")
+	}
+
+	// MARK: Planted faults
+
+	/// A change that a script makes to the file that the tool writes for the app.
+	enum Edit {
+		/// The screen gets no badge in the app of two modules.
+		case leavesTheBadgeOut
+		/// Nor in the same app in one module.
+		case leavesTheBadgeOutInOneModule
+		case createsTheTokenFirst
+		case makesATokenMore
+		case makesTheScreensOwnToken
+		case makesTheScreensOwnTokenInOneModule
+		/// Before every other object.
+		case makesTheScreensOwnTokenFirst
+		case makesTheLampAtOnce
+		case keepsTheTokenWithTheBuilder
+		case keepsTheTokenWithTheBuilderInOneModule
+		case drawsAWarning
+		case mockTakesACount
+		case mockTakesACountAsText
+		case mockTakesNoBadge
+		case leavesEscapingOutInOneModule
+		case doesNotCompileInOneModule
+
+		/// The edit as a `sed` program.
+		var program: String {
+			switch self {
+			case .leavesTheBadgeOut, .leavesTheBadgeOutInOneModule:
+				"1,/S1_Screen\\(badge: badge/s/S1_Screen\\(badge: badge/S1_Screen(badge: nil/"
+			case .createsTheTokenFirst:
+				"s/let badge = S1_Badge\\(\\)$/let swapped/; s/let token = S1_Token\\(\\)$/let badge = S1_Badge()/; s/let swapped$/let token = S1_Token()/"
+			case .makesATokenMore:
+				"s/^( +)let token = S1_Token\\(\\)$/&; _ = S1_Token()/"
+			case .makesTheScreensOwnToken, .makesTheScreensOwnTokenInOneModule:
+				"1,/, token: token, detailBuilder/s/, token: token, detailBuilder/, token: S1_Token(), detailBuilder/"
+			case .makesTheScreensOwnTokenFirst:
+				"1,/let badge = S1_Badge\\(\\)$/s/let badge = S1_Badge\\(\\)$/let ownToken = S1_Token(); &/; 1,/, token: token, detailBuilder/s/, token: token, detailBuilder/, token: ownToken, detailBuilder/"
+			case .makesTheLampAtOnce:
+				"s/^( +)let lamp = LazilyInstantiated<S1_Lamp>\\(__safeDI_lamp\\)$/\\1let madeLamp = __safeDI_lamp(); let lamp = LazilyInstantiated<S1_Lamp> { madeLamp }/"
+			case .keepsTheTokenWithTheBuilder, .keepsTheTokenWithTheBuilderInOneModule:
+				"1,/Instantiator<S1_Detail>\\(__safeDI_detailBuilder\\)/s/Instantiator<S1_Detail>\\(__safeDI_detailBuilder\\)/Instantiator<S1_Detail> { withExtendedLifetime(token) { __safeDI_detailBuilder() } }/"
+			case .drawsAWarning:
+				"s/^( +)let token = S1_Token\\(\\)$/&; let unused = 1/"
+			case .mockTakesACount:
+				"s/^        safeDIOverrides: SafeDIOverrides = .init\\(\\)$/&, count: Int = 1/"
+			case .mockTakesACountAsText:
+				"s/^        safeDIOverrides: SafeDIOverrides = .init\\(\\)$/&, count: String = \"\"/"
+			case .leavesEscapingOutInOneModule:
+				"s/tap: @escaping /tap: /g"
+			case .doesNotCompileInOneModule:
+				"s/^( +)let token = S1_Token\\(\\)$/&; let count: Int = true/"
+			case .mockTakesNoBadge:
+				"s/^            badge: \\(\\(\\) -> S1_Badge\\)\\? = nil,$//; s/^                badge: badge,$/                badge: nil,/"
+			}
+		}
+
+		var isForTwoModules: Bool {
+			![.leavesTheBadgeOutInOneModule, .makesTheScreensOwnTokenInOneModule, .keepsTheTokenWithTheBuilderInOneModule, .leavesEscapingOutInOneModule, .doesNotCompileInOneModule].contains(self)
+		}
+	}
+
+	enum Fault: CaseIterable {
+		case valueLeftOut
+		case valueLeftOutInOneModuleToo
+		case valueLeftOutInTheReversedOrderAlone
+		case objectMadeOnceMore
+		case ownObjectInPlaceOfTheSharedOne
+		case otherCreationOrder
+		case lazyValueMadeAtOnce
+		case moreKeptAlive
+		case moreKeptAliveInOneModuleToo
+		case newWarning
+		case nestedSettingLost
+		case parameterAdded
+		case parameterOfAnotherType
+		case builderThatNothingCanCall
+		/// The older release doesn’t make the object at all.
+		case newObjectMadeEarlier
+		/// The older release’s app in one module lacks an `@escaping`, and holds another value than this tree’s.
+		case repairedOlderCodeThatDisagrees
+		case olderCodeThatDoesNotCompileForAnotherReasonToo
+
+		var older: [Edit] {
+			switch self {
+			case .parameterOfAnotherType:
+				[.leavesTheBadgeOut, .mockTakesACount]
+			case .valueLeftOut, .valueLeftOutInOneModuleToo, .valueLeftOutInTheReversedOrderAlone:
+				[.makesTheScreensOwnToken]
+			case .objectMadeOnceMore, .ownObjectInPlaceOfTheSharedOne, .otherCreationOrder, .lazyValueMadeAtOnce, .moreKeptAlive, .moreKeptAliveInOneModuleToo, .newWarning, .nestedSettingLost, .parameterAdded, .builderThatNothingCanCall:
+				[.leavesTheBadgeOut]
+			case .newObjectMadeEarlier:
+				[.makesTheScreensOwnTokenInOneModule]
+			case .repairedOlderCodeThatDisagrees:
+				[.makesTheScreensOwnToken, .leavesTheBadgeOutInOneModule, .leavesEscapingOutInOneModule]
+			case .olderCodeThatDoesNotCompileForAnotherReasonToo:
+				[.leavesTheBadgeOut, .leavesEscapingOutInOneModule, .doesNotCompileInOneModule]
+			}
+		}
+
+		var current: [Edit] {
+			switch self {
+			case .valueLeftOut, .valueLeftOutInTheReversedOrderAlone:
+				[.leavesTheBadgeOut]
+			case .valueLeftOutInOneModuleToo:
+				[.leavesTheBadgeOut, .leavesTheBadgeOutInOneModule]
+			case .objectMadeOnceMore:
+				[.makesATokenMore]
+			case .ownObjectInPlaceOfTheSharedOne:
+				[.makesTheScreensOwnToken]
+			case .otherCreationOrder:
+				[.createsTheTokenFirst]
+			case .lazyValueMadeAtOnce:
+				[.makesTheLampAtOnce]
+			case .moreKeptAlive:
+				[.keepsTheTokenWithTheBuilder]
+			case .moreKeptAliveInOneModuleToo:
+				[.keepsTheTokenWithTheBuilder, .keepsTheTokenWithTheBuilderInOneModule]
+			case .newWarning:
+				[.drawsAWarning]
+			case .nestedSettingLost:
+				[.mockTakesNoBadge]
+			case .parameterAdded:
+				[.mockTakesACount]
+			case .parameterOfAnotherType:
+				[.mockTakesACountAsText]
+			case .newObjectMadeEarlier:
+				[.makesTheScreensOwnTokenFirst, .makesTheScreensOwnTokenInOneModule]
+			case .builderThatNothingCanCall, .repairedOlderCodeThatDisagrees, .olderCodeThatDoesNotCompileForAnotherReasonToo:
+				[]
+			}
+		}
+
+		var isOnlyInReversedProperties: Bool {
+			self == .valueLeftOutInTheReversedOrderAlone
+		}
+
+		var addition: Addition? {
+			switch self {
+			case .builderThatNothingCanCall:
+				.builderNothingCanCall
+			case .repairedOlderCodeThatDisagrees, .olderCodeThatDoesNotCompileForAnotherReasonToo:
+				.closureHandedOn
+			case .valueLeftOut, .valueLeftOutInOneModuleToo, .valueLeftOutInTheReversedOrderAlone, .objectMadeOnceMore, .ownObjectInPlaceOfTheSharedOne, .otherCreationOrder, .lazyValueMadeAtOnce, .moreKeptAlive, .moreKeptAliveInOneModuleToo, .newWarning, .nestedSettingLost, .parameterAdded, .parameterOfAnotherType, .newObjectMadeEarlier:
+				nil
+			}
+		}
+
+		var kind: Kind {
+			switch self {
+			case .valueLeftOut, .valueLeftOutInTheReversedOrderAlone, .ownObjectInPlaceOfTheSharedOne, .lazyValueMadeAtOnce:
+				.thisTreeIsWrong
+			case .objectMadeOnceMore, .otherCreationOrder, .moreKeptAlive, .moreKeptAliveInOneModuleToo, .newWarning, .nestedSettingLost, .parameterAdded, .parameterOfAnotherType, .newObjectMadeEarlier:
+				.somethingElseChanges
+			case .valueLeftOutInOneModuleToo, .builderThatNothingCanCall, .repairedOlderCodeThatDisagrees, .olderCodeThatDoesNotCompileForAnotherReasonToo:
+				.unclear
+			}
+		}
+	}
+
+	/// What else the app’s root opens.
+	enum Addition {
+		/// A builder of a type that takes a value no sample stands for.
+		case builderNothingCanCall
+		/// A builder of a type that takes a closure, and opens another that receives it.
+		case closureHandedOn
+	}
+
+	enum Kind {
+		case isRight
+		case thisTreeIsWrong
+		case somethingElseChanges
+		case unclear
+	}
+
+	private static func kind(of truth: GraphFuzzerReleaseTruth) -> Kind {
+		switch truth {
+		case .right:
+			.isRight
+		case .thisTreeIsWrong:
+			.thisTreeIsWrong
+		case .somethingElseChanges:
+			.somethingElseChanges
+		case .unclear:
+			.unclear
+		}
+	}
+
+	/// A library whose screen takes what the app makes, and the app.
+	private static func fixture(adding addition: Addition?) -> GraphFuzzerFixture {
+		let addedBuilderType: String? = switch addition {
+		case .builderNothingCanCall:
+			"Instantiator<S1_Sheet>"
+		case .closureHandedOn:
+			"Instantiator<S1_Form>"
+		case nil:
+			nil
+		}
+		return GraphFuzzerFixture(seed: 1, swiftFileContent: ["""
+		// module: FuzzFeature
+		import SafeDI
+
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "S1_CreationCounter"))
+
+		public protocol S1_Labeled {}
+
+		@Instantiable
+		public final class S1_Token: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init() {}
+		}
+
+		@Instantiable
+		public final class S1_Badge: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init() {}
+		}
+
+		@Instantiable
+		public final class S1_Lamp: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init() {}
+		}
+
+		@Instantiable
+		public final class S1_Detail: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init(badge: S1_Badge?) {
+				self.badge = badge
+			}
+
+			@Received(onlyIfAvailable: true) let badge: S1_Badge?
+		}
+
+		@Instantiable
+		public final class S1_Sheet: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init(label: any S1_Labeled) {
+				self.label = label
+			}
+
+			@Forwarded let label: any S1_Labeled
+		}
+
+		public typealias S1_Handler = () -> Void
+
+		@Instantiable
+		public final class S1_Button: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init(tap: @escaping S1_Handler) {
+				self.tap = tap
+			}
+
+			@Received let tap: S1_Handler
+		}
+
+		@Instantiable
+		public final class S1_Form: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init(tap: @escaping S1_Handler, buttonBuilder: Instantiator<S1_Button>) {
+				self.tap = tap
+				self.buttonBuilder = buttonBuilder
+			}
+
+			@Forwarded let tap: S1_Handler
+			@Instantiated let buttonBuilder: Instantiator<S1_Button>
+		}
+
+		@Instantiable
+		public final class S1_Screen: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init(badge: S1_Badge?, token: S1_Token, detailBuilder: Instantiator<S1_Detail>) {
+				self.badge = badge
+				self.token = token
+				self.detailBuilder = detailBuilder
+			}
+
+			@Received(onlyIfAvailable: true) let badge: S1_Badge?
+			@Received let token: S1_Token
+			@Instantiated let detailBuilder: Instantiator<S1_Detail>
+		}
+		""", """
+		// module: FuzzApp
+		import FuzzFeature
+		import SafeDI
+
+		@Instantiable(isRoot: true, generateMock: true)
+		final class S1_Root: Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			init(badge: S1_Badge, token: S1_Token, screen: S1_Screen, lamp: LazilyInstantiated<S1_Lamp>\(addedBuilderType.map { ", addedBuilder: \($0)" } ?? "")) {
+				self.badge = badge
+				self.token = token
+				self.screen = screen
+				self.lamp = lamp\(addedBuilderType == nil ? "" : "\n\t\tself.addedBuilder = addedBuilder")
+			}
+
+			@Instantiated let badge: S1_Badge
+			@Instantiated let token: S1_Token
+			@Instantiated let screen: S1_Screen
+			@Instantiated let lamp: LazilyInstantiated<S1_Lamp>\(addedBuilderType.map { "\n\t@Instantiated let addedBuilder: \($0)" } ?? "")
+		}
+		"""])
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func truth(older: [Edit], current: [Edit], onlyWhereReversed: Bool = false, adding addition: Addition? = nil) async throws -> GraphFuzzerReleaseTruth {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		return try await GraphFuzzerReleaseAcceptance.truth(
+			of: fixture(adding: addition),
+			corpus: .seam,
+			older: release("older", with: older, filesToDelete: &filesToDelete),
+			current: release("current", with: current, onlyWhereReversed: onlyWhereReversed, filesToDelete: &filesToDelete),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// What the truth says of a library’s screen with a mock, whose row and tab the older release hands no badge.
+	/// - Parameters:
+	///   - change: What the older release does otherwise for the app that the fuzzer writes around the screen.
+	///   - breaksAnAppWithoutTheBadge: Whether this tree’s code for that app doesn’t compile where its root makes no badge.
+	///   - currentChange: What this tree does otherwise for that app.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func truth(ofLibraryWhoseOlderRelease change: String, breaksAnAppWithoutTheBadge: Bool = false, andThisTree currentChange: String = "") async throws -> GraphFuzzerReleaseTruth {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		// Only an app without a badge calls its root's initializer so.
+		let breakAnAppWithoutTheBadge = "sed -E 's/^( +)self.init\\(finishedEntry: finishedEntry\\)$/\\1let count: Int = true; _ = count; self.init(finishedEntry: finishedEntry)/' \"$4\" > \"$4.edited\" && mv \"$4.edited\" \"$4\""
+		let holdsAnApp = #"holdsAnApp() { { tr ',' '\n' < "$1"; echo; } | grep . | while read -r file; do grep -h S1_ZFinishedApp "$file"; done | grep -q .; }"#
+		let leaveTheBadgeOut = "s/S1_Row\\(badge: badge\\)/S1_Row(badge: nil)/; s/S1_Tab\\(badge: badge\\)/S1_Tab(badge: nil)/"
+		let leaveTheBadgeOutInOneModule = "for file in \"$(dirname \"$2\")\"/Output/*.swift; do sed -E '\(leaveTheBadgeOut)' \"$file\" > \"$file.edited\" && mv \"$file.edited\" \"$file\"; done"
+		// The library's code is written before the tool meets the app's file. The app is built in one module first, which the
+		// script notes.
+		let older = try SafeDIToolBaseComparisonTests.script("""
+		tool="\(GraphFuzzerBaseComparison.builtTool().path)"
+		[ "$1" = generate ] || exec "$tool" "$@"
+		\(holdsAnApp)
+		if [ "$3" != --combined-output ]; then
+		holdsAnApp "$2" && touch "$0.app"
+		"$tool" "$@" || exit $?
+		if [ "\(change)" = leavesTheBadgeOutOfOneModuleAlone ]; then \(leaveTheBadgeOutInOneModule); fi
+		exit 0
+		fi
+		program='\(leaveTheBadgeOut)'
+		case "\(change)" in
+		refusesAnApp) if holdsAnApp "$2"; then echo "error: refused" >&2; exit 1; fi ;;
+		leavesTheBadgeOutOfOneModuleAlone) [ ! -e "$0.app" ] || program='' ;;
+		leavesTheBadgeInTheTabOfAnApp) [ ! -e "$0.app" ] || program='s/S1_Row\\(badge: badge\\)/S1_Row(badge: nil)/' ;;
+		esac
+		"$tool" "$@" || exit $?
+		sed -E "$program" "$4" > "$4.edited" && mv "$4.edited" "$4"
+		if [ "\(change)" = breaksAnAppWithoutTheBadge ]; then \(breakAnAppWithoutTheBadge); fi
+		""", filesToDelete: &filesToDelete)
+		filesToDelete.append(older.appendingPathExtension("app"))
+		let current = try SafeDIToolBaseComparisonTests.script("""
+		"\(GraphFuzzerBaseComparison.builtTool().path)" "$@" || exit $?
+		[ "$1" = generate ] || exit 0
+		if [ "$3" != --combined-output ]; then
+		\(holdsAnApp)
+		holdsAnApp "$2" && touch "$0.app"
+		if [ "\(currentChange)" = leavesTheBadgeOutOfAnApp ]; then \(leaveTheBadgeOutInOneModule); fi
+		exit 0
+		fi
+		if [ -e "$0.app" ]; then
+		case "\(currentChange)" in
+		leavesTheBadgeOutOfAnApp) program='\(leaveTheBadgeOut)' ;;
+		keepsTheBadgeOfAnApp) program='s/Instantiator<S1_Detail>\\(__safeDI_detailBuilder\\)/Instantiator<S1_Detail> { withExtendedLifetime(badge) { __safeDI_detailBuilder() } }/; s/^( +)(__safeDI_detailBuilder\\(safeDIBuilder: .*\\))$/\\1withExtendedLifetime(badge) { \\2 }/' ;;
+		*) program='' ;;
+		esac
+		sed -E "$program" "$4" > "$4.edited" && mv "$4.edited" "$4"
+		fi
+		\(breaksAnAppWithoutTheBadge ? breakAnAppWithoutTheBadge : ":")
+		""", filesToDelete: &filesToDelete)
+		filesToDelete.append(current.appendingPathExtension("app"))
+		return try await GraphFuzzerReleaseAcceptance.truth(
+			of: libraryFixture,
+			corpus: .seam,
+			older: GraphFuzzerRelease(name: "older", tool: .executable(older), runtimeSource: nil),
+			current: GraphFuzzerRelease(name: "current", tool: .executable(current), runtimeSource: nil),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	private static let libraryFixture = GraphFuzzerFixture.seamCorpusFixture(seed: 1, swiftFileContent: ["""
+	// module: FuzzFeature
+	import SafeDI
+
+	\(DifferentialValueCreationStamp.counterDeclaration(named: "S1_CreationCounter"))
+
+	@Instantiable
+	public final class S1_Badge: Instantiable {
+		\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+		public init() {}
+	}
+
+	@Instantiable
+	public final class S1_Detail: Instantiable {
+		\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+		public init() {}
+	}
+
+	@Instantiable
+	public final class S1_Row: Instantiable {
+		\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+		public init(badge: S1_Badge?) {
+			self.badge = badge
+		}
+
+		@Received(onlyIfAvailable: true) let badge: S1_Badge?
+	}
+
+	@Instantiable
+	public final class S1_Tab: Instantiable {
+		\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+		public init(badge: S1_Badge?) {
+			self.badge = badge
+		}
+
+		@Received(onlyIfAvailable: true) let badge: S1_Badge?
+	}
+
+	@Instantiable(generateDependencyTree: true, generateMock: true)
+	public final class S1_Screen: Instantiable {
+		\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+		public init(badge: S1_Badge, row: S1_Row, tab: S1_Tab, detailBuilder: Instantiator<S1_Detail>) {
+			self.badge = badge
+			self.row = row
+			self.tab = tab
+			self.detailBuilder = detailBuilder
+		}
+
+		@Instantiated let badge: S1_Badge
+		@Instantiated let row: S1_Row
+		@Instantiated let tab: S1_Tab
+		@Instantiated let detailBuilder: Instantiator<S1_Detail>
+	}
+	""", """
+	// module: FuzzApp
+	import FuzzFeature
+	import SafeDI
+
+	@Instantiable(isRoot: true)
+	final class S1_Root: Instantiable {
+		\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+		init(screen: S1_Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated let screen: S1_Screen
+	}
+	"""])
+
+	/// This tree's tool with `edits` in the code that it writes for the app. Of two modules it writes each one's code to a file
+	/// of its own, and of one module a file for each type.
+	private static func release(_ name: String, with edits: [Edit], onlyWhereReversed: Bool = false, filesToDelete: inout [URL]) throws -> GraphFuzzerRelease {
+		func commands(_ edits: [Edit], file: String) -> String {
+			(edits.map { "sed -E '\($0.program)' \"\(file)\" > \"\(file).edited\" && mv \"\(file).edited\" \"\(file)\"" } + [":"]).joined(separator: "\n")
+		}
+		let script = try SafeDIToolBaseComparisonTests.script("""
+		"\(GraphFuzzerBaseComparison.builtTool().path)" "$@" || exit $?
+		[ "$1" = generate ] || exit 0
+		sources=$(tr ',' '\\n' < "$2")
+		\(onlyWhereReversed ? "if printf '%s\\n' \"$sources\" | while read -r file; do grep -h -A 1 '@Instantiated let token' \"$file\"; done | grep -q 'let screen'; then exit 0; fi" : ":")
+		if [ "$3" = --combined-output ]; then
+		case "$4" in */FuzzApp.swift) ;; *) exit 0 ;; esac
+		\(commands(edits.filter(\.isForTwoModules), file: "$4"))
+		else
+		file="$(dirname "$2")/Output/S1_Root+SafeDI.swift"
+		\(commands(edits.filter { !$0.isForTwoModules }, file: "$file"))
+		fi
+		""", filesToDelete: &filesToDelete)
+		return GraphFuzzerRelease(name: name, tool: .executable(script), runtimeSource: nil)
+	}
+}

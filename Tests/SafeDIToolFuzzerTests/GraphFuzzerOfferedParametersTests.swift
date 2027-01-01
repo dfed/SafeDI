@@ -84,6 +84,15 @@ struct GraphFuzzerOfferedParametersTests {
 		#expect(Self.offered("init(count: Int) {}\n    public init(name: String) {}").losses(since: older) == [])
 	}
 
+	@Test(arguments: [
+		("public init(name: String) {}\n    public init(count: Int) {}", []),
+		("public init(name: String, count: Int = 1) {}", ["Home.init no longer takes `count`"]),
+		("public init(name: String) {}\n    public static func mock() -> Home {}", ["Home.mock is gone"]),
+	])
+	func additions_nameWhatACallerOfTheOlderReleaseCouldNotWrite_unlessOnlyAFurtherDeclarationJoinsAnEntry(current: String, additions: [String]) {
+		#expect(Self.offered(current).additions(since: Self.offered("public init(name: String) {}")) == additions)
+	}
+
 	private static func offered(_ member: String) -> GraphFuzzerOfferedParameters {
 		GraphFuzzerOfferedParameters(generatedFiles: ["Home+SafeDI.swift": "extension Home {\n    \(member)\n}"])
 	}
