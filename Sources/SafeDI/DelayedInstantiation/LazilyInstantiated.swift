@@ -79,7 +79,7 @@ public final class LazilyInstantiated<T> {
 
 	private var state: State
 	/// What creates the instance, where something an `actor` keeps may read it too.
-	fileprivate let sharedValue: __safeDI_SharedLazyValue<T>?
+	private let sharedValue: __safeDI_SharedLazyValue<T>?
 }
 
 extension LazilyInstantiated where T: Sendable {

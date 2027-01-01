@@ -95,8 +95,8 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 
 		let code = try #require(output.modules["Pages"]?.generatedFiles).values.joined(separator: "\n").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
 		#expect(Set(code.filter { $0.hasPrefix("let ledger") }) == [isShared
-			? "let ledger = LazilyInstantiated<Ledger>(__safeDI_sharedValue: __safeDI_SharedLazyValue { Ledger() })"
-			: "let ledger = LazilyInstantiated<Ledger>(__safeDI_ledger)"])
+				? "let ledger = LazilyInstantiated<Ledger>(__safeDI_sharedValue: __safeDI_SharedLazyValue { Ledger() })"
+				: "let ledger = LazilyInstantiated<Ledger>(__safeDI_ledger)"])
 	}
 
 	/// What the comment above such a line tells an app to do.
