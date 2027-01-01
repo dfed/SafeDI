@@ -88,6 +88,36 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
 	}
 
+	/// `Hall` makes the lamp again in each round of a loop through what the app fills its place with, and `House` hands the app
+	/// its own `LazilyInstantiated`. Nothing creates that value for every thread, so two threads that open the `House` of `Pane` at
+	/// once would each make a lamp, and the Swift 5 language mode only warns.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsCaptureError_whenFillsSendableBuilderCallsLibraryThatHandedItLazyValueAgain(reversed: Bool) async {
+		func declared(_ declarations: [String]) -> [String] {
+			reversed ? declarations.reversed() : declarations
+		}
+		let modules = [
+			ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: [
+				"public protocol Window: AnyObject, Sendable {}",
+				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Hall", isFinalClass: true, declarations: declared(["@Instantiated public let lamp: LazilyInstantiated<Lamp>", "@Instantiated public let window: any Window"])),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: declared(["@Received(onlyIfAvailable: true) public let lamp: Lamp?", "@Instantiated public let hallBuilder: Instantiator<Hall>"])),
+			]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				"import Houses\n\n" + seamFixtureType(named: "Pane", isFinalClass: true, declarations: ["@Instantiated public let houseBuilder: SendableInstantiator<House>"], conformances: ", Window, @unchecked Sendable").replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Window.self])\n"),
+				"import Houses\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let house: House"]),
+			], dependencies: ["Houses"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Houses"]!["House.swift"]):\(reversed ? 9 : 8):5: error: @Received property `lamp: Lamp?` cannot be received inside a `@Sendable` function in chain: Root -> House -> Pane -> House. SafeDI builds `houseBuilder: SendableInstantiator<House>` on `Pane` in a `@Sendable` function, which cannot capture `lamp: LazilyInstantiated<Lamp>` on `Hall`, because `LazilyInstantiated<Lamp>` is not `Sendable`. Declare `lamp` on `Hall` as `SendableLazilyInstantiated<Lamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Lamp`, to be `Sendable`.
+			\(fixtures["Houses"]!["Hall.swift"]):\(reversed ? 9 : 8):5: note: `lamp: LazilyInstantiated<Lamp>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	mutating func generate_throwsCaptureErrorNamingMiddleLibrary_whenAnotherLibraryCallsItAndItDeclaresTheLazyValueAboveItsFill() async {
 		let modules = Self.modulesWithPlaceInsideMiddlesFill(
