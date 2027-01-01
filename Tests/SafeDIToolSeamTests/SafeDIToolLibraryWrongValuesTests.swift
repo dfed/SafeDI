@@ -278,6 +278,76 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		)
 	}
 
+	/// The app lists the library between alone, as Bazel’s rule does, so nothing stops it for having a type of the name of the lowest
+	/// library’s one. Each `Tower` is another type, and the lowest library’s one gets the banner that the library between fills its place with.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfLibraryType_whenAppHasLibraryTypeOfItsName(ownTypeLeadsToLibrary: Bool, reversed: Bool) async throws {
+		func text(nameOfOwnType: String) -> String {
+			"""
+			// module: Yard package: shop
+			public protocol Banner: Sendable {}
+			\(Self.type("Loft", ["@Instantiated let banner: any Banner"]))
+			\(Self.type("Tower", isLibraryType: true, ["@Instantiated let loft: Loft"]))
+			// module: Shop package: shop
+			import Yard
+			\(Self.type("SaleBanner", conformance: "Banner", fulfilling: "(any Banner)", []))
+			\(Self.type("Porch", ["@Instantiated let towerBuilder: Instantiator<Tower>"]))
+			\(Self.type("Mall", isLibraryType: true, ["@Instantiated let porch: Porch"]))
+			// module: App package: shop
+			import Shop
+			\(Self.type("Session", []))
+			\(Self.type(nameOfOwnType, isLibraryType: true, ["@Instantiated let session: Session"] + (ownTypeLeadsToLibrary ? ["@Instantiated let mall: Mall"] : [])))
+			\(Self.type("Root", isRoot: true, ["@Instantiated let own: \(nameOfOwnType)"] + (ownTypeLeadsToLibrary ? [] : ["@Instantiated let mall: Mall"])))
+			"""
+		}
+		var app = Self.app("a tower of the app beside a library’s tower", text(nameOfOwnType: "Tower"))
+		app.dependsOnlyOnImports = true
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			// Two towers can’t stand in one module.
+			oneModule: Self.app("two towers of two names", text(nameOfOwnType: "AppTower")).oneModule(reversed: reversed),
+			probe: "String(describing: type(of: Root()\(ownTypeLeadsToLibrary ? ".own" : "").mall.porch.towerBuilder.instantiate().loft.banner))",
+			modulesBeneath: { $0 },
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// `SafeDITool` takes the two towers for one while it fills the app’s own, and the code it would write hands the library’s `nil`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatSaysToRename_whenPlaceWouldStayEmptySinceAppHasLibraryTypeOfSameName(reversed: Bool) async {
+		var app = Self.app("a tower of the app above a library’s tower", """
+		// module: Base package: shop
+		public protocol Banner: Sendable {}
+		// module: Yard package: shop
+		import Base
+		\(Self.type("Tower", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]))
+		// module: Porches package: shop
+		import Yard
+		\(Self.type("Porch", ["@Instantiated let towerBuilder: SendableInstantiator<Tower>"]))
+		// module: Shop package: shop
+		import Base
+		import Porches
+		\(Self.type("Mall", isLibraryType: true, ["@Instantiated let porch: Porch"]))
+		// module: App package: shop
+		import Base
+		import Shop
+		\(Self.type("SaleBanner", conformance: "Banner", fulfilling: "(any Banner)", []))
+		\(Self.type("Tower", isLibraryType: true, ["@Instantiated let mall: Mall"]))
+		\(Self.type("Root", isRoot: true, ["@Instantiated let tower: Tower"]))
+		""")
+		app.dependsOnlyOnImports = true
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `banner` of `Tower` everywhere: on some way to `Tower` through a library type of another module, it would be `nil`, although `SaleBanner` fulfills it. This `Tower` isn’t the one that module `App` declares, but another type of that name, and SafeDI doesn’t tell the two apart everywhere. First rename one of them.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, viewsReferToModules: true, writesModuleProjections: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The table’s cards stand in more ways than SafeDI follows. No app is left unchecked without a word.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
