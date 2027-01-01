@@ -41,7 +41,7 @@ struct PublicMockPlans: Sendable {
 
 	/// The plans that the file of the module declaring `foreignPublicMock` holds, by mocked type, decoded once: which of them
 	/// this run needs is found from the plans it has read.
-	mutating func plansInFile(ofModuleOf foreignPublicMock: SeamResolution.ForeignPublicMock, _ storedPlans: StoredPublicMockPlans) throws -> [TypeDescription: StoredPublicMockPlan] {
+	mutating func plansInFile(ofModuleOf foreignPublicMock: SeamResolution.ForeignPublicMock, _ storedPlans: StoredPublicMockPlans) throws -> [TypeDescription: StoredPublicMockPlan.InFile] {
 		if let decoded = plansInFileByModule[foreignPublicMock.declaringModule] {
 			return decoded
 		} else {
@@ -70,7 +70,7 @@ struct PublicMockPlans: Sendable {
 
 	private var plansByMock = [Mock: Result<StoredPublicMockPlan?, any Error>]()
 	private var visibleDeclarationsByModule = [ModuleIdentity: SeamResolution.VisibleDeclarations]()
-	private var plansInFileByModule = [ModuleIdentity: [TypeDescription: StoredPublicMockPlan]]()
+	private var plansInFileByModule = [ModuleIdentity: [TypeDescription: StoredPublicMockPlan.InFile]]()
 }
 
 extension DependencyTreeGenerator {
@@ -491,14 +491,14 @@ extension DependencyTreeGenerator {
 			// The plans the module's own run computed, which its module info carries, are read rather than computed again:
 			// computing one builds the module's mock world, and each plan beneath it in turn. A plan depends on whether its
 			// run compiles the mocks it generates, so a run that differs from the module's in that computes it.
-			let storedPlansByType: [TypeDescription: StoredPublicMockPlan] = if let storedPlans = foreignPublicMock.storedPlans, storedPlans.compilesGeneratedMocks == compilesGeneratedMocks {
+			let storedPlansByType: [TypeDescription: StoredPublicMockPlan.InFile] = if let storedPlans = foreignPublicMock.storedPlans, storedPlans.compilesGeneratedMocks == compilesGeneratedMocks {
 				try plans.plansInFile(ofModuleOf: foreignPublicMock, storedPlans)
 			} else {
 				[:]
 			}
 			for type in typesWithoutPlan {
 				guard let storedPlan = storedPlansByType[type] else { continue }
-				plans.add(.success(storedPlan), of: type, declaredBy: foreignPublicMock.declaringModule)
+				plans.add(.success(StoredPublicMockPlan(storedPlan)), of: type, declaredBy: foreignPublicMock.declaringModule)
 			}
 			let typesToCompute = typesWithoutPlan.filter { storedPlansByType[$0] == nil }
 			guard !typesToCompute.isEmpty else { continue }
