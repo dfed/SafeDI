@@ -64,6 +64,13 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName[name, default: []].contains { $0 != moduleName }
 	}
 
+	/// The one module other than the one named `moduleName` that declares a type named `name`, or `nil` where several do or SafeDI
+	/// doesn’t know which.
+	func onlyModuleName(declaring name: String, otherThanModuleNamed moduleName: String?) -> String? {
+		let moduleNames = moduleNamesByTypeName[name, default: []].filter { $0 != moduleName }
+		return moduleNames.count == 1 ? moduleNames.first ?? nil : nil
+	}
+
 	/// The names that the module generated code is written for declares types by, each with whether SafeDI knows that the type is
 	/// a class, a struct, an actor or an enum, which `any` can’t be written before. It doesn’t know so of a protocol or of a
 	/// typealias.

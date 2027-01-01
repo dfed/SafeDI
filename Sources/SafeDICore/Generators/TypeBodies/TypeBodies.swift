@@ -33,7 +33,8 @@ struct TypeBodies: Sendable {
 	/// - Parameter mentionedDeclarations: Makes what tells which declaration a module means by a type’s name. The bodies
 	///   call it at most once, for what an actor is handed (`SendableDeclarations`).
 	/// - Throws: What an initializer's arguments throw, and an error for a library's place that is left unfilled though the
-	///   module may hold a type for it (`PlaceWithoutFillError`).
+	///   module may hold a type for it (`PlaceWithoutFillError`), or a type of the module takes its own type where another
+	///   module gives one of the same name (`LibraryValueReadAsOwnTypeError`).
 	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue] = [:], buildersOfFillPlaces: [Property: BuildersOfFillPlace] = [:], placesOfInlineMocks: Set<SeamSignature.HoleType> = [], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations) throws {
 		try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, placesOfInlineMocks: placesOfInlineMocks, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: [], leavingEmpty: [])
 		// A type of a loop hands on the levels it is handed itself, and only some ways into the loop hand it each of them. The
@@ -65,6 +66,7 @@ struct TypeBodies: Sendable {
 			}
 		}
 		finish(forMockGeneration: declarations.forMockGeneration)
+		try checkNoTypeReadsOwnTypeWhereLibraryGivesAnother()
 	}
 
 	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
@@ -456,6 +458,9 @@ struct TypeBodies: Sendable {
 	private(set) var numbersOfValuesKept = [(value: Int32, isHiddenByNeed: Bool)]()
 	/// Each way some read spells the property of a value, its type unwrapped: `any Service` and `Service` are one value.
 	private(set) var spellings = [Property]()
+
+	/// The rows that hold a value of another module’s type whose name this module’s own type has (`rowsGivenHiddenNames()`).
+	private var rowsGivenByOtherModules = Set<RowOfBody>()
 
 	/// What makes two bodies one: facts of what the body is made of, never the way to it. `library` is the library whose own
 	/// tree the body is built in, where it leads to an open place of it: the levels it is handed are that library's types.
@@ -4259,7 +4264,6 @@ struct TypeBodies: Sendable {
 	/// The work grows with what the calls hand, and with the uses of a row for each more explicit spelling the row takes.
 	private mutating func spellRowsAsDeclared() {
 		var respelled = [(body: Int, row: Int32)]()
-		let rowsGivenByOtherModules: Set<RowOfBody>
 		if spellings.contains(where: \.typeDescription.holdsHiddenName) {
 			rowsGivenByOtherModules = rowsGivenHiddenNames()
 			for index in bodies.indices {
@@ -4267,8 +4271,6 @@ struct TypeBodies: Sendable {
 					respelled.append((index, Int32(row)))
 				}
 			}
-		} else {
-			rowsGivenByOtherModules = []
 		}
 		func spell(_ row: Int32, ofBody body: Int, as declared: Property) {
 			let held = bodies[body].rows[Int(row)]
@@ -4328,6 +4330,31 @@ struct TypeBodies: Sendable {
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		return rows
+	}
+
+	/// Throws where a type’s initializer takes a type that this module declares, and what another module’s declaration gives it
+	/// is a value of that module’s type of the same name: SafeDI matches types by name, and no call could hand the one over as
+	/// the other. The module’s type is a class, a struct, an actor or an enum, since what a typealias or a protocol takes may be
+	/// the other module’s type too. Each read is visited once, in a module that hides a name.
+	private func checkNoTypeReadsOwnTypeWhereLibraryGivesAnother() throws {
+		guard !rowsGivenByOtherModules.isEmpty else { return }
+		var reads = [LibraryValueReadAsOwnTypeError.Read]()
+		var steps = 0
+		for (index, body) in bodies.enumerated() {
+			steps += body.reads.count
+			for read in body.reads where read.dependency >= 0 && Int(read.spot) == body.items.count && !read.isReceivedByCalledMock && !read.isHandedToPlace {
+				guard case let .row(row) = read.answer, rowsGivenByOtherModules.contains(RowOfBody(body: index, row: Int(row))), case let .simple(name, _) = spellings[Int(read.spelling)].typeDescription.unwrapped.asInstantiatedType, declaredTypeNames.isConcreteByNameOfEmittingModule[name] == true else { continue }
+				let reader = body.scope.instantiable
+				reads.append(LibraryValueReadAsOwnTypeError.Read(
+					readerName: reader.concreteInstantiable.asSource,
+					dependency: reader.dependencies[Int(read.dependency)],
+					name: name,
+					moduleName: declaredTypeNames.onlyModuleName(declaring: name, otherThanModuleNamed: reader.moduleName),
+				))
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		guard reads.isEmpty else { throw LibraryValueReadAsOwnTypeError(reads: reads) }
 	}
 
 	/// The property `body` binds, is forwarded or is handed that `answer` finds, or `nil` where `body` binds none.
