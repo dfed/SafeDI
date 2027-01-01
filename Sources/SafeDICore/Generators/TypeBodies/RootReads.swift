@@ -234,6 +234,7 @@ struct RootReads {
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
 	private let functionByBody: [Int: Int]
+	private let sendableConfigurationTypeNames: Set<String>
 	/// Whether the `@Sendable` functions of the root are handed what nothing provides, but for `overridesReceived`.
 	private let handsUnprovidedValues: Bool
 	private let overridesReceived: Set<Property>
@@ -278,6 +279,7 @@ struct RootReads {
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
+		sendableConfigurationTypeNames = module.sendableConfigurationTypeNames
 		self.step = step
 		self.handsUnprovidedValues = handsUnprovidedValues
 		overridesReceived = handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : []
@@ -954,6 +956,11 @@ struct RootReads {
 			}
 		}
 		let rowsCaptured = rowsWhoseWrapperIsCaptured()
+		guard !takeInstancesInMock(of: handings, byRowTaken: handingsByRowTaken, leavingOut: rowsOfOtherValues) else {
+			clearFormsOfRows()
+			answerRows()
+			return
+		}
 		for function in functions {
 			for row in function.firstRow..<(function.firstRow + bodies[function.body].rows.count) {
 				if !function.takesRowsAsShared, rowsCaptured?.contains(row) ?? rows[row].isCaptured, rows[row].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy]), !rowsOfOtherValues.contains(row) {
@@ -978,6 +985,76 @@ struct RootReads {
 		findFunctionsMakingSharedValues()
 		clearFormsOfRows()
 		answerRows()
+	}
+
+	/// Has the functions of a mock that take a lazy value for a property that holds the value itself take its instance, which
+	/// each caller reads as it calls them, as in 2.4.6. Only a function in which a `@Sendable` function captures the value does,
+	/// so the functions around it keep the value lazy until they call it. It does so where that leaves no wrapper for a
+	/// `@Sendable` function to capture, and a test may override how the value is built with a closure that isn’t `Sendable`.
+	/// Nothing that creates the value for every thread could capture that closure: Swift 6.2 reports "capture of
+	/// '__safeDI_leaf__overrides' with non-Sendable type '(() -> Leaf)?' in a '@Sendable' closure". Says whether it changed a row.
+	///
+	/// A mock that is forwarded a wrapper which such a function reads stays refused, as the app is.
+	///
+	/// No call reads a value before it is made: SafeDI refuses a type that receives a lazy value while that is being made, and
+	/// hands it `nil` where it receives the value only if available.
+	///
+	/// It visits each of `handings` at most twice, once up to the rows and once from there to what makes their values.
+	private mutating func takeInstancesInMock(of handings: [HandingOfLazyValue], byRowTaken handingsByRowTaken: [Int: [Int]], leavingOut rowsOfOtherValues: Set<Int>) -> Bool {
+		guard functions.contains(where: { bodies[$0.body].mockConstruction.override != .none }) else { return false }
+		let rowsCaptured = rowsCaptured(countingThoseAbove: false)
+		var rowsOfValues = Set<Int>()
+		var toVisit = [Int]()
+		for function in functions where !function.takesRowsAsShared {
+			for (row, held) in bodies[function.body].rows.enumerated() {
+				let indexOfRow = function.firstRow + row
+				guard rows[indexOfRow].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy]) else { continue }
+				if values[Int(held.value)].property.propertyType.isConstant {
+					rowsOfValues.insert(indexOfRow)
+				}
+				if rowsCaptured.contains(indexOfRow) {
+					toVisit.append(indexOfRow)
+				}
+			}
+		}
+		for handing in handings where handing.isCaptured && handing.isDeclaredLazy {
+			guard let above = handing.rowAbove else { return false }
+			toVisit.append(above)
+		}
+		var rowsVisited = Set<Int>()
+		var rowsTakingInstance = [Int]()
+		while let row = toVisit.popLast() {
+			guard rowsVisited.insert(row).inserted else { continue }
+			if rowsOfValues.contains(row) {
+				rowsTakingInstance.append(row)
+			} else {
+				for index in handingsByRowTaken[row] ?? [] where handings[index].isDeclaredLazy {
+					rowSteps += 1
+					guard let above = handings[index].rowAbove else { return false }
+					toVisit.append(above)
+				}
+			}
+		}
+		guard rowsOfOtherValues.isDisjoint(with: rowsTakingInstance) else { return false }
+		rowsVisited.removeAll()
+		toVisit = rowsTakingInstance
+		var isAnyOverridden = false
+		while let row = toVisit.popLast() {
+			guard rowsVisited.insert(row).inserted else { continue }
+			for index in handingsByRowTaken[row] ?? [] {
+				rowSteps += 1
+				if let above = handings[index].rowAbove {
+					toVisit.append(above)
+				} else if case let .item(item) = handings[index].answer {
+					isAnyOverridden = isAnyOverridden || isOverriddenByPlainClosure(item, of: bodies[functions[handings[index].caller].body])
+				}
+			}
+		}
+		guard isAnyOverridden else { return false }
+		for row in rowsTakingInstance {
+			rows[row].takesInstance = true
+		}
+		return true
 	}
 
 	/// Whether the level’s function `function` reads `answer` out of a wrapper that carries what creates its lazy value for every
@@ -1040,6 +1117,21 @@ struct RootReads {
 	/// visits each answer of the root’s calls once.
 	private mutating func rowsWhoseWrapperIsCaptured() -> Set<Int>? {
 		guard rows.contains(where: \.takesInstance) else { return nil }
+		return rowsCaptured(countingThoseAbove: true)
+	}
+
+	/// Whether a test may override what `item` of `body` builds with a closure that isn’t `@Sendable`. The closure is `@Sendable`
+	/// in the configuration of a type that a `@Sendable` function builds, and for a property whose wrapper is `Sendable` or is
+	/// sent to an actor.
+	private func isOverriddenByPlainClosure(_ item: Int32, of body: TypeBody) -> Bool {
+		let item = body.items[Int(item)]
+		guard case let .built(built, _, _) = item.kind, bodies[Int(built)].mockConstruction.override != .none, !body.isSendable, !body.sendsArgumentsToActor, !item.property.propertyType.isSendable else { return false }
+		return body.isRoot || !sendableConfigurationTypeNames.contains(body.scope.instantiable.concreteInstantiable.asSource)
+	}
+
+	/// The rows that a `@Sendable` function captures in the function that takes them and, where `countsThoseAbove` is `true`,
+	/// those of its callers that only hand such a row its value, up to a row that takes the instance.
+	private mutating func rowsCaptured(countingThoseAbove countsThoseAbove: Bool) -> Set<Int> {
 		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
 		var captured = Set<Int>()
 		var toVisit = [(function: Int, row: Int)]()
@@ -1066,7 +1158,7 @@ struct RootReads {
 			}
 			bodies.forEachAnswerCapturedOutsideCalls(in: function.body) { mark($0, in: caller) }
 		}
-		while let (function, row) = toVisit.popLast() {
+		while countsThoseAbove, let (function, row) = toVisit.popLast() {
 			guard !rows[functions[function].firstRow + row].takesInstance else { continue }
 			for (caller, call) in callers[function] {
 				rowSteps += 1
