@@ -116,7 +116,7 @@ struct SafeDIToolLibraryWayRoundLoopTests: ~Copyable {
 			: [(type: "LabelOfText", title: "String"), (type: "LabelOfNumber", title: "Int")]
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Wrong.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Wrong`: its tree receives `title` as `title: \(labels[0].title)` on `\(labels[0].type)` and `title: \(labels[1].title)` on `\(labels[1].type)`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Wrong.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Wrong`: its tree receives `title` as `title: \(labels[0].title)` on `\(labels[0].type)` and `title: \(labels[1].title)` on `\(labels[1].type)`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["\(labels[0].type).swift"]):7:5: note: `\(labels[0].type)` receives `title: \(labels[0].title)` here.
 			\(fixtures["\(labels[1].type).swift"]):7:5: note: `\(labels[1].type)` receives `title: \(labels[1].title)` here.
 			"""

@@ -590,7 +590,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// property and its optional form; two wrappers of different types are two properties under one label.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `session` as `session: LazilyInstantiated<Session>` on `Cache` and `session: LazilyInstantiated<Token>` on `Tracker`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `session` as `session: LazilyInstantiated<Session>` on `Cache` and `session: LazilyInstantiated<Token>` on `Tracker`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Cache.swift"]):7:5: note: `Cache` receives `session: LazilyInstantiated<Session>` here.
 			\(fixtures["Tracker.swift"]):7:5: note: `Tracker` receives `session: LazilyInstantiated<Token>` here.
 			"""
@@ -655,7 +655,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// requires the label with another type has no parameter to be passed: the error names both.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Screen` and `token: String` on `Client`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Screen` and `token: String` on `Client`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Screen.swift"]):8:5: note: `Screen` receives `token: Token` here.
 			\(fixtures["Client.swift"]):7:5: note: `Client` receives `token: String` here.
 			"""
@@ -1955,7 +1955,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 	mutating func generate_throwsError_whenTwoPassThroughsShareLabelWithDifferentTypes() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: String?` on `Cache` and `token: Token` on `Client`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: String?` on `Cache` and `token: Token` on `Client`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Cache.swift"]):7:5: note: `Cache` receives `token: String?` here.
 			\(fixtures["Client.swift"]):7:5: note: `Client` receives `token: Token` here.
 			"""
@@ -2027,7 +2027,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// the graph fuzzer's renaming oracle.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Client` and `token: String?` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Client` and `token: String?` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Client.swift"]):7:5: note: `Client` receives `token: Token` here.
 			\(fixtures["Cache.swift"]):7:5: note: `Cache` receives `token: String?` here.
 			"""
@@ -2703,16 +2703,16 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// `Alpha` sorts first, and each seam's two collisions are both reported.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Zeta.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Zeta`: its tree receives `token` as `token: Token` on `Client` and `token: String` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Zeta.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Zeta`: its tree receives `token` as `token: Token` on `Client` and `token: String` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Client.swift"]):8:5: note: `Client` receives `token: Token` here.
 			\(fixtures["Cache.swift"]):8:5: note: `Cache` receives `token: String` here.
-			\(fixtures["Zeta.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Zeta`: its tree receives `user` as `user: User` on `Client` and `user: String` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Zeta.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Zeta`: its tree receives `user` as `user: User` on `Client` and `user: String` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Client.swift"]):9:5: note: `Client` receives `user: User` here.
 			\(fixtures["Cache.swift"]):9:5: note: `Cache` receives `user: String` here.
-			\(fixtures["Zeta.swift"]):12:1: error: SafeDI cannot generate the dependency tree of `Alpha`: its tree receives `token` as `token: Token` on `Client` and `token: String` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Zeta.swift"]):12:1: error: SafeDI cannot generate the dependency tree of `Alpha`: its tree receives `token` as `token: Token` on `Client` and `token: String` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Client.swift"]):8:5: note: `Client` receives `token: Token` here.
 			\(fixtures["Cache.swift"]):8:5: note: `Cache` receives `token: String` here.
-			\(fixtures["Zeta.swift"]):12:1: error: SafeDI cannot generate the dependency tree of `Alpha`: its tree receives `user` as `user: User` on `Client` and `user: String` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Zeta.swift"]):12:1: error: SafeDI cannot generate the dependency tree of `Alpha`: its tree receives `user` as `user: User` on `Client` and `user: String` on `Cache`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Client.swift"]):9:5: note: `Client` receives `user: User` here.
 			\(fixtures["Cache.swift"]):9:5: note: `Cache` receives `user: String` here.
 			"""
@@ -3829,7 +3829,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// first.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `x` as `x: Internals.X` on `Internals.T` and `x: Internals.Y?` on `Internals.U`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `x` as `x: Internals.X` on `Internals.T` and `x: Internals.Y?` on `Internals.U`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Root.swift"]):41:9: note: `Internals.T` receives `x: Internals.X` here.
 			\(fixtures["Root.swift"]):50:9: note: `Internals.U` receives `x: Internals.Y?` here.
 			"""
@@ -3942,7 +3942,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// the tree and the seam's error is the one reported).
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Detail` and `token: String?` on `Summary`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Detail` and `token: String?` on `Summary`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Detail.swift"]):7:5: note: `Detail` receives `token: Token` here.
 			\(fixtures["Summary.swift"]):7:5: note: `Summary` receives `token: String?` here.
 			"""
@@ -4738,7 +4738,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 				case .receiveTheSameWay:
 					"Receive `user` the same way in every type of the tree."
 				case .rename:
-					"Rename one of the properties, or @Instantiated one of them inside the tree."
+					"Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own."
 				}
 			}
 		}
@@ -4807,7 +4807,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// of `token` is the same declaration, listed once in the collision with `Tracker`'s receive.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Detail` and `token: String` on `Tracker`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Detail` and `token: String` on `Tracker`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Detail.swift"]):8:5: note: `Detail` receives `token: Token` here.
 			\(fixtures["Tracker.swift"]):7:5: note: `Tracker` receives `token: String` here.
 			"""
@@ -5975,7 +5975,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// which reads `Reader` receiving `token: Token`, does not have, reported in `App`'s run at the seam.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(Self.declarationPath(of: "Screen.swift", in: "Core", fixtures: fixtures, under: .swiftPackagePlugin)):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Detail` and `token: String` on `Reader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(Self.declarationPath(of: "Screen.swift", in: "Core", fixtures: fixtures, under: .swiftPackagePlugin)):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its tree receives `token` as `token: Token` on `Detail` and `token: String` on `Reader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(Self.declarationPath(of: "Detail.swift", in: "Core", fixtures: fixtures, under: .swiftPackagePlugin)):7:5: note: `Detail` receives `token: Token` here.
 			\(Self.declarationPath(of: "Reader.swift", in: "Core", fixtures: fixtures, under: .swiftPackagePlugin)):17:5: note: `Reader` receives `token: String` here.
 			"""
@@ -6074,7 +6074,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// collision, in source order, rather than thrown alone.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Panel.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Panel`: its tree receives `token` as `token: Token` on `Cache` and `token: String` on `Tracker`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Panel.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Panel`: its tree receives `token` as `token: Token` on `Cache` and `token: String` on `Tracker`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Cache.swift"]):7:5: note: `Cache` receives `token: Token` here.
 			\(fixtures["Tracker.swift"]):7:5: note: `Tracker` receives `token: String` here.
 			\(fixtures["Screen.swift"]):7:5: error: The first generic argument of `detailBuilder: ErasedInstantiator<(), AnyDetail>` on `Screen` must be the @Forwarded properties of `Detail`, which it builds. Declare it as `ErasedInstantiator<String, AnyDetail>`.

@@ -1822,7 +1822,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			case .parentsAlternateTypes, .rootDeclaresAnotherTypeThanEveryOtherParent:
 				required ? "Leaf.swift:7:5: error: @Received property `x: X` is not @Instantiated or @Forwarded in chain: Root -> Instantiator<B> -> Instantiator<Shared> -> Leaf. Did you mean `x: Y`?" : nil
 			case .parentsDeclareOneTypeOrOtherOrNothing:
-				required ? "Leaf.swift:7:5: error: @Received property `x: X` is not @Instantiated or @Forwarded in chain: Root -> Instantiator<A> -> Instantiator<Shared> -> Leaf. Declare `@Instantiated let x: X` on `Root` or on another type in the chain to fix." : nil
+				required ? "Leaf.swift:7:5: error: @Received property `x: X` is not @Instantiated or @Forwarded in chain: Root -> Instantiator<A> -> Instantiator<Shared> -> Leaf. Declare `@Instantiated let x: X` on `Root` or on another type in the chain to fix. `B` and `E` each instantiate their own `x`, so this would be a second instance beside them." : nil
 			case .rootDeclaresAndEveryOtherParentDeclaresAnotherType:
 				"Leaf.swift:7:5: error: @Received property `\(received)` is hidden in chain: Root -> Instantiator<B> -> Instantiator<Shared> -> Leaf. `B` declares `x: Y` with the same label, so the types below `B` receive `x: Y` instead. Give `x: Y` on `B` a different label to fix."
 			}

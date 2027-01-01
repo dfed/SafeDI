@@ -885,6 +885,10 @@ public struct GenerationWork: Sendable {
 		/// Finding which levels a library reaches more than once (`TypeBodies.levelsReachedAgain(of:in:)`), once for each library
 		/// a module calls: each arrow from a level to one it leads to, to find the loops and once more behind them.
 		case findingLibraryLevelsReachedAgain
+		/// Finding, for the error of a receive that nothing in its chain fulfills, the types beside the chain that instantiate the
+		/// property for themselves (`InstancesBesideChain`): each scope of a tree with such a receive once, and each scope of the
+		/// production roots' trees at most twice in all.
+		case findingInstancesBesideChains
 	}
 
 	/// The step that did the work.
