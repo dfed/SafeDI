@@ -1451,9 +1451,7 @@ public struct Generate: AsyncParsableCommand {
 			if case let .failure(error) = trees {
 				do {
 					if let seams = try await treesGenerator.seamsBuildingLibraryTypesInline(insteadOf: error) {
-						trees = await result(of: treesRequest, on: treesGeneratorReadingSeams(seams)).mapError { inlineError in
-							DependencyTreeGenerator.error(error, afterBuildingInlineThrew: inlineError)
-						}
+						trees = await result(of: treesRequest, on: treesGeneratorReadingSeams(seams)).mapError { _ in error }
 					}
 				} catch {
 					trees = .failure(error)

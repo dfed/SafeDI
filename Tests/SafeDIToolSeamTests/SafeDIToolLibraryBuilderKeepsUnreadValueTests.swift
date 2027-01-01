@@ -181,7 +181,7 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		""")
 	}
 
-	/// Each library type that the app can’t build as its own module does, or that a library type of the app calls, is called as before,
+	/// Each library type that the app can’t build as its own module does, or that a library type of the app builds, is called as before,
 	/// so the error stands.
 	@Test(arguments: [
 		.typeThatOnlyTheLibrarySees,
@@ -204,12 +204,31 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		    public init(caller: Caller) { self.caller = caller }
 		    @Instantiated public let caller: Caller
 		}
-		""", line: 6, reason: ""),
+		""", line: 6, reason: " This module can’t build these types itself, which would keep nothing, because `Screen` builds `Caller`, and its `generateDependencyTree: true` lets other modules build `Screen`.", lastWayOut: ", or, if no other module builds `Screen`, remove `generateDependencyTree: true` from it"),
+		LibraryTypeNotToBuildInline(name: "a library type of the app within another", libraryModule: "", libraryType: "", shelf: nil, appType: """
+		@Instantiable(generateDependencyTree: true)
+		public final class Around: Instantiable {
+		    public init(pane: Pane) { self.pane = pane }
+		    @Instantiated public let pane: Pane
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Pane: Instantiable {
+		    public init(caller: Caller) { self.caller = caller }
+		    @Instantiated public let caller: Caller
+		}
+		""", line: 6, reason: " This module can’t build these types itself, which would keep nothing, because `Pane` builds `Caller`, and its `generateDependencyTree: true` lets other modules build `Pane`.", lastWayOut: ", or, if no other module builds `Pane`, remove `generateDependencyTree: true` from it"),
+		LibraryTypeNotToBuildInline(name: "a type that only the library sees, beneath a library type of the app", libraryModule: "", libraryType: LibraryTypeNotToBuildInline.typeThatOnlyTheLibrarySees.libraryType, shelf: "HiddenShelf", appType: """
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable {
+		    public init(caller: Caller) { self.caller = caller }
+		    @Instantiated public let caller: Caller
+		}
+		""", line: 6, reason: LibraryTypeNotToBuildInline.typeThatOnlyTheLibrarySees.reason),
 	], [false, true])
 	mutating func generate_throwsValueKeptUnread_whenTheAppCannotBuildTheLibraryTypeAboveAnEmptyPlace(kept: LibraryTypeNotToBuildInline, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):\(kept.line):1: error: The builder `second: ErasedInstantiator<Tag, any Second>` of `FirstFill` can keep `session: Session` alive, which `first: ErasedInstantiator<Session, any First>` forwards to `FirstFill`, though nothing built for `place: (any Place)?` of `Cabinet` reads `session`. If `session` holds that builder in turn, neither is ever freed.\(kept.reason) To fix this, declare `second` as `SendableErasedInstantiator` in place of `ErasedInstantiator`, or declare `placeBuilder` as `Instantiator` in place of `SendableInstantiator`.
+			\(fixtures["App"]!["App.swift"]):\(kept.line):1: error: The builder `second: ErasedInstantiator<Tag, any Second>` of `FirstFill` can keep `session: Session` alive, which `first: ErasedInstantiator<Session, any First>` forwards to `FirstFill`, though nothing built for `place: (any Place)?` of `Cabinet` reads `session`. If `session` holds that builder in turn, neither is ever freed.\(kept.reason) To fix this, declare `second` as `SendableErasedInstantiator` in place of `ErasedInstantiator`, or declare `placeBuilder` as `Instantiator` in place of `SendableInstantiator`\(kept.lastWayOut).
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(holdingOptionalPlaceInCabinet: true, appType: kept.appType, kept: kept).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -259,6 +278,48 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		guard let printed else { return }
 		#expect(printed == """
 		tag: 7, session: freed
+
+		""")
+	}
+
+	/// The third way out: the app builds the library types itself once its own type is no library type.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_freesTheSession_whenTheAttributeIsRemovedAsTheErrorAdvises(reversed: Bool) async throws {
+		let modules = Self.app(holdingOptionalPlaceInCabinet: true, appType: """
+		@Instantiable
+		public final class Screen: Instantiable {
+		    public init(caller: Caller) { self.caller = caller }
+		    @Instantiated public let caller: Caller
+		}
+		@Instantiable(isRoot: true)
+		public final class ScreenRoot: Instantiable {
+		    public init(screen: Screen) { self.screen = screen }
+		    @Instantiated public let screen: Screen
+		}
+		""").modules(reversed: reversed)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+		func openedSession(of root: ScreenRoot) -> () -> Session? {
+		    let first = root.screen.caller.outer.first.instantiate(Session()) as! FirstFill
+		    first.session.keptBuilder = Box(first.second)
+		    weak let session = first.session
+		    return { session }
+		}
+
+		print("session: \\(openedSession(of: ScreenRoot())() == nil ? "freed" : "kept")")
+
+		final class Box {
+		    init(_ builder: ErasedInstantiator<Tag, any Second>) {
+		        self.builder = builder
+		    }
+
+		    let builder: ErasedInstantiator<Tag, any Second>
+		}
+		""", filesToDelete: &filesToDelete)
+		guard let printed else { return }
+		#expect(printed == """
+		session: freed
 
 		""")
 	}
@@ -316,6 +377,8 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		let line: Int
 		/// What the error says of it.
 		let reason: String
+		/// What the error advises beside the two builders.
+		var lastWayOut = ""
 
 		var testDescription: String {
 			name
