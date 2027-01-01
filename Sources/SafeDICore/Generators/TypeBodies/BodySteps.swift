@@ -369,7 +369,7 @@ extension BodySteps {
 		}
 	}
 
-	/// Whether one of the module's types leads into a loop of `bodies` at two types of the loop.
+	/// Whether one of the module's types outside a loop of `bodies` leads into it at two types of the loop.
 	private static func enterLoopAtTwoTypes(_ bodies: [Body]) -> Bool {
 		let bodiesBuilt = bodies.map { body in
 			Set(body.items.compactMap { item in
@@ -382,10 +382,10 @@ extension BodySteps {
 		}
 		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodiesBuilt)
 		let sizes = loops.reduce(into: [Int: Int]()) { $0[$1, default: 0] += 1 }
-		return zip(bodies, bodiesBuilt).contains { body, built in
-			guard body.kind == .type else { return false }
+		return zip(bodies.indices, bodiesBuilt).contains { position, built in
+			guard bodies[position].kind == .type else { return false }
 			var typesByLoop = [Int: Set<Int>]()
-			for index in built where sizes[loops[index], default: 0] > 1 {
+			for index in built where sizes[loops[index], default: 0] > 1 && loops[index] != loops[position] {
 				typesByLoop[loops[index], default: []].insert(bodies[index].type)
 			}
 			return typesByLoop.values.contains { $0.count > 1 }
