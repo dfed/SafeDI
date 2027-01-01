@@ -119,7 +119,8 @@ struct SafeDIToolLibraryPlaceNobodyFillsTests: ~Copyable {
 
 	/// The app fills a place that each of many modules passes up. Its run works out the scene’s module alone, since the others write
 	/// no part of the loop. A run that reads their files does so only once it has an error, which it reports after reading all anew.
-	@Test(arguments: [(MultiModuleIntegration.moduleInfo, [61, 61, 61]), (.swiftPackagePlugin, [33, 33, 33])])
+	/// Before it reports one, it asks each module’s stored steps once whether a value could go wrong: two steps a module.
+	@Test(arguments: [(MultiModuleIntegration.moduleInfo, [54, 62, 78]), (.swiftPackagePlugin, [27, 31, 39])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksModuleOfSceneAlone_whenManyModulesPassBannerUp(integration: MultiModuleIntegration, expectedSteps: [Int]) async throws {
 		var steps = [Int]()

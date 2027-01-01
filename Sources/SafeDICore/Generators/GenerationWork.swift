@@ -385,7 +385,8 @@ public struct GenerationWork: Sendable {
 		/// `@Sendable` with what it takes from above, once for the tree's levels and once for the nodes its builders are shaped from.
 		case collectingValuesDeclaredInLibrary
 		/// Joining what the places of one case hand its one fill (`ScopeGenerator.caseFields(of:)`): each field of each way that
-		/// tells it anew, never each field of the place once for every way.
+		/// tells it anew, never each field of the place once for every way, and each look for a label that another way holds
+		/// among those that a way hides (`SeamSignature.Hole.labelsHiddenOnWholeWays`).
 		case joiningFieldsOfACase
 		/// Finding what the calls inside a public mock call's fills hide from each fill, where the fills close a cycle
 		/// (`TypeFactsGraph.hidingsWhereEachCallMakesItsFills(ofFillsOf:enclosingKeys:)`): each declaration beneath the call's
@@ -502,6 +503,10 @@ public struct GenerationWork: Sendable {
 		/// of the next, which lead on only to the call that closes the cycle, both grow with the layers; keyed by every
 		/// identity above that recurs along any call, and entering each route, both grew with the routes.
 		case findingSeamRouteChildren
+		/// Folding which calls of a seam's tree build their callees in line and which close a cycle
+		/// (`SeamPlacesDrafts.routeFold(of:in:)`): each call the fold reads, each time it reads its caller, with the 64-bit words
+		/// of the sets of the cycles' identities that the callee then has above it. A tree without a cycle has no such identity.
+		case foldingRoutesOfSeamTrees
 		/// Reading the graph of every hole type's places in a seam's tree (`SeamDeclarationGraph.PlacesOfEveryHoleType`): each
 		/// build of a scope the walk visits, each node with the same hole types once. A tree read from facts shares a node per
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
@@ -573,7 +578,13 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.handNothingToPlacesFilledInSendableFunctions()`).
 		/// And where a mock makes a lazy wrapper that may be `nil` for the types beneath, what its root hands and what every
 		/// call hands on, to find which types get the wrapper’s instance (`TypeBodies.instancesThatTestsSet()`).
+		/// And where another module’s declaration spells a value with a name that this module hides, each answer of a call and each
+		/// call that hands such a row on (`TypeBodies.rowsGivenHiddenNames()`).
 		case answeringReadsFromAbove
+		/// Marking the names that the module’s own types hide in other modules’ declarations (`NamesHiddenByModule`): each
+		/// declaration that spells such a name once. The others are seen to spell none where a pass that lists every declaration reads them
+		/// anyway, and aren’t counted.
+		case markingHiddenNames
 		/// Finding the places that a library builds while it makes the `actor` that keeps them: each level beneath the `actor` with
 		/// its cases, and each property between two such levels once for each site of the first places beneath it
 		/// (`TypeBodies.findPlacesBuiltWithActors(from:)`).

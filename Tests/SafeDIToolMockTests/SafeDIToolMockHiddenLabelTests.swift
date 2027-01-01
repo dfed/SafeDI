@@ -4913,6 +4913,35 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsHiddenError_whenRenameOnlyIfAvailableUnderItsOwnLabelIsBeneathDeclarationOfTheLabelWithAnotherType() async {
+		// The mock binds every value its tree receives at its root, so `Step`'s declaration hides one from `Home`.
+		let fixture = wrappedServiceFixtureTypes + [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Step: Instantiable {
+			    public init(service: OtherService, home: Home) {
+			        self.service = service
+			        self.home = home
+			    }
+
+			    @Instantiated let service: OtherService
+			    @Instantiated let home: Home
+			}
+			""",
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: [ownLabelRenameDeclaration]),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Home.swift"]):7:5: error: @Received property `service: AnyService` is hidden in chain: Step -> Home. `Step` declares `service: OtherService` with the same label, so the types below `Step` receive `service: OtherService` instead. Give `service: OtherService` on `Step` a different label to fix.
+			\(fixtures["Step.swift"]):8:5: note: `service: OtherService` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -179,6 +179,27 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_validatesScopesInNumbersThatGrowLinearlyWithLayers_whenEveryLayerRenamesLabelOfItsOwnThatOneWayProvides() async throws {
+		// Each layer is opened along two ways, and the label it renames under its own name is `nil` on one of them. Every
+		// declaration of the label is the rename's own property, so no way to the next layer is judged otherwise than another.
+		// With the labels that read nothing in the key, every subset of them gives the next layer another key.
+		var skippingCounts = [Int]()
+		var walkingCounts = [Int]()
+		for layerCount in [2, 4, 8] {
+			let fixture = Self.layersRenamingLabelsOfTheirOwn(layerCount: layerCount)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
+			let walking = try await run(fixture, skippingCleanSubtrees: false)
+			#expect(skipping.outcome == walking.outcome)
+			skippingCounts.append(skipping.validatedScopeCount)
+			walkingCounts.append(walking.validatedScopeCount)
+		}
+		#expect(walkingCounts == [25, 109, 1_789])
+		// Seven for each layer, and four.
+		#expect(skippingCounts == [18, 32, 60])
+	}
+
 	// MARK: Tests – Diagnostics
 
 	@Test
@@ -203,6 +224,23 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		let unskipped = try await run(Self.closestDeclarationDiffersOnly, skippingCleanSubtrees: false)
 		#expect(result.outcome == unskipped.outcome)
 		#expect(result.outcome == .error(Self.closestDeclarationDiffersOnlyError))
+		#expect(result.skippedSubtreeCount > 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHiddenErrorOfPathThatProvidesRename_whenRenameReadsNothingOnEveryOtherPath() async throws {
+		// `Shared` renames `service` under its own name, and is reached with the same closest declaration, receivable
+		// properties and stack on each path; only `Full` forwards a `service` for the rename to read. There `Step`’s
+		// `service: OtherService` hides the value from `Home`, which is `nil` on the other paths. `First`’s path is not keyed,
+		// and `Second`’s is walked clean and kept, so `Third`’s is skipped; `Full`’s must not be.
+		let result = try await run(Self.renameProvidedOnOnePath, skippingCleanSubtrees: true, compiles: false)
+		let unskipped = try await run(Self.renameProvidedOnOnePath, skippingCleanSubtrees: false)
+		#expect(result.outcome == unskipped.outcome)
+		#expect(result.outcome == .error("""
+		Home.swift:7:5: error: @Received property `service: AnyService` is hidden in chain: Root -> Instantiator<Full> -> Shared -> Step -> Home. `Step` declares `service: Other` with the same label, so the types below `Step` receive `service: Other` instead. Give `service: Other` on `Step` a different label to fix.
+		Step.swift:8:5: note: `service: Other` is declared here
+		"""))
 		#expect(result.skippedSubtreeCount > 0)
 	}
 
@@ -1491,6 +1529,44 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			))
 		}
 		return fixture
+	}
+
+	/// A rename of `label` under its own name.
+	private static func renameUnderItsOwnLabel(_ label: String) -> String {
+		"@Received(fulfilledByDependencyNamed: \"\(label)\", ofType: AnyService.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let \(label): AnyService?"
+	}
+
+	/// `Service`, the wrapper `AnyService` and `Other`, which the fixtures with `renameUnderItsOwnLabel(_:)` share.
+	private static let serviceWithWrapper = [
+		"public protocol Service {}",
+		"public final class AnyService: Service {\n    public init(_ service: any Service) { self.service = service }\n    private let service: any Service\n}",
+		seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
+	]
+
+	/// `layerCount` layers, each opened with its `service` forwarded and without one. The last builds `Home`, which renames the
+	/// label of every layer, and declares a label with another type than `Home` renames it to, so that the trees are walked.
+	private static func layersRenamingLabelsOfTheirOwn(layerCount: Int) -> [String] {
+		serviceWithWrapper + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let layer0Builder: Instantiator<Layer0>"]),
+			seamFixtureType(named: "Layer\(layerCount)", isFinalClass: true, declarations: ["@Instantiated let hiding: Other", "@Instantiated let home: Home"]),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: (["hiding"] + (0..<layerCount).map { "service\($0)" }).map(renameUnderItsOwnLabel)),
+		] + (0..<layerCount).flatMap { layer in
+			[
+				seamFixtureType(named: "Layer\(layer)", isFinalClass: true, declarations: ["@Instantiated let empty\(layer)Builder: Instantiator<Empty\(layer)>", "@Instantiated let full\(layer)Builder: Instantiator<Full\(layer)>"]),
+				seamFixtureType(named: "Empty\(layer)", isFinalClass: true, declarations: [renameUnderItsOwnLabel("service\(layer)"), "@Instantiated let layer\(layer + 1)Builder: Instantiator<Layer\(layer + 1)>"]),
+				seamFixtureType(named: "Full\(layer)", isFinalClass: true, declarations: ["@Forwarded let service\(layer): AnyService?", "@Instantiated let empty\(layer)Builder: Instantiator<Empty\(layer)>"]),
+			]
+		}
+	}
+
+	private static let renameProvidedOnOnePath = serviceWithWrapper + [
+		seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["First", "Second", "Full", "Third"].map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" }),
+		seamFixtureType(named: "Full", isFinalClass: true, declarations: ["@Forwarded let service: AnyService?", "@Instantiated let shared: Shared"]),
+		seamFixtureType(named: "Shared", isFinalClass: true, declarations: [renameUnderItsOwnLabel("service"), "@Instantiated let step: Step"]),
+		seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let service: Other", "@Instantiated let home: Home"]),
+		seamFixtureType(named: "Home", isFinalClass: true, declarations: [renameUnderItsOwnLabel("service")]),
+	] + ["First", "Second", "Third"].map {
+		seamFixtureType(named: $0, isFinalClass: true, declarations: ["@Instantiated let shared: Shared"])
 	}
 
 	/// `layerCount` layers of four screens beneath a root: each declares a mark of its own, receives only if available the

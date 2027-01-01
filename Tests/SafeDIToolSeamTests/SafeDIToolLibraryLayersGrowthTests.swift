@@ -54,7 +54,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
-		#expect(stepsThatGrowFaster == library.stepsThatGrowFasterThanTheLayers)
+		// Too few labels for this step: `generate_keepsAsManyFormsForEachFurtherLayer_whenTheLabelsFillABlock` asks for it.
+		let stepsAskedForAtMoreLayers: [GenerationWork.Step] = library == .underTwoLibraryTypes ? [.keepingFormsOfSeamWays] : []
+		#expect(stepsThatGrowFaster.filter { !stepsAskedForAtMoreLayers.contains($0) } == library.stepsThatGrowFasterThanTheLayers)
 		for step in stepsThatGrowFaster {
 			let counts = work.map { $0[step, default: 0] }
 			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue) \(counts)")
@@ -92,6 +94,20 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect((sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0]))
 	}
 
+	/// A route copies the forms of 32 labels at once (`SeamSiteWays.FormsByLabel`). So what each layer adds grows until the library
+	/// declares 32 labels, and no more from there.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsAsManyFormsForEachFurtherLayer_whenTheLabelsFillABlock(eachLayerBuildsBothTypesOfTheNext: Bool) async throws {
+		var counts = [Int]()
+		for layers in [16, 32, 48] {
+			let module = eachLayerBuildsBothTypesOfTheNext ? moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers) : LayeredLibrary.underTwoLibraryTypes.module(layers: layers)
+			try await counts.append(countedWorkWithoutStoredFile(of: module)[.keepingFormsOfSeamWays, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect(counts[2] - counts[1] <= counts[1] - counts[0], "\(counts)")
+	}
+
 	/// Each layer builds both types of the next, so the ways to the last layer double with each layer. The last layer holds
 	/// the only places, so nothing on the way to them is told apart by a place.
 	@Test
@@ -108,7 +124,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !zip(growth.dropFirst(), growth).allSatisfy { $0.isAtMostAsMuch(as: $1) }
 		}
 		// Each layer tells the labels of the layers above it, so what each adds grows with the layers, not with the ways.
-		#expect(stepsThatGrowFaster.filter { $0 != .comparingFormsOfSeamWays } == [])
+		// Too few labels for the forms that are kept: `generate_keepsAsManyFormsForEachFurtherLayer_whenTheLabelsFillABlock` asks for them.
+		#expect(stepsThatGrowFaster.filter { $0 != .comparingFormsOfSeamWays && $0 != .keepingFormsOfSeamWays } == [])
 		// These are upper limits, today’s counts, and should go down once only the labels that differ between two routes are
 		// compared (item 99 of the 2.4.8 list). A change may lower them and never raise them.
 		let limits = [8, 12, 16, 20].map { 64 * $0 * $0 + 144 * $0 - 592 }
@@ -371,7 +388,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return counts[3] - counts[2] > counts[1] - counts[0]
 		}
 		#expect(stepsThatGrowFaster == [])
-		#expect(work.map { $0.values.reduce(0, +) } == [731, 1_145, 1_559, 1_973])
+		#expect(work.map { $0.values.reduce(0, +) } == [730, 1_144, 1_558, 1_972])
 	}
 
 	/// `count` modules. Each holds a library type that builds the one of the module before, and two types that fill the places of
@@ -650,7 +667,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [164, 308, 596])
 		// Each way tells of the builder of every cellar, so this grows with the cellars times the labels.
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [7_790, 23_790, 81_134])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [7_852, 23_916, 81_388])
 	}
 
 	/// `House` enters one loop at each of its yards, beneath each of three foyers, which fill the places of `Passage`’s doors. For each
@@ -747,6 +764,19 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			dependencies: ["Feature"],
 		)
 		return try await countedWork(of: [library, app]).merging(countedWork(of: [library])) { $0 - $1 }
+	}
+
+	/// The work of a run that writes no module info file. The tests compare what such a file holds with what the run computed, which
+	/// takes minutes for a library of 32 layers.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedWorkWithoutStoredFile(of module: ModuleFixture) async throws -> [GenerationWork.Step: Int] {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolTest(swiftFileContent: module.swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &files, skipCompileVerification: true, moduleMembershipArguments: ["--module-name", module.name])
+		}
+		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
 	}
 
 	/// The elements each counted step of `generate` counts over `modules`.

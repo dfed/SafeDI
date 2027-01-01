@@ -40,33 +40,28 @@ struct SafeDIToolGraphFuzzerRingWithShortcutsDrawTests {
 		}
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator. A seed that SafeDI accepts leaves no window out, but for
-	/// `seedsWithoutAWindow`.
+	/// Judges every seed of the floor, in one batch of the comparator. A seed that SafeDI accepts leaves no window out.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_passUnlessRefused_inTheFloorsSeeds() async throws {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: Self.draws.map(GraphFuzzerRingWithShortcutsDraw.graph(of:)))
 		var refusedSeeds = Set<UInt64>()
-		var seedsWithoutAWindow = Set<UInt64>()
 		for (draw, outcome) in zip(Self.draws, outcomes) {
 			switch outcome {
 			case .rejected:
 				refusedSeeds.insert(draw.seed)
-			case .readsOtherValues:
-				seedsWithoutAWindow.insert(draw.seed)
-			case .passed, .valuesNotJudged, .generatedCodeDoesNotCompile, .generatedCodeDrawsWarning, .probesDoNotRun, .noProbes:
+			case .passed, .readsOtherValues, .valuesNotJudged, .generatedCodeDoesNotCompile, .generatedCodeDrawsWarning, .probesDoNotRun, .noProbes:
 				#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 			}
 		}
 		#expect(refusedSeeds == Self.refusedSeeds, "Refused: \(refusedSeeds.sorted())")
-		#expect(seedsWithoutAWindow == Self.seedsWithoutAWindow, "Without a window: \(seedsWithoutAWindow.sorted())")
 	}
 
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the windows were read.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenEveryProbeExpectsAnotherValue() async throws {
-		let draws = Self.draws.filter { !Self.refusedSeeds.union(Self.seedsWithoutAWindow).contains($0.seed) }.prefix(5)
+		let draws = Self.draws.filter { !Self.refusedSeeds.contains($0.seed) }.prefix(5)
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { draw in
 			GraphFuzzerTemplateOracle.Graph(
 				name: "ring with shortcuts seed \(draw.seed)",
@@ -84,12 +79,9 @@ struct SafeDIToolGraphFuzzerRingWithShortcutsDrawTests {
 
 	/// How many seeds, from 0, the floor holds.
 	private static let floorSeedCount: UInt64 = 120
-	/// Seeds in which a round can’t fill the window. SafeDI names it, and release 2.4.6 refuses each of them too but 46 and 111,
-	/// where it leaves the window out without a word. Seeds 8, 9, 36, 63 and 65 find the fix again: without it, a later round’s
-	/// window is `nil` without a word. So does seed 90, for loops entered at more than four types or longer than eight.
-	private static let refusedSeeds: Set<UInt64> = [0, 2, 6, 8, 9, 16, 22, 25, 27, 36, 42, 46, 47, 49, 56, 58, 63, 65, 68, 70, 83, 90, 95, 99, 110, 111, 116, 117, 119]
-	/// Known issue: seeds in which a later round’s window is left out without an error, as release 2.4.6, which builds them,
-	/// leaves it. A comment in the generated code says why.
-	private static let seedsWithoutAWindow: Set<UInt64> = [84, 114]
+	/// Seeds in which a round can’t fill the window. SafeDI names it, and release 2.4.6 refuses each of them too but 46, 84, 111
+	/// and 114, where it leaves the window out without a word. Seeds 8 and 65 find the fix again: without it, a later round’s
+	/// window is `nil` without a word.
+	private static let refusedSeeds: Set<UInt64> = [0, 6, 8, 22, 25, 46, 47, 49, 56, 58, 65, 70, 84, 111, 114]
 	private static let draws = (0..<floorSeedCount).map(GraphFuzzerRingWithShortcutsDraw.draw(seed:))
 }

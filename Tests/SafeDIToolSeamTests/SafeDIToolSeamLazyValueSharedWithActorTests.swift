@@ -195,7 +195,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 			}
 			work.append(totals.recorded.reduce(0) { $0 + ($1.step == .declaringLevelsOfHoleTypes ? $1.elementCount : 0) })
 		}
-		#expect(work == [120, 160, 240])
+		#expect(work == [116, 156, 236])
 	}
 
 	// MARK: App

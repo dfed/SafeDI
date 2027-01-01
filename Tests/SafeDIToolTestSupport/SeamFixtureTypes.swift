@@ -127,3 +127,32 @@ func addingLibraryType(to modules: [ModuleFixture]) -> [ModuleFixture] {
 			: module
 	}
 }
+
+/// A receive only if available that wraps the `service` above its type under its own label, for a fixture beside
+/// `wrappedServiceFixtureTypes`.
+let ownLabelRenameDeclaration = #"@Received(fulfilledByDependencyNamed: "service", ofType: AnyService.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let service: AnyService?"#
+
+/// What makes the `service` that `ownLabelRenameDeclaration` reads: `RealService`, `AnyService`, which wraps it, and
+/// `OtherService`, a value of another type that a type between the two may declare under the same label.
+let wrappedServiceFixtureTypes = [
+	"""
+	public protocol Service {}
+
+	public final class AnyService: Service {
+	    public init(_ service: any Service) {
+	        self.service = service
+	    }
+
+	    private let service: any Service
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class RealService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+	seamFixtureType(named: "OtherService", isFinalClass: true, declarations: []),
+]
+
+/// Makes the `service` that `ownLabelRenameDeclaration` reads, in a fixture beside `wrappedServiceFixtureTypes`.
+let wrappedServiceDeclaration = #"@Instantiated(fulfilledByType: "RealService", erasedToConcreteExistential: true) let service: AnyService"#

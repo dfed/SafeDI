@@ -862,6 +862,8 @@ jobs:
     # Platforms, DocC and Xcode Projects on Xcode 26" gives. Each example is a group of steps. A group's first
     # step runs whatever the groups before it did, and each later step of the Tuist and Bazel groups runs only
     # when the step before it passed, so a failure names its example and hides no other example.
+    # The Tuist example has two groups: one against the release it pins, and, after Bazel's, whose SafeDITool it
+    # runs, one against this commit.
     #
     # On macOS because the examples build with Xcode's toolchain and xcodebuild, Tuist generates an Xcode
     # workspace, and the Bazel build mirrors BCR's macOS presubmit.
@@ -1376,6 +1378,116 @@ jobs:
           echo "SafeDI actions the moved line ran: $ran"
           if [ "$ran" != "//Subproject:Subproject_safedi" ]; then
             echo "::error::A line moved in Subproject ran SafeDI actions other than Subproject's own."
+            exit 1
+          fi
+      # Tuist Integration on this commit. The Tuist steps above build against the release that
+      # `Tuist/Package.swift` pins: its library, its macros and its SafeDITool. So they say nothing about this
+      # commit's, nor about `TuistPlugins/SafeDITuist`'s script with this commit's SafeDITool. This group builds
+      # a copy of the example that depends on this checkout by path, and runs the SafeDITool the Bazel group
+      # built, so it stands after that group. It needs only Tuist itself from the group above.
+      #
+      # The first step is a no-op when the Bazel group built SafeDITool. It is here for a commit whose library
+      # does not compile: that stops the Bazel group, and this group must still reach its own build and fail
+      # there rather than be skipped.
+      - name: Build the SafeDITool for Tuist Integration on This Commit
+        id: tuist-commit-1
+        if: ${{ !cancelled() && steps.tuist-1.outcome == 'success' }}
+        uses: ./.github/actions/retry
+        with:
+          command: bazelisk build --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repository" //Sources/SafeDITool:SafeDITool
+      # The copy is made from the commit, not from the directory the steps above built in, so it holds no
+      # package, project or SafeDITool of theirs. It stands beside the original because `Tuist.swift` names
+      # the plugin by a relative path.
+      - name: Prepare Tuist Integration on This Commit
+        id: tuist-commit-2
+        if: ${{ !cancelled() && steps.tuist-commit-1.outcome == 'success' }}
+        run: |
+          copy=Examples/ExampleTuistIntegrationOnThisCommit
+          mkdir "$copy"
+          git archive --format=tar HEAD:Examples/ExampleTuistIntegration | tar -x -C "$copy"
+          sed -i '' -E "s|\.package\(url: \"https://github\.com/dfed/SafeDI\.git\", [^)]*\)|.package(path: \"$GITHUB_WORKSPACE\")|" "$copy/Tuist/Package.swift"
+          grep -F ".package(path: \"$GITHUB_WORKSPACE\")" "$copy/Tuist/Package.swift"
+          if grep -F '.package(url:' "$copy/Tuist/Package.swift"; then
+            echo "::error::The copy's Tuist/Package.swift still depends on a published package."
+            exit 1
+          fi
+      - name: Tuist Install on This Commit
+        timeout-minutes: 15
+        id: tuist-commit-3
+        if: ${{ !cancelled() && steps.tuist-commit-2.outcome == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # In the retry wrapper and a subshell for the reasons "Tuist Install" gives.
+        uses: ./.github/actions/retry
+        with:
+          command: (cd Examples/ExampleTuistIntegrationOnThisCommit && tuist install)
+      # The plugin's script runs the SafeDITool at one fixed path for each architecture, where `tuist install`
+      # unpacks the published one, so this commit's goes to both paths. Each old file is removed first: macOS
+      # may kill a signed binary whose file was overwritten in place.
+      - name: Tuist Generate on This Commit
+        id: tuist-commit-4
+        if: ${{ !cancelled() && steps.tuist-commit-3.outcome == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for architecture in arm64 x86_64; do
+            directory="Examples/ExampleTuistIntegrationOnThisCommit/Tuist/.build/artifacts/safedi/SafeDIToolBinary/SafeDITool.artifactbundle/SafeDITool-macos-$architecture/bin"
+            mkdir -p "$directory"
+            rm -f "$directory/SafeDITool"
+            cp bazel-bin/Sources/SafeDITool/SafeDITool "$directory/SafeDITool"
+            chmod 755 "$directory/SafeDITool"
+          done
+          cd Examples/ExampleTuistIntegrationOnThisCommit
+          tuist generate --no-open
+      # Debug only: the steps above check what the release configuration changes, which is the conditions the
+      # plugin's script forwards.
+      - name: Build Tuist Integration on This Commit
+        id: tuist-commit-5
+        if: ${{ !cancelled() && steps.tuist-commit-4.outcome == 'success' }}
+        run: |
+          log="$RUNNER_TEMP/tuist-on-this-commit.log"
+          derived_data="$RUNNER_TEMP/tuist-on-this-commit"
+          status=0
+          pushd Examples/ExampleTuistIntegrationOnThisCommit
+          xcrun xcodebuild build -skipPackagePluginValidation -skipMacroValidation -workspace ExampleTuistIntegration.xcworkspace -scheme ExampleTuistIntegration -derivedDataPath "$derived_data" > "$log" 2>&1 || status=$?
+          popd
+          [ "$status" -eq 0 ] || { grep -E '(error|warning): ' "$log" | sort -u | head -n 50 || true; tail -n 100 "$log"; exit 1; }
+          grep -q "ConsoleEventLogger()" "$(find "$derived_data/Build/Intermediates.noindex" -path "*/Debug/ExampleTuistIntegration.build/DerivedSources/SafeDIGenerated.swift")"
+      # The script warns when the SafeDITool it runs is not among its phase's inputs, and the only ones among
+      # them are the two paths compared here. So with no warning in the log, and a line there for each target's
+      # generated file, both targets ran this commit's SafeDITool. A package fetched from a URL is under
+      # `Tuist/.build/checkouts`, so a SafeDI there would mean that the library was not this commit's.
+      - name: Verify Tuist Integration ran the SafeDITool and built the library of this commit
+        id: tuist-commit-6
+        if: ${{ !cancelled() && steps.tuist-commit-5.outcome == 'success' }}
+        run: |
+          log="$RUNNER_TEMP/tuist-on-this-commit.log"
+          copy=Examples/ExampleTuistIntegrationOnThisCommit
+          for architecture in arm64 x86_64; do
+            tool="Tuist/.build/artifacts/safedi/SafeDIToolBinary/SafeDITool.artifactbundle/SafeDITool-macos-$architecture/bin/SafeDITool"
+            if ! cmp bazel-bin/Sources/SafeDITool/SafeDITool "$copy/$tool"; then
+              echo "::error::The SafeDITool at $tool is not the one built from this checkout."
+              exit 1
+            fi
+          done
+          for project in "$copy/ExampleTuistIntegration.xcodeproj" "$copy/Projects/Subproject/Subproject.xcodeproj"; do
+            inputs=$(grep -o '[^" ]*/SafeDITool-macos-[a-z0-9_]*/bin/SafeDITool' "$project/project.pbxproj" | sort -u)
+            echo "$project names as inputs:"
+            echo "$inputs"
+            grep -q "SafeDITool-macos-$(uname -m)/bin/SafeDITool" <<< "$inputs"
+          done
+          if grep -F 'inputs do not include the SafeDITool it runs' "$log"; then
+            echo "::error::A target ran a SafeDITool that is not among its script's inputs, so not the one built from this checkout."
+            exit 1
+          fi
+          for target in Subproject ExampleTuistIntegration; do
+            if ! grep -E "^SafeDI: generated .*/$target\.build/DerivedSources/SafeDIGenerated\.swift$" "$log"; then
+              echo "::error::Found no run of SafeDITool for $target in the build's log; the build or the line this step looks for is out of date."
+              exit 1
+            fi
+          done
+          if find "$copy/Tuist/.build/checkouts" -maxdepth 1 -iname safedi | grep .; then
+            echo "::error::Tuist fetched SafeDI from a URL, so the example's library was not built from this checkout."
             exit 1
           fi
       # For main's run after the merge, which skips this job when it finds the record ("Find Builds a Pull Request

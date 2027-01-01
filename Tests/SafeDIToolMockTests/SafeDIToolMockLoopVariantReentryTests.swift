@@ -3567,6 +3567,19 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		""")
 	}
 
+	/// A route copies the forms of 32 labels at once (`SeamSiteWays.FormsByLabel`). So what each type adds grows until the loop
+	/// declares 32 labels, and no more from there.
+	@Test(arguments: GrowingLoop.ringsEnteredAtTwoTypes)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsAsManyFormsForEachFurtherType_whenTheLabelsFillABlock(loop: GrowingLoop) async throws {
+		var counts = [Int]()
+		for size in [64, 96, 128] {
+			try await counts.append(stepsByKind(generating: loop.sources(size))[.keepingFormsOfSeamWays, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect(counts[2] - counts[1] <= counts[1] - counts[0], "\(counts)")
+	}
+
 	/// 12, 24 and 48 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: GrowingLoop.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -3584,7 +3597,9 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				stepsThatGrowFaster[step] = counts
 			}
 		}
-		#expect(stepsThatGrowFaster == loop.growthDebt)
+		// Too few labels for this step: `generate_keepsAsManyFormsForEachFurtherType_whenTheLabelsFillABlock` asks for it.
+		let stepsAskedForInLargerLoops: [GenerationWork.Step] = GrowingLoop.ringsEnteredAtTwoTypes.contains(loop) ? [.keepingFormsOfSeamWays] : []
+		#expect(stepsThatGrowFaster.filter { step, _ in !stepsAskedForInLargerLoops.contains(step) } == loop.growthDebt)
 		// A step that grows with the cube of the size adds eight times as much from 24 to 48 as from 12 to 24, and none adds more.
 		// Few ways are told apart in a small loop, so the hashing of their forms, which starts late, is held to the comparing instead.
 		#expect(stepsThatGrowFaster.filter { step, counts in step != .hashingFormsOfSeamWays && counts[2] - counts[1] > 8 * (counts[1] - counts[0]) } == [:])
@@ -4925,6 +4940,9 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		case mocksThatShareRing
 		/// Rings that share no type.
 		case separateRings
+
+		/// The rings with two ways in, whose routes keep as many forms for each further type.
+		static let ringsEnteredAtTwoTypes = [ring, ringDeclaringMarks, ringForwardingClosures]
 
 		/// Growth debt: the steps that grow faster than the loop, each held to its counts at every size so that
 		/// none gets worse.

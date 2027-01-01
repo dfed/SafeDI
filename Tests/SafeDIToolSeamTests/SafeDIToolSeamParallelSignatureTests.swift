@@ -184,21 +184,20 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_bannerBuilder: __safeDI_BannerCarrier<any Banner>) {
-			        @inline(never) func __safeDI_session(up: __safeDI_BannerCarrier_Session<any Banner>) -> Session {
-			            let up_panelBuilder = up.panelBuilder
+			        let __safeDI_bannerBuilder_session = __safeDI_bannerBuilder.session
+			        @inline(never) func __safeDI_session() -> Session {
+			            let __safeDI_bannerBuilder_session_panelBuilder = __safeDI_bannerBuilder_session.panelBuilder
 			            let panelBuilder = Instantiator<Panel> {
-			                __safeDI_panelBuilder(up: up_panelBuilder, up_above: up)
+			                __safeDI_panelBuilder(up: __safeDI_bannerBuilder_session_panelBuilder)
 			            }
-			            let up_sideBuilder = up.sideBuilder(panelBuilder)
+			            let __safeDI_bannerBuilder_session_sideBuilder = __safeDI_bannerBuilder_session.sideBuilder(panelBuilder)
 			            let sideBuilder = Instantiator<Side> {
-			                __safeDI_sideBuilder(up: up_sideBuilder)
+			                __safeDI_sideBuilder(up: __safeDI_bannerBuilder_session_sideBuilder)
 			            }
 			            return Session(panelBuilder: panelBuilder, sideBuilder: sideBuilder)
 			        }
-			        @inline(never) func __safeDI_panelBuilder(up: __safeDI_BannerCarrier_Panel<any Banner>, up_above: __safeDI_BannerCarrier_Session<any Banner>) -> Panel {
-			            let session = LazilyInstantiated<Session> {
-			                __safeDI_session(up: up_above)
-			            }
+			        @inline(never) func __safeDI_panelBuilder(up: __safeDI_BannerCarrier_Panel<any Banner>) -> Panel {
+			            let session = LazilyInstantiated<Session>(__safeDI_session)
 			            let clock = Clock()
 			            let banner: any Banner = up.banner(session, clock)
 			            return Panel(banner: banner, session: session, clock: clock)
@@ -207,7 +206,7 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 			            let banner: any Banner = up.banner()
 			            return Side(banner: banner)
 			        }
-			        let session: Session = __safeDI_session(up: __safeDI_bannerBuilder.session)
+			        let session: Session = __safeDI_session()
 			        self.init(session: session)
 			    }
 			}

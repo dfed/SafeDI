@@ -214,6 +214,68 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `House` holds the session at the place that `LightFill` fills, so `BadgeFill`, built inside that place, reads it there.
+	/// `LightFill` itself, and the `Shelf` beneath it, receive the session only if available or not at all.
+	@Test(arguments: [
+		(shelf: [String](), lightFill: "@Instantiated let badge: any Badge"),
+		(shelf: [String](), lightFill: "@Instantiated(fulfilledByType: \"BadgeFill\") let badge: ErasedInstantiator<(), any Badge>"),
+		(shelf: ["@Instantiated let badge: any Badge"], lightFill: "@Instantiated let shelf: Shelf"),
+		(shelf: ["@Instantiated let badge: any Badge", "@Received(onlyIfAvailable: true) let session: Session?"], lightFill: "@Instantiated let shelf: Instantiator<Shelf>"),
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsBadgeTheSessionItRequires_whenCalledLibraryHoldsItAboveTypeThatReceivesItOnlyIfAvailable(types: (shelf: [String], lightFill: String), reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "session-at-the-light", text: """
+		// module: Kit package: shop
+		public protocol Light: AnyObject, Sendable {}
+		\(type.type("Session", []))
+		\(type.type("Pantry", ["@Instantiated let light: any Light", "@Received let session: Session"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let pantry: Pantry"]))
+		// module: Feature package: shop
+		import Kit
+		public protocol Badge: AnyObject, Sendable {}
+		\(type.type("Closet", ["@Instantiated let house: Instantiator<House>", "@Instantiated let session: Session"]))
+		\(type.type("Stair", ["@Instantiated let house: SendableInstantiator<House>", "@Instantiated let session: Session"]))
+		\(types.shelf.isEmpty ? "" : type.type("Shelf", types.shelf))
+		\(type.type("LightFill", conformance: "Light", fulfilling: "(any Light)", ["@Instantiated let stair: Instantiator<Stair>", types.lightFill, "@Received(onlyIfAvailable: true) let session: Session?"]))
+		\(type.type("Shop", isLibraryType: true, ["@Instantiated let closet: Closet"]))
+		// module: App package: shop
+		import Kit
+		import Feature
+		\(type.type("BadgeFill", conformance: "Badge", fulfilling: "(any Badge)", ["@Received let session: Session"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let shop: Shop"]))
+		"""), reversed: reversed)
+	}
+
+	/// `House` holds a lock at the place beneath its `Study` and `Attic`, and none beneath its `Cellar`, where `Shade` reads the lock of
+	/// the `Hall`. `Lamp` receives it only if available, and hands it on, since not every place that it fills holds one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsShadeTheNearestLock_whenCalledLibraryHoldsOneOnSomeWaysToThePlaceOnly(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "lock-on-some-ways", text: """
+		// module: Kit package: shop
+		public protocol Light: AnyObject, Sendable {}
+		\(type.type("Lock", []))
+		\(type.type("Shelf", ["@Instantiated(onlyIfAvailable: true) let light: (any Light)?"]))
+		\(type.type("Attic", ["@Instantiated let shelf: Shelf", "@Instantiated let lock: Lock"]))
+		\(type.type("Cellar", ["@Instantiated let shelf: Shelf"]))
+		\(type.type("Study", ["@Instantiated let shelf: Shelf", "@Instantiated let lock: Lock"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let study: SendableInstantiator<Study>", "@Instantiated let attic: Instantiator<Attic>", "@Instantiated let cellar: SendableInstantiator<Cellar>"]))
+		// module: Feature package: shop
+		import Kit
+		public protocol Shading: AnyObject, Sendable {}
+		\(type.type("Lamp", conformance: "Light", fulfilling: "(any Light)", ["@Instantiated let hall: Instantiator<Hall>", "@Received(onlyIfAvailable: true) let lock: Lock?", "@Instantiated let shade: any Shading"]))
+		\(type.type("Hall", ["@Instantiated let lock: Lock", "@Instantiated let house: House"]))
+		\(type.type("Shop", isLibraryType: true, ["@Instantiated let house: House"]))
+		// module: App package: shop
+		import Kit
+		import Feature
+		\(type.type("Shade", conformance: "Shading", fulfilling: "(any Shading)", ["@Received(onlyIfAvailable: true) let lock: Lock?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let shop: Shop", "@Instantiated let lock: Lock"]))
+		"""), reversed: reversed)
+	}
+
 	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
 	/// function takes is read where a level lists it.
 	@Test

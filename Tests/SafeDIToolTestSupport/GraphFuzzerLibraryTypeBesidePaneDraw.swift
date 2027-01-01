@@ -27,8 +27,8 @@
 /// `Pane`, which fulfills the window of the `Room`. The `House` holds the `Lamp`. Every type’s name starts with `S<seed>_`, so
 /// that the comparator compiles many seeds’ graphs into one batch.
 ///
-/// What each probe reads: whether the window is built, and with whose lamp; whether the place inside the pane is, and with
-/// whose lamp; and the same of the window that a hall opened by the pane leads to.
+/// What each probe reads: with whose lamp the window is built; whether the place inside the pane is, and with whose lamp; and
+/// the same of the window that a hall opened by the pane leads to. SafeDI refuses a graph whose window can’t be built.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - In which form the `House` holds the lamp, and the `Room` and the `Pane` receive it: drawn (`FormOfLamp`), the `Room` also
@@ -83,8 +83,9 @@ enum GraphFuzzerLibraryTypeBesidePaneDraw {
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
-		/// Whether the window is built. The app’s type for it gets the lamp from what the `Room` receives, so a room that
-		/// receives it not at all, or in a form that doesn’t give the pane’s, leaves the window `nil`, as SafeDI 2.4.6 does.
+		/// Whether the window can be built. The app’s type for it gets the lamp from what the `Room` receives, so a room that
+		/// receives it not at all, or in a form that doesn’t give the pane’s, can’t fill the window, and SafeDI refuses the app.
+		/// Release 2.4.6 left the window `nil` without a word.
 		var windowIsBuilt: Bool {
 			switch (roomReadsLamp, paneReadsLamp) {
 			case (.none, .value), (.none, .onlyIfAvailable), (.none, .lazy): false
@@ -123,6 +124,17 @@ enum GraphFuzzerLibraryTypeBesidePaneDraw {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
 		GraphFuzzerTemplateOracle.Graph(name: "library type beside pane seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+	}
+
+	/// The error that SafeDI gives for `draw`’s graph, or `nil` for one that it builds.
+	static func rejection(of draw: Draw) -> String? {
+		guard !draw.windowIsBuilt else { return nil }
+		let prefix = draw.typePrefix
+		let rooms = modules(of: draw).first { $0.name == "Rooms" }?.swiftFileContentByFilePath["Rooms.swift"] ?? ""
+		let line = rooms.prefix(upTo: rooms.range(of: " public let window")?.lowerBound ?? rooms.startIndex).count { $0 == "\n" } + 1
+		// The pane that builds the hall again can only move with what the hall leads to.
+		let moved = draw.paneBuildsHallAgain ? "`\(prefix)Hall`, `\(prefix)Pane`, and `\(prefix)Street`" : "`\(prefix)Pane`"
+		return "Rooms.swift:\(line):5: error: SafeDI cannot build `window: (any \(prefix)Window)?` of `\(prefix)Room` everywhere: on some way to `\(prefix)Room` through a library type of another module, it would be `nil`, although `\(prefix)Pane` fulfills it. One way to fix this is to move \(moved) to module `Rooms`, so that the code of that module builds \(draw.paneBuildsHallAgain ? "them" : "it")."
 	}
 
 	/// The modules of `draw`, each above those before it.
@@ -203,8 +215,8 @@ enum GraphFuzzerLibraryTypeBesidePaneDraw {
 		}
 	}
 
-	/// The probes of `draw`’s graph: whether the window is built, and with whose lamp, whether the place inside the pane is, and
-	/// the window of the hall that the pane opens again.
+	/// The probes of `draw`’s graph: with whose lamp the window is built, whether the place inside the pane is, and the window of
+	/// the hall that the pane opens again.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let instanceOfLamp = draw.paneReadsLamp == .lazy ? ".instance" : ""
@@ -215,7 +227,7 @@ enum GraphFuzzerLibraryTypeBesidePaneDraw {
 			return GraphFuzzerTemplateDraw.ProbePath(
 				name: name,
 				expression: "{ let house = \(house); let lamp = house.lamp\(draw.houseHoldsLampLazily ? ".instance" : ""); guard let pane = \(pane) else { return \"no window\" }; _ = lamp; \(path); return \(reader) }()",
-				expected: draw.windowIsBuilt ? expected : "no window",
+				expected: expected,
 			)
 		}
 		let firstHall = "\(prefix)Root().hall"
@@ -229,8 +241,7 @@ enum GraphFuzzerLibraryTypeBesidePaneDraw {
 		case .withKnobThatReadsLamp:
 			[probe("handle", from: firstHall, opening: "guard let knob = pane.cabinet.handle.map({ $0 as! \(prefix)Knob }) else { return \"no handle\" }", expected: "its house’s lamp", reader: "knob.lamp\(instanceOfLamp) === lamp ? \"its house’s lamp\" : \"another lamp\"")]
 		}
-		// The pane of the first window opens the second hall, so only a graph whose window is built has one.
-		let windowOfNextHall = draw.paneBuildsHallAgain && draw.windowIsBuilt
+		let windowOfNextHall = draw.paneBuildsHallAgain
 			? [probe("window of the next hall", from: "((\(firstHall).street.block.home.instantiate() as! \(prefix)House).den as! \(prefix)Room).window.map { ($0 as! \(prefix)Pane).hallBuilder.instantiate() }!", opening: "_ = pane", expected: "its house’s lamp", reader: readsLampOfPane)]
 			: []
 		return [window] + handle + windowOfNextHall
