@@ -717,7 +717,7 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_service __safeDI_service_: @autoclosure @escaping () -> AnyService?) {
-			        let service: AnyService? = (__safeDI_service_() as AnyService?).map { AnyService($0) } // Declared as Home.service
+			        let service: AnyService? = __safeDI_service_() // Declared as Home.service
 			        @inline(never) func __safeDI_homeBuilder() -> Home {
 			            _ = Home.__safeDI_Home_ECCA1A304CDFA3AB.self
 			            return Home(__safeDI_service: service)
