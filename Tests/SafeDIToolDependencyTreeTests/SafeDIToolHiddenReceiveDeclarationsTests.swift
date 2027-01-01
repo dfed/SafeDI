@@ -301,7 +301,7 @@ struct SafeDIToolHiddenReceiveDeclarationsTests: ~Copyable {
 			    public convenience init() {
 			        let service = AnyService(RealService())
 			        func __safeDI_homeBuilder(service_above: AnyService?) -> Home {
-			            let service: AnyService? = (service_above as AnyService?).map { AnyService($0) } // Declared as Home.service
+			            let service: AnyService? = service_above // Declared as Home.service
 			            let stepBuilder = Instantiator<Step> {
 			                __safeDI_stepBuilder(service: service)
 			            }
@@ -339,7 +339,7 @@ struct SafeDIToolHiddenReceiveDeclarationsTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_homeBuilder(service_above: AnyService?) -> Home {
-			            let service: AnyService? = (service_above as AnyService?).map { AnyService($0) } // Declared as Home.service
+			            let service: AnyService? = service_above // Declared as Home.service
 			            let stepBuilder = Instantiator<Step> {
 			                __safeDI_stepBuilder(service_above: service)
 			            }
