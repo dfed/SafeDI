@@ -4213,6 +4213,14 @@ jobs:
         run: |
           bin=$(swift build --traits sourceBuild --show-bin-path)
           python3 -I Scripts/compile-generated-mocks.py --summary "$GITHUB_STEP_SUMMARY" "$bin/SafeDITool" "$bin" "$RUNNER_TEMP/compile-generated-mocks"
+      # An app on Linux links what the library imports: with Foundation in it,
+      # no app that doesn't import Foundation itself linked Swift's library
+      # statically. This job builds the library anyway, and the packages it
+      # needs are fetched. The script's builds keep a directory of their own,
+      # since SwiftPM keeps one package's state in it: about two minutes.
+      - name: Link an App Without Foundation
+        if: ${{ !cancelled() }}
+        run: .github/scripts/check-links-without-foundation.sh "$RUNNER_TEMP/link-without-foundation"
       # A package that builds SafeDITool from source runs a debug build of it
       # in an Xcode build, on threads of half a megabyte, and a debug build's
       # frames are several times a release build's. This job has the only
