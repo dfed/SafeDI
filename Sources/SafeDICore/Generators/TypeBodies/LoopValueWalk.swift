@@ -203,7 +203,7 @@ struct LoopValueWalk {
 		/// Which value it is, `none` or `level`.
 		let cell: Int
 		let family: Int
-		/// Whether it is bound before what is opened only in the declared order of the properties.
+		/// Whether one module could bind it before what is opened where this code binds it after, or the other way round.
 		let isByOrder: Bool
 		/// Whether what is opened may get `nil` as well, as in a single module.
 		let canBeMissing: Bool
@@ -253,14 +253,14 @@ struct LoopValueWalk {
 			declaringBody = other.declaringBody
 		}
 
-		/// This declaration, where only the order of the properties binds it first.
+		/// This declaration, where one module could bind it earlier or later.
 		var byOrder: Nearest {
 			Nearest(cell: cell, family: family, isByOrder: true, canBeMissing: canBeMissing, like: self)
 		}
 
 		/// This declaration, where what is opened gets nothing of it.
 		var leftNil: Nearest {
-			Nearest(cell: Self.none, family: -1, isByOrder: false, canBeMissing: true, like: self)
+			Nearest(cell: Self.none, family: -1, isByOrder: isByOrder, canBeMissing: true, like: self)
 		}
 
 		/// This declaration, where what is opened gets it or nothing.
@@ -383,8 +383,9 @@ struct LoopValueWalk {
 
 	/// What the order of a type's properties hides from what one of its items builds.
 	private struct Hidden {
-		/// The siblings that aren't bound first in every order, by their numbers, and whether what the item builds gets `nil` for them.
-		let siblings: [(key: Int, isLeftNil: Bool)]
+		/// The siblings that aren't bound first in every order, by their numbers, whether what the item builds gets `nil` for them, and whether
+		/// one module could do it the other way round.
+		let siblings: [(key: Int, isLeftNil: Bool, isByOrder: Bool)]
 		/// The item's own number and those of what renames it, where the item is a value.
 		let own: Int?
 		let renamed: [Int]
@@ -430,6 +431,9 @@ struct LoopValueWalk {
 	private var wrongValues = [PropertyOfType: WrongValue]()
 	/// Whether the code reads a level of a sibling that another order of the properties binds later.
 	private var readsLevelOfLaterSibling = false
+	/// Whether a type would like a value that a module above it binds before or after it only by the order of the properties, or only since
+	/// that module can't see that the type would like it. One module could build the other of the two first.
+	private var readsValueOfLaterSibling = false
 
 	/// Which items of a body are bound before one of them.
 	private struct ItemOrder {
@@ -470,20 +474,13 @@ struct LoopValueWalk {
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
 		typesBuiltByApp = typesBuilt
-		var numberByNameOfType = [String: Int]()
-		var numberByNameOfOtherType = [String: Int]()
-		let numberByName = zip(records, namesOfOtherTypes).map { record, namesOfOtherTypes in
+		// SafeDI hands a library what the app declares by the name alone, so a library's protocol and the app's type of its name are one here.
+		var positionByName = [String: Int]()
+		let numberByName = records.map { record in
 			record.names.map { name in
-				let next = numberByNameOfType.count + numberByNameOfOtherType.count
-				if namesOfOtherTypes.contains(name) {
-					let number = numberByNameOfOtherType[name] ?? next
-					numberByNameOfOtherType[name] = number
-					return number
-				} else {
-					let number = numberByNameOfType[name] ?? next
-					numberByNameOfType[name] = number
-					return number
-				}
+				let position = positionByName[name] ?? positionByName.count
+				positionByName[name] = position
+				return position
 			}
 		}
 		self.numberByName = numberByName
@@ -634,7 +631,7 @@ struct LoopValueWalk {
 		return Outcome(
 			wrongValues: Array(wrongValues.values),
 			rootsNotFollowed: reasonNotFollowed.map { reason in Dictionary(roots.indices.map { ($0, reason) }) { first, _ in first } } ?? [:],
-			provesEveryValueRight: reasonNotFollowed == nil && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling,
+			provesEveryValueRight: reasonNotFollowed == nil && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling && !readsValueOfLaterSibling,
 		)
 	}
 
@@ -766,6 +763,9 @@ struct LoopValueWalk {
 				// A rename of a property that the type itself declares reads that one.
 				let isOfOwnProperty = keyAbove != number.key && keys.contains { $0.keyAbove == nil && $0.key == keyAbove }
 				let nearest = (isOfOwnProperty ? declared : declaredAbove)[keyAbove]
+				if nearest?.isByOrder == true {
+					readsValueOfLaterSibling = true
+				}
 				// Where another form of the value is above, a type that takes it only if available gets `nil`, as in a single module.
 				if !value.isSame(as: nearest), !value.isNone || nearest?.isOfOtherForm(than: dependency) == false && nearest?.canBeMissing == false {
 					if let nearest, nearest.cell != Nearest.none {
@@ -801,11 +801,12 @@ struct LoopValueWalk {
 	private mutating func declarations(whereItemIsOpened item: Int, in index: BodyIndex, declared: Declared, declaredAbove: Declared) throws -> Declared {
 		let hidden = try hidden(in: index)[item]
 		var beneath = declared
-		for (key, isLeftNil) in hidden.siblings {
+		for (key, isLeftNil, isByOrder) in hidden.siblings {
 			if let nearest = beneath[key], nearest.cell == Nearest.level || nearest.cell != declaredAbove[key]?.cell ?? Nearest.none {
 				// Of two that need each other, SafeDI builds one first and gives it nothing of the other, and nothing of what is made from it,
 				// as in a single module.
-				beneath[key] = isLeftNil ? nearest.leftNil : nearest.byOrder
+				let sibling = isByOrder ? nearest.byOrder : nearest
+				beneath[key] = isLeftNil ? sibling.leftNil : sibling
 			}
 		}
 		if let own = hidden.own {
@@ -826,14 +827,21 @@ struct LoopValueWalk {
 		let body = body(at: index)
 		let order = try order(ofItemsIn: index)
 		let keys = keysByBody[index.record][index.body]
+		// Which of several that would like each other gets `nil` follows the order of the properties in one module too.
+		let followsOrderInOneModule = body.items.contains { !$0.leftNil.isEmpty }
 		let hidden = body.items.indices.map { item in
 			let isValue = body.dependency(at: body.items[item].dependency)?.isBuilder == false
 			let own = isValue ? keys[body.items[item].dependency].key : nil
+			// These get `nil` in the code of one module too, also where the item starts after them.
+			let leftNil = Set(body.items[item].leftNil)
 			return Hidden(
 				siblings: body.items.indices.compactMap { sibling in
-					guard sibling != item, !order[item].boundFirst.contains(sibling), let key = key(ofDependency: body.items[sibling].dependency, in: index), keysReceived.contains(key) else { return nil }
-					// What is made from the item can't be bound yet where the item is built, whatever the order.
-					return (key, body.items[item].leftNil.contains(sibling) || order[sibling].waitsFor.contains(item))
+					let isLeftNil = leftNil.contains(sibling)
+					guard sibling != item, isLeftNil || !order[item].boundFirst.contains(sibling), let key = key(ofDependency: body.items[sibling].dependency, in: index), keysReceived.contains(key) else { return nil }
+					// What waits for the item can't be bound yet where the item is built. Whether it only would like the item, so that one
+					// module could build it first, isn't known here.
+					let isMissing = isLeftNil || order[sibling].waitsFor.contains(item)
+					return isMissing || !followsOrderInOneModule ? (key, isMissing, !isLeftNil) : nil
 				},
 				own: own,
 				// A value isn't bound yet where it is built, and neither is what renames it.
@@ -1290,7 +1298,7 @@ struct LoopValueWalk {
 		}
 		try countSteps(state.structure.count)
 		let shape = structures.number(of: state.structure)
-		for (key, nearest) in declaredAbove.entries where nearest.cell >= 0 || nearest.cell < Nearest.level {
+		for (key, nearest) in declaredAbove.entries where nearest.cell >= 0 || nearest.cell < Nearest.level || nearest.isByOrder {
 			state.append(-1 - 256 * key - (nearest.canBeMissing ? 128 : 0) - (nearest.isOptionalWrapper ? 64 : 0) - 2 * nearest.wrapper - (nearest.isByOrder ? 1 : 0), nearest.cell, ofFamily: nearest.family)
 		}
 		try addWhatBuildersAreHanded(to: &state)

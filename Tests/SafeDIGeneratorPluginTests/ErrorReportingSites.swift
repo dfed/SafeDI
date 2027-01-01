@@ -62,10 +62,10 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIMacros/Macros/InstantiableMacro.swift",
 			code: "extension Initializer.GenerationError",
 		),
-		// It only ends the walk of one value: what the walk found elsewhere is still reported. Nothing reports it.
+		// It only ends the walk of one value: what the walk found elsewhere is still reported, and its reason becomes the warning for the root.
 		"LoopValueWalk.Untold": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/TypeBodies/LoopValueWalk.swift",
-			code: "followsEveryValue = false",
+			code: "(error as? Untold)?.reason ?? .meetsUnknownCode",
 		),
 		// Thrown where a run that read stored signatures lacks, or can’t read, a library’s steps: `generate` runs again computing both.
 		"MissingBodySteps": .runsAgainWithoutStoredBlocks,

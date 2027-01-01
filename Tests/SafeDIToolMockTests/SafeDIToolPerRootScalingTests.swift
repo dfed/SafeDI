@@ -380,6 +380,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
 		.findingRecordsMockRootCycleWalksReach: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
+		// Only a production root’s values are followed, through the library types that it calls.
+		.followingValuesThroughLoops: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingValuesTiersOmit: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingPublicMockTierOmissionsFromPlaces: Unit(of: .world, asserting: .noInteraction),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),

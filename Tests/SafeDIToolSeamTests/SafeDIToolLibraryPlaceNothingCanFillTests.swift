@@ -212,24 +212,29 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 
 		extension Root {
+		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        func __safeDI_windowOptionalBuilder<__safeDI_Built>() -> __safeDI_Streets_Street.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built?> {
+		        @inline(never) func __safeDI_windowOptionalBuilder<__safeDI_Built>() -> __safeDI_Streets_Street.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built?> {
 		            .init(block_house_HomeBuilder: { _ in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder() }) })
 		        }
-		        func __safeDI_block_house_HomeBuilder<__safeDI_Built>() -> __safeDI_Streets_Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<__safeDI_Built?> {
+		        @inline(never) func __safeDI_block_house_HomeBuilder<__safeDI_Built>() -> __safeDI_Streets_Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<__safeDI_Built?> {
 		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder() }) })
 		        }
-		        func __safeDI_houseBuilder_denBuilder<__safeDI_Built>() -> __safeDI_Rooms_Room.__safeDI_WindowOptionalCarrier<__safeDI_Built?> {
+		        @inline(never) func __safeDI_houseBuilder_denBuilder<__safeDI_Built>() -> __safeDI_Rooms_Room.__safeDI_WindowOptionalCarrier<__safeDI_Built?> {
 		            // `window` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 		            .init(window: { nil })
 		        }
-		        func __safeDI_street() -> Street {
+		        @inline(never) func __safeDI_street() -> Street {
 		            _ = Street.__safeDI_Street_4864019799B0DFDD.self // If this line does not compile, compile the code SafeDI generates for module Streets into Streets: under Bazel, add Streets’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Street(__safeDI_windowOptionalBuilder: __safeDI_windowOptionalBuilder())
 		        }
 		        let street: Street = __safeDI_street()
 		        self.init(street: street)
 		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_CBF29CE484222325 {}
 		}
 		""")
 	}
@@ -757,7 +762,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			stepsByRoots.append(steps)
 		}
-		#expect(bodySteps == [362, 830])
+		#expect(bodySteps == [381, 865])
 		#expect(stepsByRoots == [[163, 259], [249, 345], [345, 441]])
 	}
 
@@ -776,7 +781,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [76, 148, 292])
+		#expect(steps == [114, 222, 438])
 	}
 
 	/// The function that each level on the way to a filled place leads to is found by its key, however many functions the call has.
@@ -794,7 +799,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingFunctionsOfCarriedLevels ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [40, 80, 160])
+		#expect(steps == [80, 160, 320])
 	}
 
 	/// Each place is compared with the labels that its fill can't be handed, and what the one type that fills them all reads is
@@ -807,7 +812,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let modules = Self.app(lampMadeBy: .house, windows: windows, onePaneFillsEveryWindow: true).modules(reversed: false)
 			try await steps.append(findingPlacesLeftNil(in: modules))
 		}
-		#expect(steps == [30, 58, 114])
+		#expect(steps == [50, 98, 194])
 	}
 
 	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place. The fills are judged once,
@@ -820,19 +825,22 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(streetsOfRoots: [(0..<streets).map { "Street\($0)" }], shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(streets)-libraries")
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [23, 43, 83])
+		#expect(steps == [26, 46, 86])
 	}
 
-	/// Every root builds one library type, and so leaves one place `nil`.
+	/// Every root builds one library type, and so would leave one place `nil`, which is an error. `generate` gives an error only
+	/// after it has worked out the libraries’ signatures again, so the count is three times that of an app that builds (11, 15 and 23).
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPlacesLeftNilInProportionToRoots_whenEachRootLeavesAPlaceNil() async throws {
 		var steps = [Int]()
 		for roots in [4, 8, 16] {
-			let app = Self.app(streetsOfRoots: Array(repeating: ["Street"], count: roots), shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(roots)-roots")
-			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
+			let app = Self.app(streetsOfRoots: Array(repeating: ["Street"], count: roots), shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(roots)-roots", rootsAreOpenedByHand: false)
+			await #expect(throws: SafeDIToolMultiModuleTestError.self) {
+				try await findingPlacesLeftNil(in: app.modules(reversed: false)) { steps.append($0) }
+			}
 		}
-		#expect(steps == [11, 15, 23])
+		#expect(steps == [33, 45, 69])
 	}
 
 	/// The walk up from the innermost place climbs every fill around it.
@@ -983,7 +991,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(settlingSteps == [7, 7, 7])
 		// These were 697, 1,783 and 4,839 while a place could also be made without that being certain. Settling the loop again for
 		// every second pane, as SafeDI did before, takes 1,359, 6,276 and 32,224.
-		#expect(findingSteps == [748, 1_890, 5_058])
+		#expect(findingSteps == [730, 1_856, 4_992])
 	}
 
 	enum GrowthOfPanesRefusedTogether: String, CaseIterable, CustomTestStringConvertible {
@@ -1005,9 +1013,9 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 		var findingSteps: [Int] {
 			switch self {
-			case .panes: [626, 1_254, 2_510]
-			case .towns: [626, 1_238, 2_462]
-			case .both: [312, 1_238, 4_938]
+			case .panes: [618, 1_246, 2_502]
+			case .towns: [618, 1_230, 2_454]
+			case .both: [304, 1_230, 4_930]
 			}
 		}
 	}
@@ -1288,11 +1296,11 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		app(streetsOfRoots: callers.streetsOfRoots, shellBuilders: callers.shellBuilders, name: "place-closes-cycle-\(callers.rawValue)")
 	}
 
-	private static func app(streetsOfRoots: [[String]], shellBuilders: [String], name: String) -> LibraryOwnTreeApp {
+	private static func app(streetsOfRoots: [[String]], shellBuilders: [String], name: String, rootsAreOpenedByHand: Bool = true) -> LibraryOwnTreeApp {
 		let shells = shellBuilders.map { "@Instantiated public let \($0): \($0 == "shellBuilder" ? "Instantiator" : "SendableInstantiator")<Shell>" }
 		let namesOfRoots = ["Root", "SecondRoot"] + streetsOfRoots.indices.dropFirst(2).map { "Root\($0)" }
 		let roots = zip(namesOfRoots, streetsOfRoots).map { root, streets in
-			type(root, isOpenedByHand: true, streets.map { "@Instantiated public let \($0.lowercased()): \($0)" })
+			type(root, isOpenedByHand: rootsAreOpenedByHand, isRoot: !rootsAreOpenedByHand, streets.map { "@Instantiated public let \($0.lowercased()): \($0)" })
 		}
 		let text = """
 		// module: Plans package: Town
