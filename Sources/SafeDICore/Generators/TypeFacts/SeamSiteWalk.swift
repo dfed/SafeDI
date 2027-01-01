@@ -165,6 +165,36 @@ struct SeamRouteKey: Hashable, Sendable {
 	}
 }
 
+extension SeamRouteKey {
+	/// The fill of `fillsTakenAbove` that `identity` tells from the others.
+	func fillTaken(_ identity: TypeFactsTakenFill) -> FillTaken? {
+		let index = fillsTakenAbove.firstIndex(notBefore: identity, by: \.identity)
+		return index < fillsTakenAbove.endIndex && fillsTakenAbove[index].identity == identity ? fillsTakenAbove[index] : nil
+	}
+
+	/// Whether a fill above builds `cycle`, of the identities that recur beneath the scope.
+	func isBuiltByFillAbove(_ cycle: CycleID) -> Bool {
+		let index = fillCyclesAbove.firstIndex(notBefore: cycle, by: \.self)
+		return index < fillCyclesAbove.endIndex && fillCyclesAbove[index] == cycle
+	}
+}
+
+extension Array {
+	/// The index of the first element whose `key` isn't ordered before `value`, in an array sorted by it.
+	fileprivate func firstIndex<Key: Comparable>(notBefore value: Key, by key: (Element) -> Key) -> Int {
+		var range = indices
+		while !range.isEmpty {
+			let middle = range.lowerBound + range.count / 2
+			if key(self[middle]) < value {
+				range = (middle + 1)..<range.upperBound
+			} else {
+				range = range.lowerBound..<middle
+			}
+		}
+		return range.lowerBound
+	}
+}
+
 /// One edge of a key's scope as the seam's tree takes it, in build order (`SeamSiteWalk.children(of:)`).
 struct SeamRouteChild: Sendable {
 	/// The edge's index among the scope's declaration's edges.
@@ -569,14 +599,13 @@ struct SeamSiteWalk {
 	mutating func reenteredFills(of key: SeamRouteKey) -> [(reusedFill: Int32, place: ReenteredPlace)] {
 		guard key.fillEdge < 0 else { return [] }
 		let declaration = world.declaration(of: key.variant)
-		let above = RouteAbove(key)
 		var reentered = [(reusedFill: Int32, place: ReenteredPlace)]()
 		let edges = world.edgeFacts(from: declaration)
 		let callees = world.calls(of: key.variant)
 		for index in 0..<edges.countBeside(callees) where edges.edge(at: index).isFill {
 			let edge = edges.edge(at: index)
 			let callee = callees[callees.startIndex + index]
-			guard let reused = takenAbove(above, fillAtEdge: Int32(index), of: declaration) ?? fillClosedOn(byEdge: Int32(index), of: key.variant, callee: callee, isCallEdge: edge.isCallEdge, above: above), leadsOn[Int(reused.variant)] else { continue }
+			guard let reused = takenAbove(key, fillAtEdge: Int32(index), of: declaration) ?? fillClosedOn(byEdge: Int32(index), of: key.variant, callee: callee, isCallEdge: edge.isCallEdge, above: key), leadsOn[Int(reused.variant)] else { continue }
 			let level = SeamPlacesLevelID(variant: key.variant, edge: Int32(index))
 			reentered.append((reused.fill, ReenteredPlace(hole: filledHole(ofEdge: level), level: level)))
 		}
@@ -1681,14 +1710,13 @@ struct SeamSiteWalk {
 		// copies inside it leave uncarried of a label nothing on the way reads, nor `placeFields`, by label in order.
 		func copiesInsideFills(_ contexts: [FillContext], placeFields: [SeamSignature.Hole.Field]) -> [SeamSignature.Hole.UncarriedDeclaration] {
 			var copies = [SeamSignature.Hole.UncarriedDeclaration]()
+			let labelsOfPlaceFields = Set(placeFields.map(\.property.label))
 			for context in contexts {
 				guard let hidden = hiddenCopiesByFill[context.fill] else { continue }
-				var labelsReadElsewhere = context.declaredLabels.union(placeFields.map(\.property.label))
-				if let hole = context.hole {
-					labelsReadElsewhere.formUnion(hole.labelsTold.onEveryWay)
-				}
-				for label in hidden.keys.sorted() where !labelsReadElsewhere.contains(label) {
-					copies += hidden[label] ?? []
+				// Asked of each set in turn: a union made for each fill around each place took longer than all else here.
+				let labelsTold = context.hole.map { reentryMemo.labelsTold(onWaysTo: $0).onEveryWay } ?? []
+				for (label, declarations) in hidden.sorted(by: { $0.key < $1.key }) where !context.declaredLabels.contains(label) && !labelsTold.contains(label) && !labelsOfPlaceFields.contains(label) {
+					copies += declarations
 				}
 			}
 			return copies
@@ -2122,11 +2150,19 @@ struct SeamSiteWalk {
 		fill(atEdge: edgeIndex, of: declaration).flatMap { above.fillsTakenAbove[world.takenFill(world.fills[Int($0)])] }
 	}
 
+	/// The same above the scope of `key`, whose fills are looked up in their order: a table of them, made for each scope the walk
+	/// enters, took longer than all the scope's look-ups.
+	private func takenAbove(_ key: SeamRouteKey, fillAtEdge edgeIndex: Int32, of declaration: DeclarationID) -> (fill: Int32, variant: VariantID)? {
+		fill(atEdge: edgeIndex, of: declaration).flatMap { fill in
+			key.fillTaken(world.takenFill(world.fills[Int(fill)])).map { ($0.fill, $0.variant) }
+		}
+	}
+
 	/// The fill whose function the fill at `edgeIndex` of the call `variant` leads back into, where it builds a type that a
 	/// fill above builds already for another place: `nil` where it builds the type itself.
-	private func fillClosedOn(byEdge edgeIndex: Int32, of variant: VariantID, callee: VariantID, isCallEdge: Bool, above: RouteAbove) -> (fill: Int32, variant: VariantID)? {
+	private func fillClosedOn(byEdge edgeIndex: Int32, of variant: VariantID, callee: VariantID, isCallEdge: Bool, above: SeamRouteKey) -> (fill: Int32, variant: VariantID)? {
 		let cycle = world.cycle(of: world.declaration(of: callee))
-		guard isCallEdge, above.someFills.contains(cycle) || !buildsInLine[world.variants.callOffset(of: Int(variant)) + Int(edgeIndex)] else { return nil }
+		guard isCallEdge, above.isBuiltByFillAbove(cycle) || !buildsInLine[world.variants.callOffset(of: Int(variant)) + Int(edgeIndex)] else { return nil }
 		return reach.firstFillBuiltInLineByCycle[cycle].map { ($0, callee) }
 	}
 

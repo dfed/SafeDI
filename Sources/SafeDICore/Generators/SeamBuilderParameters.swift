@@ -161,6 +161,10 @@ extension DependencyTreeGenerator {
 	///   - fulfillersHaveLevels: Whether a call that fills a place and is filled itself has a level of its own, as in a seam's
 	///     enums and not in a public mock's.
 	///   - refusal: Why `seam`, or the public mock of it, is not laid out where its facts don't give its places.
+	///   - shapesFirst: Whether `isReplacedOnceShaped` is asked.
+	///   - isReplacedOnceShaped: Shapes the seam's builders from the holes as their first ways alone tell of them, which is all that
+	///     the shapes read, and says whether the places are read again. What the other ways tell then is left out of the holes
+	///     returned: joining the ways of a loop's places can take as long as walking them.
 	/// - Throws: `DependencyTreeGeneratorError.notLaidOut`, with the `refusal`: the facts hold no contents for a site,
 	///   no declaration of its owner, no dependency of its owner that instantiates its property, or no route to a call; or the
 	///   fold of a fill around a site closes a cycle, or the fill's hole is not found.
@@ -177,6 +181,8 @@ extension DependencyTreeGenerator {
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
 		refusal: (SeamOwnRootTreeReason) -> TreeFallback,
+		shapesFirst: Bool = false,
+		isReplacedOnceShaped: (inout SeamSiteWalk, [SeamSignature.Hole]) -> Bool = { _, _ in false },
 	) throws -> [SeamSignature.Hole] {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
 		var hidden = HiddenInsideFills(world: factsView.world, fillKeySets: siteWalk.fillKeySets, fulfillersHaveLevels: fulfillersHaveLevels, fillingModule: seamModule)
@@ -400,52 +406,17 @@ extension DependencyTreeGenerator {
 			}
 			return !labels.isEmpty && hole.labelsTold.hidesWay(without: labels)
 		}
-		var holes = [SeamSignature.Hole]()
-		for (index, (ownSite, ways)) in zip(ownSites, waysBySite).enumerated() {
-			let internalName = builderInternalNames.internalName(ofBuilderLabeled: builderLabels[index])
-			let scopeTypeName = scopeTypeNames.name(of: ownSite)
-			let additions = presented.ownSiteAdditions[ownSite.sitePath, default: SiteAdditions()]
-			let listsPassedByFills = callDeclarationsPassedByFills(leadingTo: ownSite, along: ways)
-			let holeOfEachWay = ways.map { way in
-				(hole: ownSiteHole(
-					of: seam,
-					at: ownSite,
-					builderLabel: builderLabels[index],
-					internalName: internalName,
-					scopeTypeName: scopeTypeName,
-					way: way,
-					additions: additions,
-					// A call inside the fills hands the place what its own round makes, as every type of the loop hands on its own
-					// level, but for the values that can't be handed on. Where a level can't be handed on, the site's own
-					// reentries list what the way round makes anew (`SeamLoopsThroughFills`). A level that no round opened leaves the
-					// place `nil`, so what a round would hand it there can't be handed on either. A `Sendable` builder of the place
-					// takes no level, so nothing that the calls make reaches it.
-					reenteringCallDeclarations: reenterings.callDeclarations.inSourceOrder(
-						additions.reenteringCallDeclarations
-							.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringCallDeclarations : way.insideFills.reenteringCallDeclarationsNotHandedOn)
-							.adding(callDeclarationsOfLevelsNoRoundOpened(inside: way.insideFills, at: ownSite))
-							.adding(listsPassedByFills[way.insideFills.reenteringCallDeclarationsPassedByFills] ?? ReenteringTables.emptyList),
-						work: &workInOrder,
-					),
-					reenteringPlaceFields: reenterings.placeFields.inSourceOrder(additions.reenteringPlaceFields.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringPlaceFields : way.insideFills.reenteringPlaceFieldsNotHandedOn), work: &workInOrder),
-					seamTypeAccess: seamTypeAccess,
-					proof: proof,
-				), labelsTold: way.labelsToldAnew)
-			}
-			if var hole = SeamSignature.Hole.joining(telling: holeOfEachWay) {
-				if hidesWayWithoutValue(hole, reachedAlong: ways) {
-					hole.hidesWayWithoutValue = true
-				}
-				holes.append(hole)
-			}
+		let namesOfOwnSites = zip(ownSites, builderLabels).map { ownSite, builderLabel in
+			(internalName: builderInternalNames.internalName(ofBuilderLabeled: builderLabel), scopeTypeName: scopeTypeNames.name(of: ownSite))
 		}
+		var passedUpHoles = [SeamSignature.Hole]()
 		// Made only round a loop, where the way of a seam's call to a place leads through that call.
 		lazy var holesReadBeforeBySite = Dictionary(holesReadBefore.map { ($0.site, $0) }, uniquingKeysWith: { first, _ in first })
 		for (offset, passedUp) in presented.passedUpHoles.enumerated() {
 			let routeOfCalledSeam = passedUp.hole.passedUpRoute
 			let comesRound = routeOfCalledSeam.indices.contains { routeOfCalledSeam[$0...].starts(with: passedUp.route) }
 			let builderLabel = builderLabels[ownSites.count + namingCandidateByPassedUpHole[offset]]
-			holes.append(Self.passedUpHole(
+			passedUpHoles.append(Self.passedUpHole(
 				passedUp,
 				holeReadBefore: comesRound ? holesReadBeforeBySite[passedUp.hole.site] : nil,
 				builderLabel: builderLabel,
@@ -453,8 +424,59 @@ extension DependencyTreeGenerator {
 				access: Self.accessOfBuilder(passingUp: passedUp.hole, of: seam, seamTypeAccess: seamTypeAccess, proof: proof, instantiables: instantiables),
 			))
 		}
-		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
-		return order.map { holes[$0] }
+		/// The seam's holes, by the labels of their builders: its own, each joined of the first `waysJoined` of its ways, and those passed
+		/// up.
+		func holes(joining waysJoined: Int) -> [SeamSignature.Hole] {
+			var holesOfOwnSites = [SeamSignature.Hole]()
+			for (index, (ownSite, everyWay)) in zip(ownSites, waysBySite).enumerated() {
+				let ways = Array(everyWay.prefix(waysJoined))
+				let (internalName, scopeTypeName) = namesOfOwnSites[index]
+				let additions = presented.ownSiteAdditions[ownSite.sitePath, default: SiteAdditions()]
+				let listsPassedByFills = callDeclarationsPassedByFills(leadingTo: ownSite, along: ways)
+				let holeOfEachWay = ways.map { way in
+					(hole: ownSiteHole(
+						of: seam,
+						at: ownSite,
+						builderLabel: builderLabels[index],
+						internalName: internalName,
+						scopeTypeName: scopeTypeName,
+						way: way,
+						additions: additions,
+						// A call inside the fills hands the place what its own round makes, as every type of the loop hands on its own
+						// level, but for the values that can't be handed on. Where a level can't be handed on, the site's own
+						// reentries list what the way round makes anew (`SeamLoopsThroughFills`). A level that no round opened leaves the
+						// place `nil`, so what a round would hand it there can't be handed on either. A `Sendable` builder of the place
+						// takes no level, so nothing that the calls make reaches it.
+						reenteringCallDeclarations: reenterings.callDeclarations.inSourceOrder(
+							additions.reenteringCallDeclarations
+								.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringCallDeclarations : way.insideFills.reenteringCallDeclarationsNotHandedOn)
+								.adding(callDeclarationsOfLevelsNoRoundOpened(inside: way.insideFills, at: ownSite))
+								.adding(listsPassedByFills[way.insideFills.reenteringCallDeclarationsPassedByFills] ?? ReenteringTables.emptyList),
+							work: &workInOrder,
+						),
+						reenteringPlaceFields: reenterings.placeFields.inSourceOrder(additions.reenteringPlaceFields.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringPlaceFields : way.insideFills.reenteringPlaceFieldsNotHandedOn), work: &workInOrder),
+						seamTypeAccess: seamTypeAccess,
+						proof: proof,
+					), labelsTold: way.labelsToldAnew)
+				}
+				if var hole = SeamSignature.Hole.joining(telling: holeOfEachWay) {
+					if hidesWayWithoutValue(hole, reachedAlong: ways) {
+						hole.hidesWayWithoutValue = true
+					}
+					holesOfOwnSites.append(hole)
+				}
+			}
+			let holes = holesOfOwnSites + passedUpHoles
+			let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
+			return order.map { holes[$0] }
+		}
+		if shapesFirst {
+			let holesOfFirstWays = holes(joining: 1)
+			if isReplacedOnceShaped(&siteWalk, holesOfFirstWays) {
+				return holesOfFirstWays
+			}
+		}
+		return holes(joining: .max)
 	}
 
 	/// What an own site's hole is made of besides what its path binds: its owner and the property it builds, and the paths
