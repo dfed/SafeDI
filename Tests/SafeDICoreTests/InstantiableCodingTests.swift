@@ -35,6 +35,7 @@ struct InstantiableCodingTests {
 		#expect(decoded.map(\.customMockName) == ["fake", nil, nil])
 		#expect(decoded.map(\.conformanceListNamesUncheckedSendable) == [false, true, false])
 		#expect(decoded.map(\.attributesNameMainActor) == [false, true, false])
+		#expect(decoded.map(\.mayTakeIsolationFromElsewhere) == [true, false, false])
 		#expect(decoded.map { $0.mockGenerationArgumentRange != nil } == [true, false, false])
 		#expect(decoded.map { $0.enclosingExtensionAccess?.level } == [nil, nil, .public])
 	}
@@ -49,7 +50,7 @@ struct InstantiableCodingTests {
 			"access", "conformanceListNamesOtherTypes", "conformanceListNamesSendable", "customMockName", "declarationLocation", "declarationType", "dependencies",
 			"dependencyLabelsInUnselectedClauses", "dependencyLabelsInsideConditionalBlocks", "enclosingTypeAccess",
 			"generateMock", "generatedInitializerAttributes", "generatesDependencyTree", "initializer", "instantiableTypes",
-			"isInsideCompilerDecidedBlock", "isRoot", "mockAttributes", "mockDeclarationAccess", "mockDeclarationLocation",
+			"isInsideCompilerDecidedBlock", "isRoot", "mayTakeIsolationFromElsewhere", "mockAttributes", "mockDeclarationAccess", "mockDeclarationLocation",
 			"mockGenerationArgumentRange", "mockInitializer", "mockOnly", "mockReturnType", "otherInitializers",
 		])
 	}

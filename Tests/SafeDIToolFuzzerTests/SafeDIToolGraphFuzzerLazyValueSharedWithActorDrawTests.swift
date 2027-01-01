@@ -56,13 +56,14 @@ struct SafeDIToolGraphFuzzerLazyValueSharedWithActorDrawTests {
 		for reader in GraphFuzzerLazyValueSharedWithActorDraw.Reader.allCases {
 			#expect(draws.count { $0.reader == reader } >= 3, "\(reader)")
 		}
-		for reader in [GraphFuzzerLazyValueSharedWithActorDraw.Reader.pin, .renamed, .child, .grandchild] {
+		for reader in GraphFuzzerLazyValueSharedWithActorDraw.Reader.allCases {
 			#expect(faultDraws.contains { $0.reader == reader }, "fault with \(reader)")
 		}
+		#expect(faultDraws.count(where: \.actorKeepsWhatCreatesTheLedger) >= 10)
 		for place in GraphFuzzerLazyValueSharedWithActorDraw.Place.allCases {
 			#expect(draws.count { $0.place == place } >= 5, "\(place)")
 		}
-		for place in [GraphFuzzerLazyValueSharedWithActorDraw.Place.ofActor, .ofTile] {
+		for place in GraphFuzzerLazyValueSharedWithActorDraw.Place.allCases {
 			#expect(faultDraws.count { $0.place == place } >= 3, "fault with \(place)")
 		}
 		for isDrawn in [false, true] {

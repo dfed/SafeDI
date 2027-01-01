@@ -188,6 +188,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 					memberValuesTypeName: nil,
 					fillsPlaceNeverAskedForBefore: false,
 					isLevelSentToActor: false,
+					labelsOfSharedLazyValues: [],
 				),
 			]),
 			receivers: [],
