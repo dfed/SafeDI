@@ -360,10 +360,10 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 
 	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
 	/// function takes is read where a level lists it.
-	@Test
+	@Test(arguments: ["Key", "SendableLazilyInstantiated<Key>"])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_collectsWhatTheTypesDeclareOnce_whenMoreTypesBuiltInSendableFunctionsReceiveTheKey() async throws {
-		let collected = try await collectedForMoreCellars(cellarReceives: "@Received let key: Key", paneReceives: "@Received let key: Key")
+	mutating func generate_collectsWhatTheTypesDeclareOnce_whenMoreTypesBuiltInSendableFunctionsReceiveTheKey(key: String) async throws {
+		let collected = try await collectedForMoreCellars(hallMakes: "@Instantiated let key: \(key)", cellarReceives: "@Received let key: \(key)", paneReceives: "@Received let key: Key")
 		#expect(collected[0] > 0)
 		#expect(collected[2] - collected[1] == collected[1] - collected[0])
 	}
@@ -433,10 +433,10 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 
 	/// What collecting the values that functions take counts for 4, 8 and 12 cellars.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func collectedForMoreCellars(cellarReceives: String, paneReceives: String) async throws -> [Int] {
+	private mutating func collectedForMoreCellars(hallMakes: String = "@Instantiated let key: Key", cellarReceives: String, paneReceives: String) async throws -> [Int] {
 		var collected = [Int]()
 		for count in [4, 8, 12] {
-			let app = Self.loopThroughCellars(cellarReceives: [cellarReceives], cellarCount: count, paneReceives: [paneReceives])
+			let app = Self.loopThroughCellars(hallMakes: hallMakes, cellarReceives: [cellarReceives], cellarCount: count, paneReceives: [paneReceives])
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
