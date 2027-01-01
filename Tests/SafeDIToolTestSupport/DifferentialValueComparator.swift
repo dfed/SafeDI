@@ -489,9 +489,28 @@ struct DifferentialValueLimits: Equatable {
 /// its message.
 struct DifferentialValueDifference: Equatable, CustomStringConvertible {
 	let probe: String
+	/// The labels that lead to the line in the known-right path’s description, whose identities they name, or in the
+	/// feature path’s where the known-right path lacks the line.
 	let path: [String]
 	let feature: String
 	let knownRight: String
+
+	/// What stands for the line that one of the two paths lacks.
+	static let absent = "(absent)"
+	/// The path of the one difference that a probe has where its objects are created in another order.
+	static let creationOrderPath = ["creation order"]
+	/// The path of the difference that a probe has where its two values are built with more or fewer objects that it doesn’t
+	/// meet.
+	static let instancesNotMetPath = ["instances not met"]
+
+	/// Whether this is a second sight of an object that differs where both paths first meet it, one of `differences`: both
+	/// say that the same object stands here as there, which is as it should be wherever the first sight is.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func repeatsFirstSight(amongst differences: [Self]) -> Bool {
+		// An object’s first sight is named from the root alone: wrappers’ instances are numbered apart on the two paths.
+		guard feature == knownRight, let firstPath = feature.firstMatch(of: #/ \(seen, first at (<1> .+)\)$/#)?.output.1 else { return false }
+		return differences.contains { $0.probe == probe && $0.path.joined(separator: " > ") == firstPath }
+	}
 
 	var description: String {
 		"probe `\(probe)` at \(path.joined(separator: " > ")):\n  feature:     \(feature)\n  known right: \(knownRight)"
@@ -584,10 +603,31 @@ struct DifferentialValueRetentionDifference: Equatable, CustomStringConvertible 
 	}
 }
 
+/// The order in which two paths create the objects of one probe, by the identities of the feature path.
+struct DifferentialValueCreationOrders {
+	/// The feature path’s objects.
+	let feature: [String]
+	/// The known-right path’s objects that pair with one of the feature path.
+	let knownRight: [String]
+
+	/// The feature path’s objects that the known-right path has no partner of.
+	var objectsOnlyOfFeature: Set<String> {
+		Set(feature).subtracting(knownRight)
+	}
+
+	/// Whether the feature path creates `object` after just those paired objects that the known-right path creates it after.
+	func createsAsOnKnownRight(_ object: String) -> Bool {
+		func objectsBefore(in order: [String]) -> Set<String>? {
+			order.firstIndex(of: object).map { Set(order[..<$0]).intersection(knownRight) }
+		}
+		return objectsBefore(in: knownRight) != nil && objectsBefore(in: feature) == objectsBefore(in: knownRight)
+	}
+}
+
 /// What the comparator found: each path's canonical description, and every difference between them that the
 /// comparison does not exempt, probe by probe. The paths agree when there is none.
 struct DifferentialValueComparison {
-	init(featureDescription: String, knownRightDescription: String, differences: [DifferentialValueDifference], differsOnlyInLaterLazyInstances: Bool = false, differencesBeyondLaterLazyInstances: [DifferentialValueDifference] = [], retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)] = [], unopenedBuilderTypes: [String] = []) {
+	init(featureDescription: String, knownRightDescription: String, differences: [DifferentialValueDifference], differsOnlyInLaterLazyInstances: Bool = false, differencesBeyondLaterLazyInstances: [DifferentialValueDifference] = [], retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)] = [], unopenedBuilderTypes: [String] = [], creationOrders: [DifferentialValueCreationOrders] = []) {
 		self.featureDescription = featureDescription
 		self.knownRightDescription = knownRightDescription
 		self.differences = differences
@@ -595,6 +635,7 @@ struct DifferentialValueComparison {
 		self.differencesBeyondLaterLazyInstances = differencesBeyondLaterLazyInstances
 		self.retentionJudgments = retentionJudgments
 		self.unopenedBuilderTypes = unopenedBuilderTypes
+		self.creationOrders = creationOrders
 	}
 
 	let featureDescription: String
@@ -616,6 +657,14 @@ struct DifferentialValueComparison {
 	/// gives it the values they take (`DescribedLine.unopenedBuilderMarker`): what each builds is not compared, though the two
 	/// paths’ lines agree.
 	let unopenedBuilderTypes: [String]
+	/// The order in which the objects of each probe that differs are created.
+	let creationOrders: [DifferentialValueCreationOrders]
+
+	/// Whether either path’s description stops before the end of what the builders were handed. Only a comparison that keeps
+	/// the descriptions tells.
+	var spendsHandedArgumentTraversals: Bool {
+		[featureDescription, knownRightDescription].contains { $0.contains(DescribedLine.spentHandedArgumentTraversals) }
+	}
 
 	/// For a graph that judges retention, each type the feature path keeps alive more of than the known-right path.
 	var retentionDifferences: [DifferentialValueRetentionDifference] {
@@ -1143,6 +1192,7 @@ enum DifferentialValueOracle {
 				differencesBeyondLaterLazyInstances: probes.flatMap(\.differencesBeyondLaterLazyInstances).filter { !graph.exemptions.contains($0) },
 				retentionJudgments: retentionJudgments,
 				unopenedBuilderTypes: probes.flatMap(\.unopenedBuilderTypes),
+				creationOrders: probes.compactMap(\.creationOrders),
 			))
 		}
 	}
@@ -2787,6 +2837,7 @@ private struct ComparedProbe {
 			differsOnlyInLaterLazyInstances = false
 			differencesBeyondLaterLazyInstances = []
 			spentTraversals = []
+			creationOrders = nil
 		} else {
 			var comparison = ProbeComparison(feature: DescribedProbe(feature), knownRight: DescribedProbe(knownRight), creationOrderScope: graph.creationOrderScope, judgesInstancesNotMet: judgingInstancesNotMet)
 			comparison.compare()
@@ -2794,6 +2845,7 @@ private struct ComparedProbe {
 			differsOnlyInLaterLazyInstances = comparison.differsOnlyInLaterLazyInstances
 			differencesBeyondLaterLazyInstances = comparison.differencesBeyondLaterLazyInstances
 			spentTraversals = comparison.spentTraversals
+			creationOrders = comparison.creationOrders
 		}
 		unopenedBuilderTypes = [feature.unopenedBuilderTypes, knownRight.unopenedBuilderTypes].max { $0.count < $1.count } ?? []
 		featureText = graph.keepsDescriptions ? feature.text : ""
@@ -2809,6 +2861,8 @@ private struct ComparedProbe {
 	let differsOnlyInLaterLazyInstances: Bool
 	let differencesBeyondLaterLazyInstances: [DifferentialValueDifference]
 	let spentTraversals: [ProbeComparison.SpentTraversal]
+	/// The order in which each path creates its objects, or `nil` where the probe doesn’t differ.
+	let creationOrders: DifferentialValueCreationOrders?
 	let unopenedBuilderTypes: [String]
 }
 
@@ -3074,8 +3128,8 @@ private struct ProbeComparison {
 			createsOnlyLazyInstancesLater = creationOrder.movesOnlyLazyInstancesLater
 		}
 		if judgesInstancesNotMet, feature.instancesNotMet != knownRight.instancesNotMet {
-			let absent = "(absent)"
-			differences.append(DifferentialValueDifference(probe: knownRight.name, path: ["instances not met"], feature: feature.instancesNotMet ?? absent, knownRight: knownRight.instancesNotMet ?? absent))
+			let absent = DifferentialValueDifference.absent
+			differences.append(DifferentialValueDifference(probe: knownRight.name, path: DifferentialValueDifference.instancesNotMetPath, feature: feature.instancesNotMet ?? absent, knownRight: knownRight.instancesNotMet ?? absent))
 		}
 		// What the builders were handed is described last. Two that make samples of different places, a difference recorded
 		// above, are a pair here.
@@ -3243,8 +3297,17 @@ private struct ProbeComparison {
 			DescribedProbe.creationOrderPrefix + order.map { "<\($0)>" }.joined(separator: " ")
 		}
 		return (
-			difference: DifferentialValueDifference(probe: knownRight.name, path: ["creation order"], feature: line(featureOrderOfBoth), knownRight: line(knownRightOrder)),
+			difference: DifferentialValueDifference(probe: knownRight.name, path: DifferentialValueDifference.creationOrderPath, feature: line(featureOrderOfBoth), knownRight: line(knownRightOrder)),
 			movesOnlyLazyInstancesLater: feature.instancesNotMet == knownRight.instancesNotMet && Self.order(featureOrderOfBoth, movesOnly: knownRight.tokensOfLazyInstances, laterThan: knownRightOrder),
+		)
+	}
+
+	/// Every object of each path in the order in which it is created, those of the known-right path by the feature path’s
+	/// identity of the object each pairs with.
+	var creationOrders: DifferentialValueCreationOrders {
+		DifferentialValueCreationOrders(
+			feature: feature.creationOrder,
+			knownRight: knownRight.creationOrder.compactMap { featureTokenByKnownRightToken[$0] },
 		)
 	}
 
@@ -3286,7 +3349,7 @@ private struct ProbeComparison {
 	}
 
 	private func difference(at pair: NodePair) -> DifferentialValueDifference {
-		let absent = "(absent)"
+		let absent = DifferentialValueDifference.absent
 		return switch pair {
 		case let .both(featureIndex, knownRightIndex):
 			DifferentialValueDifference(probe: knownRight.name, path: knownRight.path(of: knownRightIndex), feature: feature.differenceText(of: featureIndex), knownRight: knownRight.differenceText(of: knownRightIndex))

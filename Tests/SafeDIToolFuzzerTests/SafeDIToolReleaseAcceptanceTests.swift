@@ -1503,13 +1503,15 @@ struct SafeDIToolReleaseAcceptanceTests {
 			return
 		}
 		let start = Date()
+		let listedSeeds = (Self.listedSeedsByRelease[configuration.release.name] ?? []).filter { $0.corpus == configuration.corpus }
+		let listedSeedBySeed = Dictionary(grouping: listedSeeds, by: \.seed).compactMapValues(\.first)
 		// While a run generates, this tree's own checks of its generator record issues too. Those listed are known, and one
 		// listed that no check records fails the run as stale.
 		let listedCheckIssues = (Self.checkIssuesByCorpus[configuration.corpus] ?? []).filter { configuration.seeds.contains($0.seed) }
 		let recordedCheckIssues = RecordedCheckIssues(listed: listedCheckIssues)
 		var verdicts = [(seed: UInt64, verdict: GraphFuzzerReleaseVerdict)]()
 		try await withKnownIssue("The checks of the generator fail on listed graphs of the loop matrix and the cross-module matrix", isIntermittent: true) {
-			verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: Array(configuration.seeds), of: configuration.corpus, older: configuration.release)
+			verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: Array(configuration.seeds), of: configuration.corpus, older: configuration.release, seedsJudgedByEveryRule: { listedSeedBySeed[$0] == nil })
 		} matching: { issue in
 			issue.comments.contains { recordedCheckIssues.record($0.rawValue) }
 		}
@@ -1517,8 +1519,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			report.append("stale \(staleCheckIssue.seed) \(staleCheckIssue.check.rawValue)")
 			Issue.record(Comment(rawValue: "No check records “\(staleCheckIssue.check.rawValue)” of seed \(staleCheckIssue.seed), which is listed. Remove it from the list."))
 		}
-		let listedSeeds = (Self.listedSeedsByRelease[configuration.release.name] ?? []).filter { $0.corpus == configuration.corpus }
-		let listedSeedBySeed = Dictionary(grouping: listedSeeds, by: \.seed).compactMapValues(\.first)
 		for line in Self.awaitingDecisionLines(of: listedSeeds) {
 			report.append(line)
 		}
@@ -1567,6 +1567,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 					report.append("    \(detailLine)")
 				}
 				report.append("digest \(seed) \(verdict.detailsDigest)")
+				if let rulesNotInForce = verdict.descriptionOfRulesNotInForce {
+					report.append("rules-not-in-force \(seed) \(rulesNotInForce)")
+				}
 				if let listedSeed, listedSeed.accounts(for: verdict) {
 					report.append("\(listedSeed.kind.rawValue) \(seed) \(listedSeed.reason)")
 				} else {
