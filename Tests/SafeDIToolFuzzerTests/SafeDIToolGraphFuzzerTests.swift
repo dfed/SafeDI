@@ -6424,6 +6424,28 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func findings_reportFailure_whenTheEntryListsADifferenceOfThatAspectWithOtherDetails() {
+		let listed = GraphFuzzerFailure(seed: 12, kind: .renamedGraphDiffers, details: "A", renamedGraphDifference: .mockCode)
+		let other = GraphFuzzerFailure(seed: 12, kind: .renamedGraphDiffers, details: "B", renamedGraphDifference: .mockCode)
+		let knownIssue = GraphFuzzerKnownIssue(reason: "A cycle edge", signatures: [.renamedGraphDiffersExactly(.mockCode, detailsDigest: listed.detailsDigest)], seeds: [12])
+
+		#expect(GraphFuzzerFinding.findings(failure: listed, laterFailures: [other], knownIssue: knownIssue) == [.failure(other)])
+	}
+
+	@Test
+	func findings_reportStaleDifference_whenTheGraphShowsOnlyOneOfTwoListedDetails() {
+		let shown = GraphFuzzerFailure(seed: 12, kind: .renamedGraphDiffers, details: "A", renamedGraphDifference: .mockCode)
+		let gone = GraphFuzzerFailure(seed: 12, kind: .renamedGraphDiffers, details: "B", renamedGraphDifference: .mockCode)
+		let knownIssue = GraphFuzzerKnownIssue(
+			reason: "A cycle edge",
+			signatures: [shown, gone].map { .renamedGraphDiffersExactly(.mockCode, detailsDigest: $0.detailsDigest) },
+			seeds: [12],
+		)
+
+		#expect(GraphFuzzerFinding.findings(failure: shown, knownIssue: knownIssue) == [.knownIssue(knownIssue, shown), .staleRenamedGraphDifference(knownIssue, .mockCode)])
+	}
+
+	@Test
 	func findings_reportLaterValueDifference_whenFirstFailureIsRenamedDifferenceItsEntryLists() {
 		// A renamed graph's difference that the entry lists masks no later failure the entry does not list.
 		let knownIssue = GraphFuzzerKnownIssue(reason: "Builder order", signatures: [.renamedGraphDiffers(.dependencyTreeCode)], seeds: [12])
@@ -6539,7 +6561,7 @@ struct SafeDIToolGraphFuzzerTests {
 	func reportLine_namesTheDifference_whenRenamedGraphDiffers() {
 		let failure = GraphFuzzerFailure(seed: 12, kind: .renamedGraphDiffers, details: "Reversing its labels changes its generated mock code, in S12_T0+SafeDIMock.swift.\nThis graph:\n…", renamedGraphDifference: .mockCode)
 
-		#expect(GraphFuzzerFinding.failure(failure).reportLine(seed: 12) == "failure 12 the graph renamed to change an order gives other results: Reversing its labels changes its generated mock code, in S12_T0+SafeDIMock.swift")
+		#expect(GraphFuzzerFinding.failure(failure).reportLine(seed: 12) == "failure 12 the graph renamed to change an order gives other results: Reversing its labels changes its generated mock code, in S12_T0+SafeDIMock.swift [adb231eee8751bea]")
 	}
 
 	@Test
@@ -10719,7 +10741,16 @@ struct SafeDIToolGraphFuzzerTests {
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that stops
 	/// choosing a cycle edge by name deletes this list.
-	static let cycleEdgeChosenByNameSeeds: [UInt64] = [35, 265, 2_553]
+	static let cycleEdgeChosenByNameSeeds: [UInt64] = detailsDigestsOfCycleEdgeChosenByName.map(\.seed)
+
+	/// Each difference the seeds of `cycleEdgeChosenByNameSeeds` show, as `GraphFuzzerFailure.detailsDigest`, one for each
+	/// mock file and renaming: another difference is a new failure. A change to the code of these mocks moves their digests.
+	/// The report of a run gives each new one; before writing it here, read what changed in the mock.
+	static let detailsDigestsOfCycleEdgeChosenByName: [(seed: UInt64, detailsDigests: [String])] = [
+		(seed: 35, detailsDigests: ["e04f3ca28f0e8528", "140482f9d772a98f", "5b00a85d36fa1e9b"]),
+		(seed: 265, detailsDigests: ["60c92d5fafe15404", "70243dbce0024192"]),
+		(seed: 2_553, detailsDigests: ["2c411b7159b6bfe7", "ef7701ead17108c0", "a5b52a471fcef8a0", "df02b58195732198", "f912092c7be87832", "00c73c9b88e3f067", "f4a7e42ff97074ea", "2a85e230f8cf5119", "d75af9b0743faacb"]),
+	]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
@@ -10754,12 +10785,14 @@ struct SafeDIToolGraphFuzzerTests {
 	/// every mock root (`GraphFuzzerLongRunConfiguration`); `issues` unchanged
 	/// otherwise.
 	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
-		addingLaidOutMockShapes(seeds: cycleEdgeChosenByNameSeeds, to: issues)
-	}
-
-	/// `issues` with `cycleEdgeChosenByNameReason`'s shape added for `seeds`, where the run lays out every mock root.
-	private static func addingLaidOutMockShapes(seeds: [UInt64], to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
-		GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: seeds, to: issues)
+		detailsDigestsOfCycleEdgeChosenByName.reduce(issues) { issues, listed in
+			GraphFuzzerKnownIssue.adding(
+				listed.detailsDigests.map { .renamedGraphDiffersExactly(.mockCode, detailsDigest: $0) },
+				reason: cycleEdgeChosenByNameReason,
+				seeds: [listed.seed],
+				to: issues,
+			)
+		}
 	}
 
 	/// Why a graph that draws `GraphFuzzerGenerator.addingRepeatedAncestorShapes`'s roll changes under a renaming: the
