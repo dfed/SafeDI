@@ -503,6 +503,13 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 		return app
 	}
 
+	/// The app with the library type `root` as a root, which no code that a person writes opens.
+	var withRootForLibraryType: Self {
+		var app = self
+		app.text = text.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)\npublic final class \(root):", with: "@Instantiable(isRoot: true)\npublic final class \(root):")
+		return app
+	}
+
 	/// Each module of the app, generated on its own, compiled in `swiftLanguageMode` or else the app’s own.
 	func modules(reversed: Bool, swiftLanguageMode: String? = nil) -> [ModuleFixture] {
 		let sections = sections(reversed: reversed)
