@@ -41,17 +41,16 @@ struct SafeDIToolLibraryScreenOfCardsGrowthTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// Several routes to the places beneath the cards lead through each call that hands a fill a level, and the call is looked up
-	/// once to be named, not once for each of them (24,624 and 393,312 times). The calls themselves still grow with about the
-	/// fourth power of the cards, since each way to a place through other cards is a call path of its own.
+	/// The routes to the calls that hand a fill a level grow with the fourth power of the cards, since each way to a call through
+	/// other cards is a route of its own. Nothing reads those routes, so no step follows them: each grows with the cube of the
+	/// cards at most, as the code does.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksUpEachNamedCallOnce_whenManyRoutesLeadThroughIt() async throws {
-		var lookedUp = [Int]()
-		for cards in [8, 16] {
-			try await lookedUp.append(countedWork(of: Self.modules(cards: cards))[.findingNodesOfNamedCalls, default: 0])
-		}
-		#expect(lookedUp == [9_344, 139_776])
+	mutating func generate_growsWithTheCubeOfTheCards_whenEachCardOpensTheScreenAgain() async throws {
+		let few = try await countedWork(of: Self.modules(cards: 8))
+		let many = try await countedWork(of: Self.modules(cards: 16))
+		#expect(few[.walkingTreeForBuilders, default: 0] > 0)
+		#expect(GenerationWork.Step.allCases.filter { many[$0, default: 0] > 8 * few[$0, default: 0] } == [])
 	}
 
 	// MARK: Private

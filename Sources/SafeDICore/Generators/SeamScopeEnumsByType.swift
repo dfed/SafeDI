@@ -21,25 +21,14 @@
 // MARK: - A seam's or a public mock's enums, nested by type
 
 extension DependencyTreeGenerator {
-	/// A place, or a call of an inner seam or another module's public mock that passes a place up, in a seam's tree or in a
-	/// public mock's outside every fill, with the cases on its path.
-	struct ReachedPlace<Node: SeamShapingNode> {
-		/// The properties from the seam's root to the place's property, or to the call's: inside a fill, the filled place's
+	/// A place in a seam's tree or in a public mock's outside every fill, with the cases on its path.
+	struct ReachedPlace {
+		/// The properties from the seam's root to the place's property: inside a fill, the filled place's
 		/// path in the inner seam's tree comes between the call and what the fill builds (`Hole.pathBeforePropertyInItsFill`).
 		let sitePath: [Property]
-		/// Each property on the path that a case stands for, outermost first, ending with the place's or the call's: every
+		/// Each property on the path that a case stands for, outermost first, ending with the place's: every
 		/// property but those of the filled places' paths and the properties the fills build, whose cases are the calls'.
 		let steps: [ReachedStep]
-		/// The call's generator, or `nil` for a place.
-		let call: Node?
-		/// Whether this is a seam's call inside a fill that re-enters an enclosing call's fill by name, whose last step is its
-		/// case for the builder that fill is passed for: the member of that case returns the struct the call passes to the
-		/// enclosing call's level function.
-		var reentersEnclosingFill = false
-		/// For a call that fills a place and has a fill of its own that leads on, the step of the level its type then has: the
-		/// case for what the call hands up, or for the builder a reused fill is passed for. It ends the route in each family
-		/// whose level has that case; in any other the last of `steps`, the enclosing call's, does.
-		var stepOfFulfillersLevel: ReachedStep?
 	}
 
 	/// A case on a route, by everything that decides its step (`SeamSignature.Hole.RouteStep`) and nothing of the path it is
@@ -63,9 +52,6 @@ extension DependencyTreeGenerator {
 		/// the fill of the step before builds.
 		let type: TypeDescription
 		let property: Property
-		/// How many properties of the path, this one's included, lead to the scope that builds this one: the path the seam's
-		/// tree binds the case's payload at, just before building the property.
-		let pathLength: Int
 		/// Whether the property is built in a `@Sendable` function of its own: a builder function that is `@Sendable`, a place
 		/// held in a `Sendable` wrapper, a call made in such a builder function, or, for a call whose fill leads on, a
 		/// `@Sendable` fill.
@@ -77,7 +63,7 @@ extension DependencyTreeGenerator {
 		/// The step of the same call's case for `filledBuilder`, the fill built in a `@Sendable` function where
 		/// `inSendableFunction` says so.
 		func filling(_ filledBuilder: SeamDeclarationGraph.FilledBuilder, inSendableFunction: Bool = false) -> Self {
-			Self(type: type, property: property, pathLength: pathLength, buildsInSendableFunction: buildsInSendableFunction || inSendableFunction, filledBuilder: filledBuilder)
+			Self(type: type, property: property, buildsInSendableFunction: buildsInSendableFunction || inSendableFunction, filledBuilder: filledBuilder)
 		}
 	}
 
@@ -91,10 +77,6 @@ extension DependencyTreeGenerator {
 		var enums = [SeamSignature.ScopeEnum]()
 		/// Where the enums carry each place: its case, and the cases that lead to it.
 		var enumPlaceBySite = [SeamSignature.Hole.Site: SeamSignature.Hole.EnumPlace]()
-		/// How the seam's tree hands each call's inner enum up.
-		var callRoutes = [SeamSignature.CallRoute]()
-		/// The node of the seam's graph each call's inner scope is bound at, which names it (`innerScopeNames`).
-		var innerScopeNodesByKey = [InnerScopeKey: Set<BindingNode>]()
 
 		/// The root enum of the family `isSendable` says, if the seam declares it.
 		func rootEnum(isSendable: Bool) -> SeamSignature.ScopeEnum? {
@@ -329,10 +311,7 @@ extension DependencyTreeGenerator {
 	/// innermost `@Sendable` function that builds it binds, which is why a call's case that leads to a `@Sendable` function
 	/// inside the fill carries no inner scope.
 	/// - Parameters:
-	///   - builderBuiltType: What the hole type's builder returns, the generic argument of each builder struct its levels'
-	///     members return.
-	///   - reached: The places of the hole type, and the calls that pass one up, in the order the seam's generated code
-	///     reaches them.
+	///   - reached: The places of the hole type, in the order the seam's generated code reaches them.
 	///   - bindsReceivesAgain: Whether the tree is a public mock's, whose types' levels hold the receives it binds again
 	///     (`receivesBoundAgainOfAnyBuild(inTreeRootedAt:rootFields:namesApartAtRoot:)`).
 	///   - reenteredFillsByKey: The fills a call inside a fill of the same call can re-enter
@@ -342,11 +321,10 @@ extension DependencyTreeGenerator {
 	static func scopeEnumsByType<Node: SeamShapingNode>(
 		of seam: Instantiable,
 		holeType: SeamSignature.HoleType,
-		builderBuiltType: TypeDescription,
 		rootTypeNames: (plain: String, sendable: String),
 		builderLabels: (plain: String, sendable: String),
 		generator: Node,
-		reached: [ReachedPlace<Node>],
+		reached: [ReachedPlace],
 		parameters: [SeamSignature.Parameter],
 		bindsReceivesAgain: Bool,
 		reenteredFillsByKey: [String: Node],
@@ -790,22 +768,19 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		// Each place and call, by the cases on its path. A path's steps are cases of the `@Sendable` family down to the
+		// Each place, by the cases on its path. A path's steps are cases of the `@Sendable` family down to the
 		// innermost `@Sendable` function on it, which carry at most what a called seam is forwarded; beneath that function,
 		// cases of the plain family, each of whose payload the seam's tree binds before building the step's property, and the
-		// place's or the call's own case. A step of a call whose fill leads on is the call's case for the builder filled,
+		// place's own case. A step of a call whose fill leads on is the call's case for the builder filled,
 		// which carries, beneath the innermost `@Sendable` function, the scope value the inner seam handed the fill.
 		var sitesByCase = TableByKey<CaseOfProperty, [SeamSignature.Hole.Site]>()
-		/// The step of `caseOfProperty`'s case, whose payload the seam's tree binds before building the last property of
-		/// `bindingPrefix`, or builds where the place or the call is, when `bindingPrefix` is `nil`.
-		func routeStep(of caseOfProperty: CaseOfProperty, bindingPrefix: [Property]?) -> SeamSignature.Hole.RouteStep? {
+		/// The step of `caseOfProperty`'s case, whose payload the seam's tree binds before building the next step's property where
+		/// `bindsPayload` says so, and builds where the place is otherwise.
+		func routeStep(of caseOfProperty: CaseOfProperty, bindsPayload: Bool) -> SeamSignature.Hole.RouteStep? {
 			guard let enumCase = casesByProperty[caseOfProperty] else { return nil }
 			var innerScope: SeamSignature.Hole.RouteStep.InnerScope?
-			if case let .fill(innerKey, _?, _, fillLevelEnumType, _) = enumCase.kind, let bindingPrefix {
-				// A fill is handed the struct of its own level, which the called seam's or public mock's struct the case's member
-				// returns builds at the place.
-				let carriedType = ReservedName.levelType(ofEnum: fillLevelEnumType, built: builderBuiltType)
-				innerScope = .init(callPathLength: bindingPrefix.count, innerKey: innerKey, enumType: carriedType, builderLabel: reachedEnum(innerKey)?.builderLabel ?? "", name: "")
+			if case let .fill(innerKey, _?, _, _, _) = enumCase.kind, bindsPayload {
+				innerScope = .init(innerKey: innerKey)
 			}
 			let leadsIntoFill = caseOfProperty.filledBuilder != nil
 			guard let values = enumCase.values, let enumType = enumTypeByDescribed[caseOfProperty.described] else {
@@ -818,151 +793,64 @@ extension DependencyTreeGenerator {
 				leadsIntoFill: leadsIntoFill,
 			)
 		}
-		/// Records the node of the seam's graph that `step`, the step of `caseOfProperty`'s case on a route, binds its inner
-		/// scope at, under the path the route binds it at, `bindingPrefix`, which names it (`innerScopeNames`); `pathLength` is
-		/// the step's own (`ReachedStep.pathLength`).
-		func recordInnerScope(of step: SeamSignature.Hole.RouteStep, caseOfProperty: CaseOfProperty, pathLength: Int, bindingPrefix: [Property]?) {
-			guard let bindingPrefix, let innerScope = step.innerScope else { return }
-			let node = BindingNode(
-				type: caseOfProperty.described.type,
-				isSendableEnum: caseOfProperty.described.isSendable,
-				property: caseOfProperty.property,
-				caseName: step.caseName,
-				bindingOffset: bindingPrefix.count - pathLength,
-			)
-			result.innerScopeNodesByKey[InnerScopeKey(callPath: bindingPrefix, innerKey: innerScope.innerKey, enumType: innerScope.enumType), default: []].insert(node)
-		}
 		// The step of each edge, or `nil` where its case is missing, which ends every route through it.
 		var stepByEdge = TableByKey<RouteEdge, SeamSignature.Hole.RouteStep?>()
 		for reached in reached {
-			let count = reached.steps.count
-			guard count > 0 else { continue }
-			// The routes the place or call takes: one per inner family a call hands up, the inner `@Sendable` enum's through
-			// `@Sendable` cases all the way.
-			var routes = [(innerKey: SeamSignature.ScopeEnum.Key?, isAllSendable: Bool)]()
-			if let call = reached.call {
-				if let innerKey = innerKey(handedUpBy: call, isSendable: false) {
-					routes.append((innerKey, false))
+			// The index of the innermost property built in a `@Sendable` function of its own, every step before which is a
+			// `<label>_Sendable` case.
+			let innermostSendableStep = reached.steps.lastIndex(where: \.buildsInSendableFunction)
+			var steps = [SeamSignature.Hole.RouteStep]()
+			for (index, reachedStep) in reached.steps.enumerated() {
+				let type = reachedStep.type
+				let property = reachedStep.property
+				let caseOfProperty = if let innermostSendableStep, index < innermostSendableStep {
+					CaseOfProperty(described: Described(type: type, isSendable: true), property: property, isSendableBeneath: true, filledBuilder: reachedStep.filledBuilder?.withoutInnerScope)
+				} else if let innermostSendableStep, index == innermostSendableStep {
+					CaseOfProperty(described: Described(type: type, isSendable: true), property: property, isSendableBeneath: false, filledBuilder: reachedStep.filledBuilder)
+				} else {
+					CaseOfProperty(described: Described(type: type, isSendable: false), property: property, isSendableBeneath: false, filledBuilder: reachedStep.filledBuilder)
 				}
-				if let innerKey = innerKey(handedUpBy: call, isSendable: true) {
-					routes.append((innerKey, true))
+				let bindsPayload = index < reached.steps.count - 1
+				// The step is the edge's, whatever path leads to it: each edge's step is computed once, and every route through the
+				// edge reads it.
+				let edge = RouteEdge(
+					holeType: holeType,
+					type: type,
+					isSendableEnum: caseOfProperty.described.isSendable,
+					property: property,
+					isSendableBeneath: caseOfProperty.isSendableBeneath,
+					filledBuilder: caseOfProperty.filledBuilder,
+					isSendableRoute: innermostSendableStep != nil,
+					bindsPayload: bindsPayload,
+				)
+				let stepOfEdge: SeamSignature.Hole.RouteStep?
+				if let storedStep = stepByEdge[edge] {
+					stepOfEdge = storedStep
+				} else {
+					stepOfEdge = routeStep(of: caseOfProperty, bindsPayload: bindsPayload)
+					stepByEdge.setValue(stepOfEdge, for: edge)
 				}
-			} else {
-				routes.append((nil, false))
-			}
-			for (innerKey, isAllSendable) in routes {
-				// The index of the innermost property built in a `@Sendable` function of its own, every step before which is a
-				// `<label>_Sendable` case.
-				let innermostSendableIndex = isAllSendable ? count : reached.steps.lastIndex(where: \.buildsInSendableFunction)
-				// A call that fills a place ends on the case of its own level, where its type has one in the route's family there.
-				var reachedSteps = reached.steps
-				if let stepOfLevel = reached.stepOfFulfillersLevel {
-					let isSendable = isAllSendable || innermostSendableIndex == count
-					let caseOfLevel = CaseOfProperty(
-						described: Described(type: stepOfLevel.type, isSendable: isSendable),
-						property: stepOfLevel.property,
-						isSendableBeneath: isSendable,
-						filledBuilder: isSendable ? stepOfLevel.filledBuilder?.withoutInnerScope : stepOfLevel.filledBuilder,
-					)
-					if casesByProperty[caseOfLevel] != nil {
-						reachedSteps.append(stepOfLevel)
-					}
+				guard let stepOfEdge else { break }
+				if bindsPayload {
+					steps.append(stepOfEdge)
+					continue
 				}
-				let innermostSendableStep = isAllSendable ? reachedSteps.count : innermostSendableIndex
-				var steps = [SeamSignature.Hole.RouteStep]()
-				for (index, reachedStep) in reachedSteps.enumerated() {
-					let type = reachedStep.type
-					let property = reachedStep.property
-					let caseOfProperty = if let innermostSendableStep, index < innermostSendableStep {
-						CaseOfProperty(described: Described(type: type, isSendable: true), property: property, isSendableBeneath: true, filledBuilder: reachedStep.filledBuilder?.withoutInnerScope)
-					} else if let innermostSendableStep, index == innermostSendableStep {
-						CaseOfProperty(described: Described(type: type, isSendable: true), property: property, isSendableBeneath: false, filledBuilder: reachedStep.filledBuilder)
-					} else {
-						CaseOfProperty(described: Described(type: type, isSendable: false), property: property, isSendableBeneath: false, filledBuilder: reachedStep.filledBuilder)
-					}
-					// A call that is itself the fulfiller of a fill ends on the case of the call it fills, whose member is bound as a
-					// step's before that call, and is handed the struct of the fill's own level.
-					let isFulfillingCall = (reached.call != nil || reached.reentersEnclosingFill) && index == reachedSteps.count - 1 && reachedStep.filledBuilder != nil
-					// Where the call is built in a `@Sendable` function, the fill's own included, its member is called at the top of
-					// the call's own builder function, inside that function: bound at the calling scope, before the fill, it would be
-					// a plain struct a `@Sendable` function captures.
-					// Likewise a call's case for a fill whose fulfiller builds its type in a `@Sendable` builder function of its own: the
-					// case carries no inner scope, and the plain struct its member returns is called at the top of that function, which a
-					// place inside the fill reads it in.
-					let isBoundInsideFulfillersFunction = index < reachedSteps.count - 1
-						&& caseOfProperty.described.isSendable
-						&& !caseOfProperty.isSendableBeneath
-						&& reachedStep.filledBuilder?.carriesInnerScope == false
-					let bindingPrefix: [Property]? = if isFulfillingCall, caseOfProperty.described.isSendable, reachedStep.buildsInSendableFunction {
-						reached.sitePath
-					} else if isBoundInsideFulfillersFunction {
-						Array(reached.sitePath.prefix(reachedSteps[index + 1].pathLength - 1))
-					} else if index < reachedSteps.count - 1 || isFulfillingCall {
-						Array(reached.sitePath.prefix(reachedStep.pathLength))
-					} else {
-						nil
-					}
-					// The step is the edge's, whatever path leads to it, but for where its inner scope is bound
-					// (`RouteStep.atBindingPathLength(_:)`): each edge's step is computed once, and every route through the
-					// edge reads it, bound at the route's own path length.
-					let edge = RouteEdge(
-						holeType: holeType,
-						type: type,
-						isSendableEnum: caseOfProperty.described.isSendable,
-						property: property,
-						isSendableBeneath: caseOfProperty.isSendableBeneath,
-						filledBuilder: caseOfProperty.filledBuilder,
-						isSendableRoute: innermostSendableStep != nil,
-						bindsPayload: bindingPrefix != nil,
-					)
-					let stepOfEdge: SeamSignature.Hole.RouteStep?
-					if let storedStep = stepByEdge[edge] {
-						stepOfEdge = storedStep
-					} else {
-						stepOfEdge = routeStep(of: caseOfProperty, bindingPrefix: bindingPrefix)?.atBindingPathLength(0)
-						stepByEdge.setValue(stepOfEdge, for: edge)
-					}
-					guard let stepOfEdge else { break }
-					let step = stepOfEdge.atBindingPathLength(bindingPrefix?.count ?? 0)
-					recordInnerScope(of: step, caseOfProperty: caseOfProperty, pathLength: reachedStep.pathLength, bindingPrefix: bindingPrefix)
-					if index < reachedSteps.count - 1 {
-						steps.append(step)
-						continue
-					}
-					// A call that re-enters an enclosing call's fill, or that fills a place, ends its route on its fill's own case.
-					if isFulfillingCall, reached.reentersEnclosingFill || innerKey != nil {
-						result.callRoutes.append(SeamSignature.CallRoute(
-							sitePath: reached.sitePath,
-							rootKey: SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: innermostSendableStep != nil),
-							route: steps + [step],
-						))
-						break
-					}
-					// Every edge of a path to a place is left in the graph, so each step has its case.
-					guard let enumTypeName = enumTypeNameByDescribed[caseOfProperty.described], let enumCase = casesByProperty[caseOfProperty], let enumIndex = caseIndexByProperty[caseOfProperty]?.enumIndex else { break }
-					let ownerRootTypeName = type == seamType ? nil : rootTypeName(isSendable: caseOfProperty.described.isSendable)
-					if reached.call != nil, innerKey != nil {
-						result.callRoutes.append(SeamSignature.CallRoute(
-							sitePath: reached.sitePath,
-							rootKey: SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: innermostSendableStep != nil),
-							route: steps,
-						))
-					} else {
-						let site = SeamSignature.Hole.Site(seamType: seamType, path: reached.sitePath)
-						sitesByCase[caseOfProperty, default: []].append(site)
-						result.enumPlaceBySite[site] = SeamSignature.Hole.EnumPlace(
-							nestedByTypeIn: enumTypeName,
-							levelKey: result.enums[enumIndex].key,
-							rootEnumTypeName: ownerRootTypeName,
-							caseName: enumCase.name,
-							valuesTypeName: enumCase.values?.typeName,
-							memberValuesTypeName: enumCase.memberValuesTypeName,
-							isBuiltBySendableBuilder: innermostSendableStep != nil,
-							route: steps,
-							values: enumCase.values?.fields ?? [],
-						)
-					}
-				}
+				// Every edge of a path to a place is left in the graph, so each step has its case.
+				guard let enumTypeName = enumTypeNameByDescribed[caseOfProperty.described], let enumCase = casesByProperty[caseOfProperty], let enumIndex = caseIndexByProperty[caseOfProperty]?.enumIndex else { break }
+				let ownerRootTypeName = type == seamType ? nil : rootTypeName(isSendable: caseOfProperty.described.isSendable)
+				let site = SeamSignature.Hole.Site(seamType: seamType, path: reached.sitePath)
+				sitesByCase[caseOfProperty, default: []].append(site)
+				result.enumPlaceBySite[site] = SeamSignature.Hole.EnumPlace(
+					nestedByTypeIn: enumTypeName,
+					levelKey: result.enums[enumIndex].key,
+					rootEnumTypeName: ownerRootTypeName,
+					caseName: enumCase.name,
+					valuesTypeName: enumCase.values?.typeName,
+					memberValuesTypeName: enumCase.memberValuesTypeName,
+					isBuiltBySendableBuilder: innermostSendableStep != nil,
+					route: steps,
+					values: enumCase.values?.fields ?? [],
+				)
 			}
 		}
 		for (caseOfProperty, sites) in zip(sitesByCase.keys, sitesByCase.values) {
@@ -1773,23 +1661,6 @@ extension DependencyTreeGenerator {
 			declaringType: calledSeam.concreteInstantiable,
 			declarationLocation: dependency.declarationLocation,
 		)
-	}
-
-	/// What names a payload binding: the node of the seam's graph it is bound at, whatever path leads there. The case of
-	/// `property` in the enum of `type` (the `@Sendable` enum's where `isSendableEnum`), named `caseName`, bound
-	/// `bindingOffset` properties beneath the property's own scope (a member called at the top of a builder function the
-	/// step's property leads into).
-	struct BindingNode: Hashable {
-		let type: TypeDescription
-		let isSendableEnum: Bool
-		let property: Property
-		let caseName: String
-		let bindingOffset: Int
-
-		/// A spelling that orders nodes, which no two nodes share.
-		var sortKey: String {
-			"\(type.asSource) \(isSendableEnum) \(property.asSource) \(caseName) \(bindingOffset)"
-		}
 	}
 
 	/// The fills in the tree `root` roots whose code is generated and whose tree leads to a place, by key

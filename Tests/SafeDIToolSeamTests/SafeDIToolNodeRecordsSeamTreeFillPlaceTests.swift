@@ -78,8 +78,7 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutFillHoldingPlaceFromNodeRecords_whenSeamsOwnTreeReachesCallOnTwoPaths(rightBindsToken: Bool) async throws {
 		// `Screen`'s tree builds `Panel`, which calls `Feature`'s `Panel` seam, beneath both `Left` and `Right`, so the call is
-		// one node reached on two paths. Its fill's place is named by the call's node, never by the path
-		// (`SeamBuilderFamilies.innerScopeNames`), so one record serves both paths; where only `Right` binds `token`, the
+		// one node reached on two paths, and one record serves both; where only `Right` binds `token`, the
 		// two paths' levels differ beneath the call.
 		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
