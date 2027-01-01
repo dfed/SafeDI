@@ -67,11 +67,6 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		let (type, moduleName) = appRefusedBefore.featureWithWindow
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			switch appRefusedBefore {
-			case .readerBesideRing:
-				"""
-				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Den` builds above `Porch`’s call of `Attic`, but `Porch` passes the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Attic`, so SafeDI hands it to the builder, or move `Pane` to module `Joined` or a module that `Joined` lists among its SafeDI dependencies, so `Porch` fills the builder itself.
-				\(fixtures["Feature2"]!.compilerPath(of: "Feature2.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Feature2", of: modules)):2: note: `Den` declares `lamp: Lamp` here.
-				"""
 			case .ringWithinRing, .ringsOpenedAtTwoFeatures, .ringWithPlacePassedUp, .featureOpeningItself, .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound, .ringOpenedInModuleBetween, .ringOpenedAtFiveFeatures, .ringOfNineWithinRingOnWayRound, .ringTwoLevelsDown, .homeWithTabs:
 				Self.lampOnlyIfAvailable(onTypeWithWindow: type, receivedBy: (type, moduleName), in: modules, fixtures: fixtures)
 			case .ringInTreeOfCalledFeature, .ringsInTreeOfCalledFeature:
@@ -93,19 +88,37 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	}
 
 	/// `Attic` stands on a ring that comes back to `Study`, and makes a `lamp` in every round. SafeDI 2.4.6 refused the app for the
-	/// lamp that `Den` reads.
+	/// lamp that `Den` reads. Each later round’s level hands the `Pane` the lamp of its round.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenLoopRefusedBeforeMakesValueOnWayRound(reversed: Bool) async {
-		let modules = Self.app(named: "loop-making-lamp", of: Self.ringOpenedByOneName(makingLamp: true)).modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Attic` builds above `Porch`’s call of `Study`, but `Porch` passes the builder for `Study`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Study` and `outside` on `Lodge` as `SendableErasedInstantiator<(), any Stair>`, so SafeDI hands it to the builder, or move `Pane` to module `Joined` or a module that `Joined` lists among its SafeDI dependencies, so `Porch` fills the builder itself.
-			\(fixtures["Feature3"]!.compilerPath(of: "Feature3.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Feature3", of: modules)):2: note: `Attic` declares `lamp: Lamp` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsPaneTheLampOfItsRound_whenLoopRefusedBeforeMakesItOnWayRound(reversed: Bool) async throws {
+		let app = Self.app(named: "loop-making-lamp", of: Self.ringOpenedByOneName(makingLamp: true))
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			filesToDelete: &files,
+		)
+	}
+
+	/// The `Study` that reads the lamp fills a place of the `Attic` and opens nothing itself, and the `Den` on the way round makes the
+	/// lamp. SafeDI 2.4.6 refused the app for the lamp that the `Study` reads.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsRound_whenFeatureBesideLoopRefusedBeforeReadsIt(reversed: Bool) async throws {
+		let app = Self.app(named: "reader-beside-loop", of: Self.ringWithReaderBesideIt)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			filesToDelete: &files,
+		)
 	}
 
 	/// `Entry` stands outside the ring and opens its first feature, whose place for a `Study` it passes up. `Loft` stands on the ring
@@ -532,8 +545,6 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Apps of three features that see none of the others, each with a loop whose way round hands on a lamp that a place on it
 	/// doesn’t. The error for the `Window` names the feature that holds it.
 	enum AppRefusedBefore: String, CaseIterable, CustomTestStringConvertible {
-		/// The feature that reads the lamp fills a place of the first one and opens nothing itself. The way round makes the lamp.
-		case readerBesideRing
 		/// The first feature opens the second, which leads round a ring with the third as well.
 		case ringWithinRing
 		/// The same rings, which the library that joins the features opens at two of them, and a fourth feature that reads the lamp.
@@ -569,7 +580,6 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 
 		var featureWithWindow: (type: String, moduleName: String) {
 			switch self {
-			case .readerBesideRing: ("Attic", "Feature1")
 			case .ringWithinRing: ("Attic", "Feature3")
 			case .ringInTreeOfCalledFeature, .ringsInTreeOfCalledFeature: ("Attic", "Feature3")
 			case .ringsOpenedAtTwoFeatures: ("Loft", "Feature4")
@@ -585,15 +595,6 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		var modules: [Module] {
 			let base = ["Base"]
 			return switch self {
-			case .readerBesideRing: appModules(
-					joining: [
-						("Feature1", base, [feature("Attic", "Gate", [window, opening("Den", "down", "ErasedInstantiator<(), any Way>"), opening("Study", "left", "ErasedInstantiator<(), any Stair>")])]),
-						("Feature2", base, [feature("Den", "Way", [lamp, opening("Attic", "back", "ErasedInstantiator<(), any Gate>")])]),
-						("Feature3", base, [feature("Study", "Stair", [lampIfAvailable])]),
-					],
-					porch: opening("Attic", "gate", "ErasedInstantiator<(), any Gate>"),
-					paneReadsLampIfAvailable: true,
-				)
 			case .ringWithinRing: appModules(
 					joining: [
 						("Feature1", base, [feature("Study", "Stair", [lampIfAvailable, opening("Den", "ahead", "ErasedInstantiator<(), any Way>")])]),
@@ -706,6 +707,19 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			porch: "@Instantiated public let gate: Entry",
 			paneReadsLampIfAvailable: true,
 			paneReadsLamp: paneReadsLamp,
+		)
+	}
+
+	/// `Attic` and `Den` open each other, and `Den` makes the lamp. `Study` fills a place of the `Attic` and reads the lamp.
+	private static var ringWithReaderBesideIt: [Module] {
+		appModules(
+			joining: [
+				("Feature1", ["Base"], [feature("Attic", "Gate", [window, opening("Den", "down", "ErasedInstantiator<(), any Way>"), opening("Study", "left", "ErasedInstantiator<(), any Stair>")])]),
+				("Feature2", ["Base"], [feature("Den", "Way", [lamp, opening("Attic", "back", "ErasedInstantiator<(), any Gate>")])]),
+				("Feature3", ["Base"], [feature("Study", "Stair", [lampIfAvailable])]),
+			],
+			porch: opening("Attic", "gate", "ErasedInstantiator<(), any Gate>"),
+			paneReadsLampIfAvailable: true,
 		)
 	}
 
