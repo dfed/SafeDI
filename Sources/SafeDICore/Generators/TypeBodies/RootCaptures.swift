@@ -56,8 +56,9 @@ struct RootCaptures {
 		/// Whether that function is one of a library's that builds a level of its places. The place beneath it that the wrapper
 		/// is handed to names the function (`builder`), as the library's own types do not.
 		var isInLibrarysFunction = false
-		/// Whether the app made the wrapper and forwards it.
-		var isForwarded = false
+		/// Whether what this module generates doesn’t make the wrapper: the app made it and forwards it, or a library hands it on
+		/// beside one of its places, without what creates the value for every thread (`RootReads.carriesSharedLazyValue(_:in:)`).
+		var isMadeElsewhere = false
 		/// Whether `declaration` is the type that forwards the wrapper, not one that would instantiate what a mock takes for it.
 		var isForwardedByDeclaringType = false
 	}
@@ -76,7 +77,7 @@ struct RootCaptures {
 	/// `wrapper` as `call` of `body`, the body of the index `bodyIndex`, hands it on to `row` of the body it calls: captured
 	/// by the `@Sendable` function the call is made in, unless one captured it before.
 	private func handing(_ wrapper: Wrapper, answering answer: TypeBody.Answer, to row: Int32, by call: TypeBody.Call, in body: TypeBody, ofIndex bodyIndex: Int) -> Wrapper {
-		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction, isForwarded: wrapper.isForwarded, isForwardedByDeclaringType: wrapper.isForwardedByDeclaringType)
+		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction, isMadeElsewhere: wrapper.isMadeElsewhere, isForwardedByDeclaringType: wrapper.isForwardedByDeclaringType)
 		guard handed.builder == nil, handed.isInLibrarysFunction || body.captures(answer, for: call) else { return handed }
 		switch body.kind {
 		case .type, .libraryCall, .placeBuilder:
@@ -97,7 +98,7 @@ struct RootCaptures {
 		let row: Int32
 		let isCaptured: Bool
 		let isInLibrarysFunction: Bool
-		let isForwarded: Bool
+		let isMadeElsewhere: Bool
 	}
 
 	/// A read, which is reported once whatever it captures.
@@ -177,16 +178,24 @@ struct RootCaptures {
 					// What a mock's `@Sendable` function declares and nothing provides is `nil` there, whatever the mock takes.
 					guard !module.values[Int(called.rows[row].value)].isUnprovidedInSendableFunction, reads.isHandedToParameter(call.answers[row], in: reads.function(ofBody: Int32(state.body))), let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
-					let isForwarded = if case .forwarded = call.answers[row] {
-						true
-					} else {
-						false
+					let isForwarded: Bool
+					let isMadeElsewhere: Bool
+					switch call.answers[row] {
+					case .forwarded:
+						isForwarded = true
+						isMadeElsewhere = true
+					case .field:
+						isForwarded = false
+						isMadeElsewhere = !reads.carriesSharedLazyValue(call.answers[row], in: reads.function(ofBody: Int32(state.body)))
+					case .handed, .item, .level, .made, .notBoundYet, .nothing, .row:
+						isForwarded = false
+						isMadeElsewhere = false
 					}
 					let wrapper = Wrapper(
 						row: Int32(row),
 						property: declared.property,
 						declaration: declarations.first,
-						isForwarded: isForwarded,
+						isMadeElsewhere: isMadeElsewhere,
 						isForwardedByDeclaringType: isForwarded && isForwardedDependency(declared, of: state.body),
 					)
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
@@ -279,10 +288,10 @@ struct RootCaptures {
 
 	/// Whether a `@Sendable` function may capture the plain lazy wrapper `wrapper` that a call outside every such function hands
 	/// `body`: the body’s type is in a loop, what reads the row reads the instance, and SafeDI makes the wrapper, so one object
-	/// creates its value for every thread (`RootReads.itemsSharingCreation`). A wrapper that the app made and forwards has
-	/// no such object: two threads that read it first at once would create two values, or crash.
+	/// creates its value for every thread (`RootReads.itemsSharingCreation`). A wrapper that the app made and forwards, or that a
+	/// library hands on, has no such object: two threads that read it first at once would create two values, or crash.
 	private func isMadeByOneObject(_ wrapper: Wrapper, handedTo body: TypeBody) -> Bool {
-		!wrapper.isForwarded && isReadAsInstance(wrapper, inLoopEnteredAt: body)
+		!wrapper.isMadeElsewhere && isReadAsInstance(wrapper, inLoopEnteredAt: body)
 	}
 
 	/// Whether `body`, whose type is in a loop, takes the instance of `wrapper` rather than the wrapper.
@@ -310,7 +319,7 @@ struct RootCaptures {
 
 	/// The state in which `wrapper` answers its row of `body`, which the first wrapper to reach the row makes.
 	private mutating func reach(_ wrapper: Wrapper, in body: Int, from caller: Int) -> Int {
-		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil, isInLibrarysFunction: wrapper.isInLibrarysFunction, isForwarded: wrapper.isForwarded)
+		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil, isInLibrarysFunction: wrapper.isInLibrarysFunction, isMadeElsewhere: wrapper.isMadeElsewhere)
 		if let state = stateByRow[row] {
 			return state
 		} else {
