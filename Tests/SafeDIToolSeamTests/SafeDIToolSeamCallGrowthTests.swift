@@ -1331,7 +1331,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let chain = (0..<count).map { index in
 			finalClass("Step\(index)", [index + 1 < count ? "@Instantiated let step\(index + 1): Step\(index + 1)" : "@Instantiated let frame: Frame"])
 		}
-		let roots = (0..<count).map { root("Root\($0)", ["@Instantiated let step0: Step0"]) }
+		// The frame that the roots don’t fill would get an error from `generate`, which follows the values of a root.
+		let roots = (0..<count).map { seamFixtureType(named: "Root\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let step0: Step0"]) }
 		let filled = [
 			fill("Sheet", of: "Content", ["@Instantiated let holderBuilder: Instantiator<Holder>"]),
 			finalClass("Holder", ["@Forwarded let theme: [3 of Int]", "@Instantiated let service: Service"]),

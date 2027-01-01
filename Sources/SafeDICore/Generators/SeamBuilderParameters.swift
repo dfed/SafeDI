@@ -104,6 +104,9 @@ extension DependencyTreeGenerator {
 		passedUpHole.reenteringPlaceFields = inner.reenteringPlaceFields
 		passedUpHole.declarationsHiddenByFields = inner.declarationsHiddenByFields
 		passedUpHole.factsOfOtherWays = inner.factsOfOtherWays
+		if inner.hidesWayWithoutValue {
+			passedUpHole.hidesWayWithoutValue = true
+		}
 		return passedUpHole
 	}
 
@@ -447,6 +450,22 @@ extension DependencyTreeGenerator {
 				}, work: &workInOrder)
 			}
 		}
+		// What only a caller of the seam hands it, if it has one, counts as bound above every place, so no way is told to lack it.
+		let labelsHandedOnlyIfAvailable = Set(parameters.lazy.filter(\.isOnlyIfAvailable).map(\.property.label))
+		var labelsSomeWayLacksByFilledHole = [ObjectIdentifier: Set<String>]()
+		/// Whether some way to a place filled on `ways` lacks a value that the seam takes only if available, and `hole`, the place
+		/// they lead to, doesn’t say so.
+		func hidesWayWithoutValue(_ hole: SeamSignature.Hole, reachedAlong ways: [WayToSite]) -> Bool {
+			guard !labelsHandedOnlyIfAvailable.isEmpty else { return false }
+			var labels = Set<String>()
+			for fillAround in GenerationWork.taking(ways.flatMap(\.fillsAround), by: .comparingFormsOfSeamWays) {
+				guard let filledHole = fillAround.hole else { continue }
+				let labelsSomeWayLacks = labelsSomeWayLacksByFilledHole[filledHole.identity] ?? filledHole.labelsTold.ofFieldsSomeWayLacks.intersection(labelsHandedOnlyIfAvailable)
+				labelsSomeWayLacksByFilledHole[filledHole.identity] = labelsSomeWayLacks
+				labels.formUnion(labelsSomeWayLacks.subtracting(fillAround.declaredLabels))
+			}
+			return !labels.isEmpty && hole.labelsTold.hidesWay(without: labels)
+		}
 		var holes = [SeamSignature.Hole]()
 		for (index, (ownSite, ways)) in zip(ownSites, waysBySite).enumerated() {
 			let internalName = builderInternalNames.internalName(ofBuilderLabeled: builderLabels[index])
@@ -479,7 +498,10 @@ extension DependencyTreeGenerator {
 					proof: proof,
 				), labelsTold: way.labelsToldAnew)
 			}
-			if let hole = SeamSignature.Hole.joining(telling: holeOfEachWay) {
+			if var hole = SeamSignature.Hole.joining(telling: holeOfEachWay) {
+				if hidesWayWithoutValue(hole, reachedAlong: ways) {
+					hole.hidesWayWithoutValue = true
+				}
 				holes.append(hole)
 			}
 		}
@@ -816,10 +838,27 @@ extension DependencyTreeGenerator {
 			/// Which of the tree's levels this is, `nil` for a call of a public mock.
 			var levelIndex: Int?
 
+			/// Where in `declarations` each value that the level's scope makes stands, by its position among the scope's children. A
+			/// builder isn't one.
+			private let indicesOfValues: [Int: Int]
+
 			init(declarations: [SeamSignature.Hole.UncarriedDeclaration], kinds: [DeclarationOnPath] = [], number: Int? = nil) {
 				self.declarations = declarations
 				self.kinds = kinds
 				self.number = number
+				var indicesOfValues = [Int: Int]()
+				for (index, kind) in kinds.enumerated() {
+					if let child = kind.child, !child.isBuilder {
+						indicesOfValues[child.position] = index
+					}
+				}
+				self.indicesOfValues = indicesOfValues
+			}
+
+			/// Where in `declarations` the value stands whose own tree the way on from the level leads through, if it does. Nothing in
+			/// that tree can be handed the value, which isn't made yet, and it hides those of its label further out.
+			var indexOfValueBeingMade: Int? {
+				level?.nextPosition.flatMap { indicesOfValues[$0] }
 			}
 
 			func handsOnDeclaration(at index: Int) -> Bool {
@@ -947,7 +986,23 @@ extension DependencyTreeGenerator {
 					return number
 				}
 			}
+			positionsOfValuesBeingMade.removeAll(keepingCapacity: true)
+			for (level, levelOnPath) in path.enumerated() {
+				if let index = levelOnPath.indexOfValueBeingMade, let position = positionByProperty[levelOnPath.declarations[index].property] {
+					let nearest = levels[position.level].declarations[position.index]
+					if nearest.level == level, nearest.index == index {
+						positionsOfValuesBeingMade[position.level, default: []].insert(position.index)
+					}
+				}
+			}
 			return work
+		}
+
+		/// Where in `levels` the declarations at `level` stand in whose value's own tree the path leads on
+		/// (`LevelOnPath.indexOfValueBeingMade`). The lists that paths share don't tell of it, since the ways on from a level that
+		/// binds many values would each bring a list of its own.
+		func valuesBeingMade(at level: Int) -> Set<Int> {
+			positionsOfValuesBeingMade[level] ?? []
 		}
 
 		/// Whether the library type whose place the path fills there hands on `nearest`, or its own level does.
@@ -1002,6 +1057,7 @@ extension DependencyTreeGenerator {
 		}
 
 		private var levelsRead = [LevelRead]()
+		private var positionsOfValuesBeingMade = [Int: Set<Int>]()
 		private var positionByProperty = [Property: (level: Int, index: Int)]()
 		/// The number of each list that some path has told of.
 		private var numbersOfLists = [List: Int]()
@@ -1794,7 +1850,9 @@ extension DependencyTreeGenerator {
 				// Most calls lead through the list by the way on that an earlier one took.
 				guard handedOnBefore == nil || wayOn == nil || handedOnBefore?.wayOn != wayOn else { continue }
 				var stillHandedOn = HandedOnOfList(wayOn: wayOn)
-				let indices: [Int]
+				let valuesBeingMade = path.valuesBeingMade(at: position)
+				let notToldBefore = handedOnBefore?.notTold ?? []
+				var indices: [Int]
 				if let handedOnBefore {
 					// What isn't a child is handed on by every way on from its level, but by one that hands on nothing.
 					if handedOnBefore.others.isEmpty {
@@ -1805,6 +1863,10 @@ extension DependencyTreeGenerator {
 						indices = handedOnBefore.children
 						stillHandedOn.others = handedOnBefore.others
 					}
+					let others = valuesBeingMade.union(notToldBefore).subtracting(indices)
+					if !others.isEmpty {
+						indices = (indices + others).sorted()
+					}
 					// With nothing left that every call handed on, this one can't say more.
 					guard !indices.isEmpty else { continue }
 				} else {
@@ -1814,6 +1876,17 @@ extension DependencyTreeGenerator {
 				for index in indices {
 					let nearest = level.declarations[index]
 					let isHandedOn = path.isHandedOn(nearest)
+					let isToldBefore = handedOnBefore != nil && !notToldBefore.contains(index)
+					if valuesBeingMade.contains(index) {
+						add(nearest.declaration.beingMade, withReason: reason, isBoundOnPathToCall: true, isHandedOn: isHandedOn)
+						// The way says nothing of the value itself, which is as the ways before it left it.
+						if !isToldBefore {
+							stillHandedOn.notTold.insert(index)
+						} else if handedOnBefore?.children.contains(index) == true {
+							stillHandedOn.children.append(index)
+						}
+						continue
+					}
 					if isHandedOn {
 						if nearest.isChild {
 							stillHandedOn.children.append(index)
@@ -1821,7 +1894,7 @@ extension DependencyTreeGenerator {
 							stillHandedOn.others.append(index)
 						}
 					}
-					if handedOnBefore == nil || !isHandedOn {
+					if !isToldBefore || !isHandedOn {
 						add(nearest.declaration, withReason: reason, isBoundOnPathToCall: true, isHandedOn: isHandedOn)
 					}
 				}
@@ -1837,6 +1910,8 @@ extension DependencyTreeGenerator {
 			let wayOn: Int?
 			var children = [Int]()
 			var others = [Int]()
+			/// Those that no call told of so far, since each led through the value's own tree.
+			var notTold = Set<Int>()
 		}
 
 		/// By the number of each list added (`CallPassingUpPlaces.NearestDeclarations`).
@@ -2583,12 +2658,11 @@ extension DependencyTreeGenerator {
 				guard let fields = irreconcilableFields[label], emittingFill.readsLabel(label) else { continue }
 				findings.append(.init(hole: firstPlace, kind: .fieldFormsDifferBetweenPlaces(label: label, fields: fields, seamModule: firstPlace.scopeSeamModule)))
 			}
-			// The fill takes the scope value the inner seam handed it (`Scope.Fill.innerScopeParameter`), which the dispatchers
-			// that lead to the case pass on: a dispatcher both root enums reach could pass only one root enum's value. It takes
-			// that value where its tree builds a place or a call that passes one up, which the walk finds, whatever kind of place
-			// the call is to the place graph: a fulfilling call made in a `@Sendable` fill is a plain place there
-			// (`SeamDeclarationGraph.placeHolding`), and its fill is reached from both root enums all the same.
-			if Set(places.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1, let place = emittingFill.firstPlaceBuilt() {
+			// Each root enum has a case and a fill of its own, so a fill that builds a place is handed the levels of its own way. But
+			// where a place of the called library lies inside a fill of a library beneath it, some way to that fill can lack a value
+			// that the library takes only if available, and its signature lists it as handed on every way (`hidesWayWithoutValue`).
+			// A reader in this fill’s place would get `nil` there, or an outer value, without a word. This finding can go once a signature tells of such ways.
+			if Set(places.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1, places.contains(where: \.hidesWayWithoutValue), let place = emittingFill.firstPlaceBuilt() {
 				// The case's places are of a builder of either root enum, so the message names both, whichever the call presents first.
 				findings.append(.init(
 					hole: firstPlace,
@@ -4649,6 +4723,12 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 		declaration.labelsHeldAboveSeam = labelsHeldAboveSeam
 		declaration.placesInTree = placesInTree
 		return declaration
+	}
+
+	/// This declaration where the way to the place leads through the tree of its own value. It still hides every declaration of its
+	/// label further out there, but has no type, so a type that receives the value only if available is handed `nil`, as in one module.
+	fileprivate var beingMade: SeamSignature.Hole.UncarriedDeclaration {
+		SeamSignature.Hole.UncarriedDeclaration(property: Property(label: property.label, typeDescription: .void(.tuple)), declaringType: declaringType, declarationLocation: declarationLocation, builtAfter: builtAfter, reason: reason)
 	}
 
 	/// This declaration, with whether a library type on the way to the place hands it on.

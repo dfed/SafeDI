@@ -788,7 +788,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xEF, 0x01, 0x03, 0x00, 0x08,
 			0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x09, 0xFF, 0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01,
 			0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01,
-			0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x01, 0xFE, 0x3F, 0x01,
+			0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x01, 0xFE, 0x7F, 0x01,
 			0x01, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00, 0x01, 0x00, 0x02,
 			0x01, 0x02, 0x01, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x02, 0x00, 0x01,
 			0x00, 0x02, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
@@ -802,6 +802,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x02, 0x00,
 			// No public mock plans: no mocked type, `compilesGeneratedMocks` false, and an encoding of no plan.
 			0x00, 0x00, 0x02, 0x00, 0x00,
+			// No steps of the bodies of library types.
+			0x00,
 			// No type of a called seam that takes a builder.
 			0x00,
 			// No conditions the module's files were walked under: a file no run of `generate` wrote.
@@ -841,6 +843,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	/// The types a module info file writes only inside the signature of a seam, or the plan of a public mock, its module
 	/// declares.
 	private static let seamSignatureMembers: [any BinarySchemaMember.Type] = [
+		ModuleBodySteps.self,
 		StoredSeamSignature.self,
 		StoredPublicMockPlan.self,
 		StoredPublicMockPlan.Parameter.self,
@@ -1166,7 +1169,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dumpScanCache_explains_whenFormatVersionDiffers() async throws {
 		try await assertDumpThrows(
-			"The scan cache is in format version 3, but this SafeDITool reads format version 8.",
+			"The scan cache is in format version 3, but this SafeDITool reads format version 9.",
 			whenCacheIs: { cache in
 				var cache = cache
 				cache[cache.startIndex + 4] = 3
@@ -1764,13 +1767,14 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [UInt8(3), 4, 5, 6, 7])
+	@Test(arguments: [UInt8(3), 4, 5, 6, 7, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenDependentModuleInfoFileIsInAnEarlierFormatVersion(formatVersion: UInt8) async throws {
 		// A project upgrades SafeDI in every module at once, so a file an earlier SafeDITool wrote is reported, with the
 		// remedy that regenerates it, and never read as this version's layout: format version 3 wrote whole the lists this
 		// version reads as differences from one another, version 4 listed a library's place once for each way to it, version 5
-		// held a graph of the places beside them, and versions 6 and 7 held only a library's levels.
+		// held a graph of the places beside them, versions 6 and 7 held only a library's levels, and version 8 held nothing of what
+		// a library's bodies do.
 		let upstream = try await executeSafeDIToolTest(
 			swiftFileContent: [Self.upstreamServiceSource],
 			filesToDelete: &filesToDelete,
@@ -1782,7 +1786,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		try moduleInfo.write(to: URL(fileURLWithPath: upstream.writtenModuleInfoOutputPath))
 
 		let upstreamModuleInfoPath = try upstream.writtenModuleInfoOutputPath
-		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 8. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
+		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 9. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [Self.downstreamRootSource],
 				dependentModuleInfoPaths: [upstream.writtenModuleInfoOutputPath],
@@ -3450,6 +3454,7 @@ extension TypeDescription.TupleElement: BinarySample {}
 extension UnorderedEquatingCollection: BinarySample where Element: BinarySample {}
 extension StoredSeamSignature: BinarySample {}
 extension ModuleSeamSignatures: BinarySample {}
+extension ModuleBodySteps: BinarySample {}
 extension ModulePublicMockPlans: BinarySample {}
 extension StoredPublicMockPlan: BinarySample {}
 extension StoredPublicMockPlan.Parameter: BinarySample {}

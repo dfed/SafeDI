@@ -292,6 +292,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// A module whose files store blocks that don’t read as its run computes them starts again: at most once.
 		.generatingAgainWithoutStoredBlocks: Unit(of: .module, asserting: .flatInRoots),
 		.comparingListsOfLibraryLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.collectingValuesDeclaredInLibrary: Unit(of: .seam, asserting: .noInteraction),
 		.joiningFieldsOfACase: Unit(of: .tree, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
 		.listingFilledFamiliesOfCalls: Unit(of: .world, asserting: .noInteraction),

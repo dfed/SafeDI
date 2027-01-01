@@ -24,6 +24,8 @@
 /// Everything here depends on the module's declarations alone. What a root adds, whether its calls have a value for each
 /// read from above and in which form, is the root's (`RootReads`).
 struct TypeBody: Sendable {
+	/// The declaration that the body was bound as.
+	var declaration: Int32 = -1
 	/// A value read by a label and a type, in any form of it that gives the value: the value itself, or the instance of a
 	/// lazy wrapper of it.
 	struct ReadValue: Hashable, Sendable {
@@ -651,7 +653,8 @@ struct TypeBody: Sendable {
 		}
 
 		/// By the hole type of a place, the labels whose readers the signature has refused among what fills it: those that it lists for
-		/// some place of the hole type as bound outside a `@Sendable` function, or made anew on the way round a loop.
+		/// some place of the hole type as bound outside a `@Sendable` function, as handed on by nothing on some way to the place, or as
+		/// made anew on the way round a loop. One type fills all of the places, so a label refused at one is refused at each.
 		///
 		/// Each place is read once.
 		func labelsRefusedByHoleType() -> [SeamSignature.HoleType: Set<String>] {
@@ -660,7 +663,12 @@ struct TypeBody: Sendable {
 			func note(_ uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], _ cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration], at holeType: SeamSignature.HoleType) {
 				steps += 1 + uncarriedDeclarations.count + cycleReentryDeclarations.count
 				for declaration in uncarriedDeclarations {
-					if case .boundOutsideSendableFunction = declaration.reason {
+					let isRefused = if case .boundOutsideSendableFunction = declaration.reason {
+						true
+					} else {
+						!declaration.isHandedOn
+					}
+					if isRefused {
 						labelsByHoleType[holeType, default: []].insert(declaration.property.label)
 					}
 				}
@@ -1210,6 +1218,9 @@ struct TypeBody: Sendable {
 		var fieldsAreParameters = [Bool]()
 		/// The labels whose reads by the case's fill pass wrappers (`ReadValue.passesWrappers`), at every place of the case.
 		let labelsPassingWrappers: Set<String>
+		/// The label of the value in whose own tree the places stand that the member leads to, or `nil` where there is none
+		/// (`SeamSignature.ScopeEnum.Case.labelBeingMade`).
+		let labelBeingMade: String?
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
 		/// of the case, in any call that shares the level's function.
 		var loopParameters = Set<LoopParameter>()

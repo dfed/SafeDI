@@ -122,8 +122,9 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps += self.steps([.comparingDeclarationsOfPresentingCalls], in: Self.screensThatShareAToolbar(screenCount))
 		}
 		// One for each declaration that a call tells of, whose number grows with the screens read, the calls that lead back to each
-		// and what stands above them.
-		#expect(steps == [396, 2_296, 15_216])
+		// and what stands above them. The toolbar of a screen counts for each way that leads on through its own tree, where it isn't
+		// made yet: at most five for each two screens, a smaller share of the whole the more screens there are.
+		#expect(steps == [460, 2_584, 16_432])
 	}
 
 	/// In the same library, each screen is read three times, and each reading calls all the others. The call of a screen is kept

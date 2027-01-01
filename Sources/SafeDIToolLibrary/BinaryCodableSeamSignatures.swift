@@ -996,6 +996,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 				BinaryLayoutField("reenteringPlaceFields", absentWhenEmpty: \.reenteringPlaceFields),
 				BinaryLayoutField("declarationsHiddenByFields", absentWhenEmpty: \.declarationsHiddenByFields),
 				BinaryLayoutField("factsOfOtherWays", absentWhenEmpty: \.factsOfOtherWays),
+				BinaryLayoutField("hidesWayWithoutValue", \.hidesWayWithoutValue),
 				BinaryLayoutField("innerSeamType", \.innerSeamType),
 				BinaryLayoutField("passedUpRoute", absentWhenEmpty: \.passedUpRoute),
 				BinaryLayoutField("isSendable", \.isSendable),
@@ -1035,6 +1036,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 			reenteringPlaceFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			declarationsHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			factsOfOtherWays: fieldFlags.next() ? SeamSignature.Hole.FactsOfOtherWay.listReadAsDifference(from: &reader) : [],
+			hidesWayWithoutValue: fieldFlags.next(),
 			innerSeamType: reader.readOptional(flaggedIn: &fieldFlags) as TypeDescription?,
 			passedUpRoute: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			isSendable: fieldFlags.next(),
@@ -1076,6 +1078,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 		if !factsOfOtherWays.isEmpty {
 			SeamSignature.Hole.FactsOfOtherWay.writeAsDifference(factsOfOtherWays, to: &writer)
 		}
+		fieldFlags.append(hidesWayWithoutValue)
 		writer.writeOptional(innerSeamType, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(passedUpRoute, flaggedIn: &fieldFlags)
 		fieldFlags.append(isSendable)
@@ -1435,6 +1438,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("fillsPlaceNeverAskedForBefore", \.fillsPlaceNeverAskedForBefore),
 				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
 				BinaryLayoutField("isLevelInPlaceTakenByActor", \.isLevelInPlaceTakenByActor),
+				BinaryLayoutField("labelBeingMade", \.labelBeingMade),
 			],
 			unwrittenProperties: ["isLevelOfLoopTakenByActor", "property"],
 		)
@@ -1450,6 +1454,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 		)
 		isLevelSentToActor = try reader.read()
 		isLevelInPlaceTakenByActor = try reader.read()
+		labelBeingMade = try reader.read()
 	}
 
 	func write(to writer: inout BinaryWriter) {
@@ -1460,6 +1465,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 		writer.write(fillsPlaceNeverAskedForBefore)
 		writer.write(isLevelSentToActor)
 		writer.write(isLevelInPlaceTakenByActor)
+		writer.write(labelBeingMade)
 	}
 }
 

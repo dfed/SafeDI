@@ -68,6 +68,10 @@ struct ModuleProjection: Sendable {
 	/// type such a seam's tree builds, so a run above that reaches one needs nothing beneath it for the seam
 	/// (`ModulesBeneathSelection`).
 	let seamTypesTakingNoBuilder: [TypeDescription]
+	/// See `ModuleInfoFile.bodySteps`, which `entry` holds and doesn't write.
+	private var bodySteps: ModuleBodySteps? {
+		entry.bodySteps
+	}
 
 	/// The projection `data` holds.
 	init(moduleProjectionData data: Data) throws(BinaryFileReadError) {
@@ -95,13 +99,18 @@ extension ModuleProjection: BinarySchemaMember {
 				BinaryLayoutField("checksum", \.checksum),
 				BinaryLayoutField("entry", \.entry),
 				BinaryLayoutField("seamTypesTakingNoBuilder", \.seamTypesTakingNoBuilder),
+				BinaryLayoutField("bodySteps", \.bodySteps),
 			],
 			unwrittenProperties: [],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
-		try self.init(checksum: reader.read(), entry: reader.read(), seamTypesTakingNoBuilder: reader.read())
+		let checksum = try reader.read() as UInt64
+		var entry = try reader.read() as ViewedModule
+		let seamTypesTakingNoBuilder = try reader.read() as [TypeDescription]
+		entry.bodySteps = try reader.read()
+		self.init(checksum: checksum, entry: entry, seamTypesTakingNoBuilder: seamTypesTakingNoBuilder)
 	}
 
 	/// Writes the entry with every position absent, as a module info file writes its seam signatures and public mock plans
@@ -113,6 +122,7 @@ extension ModuleProjection: BinarySchemaMember {
 			writer.write(entry)
 		}
 		writer.write(seamTypesTakingNoBuilder)
+		writer.write(bodySteps)
 	}
 }
 

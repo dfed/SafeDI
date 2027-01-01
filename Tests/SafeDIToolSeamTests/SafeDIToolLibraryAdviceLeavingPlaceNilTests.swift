@@ -73,7 +73,7 @@ struct SafeDIToolLibraryAdviceLeavingPlaceNilTests: ~Copyable {
 	@Test(arguments: Shape.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesNamedPlacesNil_whenOnlyFirstAdviceIsFollowed(shape: Shape) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: shape.app(followedAdvice: .first).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: shape.app(followedAdvice: .first).withLibraryTypesForRoots.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let code = output.modules.values.flatMap(\.generatedFiles.values)
 		let placesLeftNil = Set(code.flatMap { $0.split(separator: "\n") }.compactMap { line in
 			line.range(of: "// `window` of `").map { String(line[$0.upperBound...].prefix { $0 != "`" }) }

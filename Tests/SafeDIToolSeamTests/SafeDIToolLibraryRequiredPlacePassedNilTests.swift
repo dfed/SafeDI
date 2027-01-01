@@ -62,7 +62,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesPlaceNil_whenRequiredPlaceWasAskedForBefore(reversed: Bool) async throws {
-		let app = Self.app(.besideInTheApp, stallIsReachedStraight: true)
+		let app = Self.app(.besideInTheApp, stallIsReachedStraight: true).withLibraryTypesForRoots
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "false", splitProbe: "\(Self.room(of: "Root().street")).window != nil", filesToDelete: &files)

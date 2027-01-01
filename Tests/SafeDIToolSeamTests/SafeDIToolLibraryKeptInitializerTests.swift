@@ -100,6 +100,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 			""",
 			toEqual: "[Oil?.none as Any, Spark?.none as Any, Oil?.none as Any, Spark?.none as Any, ThinOil() as Oil? as Any, Spark?.none as Any]",
 			in: Self.garageText(configuresPlainInitializers: configuresPlainInitializers, sparkAccess: "package"),
+			hasLibraryTypeForRoot: true,
 			reversed: reversed,
 		)
 	}
@@ -117,6 +118,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 			""",
 			toEqual: "[Oil?.none as Any, Spark?.none as Any, Oil?.none as Any, Spark?.none as Any, ThinOil() as Oil? as Any, Spark?.none as Any]",
 			in: Self.garageText(configuresPlainInitializers: false, sparkAccess: "package", crankHasOwnTree: false),
+			hasLibraryTypeForRoot: true,
 			reversed: reversed,
 		)
 	}
@@ -630,7 +632,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesPlaceLeftNilAndItsCauseOnInitializers_whenPublicInitializerCannotTakeBuilderForIt() async throws {
-		let app = LibraryOwnTreeApp(name: "kept-initializer", text: Self.garageText(configuresPlainInitializers: true, sparkAccess: "package"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		let app = LibraryOwnTreeApp(name: "kept-initializer", text: Self.garageText(configuresPlainInitializers: true, sparkAccess: "package"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).withLibraryTypesForRoots
 		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 
 		#expect(output.modules["Garages"]?.generatedFiles["Garages.swift"] == generatedFileHeader + """
@@ -823,15 +825,16 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Expects `expression`, which code outside the library writes, to build in `text`’s modules what `expected`, which calls
-	/// no generated initializer, builds.
+	/// no generated initializer, builds. An app that leaves a place `nil` has a library type in the place of its root
+	/// (`LibraryOwnTreeApp.withLibraryTypesForRoots`).
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expect(_ expression: String, toEqual expected: String, in text: String, oneModuleOf textOfOneModule: String? = nil, reversed: Bool) async throws {
+	private mutating func expect(_ expression: String, toEqual expected: String, in text: String, oneModuleOf textOfOneModule: String? = nil, hasLibraryTypeForRoot: Bool = false, reversed: Bool) async throws {
 		func app(of text: String) -> LibraryOwnTreeApp {
 			LibraryOwnTreeApp(name: "kept-initializer", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: "kept-initializer", modules: app(of: text).modules(reversed: reversed), oneModule: app(of: textOfOneModule ?? text).oneModule(reversed: reversed).map(Self.spelledAsOneModule), probe: expected, splitProbe: expression, filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: "kept-initializer", modules: (hasLibraryTypeForRoot ? app(of: text).withLibraryTypesForRoots : app(of: text)).modules(reversed: reversed), oneModule: app(of: textOfOneModule ?? text).oneModule(reversed: reversed).map(Self.spelledAsOneModule), probe: expected, splitProbe: expression, filesToDelete: &files)
 	}
 
 	/// The first line of each convenience initializer in `generatedCode`, below the lines of its comment.

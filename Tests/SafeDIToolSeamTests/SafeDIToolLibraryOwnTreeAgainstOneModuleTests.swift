@@ -309,7 +309,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	/// builds a type being built above it (`closes`), a fill that builds the library again (`again`, which works today), a value
 	/// declared outside a `Sendable` builder's function (`sendable`).
 	private static let shapesRefusedWhenSplit = [
-		app("loop", openUntil: refusedAsByLastRelease, rejection: "error: `Fill` receives `token: Token?`, which `A` declares between where `B` instantiates `shared: Shared` and where `A` instantiates it again. Inline, the `Shared` built again receives `A`’s `token`, but SafeDI can hand the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`) the `token` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let token: Token?` on `Shared`, so each `Shared` receives the `token` of its own level and hands it on, or move `Fill` to module `Lib` or a module that `Lib` lists among its SafeDI dependencies."),
+		app("loop"),
 		app("closes", openUntil: refusedAsByLastRelease, rejection: "error: SafeDI cannot fill the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`) in `Lib`’s dependency tree: `A`, beneath `Fill`, which fills it, instantiates `shared: Shared`, which `Lib`’s tree is building where it builds `hole` (Lib -> a -> A -> shared -> Shared -> hole -> Fill -> aBuilder -> A -> shared, and other ways to the same place). Code generated outside module `Lib` cannot refer to the function `Lib`’s initializer builds `Shared` with, and building it again would hand it other values than `Lib`’s tree holds. Instantiate `Lib` where `A` builds `Shared` (`@Instantiated let libBuilder: Instantiator<Lib>`), so the cycle re-enters through the initializer SafeDI generates for `Lib`; move `Fill` and the types it instantiates to module `Lib` or a module that `Lib` lists among its SafeDI dependencies; or give `shared` on `A` another label, so the cycle closes at `hole` itself.", reversedRejection: "error: SafeDI cannot fill the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`) in `Lib`’s dependency tree: `A`, beneath `Fill`, which fills it, instantiates `shared: Shared`, which `Lib`’s tree is building where it builds `hole` (Lib -> b -> B -> shared -> Shared -> hole -> Fill -> aBuilder -> A -> shared, and other ways to the same place). Code generated outside module `Lib` cannot refer to the function `Lib`’s initializer builds `Shared` with, and building it again would hand it other values than `Lib`’s tree holds. Instantiate `Lib` where `A` builds `Shared` (`@Instantiated let libBuilder: Instantiator<Lib>`), so the cycle re-enters through the initializer SafeDI generates for `Lib`; move `Fill` and the types it instantiates to module `Lib` or a module that `Lib` lists among its SafeDI dependencies; or give `shared` on `A` another label, so the cycle closes at `hole` itself."),
 		app("again"),
 		app("sendable", openUntil: refusedAsByLastRelease, rejection: "error: `Fill` receives `token: Token`, which `B` declares outside the `@Sendable` function that builds `sharedBuilder: SendableInstantiator<Shared>`, and SafeDI hands the builder for `Shared`’s `hole: any V` (`hole` of `fill_VSendableBuilder`) only what that function binds. Move `Fill` to module `Lib` or a module that `Lib` lists among its SafeDI dependencies."),
@@ -444,7 +444,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 /// the modules depend on one another; each module depends on every module before it.
 struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	let name: String
-	let text: String
+	var text: String
 	/// Why the app fails today with its properties as written, and what makes it work: the entry goes with the change that
 	/// repairs it.
 	let openAsWrittenUntil: String?
@@ -493,6 +493,14 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 
 	func rejection(reversed: Bool) -> String? {
 		reversed ? reversedRejection ?? rejection : rejection
+	}
+
+	/// The app with a library type in the place of each root, which code that a person writes opens. `generate` follows the values of
+	/// roots alone, so this app is built with a place that stays `nil`, where the root gets an error.
+	var withLibraryTypesForRoots: Self {
+		var app = self
+		app.text = text.replacingOccurrences(of: "@Instantiable(isRoot: true", with: "@Instantiable(generateDependencyTree: true")
+		return app
 	}
 
 	/// Each module of the app, generated on its own, compiled in `swiftLanguageMode` or else the app’s own.

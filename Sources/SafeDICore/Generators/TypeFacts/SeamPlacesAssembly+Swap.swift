@@ -88,8 +88,8 @@ struct SeamAssembledPlaces {
 extension SeamPlacesDrafts {
 	/// The graph assembled from the drafts.
 	/// - Parameter solvedCycleParameters: The cycle parameters of the drafts' world, where the caller solved them already.
-	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters? = nil) -> SeamAssembledPlaces {
-		let assembly = assembledLevels(parameters: parameters, access: access, cycleParameters: solvedCycleParameters ?? SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true))
+	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters? = nil, listing labelsReceivedOnlyIfAvailable: Set<String>? = nil) -> SeamAssembledPlaces {
+		let assembly = assembledLevels(parameters: parameters, access: access, cycleParameters: solvedCycleParameters ?? SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true), listing: labelsReceivedOnlyIfAvailable)
 		return SeamAssembledPlaces(
 			places: SeamSignature.Places(levels: assembly.levels, declarationLists: assembly.declarationLists),
 			drafts: self,

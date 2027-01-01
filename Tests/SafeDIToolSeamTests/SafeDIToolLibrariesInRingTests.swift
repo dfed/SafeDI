@@ -74,23 +74,12 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Ring(moduleCount: ring.moduleCount, lampModule: 1, forwardingModules: ring.forwardingModules), reversed: reversed)
 	}
 
-	/// One module hands `Window` the `Lamp` from the second round on. The place’s builder, which `Top` passes up, takes none, and
-	/// SafeDI 2.4.6 refuses the app alike.
+	/// One module hands `Window` the `Lamp` from the second round on. `Top` passes the place’s builder up, and each round’s level
+	/// hands it the lamp of its round all the same. SafeDI 2.4.6 refuses these apps.
 	@Test(arguments: [(2, true, "Erased"), (2, false, "Erased"), (2, true, "Lazily"), (2, false, "Lazily"), (2, false, "SendableErased"), (3, true, "Erased"), (3, false, "Erased")], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenLastModuleOfRingMakesIt(ring: (moduleCount: Int, isRequired: Bool, firstBuilder: String), reversed: Bool) async {
-		let count = ring.moduleCount
-		let modules = Ring(moduleCount: count, lampModule: count, isRequired: ring.isRequired, firstBuilder: ring.firstBuilder).app.modules(reversed: reversed)
-		let type = ring.isRequired ? "any V" : "(any V)?"
-		let builder = ring.isRequired ? "vBuilder" : "vOptionalBuilder"
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Window` receives `lamp: Lamp?`, which `C\(count)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(type)` (`value` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `C1`, so SafeDI hands it to the builder, or move `Window` to module `Top` or a module that `Top` lists among its SafeDI dependencies, so `Street` fills the builder itself.
-			\(fixtures["M\(count)"]!.compilerPath(of: "M\(count).swift")):\(Self.line(of: "public let lamp: Lamp", in: "M\(count)", of: modules)):2: note: `C\(count)` declares `lamp: Lamp` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsFillTheValueOfItsRound_whenLastModuleOfRingMakesIt(ring: (moduleCount: Int, isRequired: Bool, firstBuilder: String), reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Ring(moduleCount: ring.moduleCount, lampModule: ring.moduleCount, isRequired: ring.isRequired, firstBuilder: ring.firstBuilder), reversed: reversed)
 	}
 
 	@Test(arguments: [2, 3], [false, true])
