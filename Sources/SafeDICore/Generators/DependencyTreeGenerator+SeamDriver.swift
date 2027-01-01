@@ -543,9 +543,9 @@ extension DependencyTreeGenerator {
 		func typeBodies(takingValuesFromOutsideLoops: Bool) throws -> TypeBodies {
 			try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, takesValuesFromOutsideLoops: takingValuesFromOutsideLoops, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
 		}
-		// Only a value whose type has the name of a library's is taken so, and only the values of an app's roots are followed, which is
-		// what shows that a value taken from outside a loop is the right one.
-		var bodies = try typeBodies(takingValuesFromOutsideLoops: !rootScopesToGenerate.rootScopes.isEmpty && generatedSeams.isEmpty && hiddenNames != nil)
+		// Only a value whose type has the name of a library's is taken so. Following the values shows that one taken from outside a loop
+		// is the right one, which can't be done from a library type that leaves a place to its callers.
+		var bodies = try typeBodies(takingValuesFromOutsideLoops: generatedSeams.allSatisfy { $0.seamRoot.signature.holes.isEmpty } && hiddenNames != nil)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })

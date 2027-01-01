@@ -214,6 +214,37 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		#expect(message == "error: `den: Den` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
 	}
 
+	/// A module that declares a library type of its own takes its own `Den` beneath the loop too: that type opens the loop beside the
+	/// app’s root, with a value of its caller, or is all that a library between declares for others.
+	@Test(arguments: LibraryTypeOfOwn.allCases, [HandsValueOn.insideItsOwnLoop, .insideLoopThroughAnotherType])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryTypeOfModuleThatHasTheNameOpensLoop(openedBy libraryType: LibraryTypeOfOwn, handsOn: HandsValueOn) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfSticker(handsOn: handsOn, isOneModule: $0, openedByLibraryType: libraryType) }, probe: "Root()")
+	}
+
+	/// The same, where the loop makes another `den`.
+	@Test(arguments: LibraryTypeOfOwn.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingBothTypes_whenLibraryTypeOfModuleThatHasTheNameOpensLoopThatMakesItsOwn(openedBy libraryType: LibraryTypeOfOwn, reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfSticker(handsOn: .insideLoopThatMakesItsOwn, openedByLibraryType: libraryType))
+		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let message = try #require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last)
+		#expect(message == "error: `den: Den` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
+	}
+
+	/// The values of each library type of the app’s module are followed once, so twice the types take twice the steps more.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsValuesInProportionToLibraryTypes_whenAppsModuleDeclaresMoreThatOpenLoop() async throws {
+		var steps = [Int]()
+		for libraryTypeCount in [2, 4, 8, 16] {
+			try await steps.append(stepCount(of: .followingValuesThroughLoops, inTextOfApp: Self.textOfSticker(handsOn: .insideItsOwnLoop, openedByLibraryType: .besideTheRoot, libraryTypeCount: libraryTypeCount), dependsOnlyOnImports: true))
+		}
+		#expect(steps == [201, 233, 297, 425])
+	}
+
 	/// Whether a round of the library’s loop can have another `den` is read once from each place that the loop leads to, so twice
 	/// the rooms with a place of their own take twice the steps.
 	@Test
@@ -263,6 +294,12 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		/// That type makes a value of its own, which the screen that it opens then has.
 		case insideLoopThatMakesItsOwn
 		case receivedFromTheApp
+	}
+
+	/// Where the module that declares its own `Den` has a library type that opens the library’s loop.
+	enum LibraryTypeOfOwn: CaseIterable {
+		case besideTheRoot
+		case betweenTheLibraryAndTheApp
 	}
 
 	/// How the app declares `Den`.
@@ -443,7 +480,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		"""
 	}
 
-	private static func textOfSticker(ownType: OwnType = .class, handsOn: HandsValueOn, isDeclaredByThirdModule: Bool = false, isOneModule: Bool = false, roomCount: Int = 0, areProtocolsInModuleOfTheirOwn: Bool = false, isOpenedByFurtherLibrary: Bool = false) -> String {
+	private static func textOfSticker(ownType: OwnType = .class, handsOn: HandsValueOn, isDeclaredByThirdModule: Bool = false, isOneModule: Bool = false, roomCount: Int = 0, areProtocolsInModuleOfTheirOwn: Bool = false, isOpenedByFurtherLibrary: Bool = false, openedByLibraryType: LibraryTypeOfOwn? = nil, libraryTypeCount: Int = 1) -> String {
 		let protocolName = isOneModule ? "Denning" : "Den"
 		let libraryDen = "any \(protocolName)"
 		let isExistential = switch ownType {
@@ -532,7 +569,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			@Instantiated public let screenBuilder: Instantiator<Screen>
 		}
 		""" : "")
-		// module: App package: shop
+		// module: \(openedByLibraryType == .betweenTheLibraryAndTheApp ? "Shops" : "App") package: shop
 		import Plans
 		\(areProtocolsInModuleOfTheirOwn ? "import Names" : "")
 		\(isOpenedByFurtherLibrary ? "import Lobbies" : "")
@@ -542,8 +579,21 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			public init(den: \(den)) { self.den = den }
 			@Received public let den: \(den)
 		}
-		@Instantiable(isRoot: true)
-		public final class Root: Instantiable {
+		\(openedByLibraryType == .besideTheRoot ? (0..<libraryTypeCount).map { index in
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Shop\(index): Instantiable {
+				public init(den: \(den), screenBuilder: Instantiator<Screen>) {
+					self.den = den
+					self.screenBuilder = screenBuilder
+				}
+				@Received public let den: \(den)
+				@Instantiated public let screenBuilder: Instantiator<Screen>
+			}
+			"""
+		}.joined(separator: "\n") : "")
+		@Instantiable(\(openedByLibraryType == .betweenTheLibraryAndTheApp ? "generateDependencyTree" : "isRoot"): true)
+		public final class \(openedByLibraryType == .betweenTheLibraryAndTheApp ? "Shop" : "Root"): Instantiable {
 			public init(den: \(den), \(opened.label): \(opened.type)) {
 				self.den = den
 				self.\(opened.label) = \(opened.label)
@@ -551,6 +601,16 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			@Instantiated public let den: \(den)
 			@Instantiated public let \(opened.label): \(opened.type)
 		}
+		\(openedByLibraryType == .betweenTheLibraryAndTheApp ? """
+		// module: App package: shop
+		import Plans
+		import Shops
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(shop: Shop) { self.shop = shop }
+			@Instantiated public let shop: Shop
+		}
+		""" : "")
 		"""
 	}
 

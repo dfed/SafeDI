@@ -128,6 +128,7 @@ extension DependencyTreeGenerator {
 	///
 	/// Each error about a library type's places judges one signature or one fill at a time. This judges the code of the whole app instead: it
 	/// shows that an error is false, and it finds what no such error sees. It asks nothing of an app in which no value could go wrong.
+	/// Where the bodies take a value from outside a loop, the values of each library type of the module are followed as well.
 	/// - Parameter refusedRoots: The roots whose fills have a finding that the walk can prove false, and the library types of the app's module that
 	///   leave no place to their callers and have one. Only an error is taken from those: a wrong value in them is reported where a root leads to it.
 	/// - Parameter hasOtherErrors: Whether another root has a finding that it can't.
@@ -137,7 +138,9 @@ extension DependencyTreeGenerator {
 		var followed = FollowedValues()
 		// A value taken from outside a loop is followed whatever this module sees: what makes another one may be in a module that this
 		// run is told nothing of, as where Bazel lists only the modules that this one imports.
-		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && (bodies.takesSomeValueFromOutsideLoop || isAnyValueMadeOnTwoWays()) else { return followed }
+		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || !hasOtherErrors && (bodies.takesSomeValueFromOutsideLoop || rootCount > 0 && isAnyValueMadeOnTwoWays()) else { return followed }
+		// Each library type of the app's module calls the same functions that take the value, with what its own caller hands it.
+		let countToFollow = bodies.takesSomeValueFromOutsideLoop ? bodies.roots.count : rootCount
 		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
 		let typesToldApart = typesToldApartByModule()
 		let walk = LoopValueWalk(
@@ -146,7 +149,7 @@ extension DependencyTreeGenerator {
 			typesToldApart: libraries.moduleNames.enumerated().map { index, moduleName in index == 0 ? [] : Set((typesToldApart[moduleName] ?? []).map(\.asSource)) },
 			librariesWithoutPlaces: libraries.typesWithoutPlaces,
 			notesOrder: !refusedRoots.isEmpty,
-			valuesOfCallers: Dictionary(refusedRoots.lazy.filter { $0 >= rootCount }.map { (bodies.roots[$0], bodies.bodies[bodies.roots[$0]].forwarded) }) { first, _ in first },
+			valuesOfCallers: Dictionary(refusedRoots.union(0..<countToFollow).lazy.filter { $0 >= rootCount }.map { (bodies.roots[$0], bodies.bodies[bodies.roots[$0]].forwarded) }) { first, _ in first },
 			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
 		)
 		nonisolated(nonsending) func outcome(ofRoots roots: [Int]) async -> LoopValueWalk.Outcome {
@@ -155,7 +158,7 @@ extension DependencyTreeGenerator {
 			GenerationWork.record(stepCount, by: .followingValuesThroughLoops)
 			return outcome
 		}
-		let outcomeOfEveryRoot = hasOtherErrors || rootCount == 0 ? nil : await outcome(ofRoots: Array(0..<rootCount))
+		let outcomeOfEveryRoot = hasOtherErrors || countToFollow == 0 ? nil : await outcome(ofRoots: Array(0..<countToFollow))
 		let areRefusedRootsOfApp = refusedRoots.allSatisfy { $0 < rootCount }
 		var provesRefusedRootsRight = areRefusedRootsOfApp && outcomeOfEveryRoot?.provesEveryValueRight == true
 		if !provesRefusedRootsRight, !refusedRoots.isEmpty, outcomeOfEveryRoot == nil || !areRefusedRootsOfApp || refusedRoots.count < rootCount {
