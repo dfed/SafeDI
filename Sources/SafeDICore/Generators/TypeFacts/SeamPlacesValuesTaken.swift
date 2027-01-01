@@ -39,6 +39,7 @@ struct SeamPlacesValuesTaken {
 			declarationAboveByRow = [:]
 			receiveOfCalledLibraryByRow = [:]
 			labelsHeldByCalledLibraryByType = [:]
+			columnsNotAlwaysHandedByVariant = [:]
 			return
 		}
 		var declarationByProperty = [Property: Declaration]()
@@ -105,7 +106,90 @@ struct SeamPlacesValuesTaken {
 			guard receivesByRow[labelHanded.row]?[labelHanded.label] == nil else { return }
 			receivesByRow[labelHanded.row, default: [:]][labelHanded.label] = labelHanded.receive
 		}
-		declarationAboveByRow = Self.declarationAboveByRow(from: sources, labelsBoundByEdge: labelsBoundByEdge, tree: tree, in: world)
+		let declarationAboveByRow = Self.declarationAboveByRow(from: sources, labelsBoundByEdge: labelsBoundByEdge, tree: tree, in: world)
+		self.declarationAboveByRow = declarationAboveByRow
+		columnsNotAlwaysHandedByVariant = Self.columnsNotAlwaysHandedByVariant(declarationAboveByRow: declarationAboveByRow, tree: tree, in: world)
+	}
+
+	/// By function that a closing call makes `@Sendable`, the values it takes only if available that are spelled without a `?`, as a
+	/// receive under another name spells them, and that some call hands nothing: the call finds no declaration, so it passes
+	/// `nil`, or the seam’s or mock’s own optional parameter. Where every call hands a declaration, a caller’s type may require the value.
+	///
+	/// Follows the calls of this tree alone, since a mock that shares functions with another may hand them less. Reads each
+	/// source of each call once, and nothing where no such value is spelled so.
+	private static func columnsNotAlwaysHandedByVariant(declarationAboveByRow: [Int: [String: Declaration?]], tree: TypeFactsTree, in world: TypeFactsGraph) -> [VariantID: Set<Int32>] {
+		var columnsByVariant = [VariantID: [Int32]]()
+		for variant in tree.variants where tree.isMadeSendableByClosingCall(variant, in: world) {
+			let row = Int(world.declaration(of: variant))
+			guard let declarationAboveByLabel = declarationAboveByRow[row] else { continue }
+			let columns = world.receives.receivedIncludingFills(inRow: row)
+			GenerationWork.record(columns.count, by: .collectingValuesDeclaredInLibrary)
+			let required = Set(world.receives.requiredIncludingFills.columns(inRow: row))
+			let columnsSpelledAlwaysThere = columns.filter { column in
+				let property = world.propertyTable[Int(column)]
+				return !required.contains(column) && !property.typeDescription.isOptional && declarationAboveByLabel.keys.contains(property.label)
+			}
+			if !columnsSpelledAlwaysThere.isEmpty {
+				columnsByVariant[variant] = Array(columnsSpelledAlwaysThere)
+			}
+		}
+		guard !columnsByVariant.isEmpty else { return [:] }
+
+		/// A read of a variant, by its position among the variant’s reads.
+		struct ReadOfVariant: Hashable {
+			let variant: VariantID
+			let position: Int
+		}
+		var readsNotAlwaysHanded = Set<ReadOfVariant>()
+		var readsHandedOnByRead = [ReadOfVariant: [ReadOfVariant]]()
+		var pending = [ReadOfVariant]()
+		func handNothing(to read: ReadOfVariant) {
+			if readsNotAlwaysHanded.insert(read).inserted {
+				pending.append(read)
+			}
+		}
+		for (position, _) in world.keys(of: tree.rootVariant).enumerated() {
+			handNothing(to: ReadOfVariant(variant: tree.rootVariant, position: position))
+		}
+		for caller in tree.variants {
+			for (edgeIndex, callee) in world.calls(of: caller).enumerated() {
+				let sources = world.sources(ofCall: edgeIndex, of: caller)
+				GenerationWork.record(1 + sources.count, by: .collectingValuesDeclaredInLibrary)
+				for (position, source) in sources.enumerated() {
+					let read = ReadOfVariant(variant: callee, position: position)
+					switch source.kind {
+					case .none:
+						handNothing(to: read)
+					case .bound:
+						break
+					case .passedThrough:
+						readsHandedOnByRead[ReadOfVariant(variant: caller, position: Int(source.payload)), default: []].append(read)
+					}
+				}
+			}
+		}
+		while let read = pending.popLast() {
+			for readHandedOn in readsHandedOnByRead[read] ?? [] {
+				handNothing(to: readHandedOn)
+			}
+		}
+
+		return columnsByVariant.reduce(into: [:]) { columnsNotAlwaysHandedByVariant, entry in
+			let (variant, columns) = entry
+			let reads = world.reads(of: world.declaration(of: variant))
+			GenerationWork.record(reads.count, by: .collectingValuesDeclaredInLibrary)
+			let readsNotAlwaysHandedOfVariant = Set(reads.enumerated().filter { position, _ in
+				readsNotAlwaysHanded.contains(ReadOfVariant(variant: variant, position: position))
+			}.map { world.readTable[Int($0.element)] })
+			// A production world reads a label only if available once per form, a mock’s world once for all its forms (`Read.form`).
+			columnsNotAlwaysHandedByVariant[variant] = Set(columns.filter { column in
+				let label = world.propertyFacts.labels[Int(column)]
+				let form = world.propertyFacts.unwrapped[Int(column)]
+				return [ReadChannel.optional, .optionalValue].contains { channel in
+					[form, -1].contains { readsNotAlwaysHandedOfVariant.contains(Read(channel, label: label, form: $0)) }
+				}
+			})
+		}
 	}
 
 	/// By label, what declares it above each row that receives it: from `sources` down the edges for as long as each row beneath
@@ -173,7 +257,7 @@ struct SeamPlacesValuesTaken {
 			let property = world.propertyTable[Int(column)]
 			guard let declarationAbove = declarationAboveByLabel[property.label], required.contains(column) || !labelsHeldByCalledLibrary.contains(property.label), let declaration = declarationByProperty[property] ?? declarationByProperty[property.asUnwrappedProperty] else { continue }
 			let value = Value(
-				property: property,
+				property: columnsNotAlwaysHandedByVariant[variant]?.contains(column) == true ? property.asOptionalProperty : property,
 				isOnlyIfAvailable: !required.contains(column),
 				declaration: instantiable.dependencies.first { $0.source.isReceived && $0.property.label == property.label }.map { ownReceive in
 					Declaration(type: instantiable.concreteInstantiable, location: ownReceive.declarationLocation)
@@ -294,6 +378,9 @@ struct SeamPlacesValuesTaken {
 	/// For each type that the tree builds only as the fill of a place of a library that the tree calls, the labels of the values
 	/// that every such place holds for certain on every way to it.
 	private let labelsHeldByCalledLibraryByType: [TypeDescription: Set<String>]
+	/// The values that a function takes only if available and some call doesn’t hand it, spelled without a `?`
+	/// (`columnsNotAlwaysHandedByVariant(declarationAboveByRow:tree:in:)`).
+	private let columnsNotAlwaysHandedByVariant: [VariantID: Set<Int32>]
 
 	/// Where a type of the tree declares a value.
 	struct Declaration {
