@@ -1164,13 +1164,27 @@ struct RootReads {
 		return rowsCaptured(countingThoseAbove: true)
 	}
 
-	/// Whether a test may override what `item` of `body` builds with a closure that isn’t `@Sendable`. The closure is `@Sendable`
-	/// in the configuration of a type that a `@Sendable` function builds, and for a property whose wrapper is `Sendable` or is
-	/// sent to an actor.
+	/// Whether what a test may override the building of `item` of `body` with holds a closure that isn’t `@Sendable`. A type with a
+	/// configuration of its own is overridden by that, which is `Sendable` or not wherever it is built. The closure of another
+	/// type is `@Sendable` in the configuration of a type that a `@Sendable` function builds, and for a property whose wrapper is
+	/// `Sendable` or is sent to an actor.
 	private func isOverriddenByPlainClosure(_ item: Int32, of body: TypeBody) -> Bool {
 		let item = body.items[Int(item)]
-		guard case let .built(built, _, _) = item.kind, bodies[Int(built)].mockConstruction.override != .none, !body.isSendable, !body.sendsArgumentsToActor, !item.property.propertyType.isSendable else { return false }
-		return body.isRoot || !sendableConfigurationTypeNames.contains(body.scope.instantiable.concreteInstantiable.asSource)
+		guard case let .built(built, _, _) = item.kind else { return false }
+		let bodyBuilt = bodies[Int(built)]
+		switch bodyBuilt.mockConstruction.override {
+		case .none:
+			return false
+		case .configuration:
+			return !hasSendableConfiguration(bodyBuilt)
+		case .closure, .overridesOfCalledMock, .closureInPlaceOfCall:
+			return !body.isSendable && !body.sendsArgumentsToActor && !item.property.propertyType.isSendable && (body.isRoot || !hasSendableConfiguration(body))
+		}
+	}
+
+	/// Whether the configuration of the type that `body` builds is `Sendable`.
+	private func hasSendableConfiguration(_ body: TypeBody) -> Bool {
+		sendableConfigurationTypeNames.contains(body.scope.instantiable.concreteInstantiable.asSource)
 	}
 
 	/// The rows that a `@Sendable` function captures in the function that takes them and, where `countsThoseAbove` is `true`,
