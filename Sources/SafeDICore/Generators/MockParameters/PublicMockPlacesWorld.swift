@@ -30,7 +30,7 @@ struct PublicMockPlacesWorld {
 		guard !positions.isEmpty else { return nil }
 		let forms = TypeFactsForms(roots: positions.map { promotedRoots[$0].worldRoot }, recordFacts: &recordFacts)
 		let walk = TypeFactsWalk(joining: forms, recordFacts: &recordFacts)
-		world = TypeFactsGraph(walk: walk, forMockGeneration: true, hasRoot: true, recordFacts: &recordFacts)
+		world = TypeFactsGraph(walk: walk, forMockGeneration: false, hasRoot: true, recordFacts: &recordFacts)
 		GenerationWork.record(world.variantCount, by: .holdingBodiesPublicMocksShare)
 		cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
 		var treesByRoot = [Int: TypeFactsTree]()

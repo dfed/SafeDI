@@ -4195,7 +4195,7 @@ public struct SeamResolution: Sendable {
 	/// The mock condition of the module `generate` generates code for, under which it read every file it parsed.
 	public let currentModuleMockCondition: MockCondition
 	/// The concrete types of the seams the module's own files declare, whose initializers this run generates.
-	public let generatedSeams: Set<TypeDescription>
+	public private(set) var generatedSeams: Set<TypeDescription>
 	/// The seams other modules declare, by concrete type: under a build system that runs `generate` once per module,
 	/// those of the modules whose `.safedi` this run was given, never those it reads only in their views, which
 	/// `foreignDeclarationsSeenByModule` holds; under the plugin's target graph, those of every module the graph lists. A
@@ -4313,6 +4313,13 @@ public struct SeamResolution: Sendable {
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
 			carriesUnreadTypeComment: carriesUnreadTypeComment,
 		)
+	}
+
+	/// The same library types of other modules, for a generator that generates the initializers of `types` alone.
+	func generating(_ types: Set<TypeDescription>) -> SeamResolution {
+		var resolution = self
+		resolution.generatedSeams = types
+		return resolution
 	}
 
 	/// This resolution once this module’s own trees build each of `seamTypes` inline, as they build a type that is no seam. What

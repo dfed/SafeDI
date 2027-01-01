@@ -3020,10 +3020,10 @@ extension DependencyTreeGenerator {
 			let uncarriedReasons = values.uncarriedDeclarations.map(\.reason)
 			let handsWhatSendableFunctionsBind = !uncarriedReasons.isEmpty && uncarriedReasons.allSatisfy(\.isBoundOutsideSendableFunction)
 			let ownCaseHandsRequiredValue = values.fieldsOfOwnCase.contains { !$0.property.typeDescription.isOptional }
-			let placeIsHandedLabel = !call.isPublicMockCall && (ownCaseHandsRequiredValue || handsWhatSendableFunctionsBind && call.calledBuilders?.handsLabel(property.label, to: hole) == true)
+			let placeIsHandedLabel = ownCaseHandsRequiredValue || handsWhatSendableFunctionsBind && call.calledBuilders?.handsLabel(property.label, to: hole) == true
 			// A type inside those functions can hand on what it receives, which is nearer the place than what stands outside.
 			func isHandedLabelInsideFunctions() -> Bool {
-				guard !call.isPublicMockCall, handsWhatSendableFunctionsBind else { return false }
+				guard handsWhatSendableFunctionsBind else { return false }
 				var functions = [SeamSignature.Hole.UncarriedDeclaration.SendableFunction]()
 				for case let .boundOutsideSendableFunction(_, function, _, _, _) in uncarriedReasons {
 					functions.append(function)

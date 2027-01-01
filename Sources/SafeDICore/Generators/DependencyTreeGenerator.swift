@@ -813,6 +813,8 @@ public actor DependencyTreeGenerator {
 		var callsLeavingPlacesNil = [SeamCall]()
 		/// What the fills of those places are refused for, where the trial asks and judged them before leaving them out.
 		var errorOfPlacesLeftNil: DependencyTreeGeneratorError?
+		/// The findings of the fills of each root that following its values proved false.
+		var findingsProvenFalse = [TypeDescription: [DependencyTreeGeneratorError.FillFinding]]()
 	}
 
 	/// A root of a module with seams whose world answers the findings of its fills in place of its tree.
@@ -854,6 +856,7 @@ public actor DependencyTreeGenerator {
 		var rootsNotFollowed = [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)]()
 		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
+		var findingsProvenFalse = [TypeDescription: [DependencyTreeGeneratorError.FillFinding]]()
 		var receivedValueSupplies: ReceivedValueSupplies?
 		var callsLeavingPlacesNil = [SeamCall]()
 		var errorOfPlacesLeftNil: DependencyTreeGeneratorError?
@@ -963,6 +966,7 @@ public actor DependencyTreeGenerator {
 				typesOfCalledSeamsTakingABuilder = self.typesOfCalledSeamsTakingABuilder(among: reachableTypeDescriptions, foreignSeamRoots: foreignSeamRoots)
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
+				findingsProvenFalse = seamWorldRoots.findingsProvenFalse
 				unreachableOpenPlaces = seamWorldRoots.unreachableOpenPlaces
 				valuesKeptUnread = seamWorldRoots.valuesKeptUnread
 				callsLeavingPlacesNil = seamWorldRoots.callsLeavingPlacesNil
@@ -991,6 +995,7 @@ public actor DependencyTreeGenerator {
 		dependencyTrees.receivedValueSupplies = receivedValueSupplies
 		dependencyTrees.callsLeavingPlacesNil = callsLeavingPlacesNil
 		dependencyTrees.errorOfPlacesLeftNil = errorOfPlacesLeftNil
+		dependencyTrees.findingsProvenFalse = findingsProvenFalse
 		return dependencyTrees
 	}
 

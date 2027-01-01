@@ -138,6 +138,16 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		set { updateFields { $0.dependencies = newValue } }
 	}
 
+	/// This declaration as one of a library type, whose own tree SafeDI generates.
+	func generatingDependencyTree() -> Instantiable {
+		var instantiable = self
+		instantiable.updateFields {
+			$0.isRoot = false
+			$0.generatesDependencyTree = true
+		}
+		return instantiable
+	}
+
 	/// This declaration once it declares `receive` and its initializer takes it, in place of its own declaration of that label
 	/// where it has one.
 	func declaring(_ receive: Dependency) -> Instantiable {

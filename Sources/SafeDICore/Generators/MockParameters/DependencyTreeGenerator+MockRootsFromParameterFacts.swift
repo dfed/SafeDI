@@ -61,7 +61,7 @@ extension DependencyTreeGenerator {
 		// No result stands for a root that one of its fills refuses: what is wrong with the fills of all of them is one error,
 		// each part reported once (`fillErrors(_:compilesGeneratedMocks:)`).
 		var namedRoots = [Result<NamedMockRoot, DependencyTreeGeneratorError>?](repeating: nil, count: promotedMockRoots.count)
-		var recordedFillFindings = [FillFindingsFromFacts.Recorded]()
+		var recordedFillFindings = [(positions: [Int], recorded: FillFindingsFromFacts.Recorded)]()
 		// The roots whose own worlds decline to judge their fills, which are judged together.
 		var positionsToJudgeTogether = [Int]()
 		var labelsOfReceivers = Set<String>()
@@ -83,7 +83,7 @@ extension DependencyTreeGenerator {
 				namedRoots[position] = .success(named)
 			} catch let refused as RefusedForFills {
 				if let recorded = refused.recorded {
-					recordedFillFindings.append(recorded)
+					recordedFillFindings.append((positions: [position], recorded: recorded))
 				} else {
 					positionsToJudgeTogether.append(position)
 				}
@@ -98,10 +98,16 @@ extension DependencyTreeGenerator {
 		}
 		let judgedTogether = fillJudgement(ofMockRoots: positionsToJudgeTogether.map { (instantiable: promotedMockRoots[$0].instantiable, scope: promotedMockRoots[$0].promoted.worldRoot) }, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &recordFacts)
 		if let recorded = judgedTogether.recorded {
-			recordedFillFindings.append(recorded)
+			recordedFillFindings.append((positions: positionsToJudgeTogether.indices.filter { !judgedTogether.positionsOfRootsWithoutFindings.contains($0) }.map { positionsToJudgeTogether[$0] }, recorded: recorded))
 		}
 		for index in judgedTogether.positionsOfRootsWithoutFindings {
 			try nameRoot(at: positionsToJudgeTogether[index], mayHoldFillFindings: false)
+		}
+		let areProvenFalse = try await areFindingsProvenFalse(recordedFillFindings.map { (mocked: $0.positions.map { promotedMockRoots[$0].instantiable }, findings: $0.recorded.findings) })
+		for (refused, isProvenFalse) in zip(recordedFillFindings, areProvenFalse) where isProvenFalse {
+			for position in refused.positions {
+				try nameRoot(at: position, mayHoldFillFindings: false)
+			}
 		}
 		let receivers = publicFacts?.receivers(ofLabels: labelsOfReceivers)
 
@@ -161,7 +167,7 @@ extension DependencyTreeGenerator {
 				roots.errors.append(error)
 			}
 		}
-		roots.errors += fillErrors(recordedFillFindings, compilesGeneratedMocks: compilesGeneratedMocks)
+		roots.errors += fillErrors(zip(recordedFillFindings, areProvenFalse).filter { !$1 }.map(\.0.recorded), compilesGeneratedMocks: compilesGeneratedMocks)
 		// The bodies number the places their loops enter in type order, whatever order the roots were promoted in.
 		let indicesInTypeOrder = roots.roots.indices.sorted { roots.roots[$0].instantiable.concreteInstantiable < roots.roots[$1].instantiable.concreteInstantiable }
 		var positionsInBodies = Array(repeating: 0, count: indicesInTypeOrder.count)
