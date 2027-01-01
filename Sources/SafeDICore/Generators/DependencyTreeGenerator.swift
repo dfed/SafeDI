@@ -1094,7 +1094,7 @@ public actor DependencyTreeGenerator {
 			let hiddenTypeNames = TypeNamesHiddenInExtension(
 				in: scope.instantiable.concreteInstantiable,
 				functionNamed: "init",
-				building: bodiesReached.lazy.map(\.scope.instantiable),
+				writing: bodiesReached,
 				fulfilledBy: bodies.instantiables,
 				declaredTypeNames: declaredTypeNames,
 			)

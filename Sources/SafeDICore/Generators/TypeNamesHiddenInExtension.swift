@@ -28,9 +28,10 @@ struct TypeNamesHiddenInExtension: Sendable {
 	/// - Parameters:
 	///   - extendedType: The type that the function is generated into an extension of.
 	///   - functionName: The name of the function.
-	///   - declarations: The declarations whose types the function builds.
+	///   - bodies: The bodies that the function writes. What fills a library’s place is built in a body of the library’s type, so a
+	///     body tells the types it builds apart from those its own type declares.
 	///   - instantiables: What fulfills each type, which the function builds under its own name.
-	init(in extendedType: TypeDescription, functionNamed functionName: String, building declarations: some Sequence<Instantiable>, fulfilledBy instantiables: [TypeDescription: Instantiable], declaredTypeNames: DeclaredTypeNames) {
+	init(in extendedType: TypeDescription, functionNamed functionName: String, writing bodies: some Sequence<TypeBody>, fulfilledBy instantiables: [TypeDescription: Instantiable], declaredTypeNames: DeclaredTypeNames) {
 		let hiddenNames = declaredTypeNames.namesAtFileScope(ofTypesNestedIn: extendedType)
 		var namesRead = Set<String>()
 		func read(_ type: TypeDescription) {
@@ -43,7 +44,12 @@ struct TypeNamesHiddenInExtension: Sendable {
 			}
 		}
 		if !hiddenNames.isEmpty {
-			for declaration in declarations {
+			for body in bodies {
+				for item in body.items {
+					read(item.property.typeDescription)
+				}
+				namesRead.formUnion(body.fulfillers.lazy.map(\.outermostTypeName).filter(hiddenNames.contains))
+				let declaration = body.scope.instantiable
 				read(declaration.concreteInstantiable)
 				for dependency in declaration.dependencies {
 					read(dependency.property.typeDescription)

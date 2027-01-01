@@ -142,7 +142,7 @@ public enum FulfillerImports {
 		let moduleName: String
 
 		/// The name of the type, or of the outermost type enclosing it, without backticks.
-		fileprivate let outermostTypeName: String
+		let outermostTypeName: String
 
 		/// Whether an import of the type by itself gives generated code what it needs of this module: it does for the module
 		/// that declares the type, and not for one that writes a mock of it, whose method such an import does not bring in.

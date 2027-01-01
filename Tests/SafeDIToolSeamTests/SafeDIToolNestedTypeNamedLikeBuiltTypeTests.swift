@@ -50,6 +50,16 @@ struct SafeDIToolNestedTypeNamedLikeBuiltTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(nestedIn: nestedIn, readsProtocol: readsProtocol, mock: nil, probe: "Root()")
 	}
 
+	/// The app’s `Clip` fills the place of `List`, which `Screen` of the same library builds, so `Root` writes the closure that builds it without a body of
+	/// `List`. `Root` nests a type of the name of `Clip`, or of the place’s protocol.
+	@Test(arguments: ["Clip", "Badge"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenRootNestsTypeOfNameOfTypeInPlaceOfLibraryType(nestedName: String) async throws {
+		try await expectSameValuesAsOneModule(probe: "Root()") { isOneModule in
+			Self.textOfFilledPlace(nestedName: isOneModule ? "Style" : nestedName)
+		}
+	}
+
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWhatOneModuleBuilds_whenMockedTypeNestsTypeOfNameOfTypeItsTreeBuilds(readsProtocol: Bool, isPublic: Bool) async throws {
@@ -131,24 +141,69 @@ struct SafeDIToolNestedTypeNamedLikeBuiltTypeTests: ~Copyable {
 		case rootOfApp
 	}
 
-	/// Expects `probe` to build in three modules what it builds in one, however the modules are listed and the properties ordered.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(nestedIn: NestedIn, readsProtocol: Bool, mock: String?, probe: String) async throws {
-		func app(nestedName: String) -> LibraryOwnTreeApp {
-			LibraryOwnTreeApp(name: "nested-like-built-type", text: Self.text(nestedIn: nestedIn, nestedName: nestedName, readsProtocol: readsProtocol, mock: mock), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		try await expectSameValuesAsOneModule(probe: probe) { isOneModule in
+			Self.text(nestedIn: nestedIn, nestedName: isOneModule ? "Style" : "Vent", readsProtocol: readsProtocol, mock: mock)
+		}
+	}
+
+	/// Expects `probe` to build in three modules what it builds in one, however the modules are listed and the properties ordered.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(probe: String, text: (_ isOneModule: Bool) -> String) async throws {
+		func app(isOneModule: Bool) -> LibraryOwnTreeApp {
+			LibraryOwnTreeApp(name: "nested-like-built-type", text: text(isOneModule), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 		for integration in MultiModuleIntegration.allCases {
 			var files = [URL]()
 			defer { filesToDelete += files }
 			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
 				name: "nested-like-built-type",
-				modules: app(nestedName: "Vent").modules(reversed: false),
+				modules: app(isOneModule: false).modules(reversed: false),
 				integration: integration,
-				oneModule: app(nestedName: "Style").oneModule(reversed: false),
+				oneModule: app(isOneModule: true).oneModule(reversed: false),
 				probe: probe,
 				filesToDelete: &files,
 			)
 		}
+	}
+
+	private static func textOfFilledPlace(nestedName: String) -> String {
+		"""
+		// module: Plans package: shop
+		public protocol Badge {}
+		@Instantiable(generateDependencyTree: true)
+		public final class List: Instantiable {
+			public init(badge: any Badge) { self.badge = badge }
+			@Instantiated public let badge: any Badge
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable {
+			public init(list: List) { self.list = list }
+			@Instantiated public let list: List
+		}
+		// module: App package: shop
+		import Plans
+		@Instantiable
+		public final class Pin: Instantiable {
+			public init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+		public final class Clip: Instantiable, Badge {
+			public init(pin: Pin) { self.pin = pin }
+			@Received public let pin: Pin
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public struct \(nestedName) {}
+			public init(pin: Pin, screen: Screen) {
+				self.pin = pin
+				self.screen = screen
+			}
+			@Instantiated public let pin: Pin
+			@Instantiated public let screen: Screen
+		}
+		"""
 	}
 
 	private static func text(nestedIn: NestedIn, nestedName: String, readsProtocol: Bool, mock: String?) -> String {

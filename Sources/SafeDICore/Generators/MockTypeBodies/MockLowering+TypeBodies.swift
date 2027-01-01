@@ -60,7 +60,7 @@ extension MockLowering {
 				hiddenTypeNames: TypeNamesHiddenInExtension(
 					in: instantiable.concreteInstantiable,
 					functionNamed: "mock",
-					building: reads.functions.lazy.map { module.bodies[$0.body].scope.instantiable },
+					writing: reads.functions.lazy.map { module.bodies[$0.body] },
 					fulfilledBy: module.instantiables,
 					declaredTypeNames: module.declaredTypeNames,
 				),
