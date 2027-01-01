@@ -29,7 +29,8 @@ import Testing
 /// receives it and `> label: Type` when it is forwarded, with `?` after the sign for one that is only if available. A
 /// property that spells a protocol names the type that fulfills it: `+ label: any Shape = Circle`. `- label: Type from
 /// other: Type` renames, and may keep the label. A property of type `AnyShape` holds a wrapper around an `any Shape`,
-/// which the property that instantiates it, and each rename of this type, makes around what it reads.
+/// which the property that instantiates it, and each rename of this type, makes around what it reads. A rename that keeps
+/// both the label and the type takes the wrapper as it is.
 ///
 /// The written-out tree shares no code with the generator and holds no function that two places call: each place builds
 /// its own type with the values in reach there, and each builder's closure holds the whole tree beneath it, down to
@@ -406,7 +407,7 @@ struct UnrolledProductionTree {
 					let owner = declaration.declaresWhatIsRenamed(by: property) ? scope : above ?? Scope(above: nil)
 					statements.append("let \(variable)_read: \(renamed.declaredType) = \(value(of: renamed, in: owner, depth: depth))")
 					let wrapped = property.onlyIfAvailable ? "\(variable)_read.map { \(property.wrapperType)($0) }" : "\(property.wrapperType)(\(variable)_read)"
-					statements.append("let \(variable): \(property.declaredType) = \(property.isWrapper ? wrapped : "\(variable)_read")")
+					statements.append("let \(variable): \(property.declaredType) = \(property.isWrapper && renamed.dependency != property.dependency ? wrapped : "\(variable)_read")")
 					scope.variables[property.dependency] = (variable, property)
 					continue
 				}
