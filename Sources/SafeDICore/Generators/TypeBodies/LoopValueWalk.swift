@@ -423,6 +423,8 @@ struct LoopValueWalk {
 	private let records: [BodySteps]
 	/// By record, where each library type that its bodies call is declared, by the type's name there.
 	private let libraryByCalledType: [[String: CalledLibrary]]
+	/// The names of library types that more than one of the libraries declare.
+	private let libraryTypesOfSeveralModules: Set<String>
 	/// By record, the body of each library type that its module declares, by the type's name.
 	private let rootByType: [[String: Int]]
 	/// The types that the app can build, so that a property of one never stays `nil`.
@@ -508,6 +510,12 @@ struct LoopValueWalk {
 	private var orderByBody = [BodyIndex: [ItemOrder]]()
 	private var sourcesByBody = [BodyIndex: [Source?]]()
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
+	/// By the body of a level, the library type that the code hands it to first (`isMade(_:for:)`).
+	private var libraryTypeByLevel = [BodyIndex: BodyIndex]()
+	/// Whether the code hands a level to two library types of one name, which Swift rejects.
+	private var handsLevelOfOtherLibraryType = false
+	/// Whether the app's code calls a library type whose name another library type has too.
+	private var namesLibraryTypeOfSeveralModules = false
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
 	private var leavesPlaceEmpty = false
 	/// Of the places that stay empty though several declarations fulfill their type, the first type by name.
@@ -521,6 +529,8 @@ struct LoopValueWalk {
 		rootByType = records.map { record in
 			Dictionary(record.roots.lazy.map { (record.names[$0.key], $0.value) }) { first, _ in first }
 		}
+		var libraryTypes = Set<String>()
+		libraryTypesOfSeveralModules = Set(rootByType.dropFirst().lazy.flatMap(\.keys).filter { !libraryTypes.insert($0).inserted })
 		self.notesOrder = notesOrder
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
@@ -684,11 +694,19 @@ struct LoopValueWalk {
 				reasonNotFollowed = reasonNotFollowed ?? (error as? Untold)?.reason ?? .meetsUnknownCode
 			}
 		}
+		if handsLevelOfOtherLibraryType {
+			reasonNotFollowed = reasonNotFollowed ?? .meetsUnknownCode
+		}
 		reasonNotFollowed = reasonNotFollowed ?? placeOfSeveralDeclarations.map { .leavesPlaceOfSeveralDeclarationsEmpty(type: $0) }
+		let followsEveryValue = reasonNotFollowed == nil
+		// What the code names says nothing of a value, so it takes no proof away.
+		if namesLibraryTypeOfSeveralModules {
+			reasonNotFollowed = reasonNotFollowed ?? .meetsUnknownCode
+		}
 		return Outcome(
 			wrongValues: Array(wrongValues.values),
 			rootsNotFollowed: reasonNotFollowed.map { reason in Dictionary(roots.indices.map { ($0, reason) }) { first, _ in first } } ?? [:],
-			provesEveryValueRight: reasonNotFollowed == nil && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling && !readsValueOfLaterSibling,
+			provesEveryValueRight: followsEveryValue && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling && !readsValueOfLaterSibling,
 			leavesPlaceEmpty: leavesPlaceEmpty,
 		)
 	}
@@ -968,6 +986,10 @@ struct LoopValueWalk {
 	/// Goes on in the module that declares the library type which the call that `context` is of builds.
 	nonisolated(nonsending) private mutating func openLibraryType(calledIn context: Context, declaredAbove: Declared) async throws {
 		guard let call = libraryCall(at: context.index) else { throw Untold() }
+		// The app’s code imports every module, so Swift can’t tell which of two types a name means there, unless the app declares one itself.
+		if context.index.record == 0, call.root.record != 0, libraryTypesOfSeveralModules.contains(name(body(at: call.root).type, in: call.root)) {
+			namesLibraryTypeOfSeveralModules = true
+		}
 		let reads = body(of: context).reads
 		let called = body(at: call.root)
 		var forwarded = [Value](repeating: .none, count: called.forwardedLabels.count)
@@ -979,7 +1001,8 @@ struct LoopValueWalk {
 			}
 		}
 		for (position, item) in call.builders {
-			forwarded[position] = try await member(at: item, of: opened(item, in: context)).asValue()
+			let level = try await member(at: item, of: opened(item, in: context)).asValue()
+			forwarded[position] = isMade(level, for: call.root) ? level : .none
 		}
 		var declaredAbove = declaredAbove
 		for type in typesToldApart[call.root.record] {
@@ -988,6 +1011,21 @@ struct LoopValueWalk {
 			}
 		}
 		try await open(Context(call.root, rows: [Value](repeating: .none, count: called.rowCount)), forwarded: forwarded, declaredAbove: declaredAbove)
+	}
+
+	/// Whether the code makes `level` for the library type at `libraryType`, and not for one of its name in another module.
+	///
+	/// Code names a level by the type's name alone, so it may hand one function's level to both types. Swift accepts it for one of them only, and
+	/// nothing that the level holds reaches the other.
+	private mutating func isMade(_ level: Value, for libraryType: BodyIndex) -> Bool {
+		guard case let .level(.formed(context)) = level else { return true }
+		guard let other = libraryTypeByLevel[context.index] else {
+			libraryTypeByLevel[context.index] = libraryType
+			return true
+		}
+		guard other.record != libraryType.record, name(body(at: other).type, in: other) == name(body(at: libraryType).type, in: libraryType) else { return true }
+		handsLevelOfOtherLibraryType = true
+		return false
 	}
 
 	private mutating func libraryCall(at index: BodyIndex) -> LibraryCall? {
