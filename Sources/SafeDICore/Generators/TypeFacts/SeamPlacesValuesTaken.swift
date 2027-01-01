@@ -38,12 +38,14 @@ struct SeamPlacesValuesTaken {
 			declarationByProperty = [:]
 			labelsDeclaredAboveByRow = [:]
 			receiveOfCalledLibraryByRow = [:]
+			labelsHeldByCalledLibraryByType = [:]
 			return
 		}
 		var declarationByProperty = [Property: Declaration]()
 		var labelsHandedDown = [(row: Int, label: String)]()
 		// What a library that the tree calls hands the types that fill its places: its own types declare that above them.
 		var labelsDeclaredAbove = [(row: Int, label: String, receive: Declaration?)]()
+		var labelsHeldByCalledLibraryByType = [TypeDescription: Set<String>]()
 		let root = world.declaration(of: tree.rootVariant)
 		for declaration in tree.declarations {
 			let node = world.graph.nodes[Int(declaration)]
@@ -54,10 +56,19 @@ struct SeamPlacesValuesTaken {
 			for (index, target) in targets.enumerated() {
 				let bound = world.receives.boundFromScopeStruct(atEdge: edgeOffset + index)
 				GenerationWork.record(1 + bound.count, by: .collectingValuesDeclaredInLibrary)
-				guard !bound.isEmpty else { continue }
-				// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`), and only a fill binds such values.
-				let fields = node.scope.hole(ofFillBeforeLast: targets.count - 1 - index)?.fields ?? []
+				// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
+				let holeFilled = node.scope.hole(ofFillBeforeLast: targets.count - 1 - index)
+				let fields = holeFilled?.fields ?? []
 				GenerationWork.record(fields.count, by: .collectingValuesDeclaredInLibrary)
+				let targetNode = world.graph.nodes[Int(target)]
+				// The node of an open place holds the type that declares the place, which the edge doesn’t build.
+				if holeFilled != nil || targetNode.key.leaf == .none {
+					let labelsHeld = Set(fields.filter { !$0.isReceivedOnlyIfAvailable && !$0.property.typeDescription.isOptional }.map(\.property.label))
+					let typeBuilt = targetNode.scope.instantiable.concreteInstantiable
+					labelsHeldByCalledLibraryByType[typeBuilt] = labelsHeldByCalledLibraryByType[typeBuilt]?.intersection(labelsHeld) ?? labelsHeld
+				}
+				// Only a fill binds such values.
+				guard !bound.isEmpty else { continue }
 				let receiveByLabel = fields.reduce(into: [String: Declaration]()) { receiveByLabel, field in
 					guard field.isReceivedOnlyIfAvailable else { return }
 					receiveByLabel[field.property.label] = Declaration(type: field.declaringType, location: field.declarationLocation)
@@ -84,6 +95,7 @@ struct SeamPlacesValuesTaken {
 			}
 		}
 		self.declarationByProperty = declarationByProperty
+		self.labelsHeldByCalledLibraryByType = labelsHeldByCalledLibraryByType
 		receiveOfCalledLibraryByRow = labelsDeclaredAbove.reduce(into: [:]) { receivesByRow, labelHanded in
 			guard let receive = labelHanded.receive, receivesByRow[labelHanded.row]?[labelHanded.label] == nil else { return }
 			receivesByRow[labelHanded.row, default: [:]][labelHanded.label] = receive
@@ -131,6 +143,9 @@ struct SeamPlacesValuesTaken {
 	/// all: a lazy wrapper rather than its instance, and a value something requires rather than one received only if available.
 	/// A value that every type receives only if available is `nil` where nothing above declares it, and so is a read of the
 	/// level's value beneath it, as in one module.
+	/// Such a value is left out where the function’s type is built only as the fill of places of called libraries that all hold
+	/// the value itself: what the calling module fills beneath reads it there, also where it requires the value, and a level that
+	/// listed the optional would hide it.
 	func values(atVariant variant: VariantID) -> [Value] {
 		let row = Int(world.declaration(of: variant))
 		guard let labelsDeclaredAbove = labelsDeclaredAboveByRow[row], variant != tree.rootVariant, tree.isMadeSendableByClosingCall(variant, in: world) else { return [] }
@@ -138,10 +153,11 @@ struct SeamPlacesValuesTaken {
 		GenerationWork.record(columns.count, by: .collectingValuesDeclaredInLibrary)
 		let required = Set(world.receives.requiredIncludingFills.columns(inRow: row))
 		let instantiable = world.graph.nodes[row].scope.instantiable
+		let labelsHeldByCalledLibrary = labelsHeldByCalledLibraryByType[instantiable.concreteInstantiable] ?? []
 		var valueByLabel = [String: Value]()
 		for column in columns {
 			let property = world.propertyTable[Int(column)]
-			guard labelsDeclaredAbove.contains(property.label), let declaration = declarationByProperty[property] ?? declarationByProperty[property.asUnwrappedProperty] else { continue }
+			guard labelsDeclaredAbove.contains(property.label), required.contains(column) || !labelsHeldByCalledLibrary.contains(property.label), let declaration = declarationByProperty[property] ?? declarationByProperty[property.asUnwrappedProperty] else { continue }
 			let value = Value(
 				property: property,
 				isOnlyIfAvailable: !required.contains(column),
@@ -259,6 +275,9 @@ struct SeamPlacesValuesTaken {
 	/// By label, where a library that the tree calls receives a value only if available that it hands the row, which fills its
 	/// place.
 	private let receiveOfCalledLibraryByRow: [Int: [String: Declaration]]
+	/// For each type that the tree builds only as the fill of a place of a library that the tree calls, the labels of the values
+	/// that every such place holds for certain.
+	private let labelsHeldByCalledLibraryByType: [TypeDescription: Set<String>]
 
 	/// Where a type of the tree declares a value.
 	struct Declaration {
