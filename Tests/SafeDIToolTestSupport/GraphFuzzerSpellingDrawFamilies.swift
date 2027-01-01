@@ -201,8 +201,8 @@ extension GraphFuzzerSpellingDraw {
 		case lazy
 	}
 
-	/// `Page` holds `service`, `Home` wraps it, and `Leaf` receives the wrapper. In a loop, a rename only if available that
-	/// keeps its label and type reads the nearest declaration that gives one, so the second `Home` wraps the first one’s wrapper.
+	/// `Page` holds `service`, `Home` wraps it, and `Leaf` receives the wrapper. A rename only
+	/// if available that keeps its label and type takes the value as it is, so in a loop both `Home`s hold the one of `Page`.
 	static func erasingRenameApps() -> [App] {
 		var apps = [App]()
 		let holdings: [(holding: Holding, isProtocol: Bool)] = [(.value, false), (.lazy, false), (.sendableLazy, false), (.forwarded, false), (.forwardedLazy, false), (.none, false), (.value, true), (.lazy, true)]
@@ -239,8 +239,8 @@ extension GraphFuzzerSpellingDraw {
 								let wrapped = "(\(round).\(label) as AnyServing?)?.wrapped"
 								let check = if holding == .none {
 									Check(name: "\(round) wraps nothing", condition: "\(wrapped) == nil")
-								} else if round == "again", isOnlyIfAvailable, !isProtocol, label == "service" {
-									Check(name: "\(round) wraps what home holds", condition: "\(wrapped) === (home.service as AnyServing?)")
+								} else if !isProtocol, label == "service" {
+									Check(name: "\(round) holds what page holds", condition: "(\(round).service as AnyServing?) === \(holding.object(of: "page"))")
 								} else {
 									Check(name: "\(round) wraps what page holds", condition: "\(wrapped) === \(holding.object(of: "page"))")
 								}
@@ -264,9 +264,9 @@ extension GraphFuzzerSpellingDraw {
 		return apps
 	}
 
-	/// `Home` wraps `service` under its own label in each of three rounds. A receive only if available of `AnyServing` reads
-	/// the nearest declaration that gives one, the wrapper of the round before. A required receive passes over
-	/// `AnyServing?`, which does not give `AnyServing`, so every round reads what `Page` holds.
+	/// `Home` renames `service` under its own label in each of three rounds. A receive only if available of `AnyServing` keeps
+	/// the type too, so every round holds the value of `Page` as it is. A required receive passes over `AnyServing?`, which
+	/// does not give `AnyServing`, so every round wraps what `Page` holds, once.
 	static func erasingRenameThreeRoundsApps() -> [App] {
 		var apps = [App]()
 		for holding in [Holding.value, .lazy, .sendableLazy, .forwarded, .forwardedLazy] {
@@ -295,8 +295,10 @@ extension GraphFuzzerSpellingDraw {
 							if !before.isEmpty {
 								statements.append("let \(round) = \(before).homeBuilder.instantiate()")
 							}
-							let nearest = isOnlyIfAvailable && !before.isEmpty ? "(\(before).service as AnyServing?)" : holding.object(of: "page")
-							checks.append(Check(name: "\(round) wraps the nearest", condition: "(\(round).service as AnyServing?)?.wrapped === \(nearest)"))
+							let held = "(\(round).service as AnyServing?)"
+							checks.append(isOnlyIfAvailable
+								? Check(name: "\(round) holds what page holds", condition: "\(held) === \(holding.object(of: "page"))")
+								: Check(name: "\(round) wraps what page holds", condition: "\(held)?.wrapped === \(holding.object(of: "page"))"))
 							checks += leafChecks(leafRead, building, round: round, label: "service")
 						}
 						apps.append(App(

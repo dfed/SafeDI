@@ -30,7 +30,8 @@ import Foundation
 ///   received and renamed, each in every form a property can have), declared by `Subject`, which stands at each `Place`.
 /// - `twoFormsAboveOneRead`: one `Reader` beneath two parents that hold its label in two forms, or one that does not hold it.
 /// - `erasingRename`: a receive that wraps the value above it in a concrete existential
-///   (`erasedToConcreteExistential: true`), under the value's own label or another.
+///   (`erasedToConcreteExistential: true`), under the value's own label or another, or takes a wrapper of its own label and
+///   type as it is.
 /// - `erasingRenameThreeRounds`: that receive under its own label, three rounds deep, in a loop and written out as three types.
 /// - `lazyHandedThroughSendable`: a lazy value handed through `@Sendable` functions beside a plain one.
 ///
