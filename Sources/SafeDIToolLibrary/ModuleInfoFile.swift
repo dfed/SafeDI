@@ -574,7 +574,9 @@ struct MergedModuleInfoView {
 		storedPublicMockPlansByModuleName = declarations
 			.filter { !$0.value.entry.publicMockPlans.isEmpty }
 			.mapValues(\.entry.publicMockPlans)
-		bodyStepsByModuleName = declarations.compactMapValues(\.entry.bodySteps)
+		let copiedModuleNames = Set(directModules.lazy.flatMap(\.file.view.declarations).map(\.moduleName)).subtracting(directModuleNames)
+		let copiesWithTypeOfAnotherModulesName = Self.modulesDeclaringLibraryTypeOfAnotherModulesName(among: declarations.values.lazy.map(\.entry), copiedModuleNames: copiedModuleNames)
+		bodyStepsByModuleName = declarations.filter { !copiesWithTypeOfAnotherModulesName.contains($0.key) }.compactMapValues(\.entry.bodySteps)
 		self.projectedSeamTypesTakingNoBuilderByModuleName = projectedSeamTypesTakingNoBuilderByModuleName
 		identitiesByModuleName = identities.mapValues(\.identity)
 		declarationsByModuleName = declarations.mapValues(\.entry)
@@ -614,7 +616,9 @@ struct MergedModuleInfoView {
 	/// declare one: read from the module's own file or from a view's copy of its entry.
 	let storedPublicMockPlansByModuleName: [String: ModulePublicMockPlans]
 	/// The steps of each module whose entry the files carry, by module name: the file's own for a module whose file or projection the run
-	/// read, and a copy's for the others (`ModuleInfoFile.bodySteps`).
+	/// read, and a copy's for the others (`ModuleInfoFile.bodySteps`). A module that the run knows only from a copy is left out if one of its
+	/// library types has the name of another module's: the steps name a library type without its module, so the app's values can't be followed
+	/// through both. The run computes the code of such libraries again, whose error tells what would be lost, or which module to list.
 	let bodyStepsByModuleName: [String: ModuleBodySteps]
 	/// The view the run's own module info file carries.
 	let view: ModuleInfoView
@@ -624,6 +628,22 @@ struct MergedModuleInfoView {
 		declarationsByModuleName.values
 			.filter { !directModuleNames.contains($0.moduleName) }
 			.sorted { Array($0.moduleName.utf8).lexicographicallyPrecedes(Array($1.moduleName.utf8)) }
+	}
+
+	/// Of the modules `copiedModuleNames`, those with a library type of the name of a library type of another of `entries`.
+	private static func modulesDeclaringLibraryTypeOfAnotherModulesName(among entries: some Collection<ViewedModule>, copiedModuleNames: Set<String>) -> Set<String> {
+		guard !copiedModuleNames.isEmpty else { return [] }
+		var modulesByLibraryType = [TypeDescription: Set<String>]()
+		for entry in entries {
+			for instantiable in entry.instantiables where instantiable.declaresSeamOrPublicMock {
+				modulesByLibraryType[instantiable.concreteInstantiable, default: []].insert(entry.moduleName)
+			}
+		}
+		return modulesByLibraryType.values.reduce(into: []) { modules, declaring in
+			if declaring.count > 1 {
+				modules.formUnion(declaring.intersection(copiedModuleNames))
+			}
+		}
 	}
 
 	/// The bytes `value` is written as, with each string where it is written, which two entries for one module must
