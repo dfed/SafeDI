@@ -234,7 +234,8 @@ extension GraphFuzzerReleaseAcceptance {
 		private mutating func truth(of entry: Entry, showing differences: [ShownDifference], in fixture: GraphFuzzerFixture) async throws -> GraphFuzzerReleaseTruth {
 			switch entry {
 			case let .root(typeName):
-				guard fixture.modules != nil else { return .unclear("`\(typeName)` stands in one module already, which the releases build differently") }
+				// A graph in one module whose types have trees of their own has a truth too: the same types without those trees.
+				guard fixture.modules != nil || !fixture.seamTypeNames.isEmpty else { return .unclear("`\(typeName)` stands in one module already, which the releases build differently") }
 				return try await truth(ofApp: fixture, inOneModule: fixture.inOneModule, root: typeName, isMock: false, showing: differences)
 			case let .mock(typeName):
 				return try await truth(ofMockOf: typeName, showing: differences, in: fixture)

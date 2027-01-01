@@ -122,6 +122,21 @@ struct SafeDIToolReleaseTruthTests {
 		#expect(Self.kind(of: truth) == fault.kind, "\(truth.name)")
 	}
 
+	/// The type with a tree of its own stands in the root’s module, and gets its badge in both releases once it has none.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isRight_whenTheOlderReleaseAloneLeavesAValueOutOfATreeInTheRootsModule() async throws {
+		let truth = try await Self.truth(ofTreeInTheRootsModuleWithoutABadgeIn: [.older]).name
+		#expect(truth == "only-this-tree-is-right")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenThisTreeAloneLeavesAValueOutOfATreeInTheRootsModule() async throws {
+		let truth = try await Self.truth(ofTreeInTheRootsModuleWithoutABadgeIn: [.current])
+		#expect(Self.kind(of: truth) == .thisTreeIsWrong, "\(truth.name)")
+	}
+
 	/// The older release hands each row of a loop the token of the first screen, where this tree and an app hand it its own
 	/// screen’s. The mock’s caller makes the tokens.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
@@ -558,6 +573,58 @@ struct SafeDIToolReleaseTruthTests {
 			corpus: .seam,
 			older: GraphFuzzerRelease(name: "older", tool: .executable(older), runtimeSource: nil),
 			current: GraphFuzzerRelease(name: "current", tool: .executable(current), runtimeSource: nil),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	private enum ReleaseName: String {
+		case older
+		case current
+	}
+
+	/// What the truth says of a root and a tab with a tree of its own in one module, where `releases` hand the tab no badge.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func truth(ofTreeInTheRootsModuleWithoutABadgeIn releases: [ReleaseName]) async throws -> GraphFuzzerReleaseTruth {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		func release(_ name: ReleaseName) throws -> GraphFuzzerRelease {
+			try GraphFuzzerRelease(name: name.rawValue, tool: .executable(SafeDIToolBaseComparisonTests.script("""
+			"\(GraphFuzzerBaseComparison.builtTool().path)" "$@" || exit $?
+			[ "$1" = generate ] || exit 0
+			for file in "$(dirname "$2")"/Output/*.swift; do
+			sed -E '\(releases.contains(name) ? "s/S1_Tab\\(__safeDI_badge: badge\\)/S1_Tab(__safeDI_badge: nil)/" : "")' "$file" > "$file.edited" && mv "$file.edited" "$file"
+			done
+			""", filesToDelete: &filesToDelete)), runtimeSource: nil)
+		}
+		func type(_ name: String, attribute: String, properties: [(declaration: String, label: String, type: String)]) -> String {
+			"""
+			\(attribute)
+			public final class \(name): Instantiable {
+				\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+				public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "\t\tself.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+				}
+
+			\(properties.map { "\t\($0.declaration) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
+			"import SafeDI\n\n\(DifferentialValueCreationStamp.counterDeclaration(named: "S1_CreationCounter"))\n\n" + type("S1_Badge", attribute: "@Instantiable", properties: []),
+			"import SafeDI\n\n" + type("S1_Detail", attribute: "@Instantiable", properties: []),
+			"import SafeDI\n\n" + type("S1_Tab", attribute: "@Instantiable(generateDependencyTree: true)", properties: [("@Received(onlyIfAvailable: true)", "badge", "S1_Badge?"), ("@Instantiated", "detail", "S1_Detail")]),
+			"import SafeDI\n\n" + type("S1_Root", attribute: "@Instantiable(isRoot: true)", properties: [("@Instantiated", "badge", "S1_Badge"), ("@Instantiated", "tab", "S1_Tab")]),
+		])
+		return try await GraphFuzzerReleaseAcceptance.truth(
+			of: fixture,
+			corpus: .seam,
+			older: release(.older),
+			current: release(.current),
 			filesToDelete: &filesToDelete,
 		)
 	}
