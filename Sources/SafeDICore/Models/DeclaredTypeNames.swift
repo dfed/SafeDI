@@ -74,28 +74,63 @@ struct DeclaredTypeNames: Sendable {
 	/// `Module.Type` would name a member of that type. The module named `emittingModuleName`, which is above the one that
 	/// writes, declares a type of the name too, and isn’t meant.
 	///
-	/// The modules listed for the one that writes are nearly always all that are beneath it, and then no other module’s list
-	/// is read, so a chain of modules costs what its lists hold. Only where a module that declares the name isn’t listed are
-	/// the lists of all the modules beneath read, to see whether it is beneath one of those.
+	/// The modules listed for the one that writes are nearly always all that are beneath it, and where each module that declares
+	/// the name is among them, no other module’s list is read. Otherwise each list is read at most once more for each such
+	/// module (`isModule(named:beneathModuleNamed:reading:)`), so a chain of modules costs what its lists hold.
 	func moduleName(declaring name: String, writtenInModuleNamed moduleName: String, beneathModuleNamed emittingModuleName: String, reading modulesBeneath: inout ModulesBeneath) -> String? {
 		let moduleNames = moduleNamesByTypeName[name, default: []].compactMap(\.self).filter { $0 != emittingModuleName }
 		let declaringModuleNames = if moduleNames.contains(moduleName) {
 			[moduleName]
-		} else if let listedModuleNames = moduleNamesListed(forModuleNamed: moduleName, reading: &modulesBeneath), moduleNames.allSatisfy(listedModuleNames.contains) {
-			moduleNames
 		} else {
-			moduleNames.filter((moduleNamesPossiblyDeclaring(name, writtenInModuleNamed: moduleName, reading: &modulesBeneath) ?? [moduleName]).contains)
+			moduleNames.filter { isModule(named: $0, beneathModuleNamed: moduleName, reading: &modulesBeneath) }
 		}
 		guard declaringModuleNames.count == 1, let declaringModuleName = declaringModuleNames.first, !contains(declaringModuleName) else { return nil }
 		return declaringModuleName
 	}
 
-	/// The modules that SafeDITool is told the module named `moduleName` depends on, or `nil` where it is told of none.
-	private func moduleNamesListed(forModuleNamed moduleName: String, reading modulesBeneath: inout ModulesBeneath) -> Set<String>? {
+	/// Whether the module named `moduleName` depends on the one named `lowerModuleName`, directly or not, as far as SafeDITool is
+	/// told. The answer is kept for each module that is looked at on the way, so the list of each is read once for each
+	/// `lowerModuleName`, whichever modules are asked about.
+	private func isModule(named lowerModuleName: String, beneathModuleNamed moduleName: String, reading modulesBeneath: inout ModulesBeneath) -> Bool {
+		guard !moduleNamesListed(forModuleNamed: moduleName, reading: &modulesBeneath).contains(lowerModuleName) else { return true }
+		var isAboveByModuleName = modulesBeneath.isAboveByModuleNameByLowerModuleName[lowerModuleName] ?? [lowerModuleName: true]
+		if let isAbove = isAboveByModuleName[moduleName] {
+			return isAbove
+		} else {
+			var moduleNamesAboveByModuleName = [String: [String]]()
+			var moduleNamesAbove = [String]()
+			var moduleNamesToVisit = [moduleName]
+			isAboveByModuleName[moduleName] = false
+			while let visitedModuleName = moduleNamesToVisit.popLast() {
+				let listedModuleNames = moduleNamesListed(forModuleNamed: visitedModuleName, reading: &modulesBeneath)
+				modulesBeneath.listedNameCount += listedModuleNames.count
+				for listedModuleName in listedModuleNames {
+					if isAboveByModuleName[listedModuleName] == true {
+						moduleNamesAbove.append(visitedModuleName)
+					} else {
+						moduleNamesAboveByModuleName[listedModuleName, default: []].append(visitedModuleName)
+						if isAboveByModuleName.updateValue(false, forKey: listedModuleName) == nil {
+							moduleNamesToVisit.append(listedModuleName)
+						}
+					}
+				}
+			}
+			while let moduleNameAbove = moduleNamesAbove.popLast() {
+				if isAboveByModuleName.updateValue(true, forKey: moduleNameAbove) == false {
+					moduleNamesAbove.append(contentsOf: moduleNamesAboveByModuleName[moduleNameAbove, default: []])
+				}
+			}
+			modulesBeneath.isAboveByModuleNameByLowerModuleName[lowerModuleName] = isAboveByModuleName
+			return isAboveByModuleName[moduleName] == true
+		}
+	}
+
+	/// The modules that SafeDITool is told the module named `moduleName` depends on.
+	private func moduleNamesListed(forModuleNamed moduleName: String, reading modulesBeneath: inout ModulesBeneath) -> Set<String> {
 		if let moduleNames = modulesBeneath.listedModuleNamesByModuleName[moduleName] {
 			return moduleNames
 		} else {
-			guard let moduleNames = dependencyModuleNames?(moduleName) else { return nil }
+			let moduleNames = dependencyModuleNames?(moduleName) ?? []
 			modulesBeneath.listedModuleNamesByModuleName[moduleName] = moduleNames
 			modulesBeneath.listedNameCount += moduleNames.count
 			return moduleNames
@@ -111,10 +146,12 @@ struct DeclaredTypeNames: Sendable {
 			moduleNamesByModuleName.values.reduce(0) { $0 + $1.count } + importedModulesByModuleName.values.reduce(0) { $0 + $1.importCount }
 		}
 
-		/// How many names the lists read of what modules depend on held.
+		/// How many names the lists that were read of what modules depend on held, for each time that one was read.
 		fileprivate(set) var listedNameCount = 0
 
 		fileprivate var listedModuleNamesByModuleName = [String: Set<String>]()
+		/// Whether a module is above another, by the other’s name, for the modules looked at so far.
+		fileprivate var isAboveByModuleNameByLowerModuleName = [String: [String: Bool]]()
 		fileprivate var moduleNamesByModuleName = [String: Set<String>]()
 		fileprivate var importedModulesByModuleName = [String: ImportedModules]()
 	}
@@ -142,9 +179,7 @@ struct DeclaredTypeNames: Sendable {
 			var moduleNames: Set<String> = [moduleName]
 			var moduleNamesToVisit = [moduleName]
 			while let visitedModuleName = moduleNamesToVisit.popLast() {
-				let listedModuleNames = dependencyModuleNames(visitedModuleName)
-				modulesBeneath.listedNameCount += listedModuleNames.count
-				for dependencyModuleName in listedModuleNames where moduleNames.insert(dependencyModuleName).inserted {
+				for dependencyModuleName in dependencyModuleNames(visitedModuleName) where moduleNames.insert(dependencyModuleName).inserted {
 					moduleNamesToVisit.append(dependencyModuleName)
 				}
 			}

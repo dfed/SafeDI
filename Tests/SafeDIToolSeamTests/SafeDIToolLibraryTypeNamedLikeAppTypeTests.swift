@@ -321,16 +321,24 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		""")
 	}
 
-	/// Each door that a library declares is marked once, and what a library depends on is looked up once for all of its doors,
-	/// whether one library declares the doors or a library each.
-	@Test(arguments: [(isModuleForEach: false, steps: [4, 8, 16]), (isModuleForEach: true, steps: [12, 24, 48])])
+	/// Each of four libraries re-exports the one beneath it and lists only that one, and the lowest one’s `Den` is handed up to
+	/// the top. A feature beside them and the app each declare a `Den` too. The mock takes the lowest library’s.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenThreeModulesDeclareTypeOfOneNameAndLibrariesReexportIt() async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfChainOfOneName(count: 4, listsOnlyLibraryBeneath: true, isMocked: true, isOneModule: $0) }, probe: "Root.mock()")
+	}
+
+	/// Each door that a library declares is marked once, whether one library declares the doors or a library each. The module of
+	/// the protocol declares no type that SafeDI builds, so SafeDI reads no list of what a library depends on to find it.
+	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach(isModuleForEach: Bool, steps expectedSteps: [Int]) async throws {
+	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach(isModuleForEach: Bool) async throws {
 		var steps = [Int]()
 		for doorCount in [4, 8, 16] {
 			try await steps.append(stepsOfMarking(inTextOfApp: Self.textOfDoors(count: doorCount, isModuleForEach: isModuleForEach), dependsOnlyOnImports: true))
 		}
-		#expect(steps == expectedSteps)
+		#expect(steps == [4, 8, 16])
 	}
 
 	/// A chain of libraries, each of which hands on what those beneath it receive, lists for each library all that are beneath
@@ -344,6 +352,20 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			try await steps.append(stepsOfMarking(inTextOfApp: Self.textOfChain(count: libraryCount), dependsOnlyOnImports: false))
 		}
 		#expect(steps == [13, 43, 151])
+	}
+
+	/// The lowest library’s `Den` is handed up a chain of libraries, and a feature beside the chain declares a `Den` too. No
+	/// library’s list names the feature, so SafeDI looks whether it is beneath one that is listed. It reads each library’s list
+	/// once more for that, not once for each library above it. Where each library lists only the one beneath it, and re-exports
+	/// it, SafeDI looks for the lowest one in the same way.
+	@Test(arguments: [(listsOnlyLibraryBeneath: false, steps: [25, 81, 289]), (listsOnlyLibraryBeneath: true, steps: [25, 53, 109])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachLibrarysListOnceMore_whenModuleBesideChainDeclaresTheNameToo(listsOnlyLibraryBeneath: Bool, steps expectedSteps: [Int]) async throws {
+		var steps = [Int]()
+		for libraryCount in [4, 8, 16] {
+			try await steps.append(stepsOfMarking(inTextOfApp: Self.textOfChainOfOneName(count: libraryCount, listsOnlyLibraryBeneath: listsOnlyLibraryBeneath), dependsOnlyOnImports: true))
+		}
+		#expect(steps == expectedSteps)
 	}
 
 	// MARK: Private
@@ -567,6 +589,58 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			\((0..<count).map { "@Instantiated public let den\($0): Den\($0)" }.joined(separator: "\n\t"))
 			@Instantiated public let house\(count - 1): House\(count - 1)
+		}
+		"""
+	}
+
+	/// `count` libraries, each of which opens the one beneath it and hands on the lowest one’s `Den`, and beside them a feature
+	/// with a `Den` of its own.
+	private static func textOfChainOfOneName(count: Int, listsOnlyLibraryBeneath: Bool, isMocked: Bool = false, isOneModule: Bool = false) -> String {
+		let libraryDen = isOneModule ? "Denning" : "Den"
+		let featureDen = isOneModule ? "Denim" : "Den"
+		let den = isOneModule ? "any Denning" : "Den"
+		return """
+		\((0..<count).map { index in
+			"""
+			// module: Plans\(index) package: shop
+			\(isOneModule ? "" : listsOnlyLibraryBeneath ? index > 0 ? "@_exported import Plans\(index - 1)" : "" : (0..<index).map { "import Plans\($0)" }.joined(separator: "\n"))
+			\(index == 0 ? "public protocol \(libraryDen) {}" : "")
+			@Instantiable(generateDependencyTree: true\(isMocked ? ", generateMock: true" : ""))
+			public final class House\(index): Instantiable {
+				public init(den: any \(libraryDen)\(index > 0 ? ", house: House\(index - 1)" : "")) {
+					self.den = den
+					\(index > 0 ? "self.house = house" : "")
+				}
+				@Received public let den: any \(libraryDen)
+				\(index > 0 ? "@Instantiated public let house: House\(index - 1)" : "")
+			}
+			"""
+		}.joined(separator: "\n"))
+		// module: Feature package: shop
+		public protocol \(featureDen) {}
+		@Instantiable
+		public final class Candle: Instantiable, \(featureDen) {
+			public init() {}
+		}
+		@Instantiable(generateDependencyTree: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Lamp: Instantiable {
+			public init(den: any \(featureDen)) { self.den = den }
+			@Instantiated(fulfilledByType: "Candle") public let den: any \(featureDen)
+		}
+		// module: App package: shop
+		\((0..<count).map { "import Plans\($0)" }.joined(separator: "\n"))
+		import Feature
+		\(declarationOfDen(.class, isOneModule: isOneModule).replacingOccurrences(of: "Plans.", with: "Plans0."))
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(den: \(den), house: House\(count - 1), lampBuilder: Instantiator<Lamp>) {
+				self.den = den
+				self.house = house
+				self.lampBuilder = lampBuilder
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let house: House\(count - 1)
+			@Instantiated public let lampBuilder: Instantiator<Lamp>
 		}
 		"""
 	}
