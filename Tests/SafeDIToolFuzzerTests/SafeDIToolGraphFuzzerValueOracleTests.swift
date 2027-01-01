@@ -833,6 +833,19 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_markTheErasedInstance_whenTheErasingTypeIsAStructure() {
+		let fixture = Self.fixture([
+			Self.type("S1_Store", properties: ["@Instantiated let editorBuilder: Instantiator<S1_Editor>"]),
+			Self.type("S1_Editor", properties: []),
+			"public struct S1_AnyStore {\n\tpublic init(_ value: S1_Store) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: S1_Store\n}\n",
+		])
+
+		// The describer finds no identity on the structure itself, and would call the builder of an unmarked store.
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_AnyStore", named: "store") == "differentialValueSample(S1_AnyStore(differentialValueSample(S1_Store(editorBuilder: Instantiator { differentialValueUnreachableSample() }), named: \"store\")), named: \"store\")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func sampleValues_holdNothing_whenATypeTakesItselfByValueThroughItsProperties() {
 		let fixture = Self.fixture([
 			Self.type("S1_Session", properties: ["@Received let store: S1_Store"]),
