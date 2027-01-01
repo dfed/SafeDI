@@ -5561,7 +5561,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		}
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `user: User`, which `Hub` declares outside the `@Sendable` function that builds `bBuilder: SendableInstantiator<B>`, and SafeDI hands the builder for `B`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Instantiate `user` outside `Hub` and declare `@Received let user: User` on `Hub`, so the builder’s caller reads its own, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `user: User`, which `Hub` declares outside the `@Sendable` function that builds `bBuilder: SendableInstantiator<B>`, and SafeDI hands the builder for `B`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let user: User` on `B`, so that function binds it, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Hub.swift"]):8:5: note: `Hub` declares `user: User` here.
 			\(fixtures["App"]!["LiveApi.swift"]):11:5: error: `LiveApi` receives `dep: Dep`, which `A` declares outside the `@Sendable` function that builds `bBuilder: SendableInstantiator<B>`, and SafeDI hands the builder for `B`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let dep: Dep` on `B`, so that function binds it, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["A.swift"]):8:5: note: `A` declares `dep: Dep` here.

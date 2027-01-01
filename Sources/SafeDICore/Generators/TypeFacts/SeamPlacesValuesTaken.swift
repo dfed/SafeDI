@@ -36,14 +36,15 @@ struct SeamPlacesValuesTaken {
 		self.tree = tree
 		guard tree.variants.contains(where: { tree.isMadeSendableByClosingCall($0, in: world) }) else {
 			declarationByProperty = [:]
-			labelsDeclaredAboveByRow = [:]
+			declarationAboveByRow = [:]
 			receiveOfCalledLibraryByRow = [:]
 			return
 		}
 		var declarationByProperty = [Property: Declaration]()
-		var labelsHandedDown = [(row: Int, label: String)]()
+		var sources = [LabelSource]()
 		// What a library that the tree calls hands the types that fill its places: its own types declare that above them.
-		var labelsDeclaredAbove = [(row: Int, label: String, receive: Declaration?)]()
+		var receivesOfCalledLibraries = [(row: Int, label: String, receive: Declaration)]()
+		var labelsBoundByEdge = [Int: Set<String>]()
 		let root = world.declaration(of: tree.rootVariant)
 		for declaration in tree.declarations {
 			let node = world.graph.nodes[Int(declaration)]
@@ -58,13 +59,16 @@ struct SeamPlacesValuesTaken {
 				// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`), and only a fill binds such values.
 				let fields = node.scope.hole(ofFillBeforeLast: targets.count - 1 - index)?.fields ?? []
 				GenerationWork.record(fields.count, by: .collectingValuesDeclaredInLibrary)
-				let receiveByLabel = fields.reduce(into: [String: Declaration]()) { receiveByLabel, field in
-					guard field.isReceivedOnlyIfAvailable else { return }
-					receiveByLabel[field.property.label] = Declaration(type: field.declaringType, location: field.declarationLocation)
-				}
+				let fieldByLabel = fields.reduce(into: [String: SeamSignature.Hole.Field]()) { $0[$1.property.label] = $1 }
 				for property in bound {
 					let label = world.propertyTable[Int(property)].label
-					labelsDeclaredAbove.append((Int(target), label, receiveByLabel[label]))
+					let field = fieldByLabel[label]
+					let declaration = field.map { Declaration(type: $0.declaringType, location: $0.declarationLocation) }
+					labelsBoundByEdge[edgeOffset + index, default: []].insert(label)
+					sources.append(LabelSource(label: label, declaration: declaration, beginning: .handedTo(row: Int(target))))
+					if let field, let declaration, field.isReceivedOnlyIfAvailable {
+						receivesOfCalledLibraries.append((Int(target), label, declaration))
+					}
 				}
 			}
 			for dependency in node.scope.instantiable.dependencies {
@@ -73,10 +77,11 @@ struct SeamPlacesValuesTaken {
 					// The seam's caller forwards it, and so holds it too.
 					break
 				case .instantiated, .forwarded, .aliased:
-					labelsHandedDown.append((Int(declaration), dependency.property.label))
+					let declarationOfValue = Declaration(type: node.scope.instantiable.concreteInstantiable, location: dependency.declarationLocation)
+					sources.append(LabelSource(label: dependency.property.label, declaration: declarationOfValue, beginning: .declaredBy(row: Int(declaration))))
 					let instanceProperty = dependency.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
 					for property in [dependency.property, instanceProperty].compactMap(\.self) where declarationByProperty[property] == nil {
-						declarationByProperty[property] = Declaration(type: node.scope.instantiable.concreteInstantiable, location: dependency.declarationLocation)
+						declarationByProperty[property] = declarationOfValue
 					}
 				case .received:
 					break
@@ -84,41 +89,50 @@ struct SeamPlacesValuesTaken {
 			}
 		}
 		self.declarationByProperty = declarationByProperty
-		receiveOfCalledLibraryByRow = labelsDeclaredAbove.reduce(into: [:]) { receivesByRow, labelHanded in
-			guard let receive = labelHanded.receive, receivesByRow[labelHanded.row]?[labelHanded.label] == nil else { return }
-			receivesByRow[labelHanded.row, default: [:]][labelHanded.label] = receive
+		receiveOfCalledLibraryByRow = receivesOfCalledLibraries.reduce(into: [:]) { receivesByRow, labelHanded in
+			guard receivesByRow[labelHanded.row]?[labelHanded.label] == nil else { return }
+			receivesByRow[labelHanded.row, default: [:]][labelHanded.label] = labelHanded.receive
 		}
-		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, declaredAbove: labelsDeclaredAbove.map { ($0.row, $0.label) }, tree: tree, in: world)
+		declarationAboveByRow = Self.declarationAboveByRow(from: sources, labelsBoundByEdge: labelsBoundByEdge, tree: tree, in: world)
 	}
 
-	/// The labels that some type above each row declares and the row receives, from the types that declare them
-	/// (`labelsDeclared`) and the rows known to have one above them (`labelsDeclaredAbove`) down the edges for as long as each row
-	/// beneath receives the label. Reads each edge once per label that some row receives.
-	private static func labelsDeclaredAboveByRow(from labelsDeclared: [(row: Int, label: String)], declaredAbove labelsDeclaredAbove: [(row: Int, label: String)], tree: TypeFactsTree, in world: TypeFactsGraph) -> [Int: Set<String>] {
+	/// By label, what declares it above each row that receives it: from `sources` down the edges for as long as each row beneath
+	/// receives the label, up to an edge that binds it anew (`labelsBoundByEdge`). Where several declarations reach a row on
+	/// different ways, the first in source order, since the order in which the tree lists its types follows the order of their
+	/// properties. Reads each edge once per label that some row receives.
+	private static func declarationAboveByRow(from sources: [LabelSource], labelsBoundByEdge: [Int: Set<String>], tree: TypeFactsTree, in world: TypeFactsGraph) -> [Int: [String: Declaration?]] {
 		let labelsReceivedByRow = tree.declarations.reduce(into: [Int: Set<String>]()) { labelsByRow, declaration in
 			let columns = world.receives.receivedIncludingFills(inRow: Int(declaration))
 			GenerationWork.record(1 + columns.count, by: .collectingValuesDeclaredInLibrary)
 			labelsByRow[Int(declaration)] = Set(columns.map { world.propertyTable[Int($0)].label })
 		}
 		let labelsReceived = labelsReceivedByRow.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-		var labelsDeclaredAboveByRow = [Int: Set<String>]()
-		var pending = labelsDeclared.filter { labelsReceived.contains($0.label) }
-		func hand(_ label: String, to row: Int) {
-			if labelsReceivedByRow[row]?.contains(label) == true, labelsDeclaredAboveByRow[row, default: []].insert(label).inserted {
-				pending.append((row, label))
+		var declarationAboveByRow = [Int: [String: Declaration?]]()
+		var pending = [Int]()
+		for source in sources.filter({ labelsReceived.contains($0.label) }).sorted(by: { Dependency.DeclarationLocation.precedesInSourceOrder($0.declaration?.location, $1.declaration?.location) }) {
+			let label = source.label
+			func hand(to row: Int) {
+				if labelsReceivedByRow[row]?.contains(label) == true, declarationAboveByRow[row]?.keys.contains(label) != true {
+					declarationAboveByRow[row, default: [:]].updateValue(source.declaration, forKey: label)
+					pending.append(row)
+				}
+			}
+			switch source.beginning {
+			case let .declaredBy(row):
+				pending.append(row)
+			case let .handedTo(row):
+				hand(to: row)
+			}
+			while let row = pending.popLast() {
+				let edgeOffset = world.graph.edgeOffset(of: row)
+				let targets = world.edges(from: Int32(row))
+				GenerationWork.record(1 + targets.count, by: .collectingValuesDeclaredInLibrary)
+				for (index, target) in targets.enumerated() where labelsBoundByEdge[edgeOffset + index]?.contains(label) != true {
+					hand(to: Int(target))
+				}
 			}
 		}
-		for (row, label) in labelsDeclaredAbove {
-			hand(label, to: row)
-		}
-		while let (row, label) = pending.popLast() {
-			let targets = world.edges(from: Int32(row))
-			GenerationWork.record(1 + targets.count, by: .collectingValuesDeclaredInLibrary)
-			for target in targets {
-				hand(label, to: Int(target))
-			}
-		}
-		return labelsDeclaredAboveByRow
+		return declarationAboveByRow
 	}
 
 	/// What the function of `variant` takes from above and some type above it in the tree declares, one value per label, in label order;
@@ -133,7 +147,7 @@ struct SeamPlacesValuesTaken {
 	/// level's value beneath it, as in one module.
 	func values(atVariant variant: VariantID) -> [Value] {
 		let row = Int(world.declaration(of: variant))
-		guard let labelsDeclaredAbove = labelsDeclaredAboveByRow[row], variant != tree.rootVariant, tree.isMadeSendableByClosingCall(variant, in: world) else { return [] }
+		guard let declarationAboveByLabel = declarationAboveByRow[row], variant != tree.rootVariant, tree.isMadeSendableByClosingCall(variant, in: world) else { return [] }
 		let columns = world.receives.receivedIncludingFills(inRow: row)
 		GenerationWork.record(columns.count, by: .collectingValuesDeclaredInLibrary)
 		let required = Set(world.receives.requiredIncludingFills.columns(inRow: row))
@@ -141,13 +155,14 @@ struct SeamPlacesValuesTaken {
 		var valueByLabel = [String: Value]()
 		for column in columns {
 			let property = world.propertyTable[Int(column)]
-			guard labelsDeclaredAbove.contains(property.label), let declaration = declarationByProperty[property] ?? declarationByProperty[property.asUnwrappedProperty] else { continue }
+			guard let declarationAbove = declarationAboveByLabel[property.label], let declaration = declarationByProperty[property] ?? declarationByProperty[property.asUnwrappedProperty] else { continue }
 			let value = Value(
 				property: property,
 				isOnlyIfAvailable: !required.contains(column),
 				declaration: instantiable.dependencies.first { $0.source.isReceived && $0.property.label == property.label }.map { ownReceive in
 					Declaration(type: instantiable.concreteInstantiable, location: ownReceive.declarationLocation)
 				} ?? declaration,
+				declarationAbove: required.contains(column) ? declarationAbove : nil,
 				receiveOfCalledLibrary: required.contains(column) ? nil : receiveOfCalledLibraryByRow[row]?[property.label],
 			)
 			if valueByLabel[property.label].map({ value.givesMoreForms(than: $0) }) ?? true {
@@ -221,14 +236,14 @@ struct SeamPlacesValuesTaken {
 	func declarations(atVariant variant: VariantID, labelsBound: Set<String>, drafter: SeamPlacesDeclarationDrafter) -> [SeamSignature.Places.Declaration] {
 		values(atVariant: variant).filter { !labelsBound.contains($0.property.label) }.map { value in
 			let fieldAccess = drafter.access?.access(of: value.property, declaredBy: value.declaration.type)
-			let receive = value.receiveOfCalledLibrary ?? value.declaration
+			let declaration = value.receiveOfCalledLibrary ?? value.declarationAbove ?? value.declaration
 			return SeamSignature.Places.Declaration(
 				field: SeamSignature.Hole.Field(
 					property: value.property,
 					access: fieldAccess?.level ?? .internal,
 					accessCause: fieldAccess?.cause,
-					declaringType: receive.type,
-					declarationLocation: receive.location,
+					declaringType: declaration.type,
+					declarationLocation: declaration.location,
 					isReceivedOnlyIfAvailable: value.isOnlyIfAvailable,
 					parameterTakingType: nil,
 					isSeamParameter: false,
@@ -254,8 +269,9 @@ struct SeamPlacesValuesTaken {
 	private let labelsReceivedOnlyIfAvailable: Set<String>?
 	/// What the types of the tree declare, but for what the seam's caller forwards, each with the first type that does.
 	private let declarationByProperty: [Property: Declaration]
-	/// The labels that some type above each row declares and the row receives.
-	private let labelsDeclaredAboveByRow: [Int: Set<String>]
+	/// By label that some type above each row declares and the row receives, that declaration; `nil` where the library
+	/// that hands the row the label lists no field of it.
+	private let declarationAboveByRow: [Int: [String: Declaration?]]
 	/// By label, where a library that the tree calls receives a value only if available that it hands the row, which fills its
 	/// place.
 	private let receiveOfCalledLibraryByRow: [Int: [String: Declaration]]
@@ -266,6 +282,20 @@ struct SeamPlacesValuesTaken {
 		let location: Dependency.DeclarationLocation?
 	}
 
+	/// Where the tree begins to hand a label down.
+	private struct LabelSource {
+		enum Beginning {
+			/// The type that declares the label, which hands it to what it builds.
+			case declaredBy(row: Int)
+			/// What fills a place of a library that the tree calls, which that library hands the label.
+			case handedTo(row: Int)
+		}
+
+		let label: String
+		let declaration: Declaration?
+		let beginning: Beginning
+	}
+
 	/// A value the function of a scope takes from above it.
 	struct Value {
 		let property: Property
@@ -274,6 +304,10 @@ struct SeamPlacesValuesTaken {
 		/// The receive of the function's own type, or, where only something beneath receives the value, where the library
 		/// declares it.
 		let declaration: Declaration
+		/// Of a value that something the function builds requires, the declaration above the function that an error names. Each type
+		/// that the value passes on the way down receives it too, and which of them have a level of their own follows the order of
+		/// the properties that open a loop.
+		let declarationAbove: Declaration?
 		/// Where the value reaches the function only as an optional because a library that it fills a place of receives it only
 		/// if available, that receive: the one to change for a reader that requires the value.
 		let receiveOfCalledLibrary: Declaration?
