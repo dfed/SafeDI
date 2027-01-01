@@ -245,7 +245,7 @@ actor ScopeGenerator: Sendable {
 		} else {
 			boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels).subtracting(labelsSomeOtherWayLacks)
 		}
-		return FillStructBindingLabels(fields: fields, boundLabels: boundLabels, hiddenLabels: hiddenLabels?.count == boundLabels.count ? nil : hiddenLabels, beingBuilt: propertiesBeingBuilt(byFillOf: hole))
+		return FillStructBindingLabels(fields: fields, boundLabels: boundLabels, hiddenLabels: hiddenLabels?.count == boundLabels.count ? nil : hiddenLabels, beingBuilt: propertiesBeingBuilt(byFillOf: hole), isPassedByPublicMockCall: passedByPublicMockCall)
 	}
 
 	/// The fields a fill binds from the site's scope struct by label, of which `structBindings(ofFillOf:…)` makes the forms
@@ -260,6 +260,9 @@ actor ScopeGenerator: Sendable {
 		let hiddenLabels: Set<String>?
 		/// The property the fill builds (`propertiesBeingBuilt(byFillOf:)`).
 		let beingBuilt: Set<Property>
+		/// Whether the call is of a public mock. A mock builds at its root what a fill reads of the caller, and a value that the
+		/// place holds only as an optional is none of that, though the fill requires it.
+		let isPassedByPublicMockCall: Bool
 
 		/// Each form the fill binds (`fieldForms(of:boundLabels:)` of `boundLabels`), and those it builds, in field order, a
 		/// form twice where two fields hold it, with whether the form hides the fill's reads from the caller (its label is
@@ -280,10 +283,13 @@ actor ScopeGenerator: Sendable {
 
 		var bindings: FillStructBindings {
 			let bound = ScopeGenerator.fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt)
-			return FillStructBindings(
-				bound: bound,
-				hiddenFromCaller: hiddenLabels.map { ScopeGenerator.fieldForms(of: fields, boundLabels: $0).union(beingBuilt) } ?? bound,
-			)
+			var hiddenFromCaller = hiddenLabels.map { ScopeGenerator.fieldForms(of: fields, boundLabels: $0).union(beingBuilt) } ?? bound
+			if isPassedByPublicMockCall {
+				for form in hiddenFromCaller where form.typeDescription.isOptional {
+					hiddenFromCaller.insert(form.asUnwrappedProperty)
+				}
+			}
+			return FillStructBindings(bound: bound, hiddenFromCaller: hiddenFromCaller)
 		}
 	}
 

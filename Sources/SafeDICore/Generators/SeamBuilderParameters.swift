@@ -3015,8 +3015,7 @@ extension DependencyTreeGenerator {
 			// The seam hands the place a value of the label that it reads or binds in the round that builds the place. The place's own
 			// case says so where it takes a required one. An optional one can be `nil` on a way to the place that binds none, and a
 			// step above can have been taken in an earlier round, so both count only where each value that the place leaves out is
-			// bound outside a `@Sendable` function, whose levels then hand on what that function binds itself. A public mock's call
-			// keeps the error: SafeDI can't write the caller's mock of such a tree yet.
+			// bound outside a `@Sendable` function, whose levels then hand on what that function binds itself.
 			let uncarriedReasons = values.uncarriedDeclarations.map(\.reason)
 			let handsWhatSendableFunctionsBind = !uncarriedReasons.isEmpty && uncarriedReasons.allSatisfy(\.isBoundOutsideSendableFunction)
 			let ownCaseHandsRequiredValue = values.fieldsOfOwnCase.contains { !$0.property.typeDescription.isOptional }

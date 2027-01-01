@@ -493,11 +493,14 @@ extension SeamSignature.Hole {
 	}
 
 	/// The labels of the hole's own fields that some other way hands nothing under, so that a fill which decides on each way
-	/// what it reads takes them of its caller there.
+	/// what it reads takes them of its caller there. A way whose `@Sendable` function keeps a value of the label out isn’t one:
+	/// the library declares that value nearer than the caller does, so the caller’s own would be a wrong one.
 	var labelsSomeOtherWayLacks: Set<String> {
 		guard !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [] }
 		return ways.dropFirst().reduce(into: Set()) { labels, way in
-			labels.formUnion(Set(fields.map(\.property.label)).subtracting(way.fields.map(\.property.label)))
+			labels.formUnion(Set(fields.map(\.property.label))
+				.subtracting(way.fields.map(\.property.label))
+				.subtracting(way.uncarriedDeclarations.lazy.filter(\.reason.isBoundOutsideSendableFunction).map(\.property.label)))
 		}
 	}
 
