@@ -148,6 +148,42 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		)
 	}
 
+	/// The app’s `Den` is the library’s `Den` by its name alone, without `fulfillingAdditionalTypes`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLibraryTheDenOfTheApp_whenItsTypeIsNamedLikeLibraryProtocol(reversed: Bool) async throws {
+		let app = Self.app("a den named like the library’s protocol", """
+		// module: Plans package: shop
+		public protocol Den: Sendable {}
+		public protocol Badge: Sendable {}
+		\(Self.type("Door", ["@Received let den: any Den"]))
+		\(Self.type("Screen", isLibraryType: true, ["@Instantiated let door: Door", "@Instantiated let badge: any Badge"]))
+		// module: App package: shop
+		import Plans
+		\(Self.type("Den", conformance: "Plans.Den", []))
+		\(Self.type("Sticker", conformance: "Badge", fulfilling: "(any Badge)", ["@Received let den: Den"]))
+		\(Self.type("Root", isRoot: true, ["@Instantiated let den: Den", "@Instantiated let screen: Screen"]))
+		""")
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			// The library’s `Den` and the app’s can’t stand in one module, so the protocol has another name there.
+			oneModule: Self.app("a den beneath a screen", """
+			// module: App package: shop
+			public protocol AnyDen: Sendable {}
+			public protocol Badge: Sendable {}
+			\(Self.type("Den", conformance: "AnyDen", []))
+			\(Self.type("Door", ["@Received let den: Den"]))
+			\(Self.type("Sticker", conformance: "Badge", fulfilling: "(any Badge)", ["@Received let den: Den"]))
+			\(Self.type("Screen", ["@Instantiated let door: Door", "@Instantiated let badge: any Badge"]))
+			\(Self.type("Root", isRoot: true, ["@Instantiated let den: Den", "@Instantiated let screen: Screen"]))
+			""").modules(reversed: reversed),
+			probe: "[true, true]",
+			splitProbe: "{ let root = Root(); return [(root.screen.door.den as? App.Den) === root.den, (root.screen.badge as? Sticker)?.den === root.den] }()",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	/// The table’s cards stand in more ways than SafeDI follows. No app is left unchecked without a word.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -169,10 +205,34 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	}
 
 	/// Apps in which nothing is wrong, though a value that a type receives only if available, or a place, is `nil` in them.
-	@Test(arguments: [serviceForMocksAlone, rowBesideLazyOptionalLeaf, badgeNamedAfterMissingType, shopWithShelfOfGlowers], [false, true])
+	@Test(arguments: [serviceForMocksAlone, rowBesideLazyOptionalLeaf, badgeNamedAfterMissingType, shopWithShelfOfGlowers, mailWithPressAndQuill], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryTypeWhatOneModuleGives_whenNilIsRight(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		try await compareWithOneModule(app, reversed: reversed)
+	}
+
+	/// Values of one library screen that would each like another of them: whichever is built first gets `nil` for the others, in one module too.
+	/// The store starts last, since it holds a place that the app fills, and the value before it was refused for the `nil` that it has to get.
+	@Test(arguments: [["Logger", "Store"], ["Logger", "Store", "Cache"], ["Logger", "Store", "Cache", "Router"]], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEveryTypeWhatOneModuleGives_whenValuesOfOneScreenWouldLikeEachOther(values: [String], reversed: Bool) async throws {
+		try await compareWithOneModule(Self.screenOfValues(values, likes: { value in values.filter { $0 != value } }), reversed: reversed)
+	}
+
+	/// The twins of the apps above: nothing has to wait for the logger, so the store gets it.
+	@Test(arguments: [["Logger", "Store"], ["Logger", "Store", "Cache"], ["Logger", "Store", "Cache", "Router"]], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsStoreItsLogger_whenLoggerWouldNotLikeStore(values: [String], reversed: Bool) async throws {
+		let app = Self.screenOfValues(values, likes: { value in value == "Logger" ? [] : Array(values.prefix { $0 != value }) })
+		try await compareWithOneModule(app, reversed: reversed)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: "[true, true]",
+			splitProbe: "{ let screen = Root().screen; return [screen.store.logger != nil, screen.store.logger === screen.logger] }()",
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// The footer is handed the first of `count` builders, whose page is handed the next, and so on. Each page is opened with the builders
@@ -184,7 +244,7 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		for count in [8, 16, 32] {
 			try await totals.append(stepsFollowed(in: Self.feedWithPagesOpeningPages(count)))
 		}
-		#expect(totals == [1_058, 2_274, 5_858])
+		#expect(totals == [1_100, 2_484, 6_788])
 	}
 
 	/// Each library fills the place of the one beneath with a type that opens that one again and has a place itself. So the levels stand within
@@ -197,6 +257,32 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 			try await totals.append(stepsFollowed(in: Self.librariesOpeningOneAnotherAgain(count)))
 		}
 		#expect(totals == [533, 1_963, 7_463])
+	}
+
+	/// The list’s row opens the first of `count` screens, each of which opens the next, and the last one opens the list again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsValuesInProportionToTypesOfLoop_whenLoopGrowsLonger() async throws {
+		var totals = [Int]()
+		for count in [8, 16, 32] {
+			try await totals.append(stepsFollowed(in: Self.listOpenedAgainByLast(of: count)))
+		}
+		#expect(totals == [184, 304, 544])
+	}
+
+	/// The app of `generate_throwsError_whenTypeWouldGetNothingThoughNearestTypeMakesValue` with `count` badges, each of which would find no
+	/// theme. The steps hold the search for a way out too, which has a limit of its own.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsValuesInProportionToWrongValues_whenMoreTypesWouldGetNothing() async throws {
+		var totals = [Int]()
+		for count in [4, 8, 16] {
+			let app = Self.feedWithWelcomeBanner(badgeCount: count)
+			await #expect(throws: SafeDIToolMultiModuleTestError.self) {
+				try await stepsFollowed(in: app) { totals.append($0) }
+			}
+		}
+		#expect(totals == [5_571, 10_905, 22_005])
 	}
 
 	/// Where a library's type stands in no loop and one type alone makes each value, nothing can be wrong.
@@ -241,6 +327,48 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		import Lists
 		\(badgeModule == "App" ? badge : "")
 		\(type("Root", isRoot: true, ["@Instantiated let feedFeature: FeedFeature"]))
+		""")
+	}
+
+	/// `feedWithWelcomeBanner` with `badgeCount` places for a badge, all filled by the app.
+	private static func feedWithWelcomeBanner(badgeCount: Int) -> LibraryOwnTreeApp {
+		let numbers = 1...badgeCount
+		return app("a banner makes a theme for rows with \(badgeCount) badges", """
+		// module: Lists package: shop
+		public protocol Banner: Sendable {}
+		public protocol Row: Sendable {}
+		\(type("Theme", []))
+		\(type("ListScreen", isLibraryType: true, ["@Instantiated let row: any Row"]))
+		\(type("HomeScreen", isLibraryType: true, ["@Instantiated let banner: any Banner", "@Instantiated let listScreen: ListScreen"]))
+		// module: Feed package: shop
+		import Lists
+		\(numbers.map { "public protocol Badge\($0): Sendable {}" }.joined(separator: "\n"))
+		\(type("WelcomeBanner", conformance: "Banner", fulfilling: "(any Banner)", ["@Instantiated let theme: Theme", "@Instantiated let listScreen: ListScreen"]))
+		\(type("PostRow", conformance: "Row", fulfilling: "(any Row)", numbers.map { "@Instantiated let badge\($0): any Badge\($0)" } + ["@Instantiated let listScreenBuilder: SendableInstantiator<ListScreen>"]))
+		\(type("FeedFeature", isLibraryType: true, ["@Instantiated let homeScreen: HomeScreen"]))
+		// module: App package: shop
+		import Feed
+		import Lists
+		\(numbers.map { type("ThemedBadge\($0)", conformance: "Badge\($0)", fulfilling: "(any Badge\($0))", ["@Received(onlyIfAvailable: true) let theme: Theme?"]) }.joined(separator: "\n"))
+		\(type("Root", isRoot: true, ["@Instantiated let feedFeature: FeedFeature"]))
+		""")
+	}
+
+	/// A list whose row opens the first of `count` screens of the app, each of which opens the next. The last one opens the list again.
+	private static func listOpenedAgainByLast(of count: Int) -> LibraryOwnTreeApp {
+		let steps = (1...count).map { number in
+			type("Step\(number)", number < count ? ["@Instantiated let step\(number + 1)Builder: Instantiator<Step\(number + 1)>"] : ["@Received let theme: Theme", "@Instantiated let screenBuilder: Instantiator<Screen>"])
+		}
+		return app("a list that \(count) screens lead back to", """
+		// module: Lists package: shop
+		public protocol Row: Sendable {}
+		\(type("Theme", []))
+		\(type("Screen", isLibraryType: true, ["@Instantiated let theme: Theme", "@Instantiated let row: any Row"]))
+		// module: App package: shop
+		import Lists
+		\(steps.joined(separator: "\n"))
+		\(type("StepRow", conformance: "Row", fulfilling: "(any Row)", ["@Instantiated let step1Builder: Instantiator<Step1>"]))
+		\(type("Root", isRoot: true, ["@Instantiated let screen: Screen"]))
 		""")
 	}
 
@@ -343,6 +471,22 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	\(type("Root", isRoot: true, ["@Instantiated let queue: Queue", "@Instantiated let captionsFeatureBuilder: Instantiator<CaptionsFeature>"]))
 	""")
 
+	/// A library’s screen builds `values`, each of which receives only if available what `likes` lists. The store holds a place that the app fills.
+	private static func screenOfValues(_ values: [String], likes: (String) -> [String]) -> LibraryOwnTreeApp {
+		app("a screen of values that would like each other", """
+		// module: Kit package: shop
+		public protocol Slot: Sendable {}
+		\(values.map { value in
+			type(value, likes(value).map { "@Received(onlyIfAvailable: true) let \($0.lowercased()): \($0)?" } + (value == "Store" ? ["@Instantiated let slot: any Slot"] : []))
+		}.joined(separator: "\n"))
+		\(type("Screen", isLibraryType: true, values.map { "@Instantiated let \($0.lowercased()): \($0)" }))
+		// module: App package: shop
+		import Kit
+		\(type("Fill", conformance: "Slot", fulfilling: "(any Slot)", []))
+		\(type("Root", isRoot: true, ["@Instantiated let screen: Screen"]))
+		""")
+	}
+
 	private static func feedWithCards(badgeModule: String) -> LibraryOwnTreeApp {
 		let badge = type("ThemedBadge", conformance: "Badge", fulfilling: "(any Badge)", ["@Received(onlyIfAvailable: true) let theme: Theme?"])
 		return app("a profile opens the feed, whose cards have a badge, again, the badge in \(badgeModule)", """
@@ -425,6 +569,29 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	import Home
 	\(type("StarBadge", conformance: "Badge", fulfilling: "(any Badge)", []))
 	\(type("Root", isRoot: true, ["@Instantiated let homeScreen: HomeScreen", "@Instantiated let starBadge: StarBadge"]))
+	""")
+
+	/// The list of a message screen leads to the next message screen, whose reply button gets the list’s account. Beside it stand two values
+	/// that would like each other: which of them gets `nil` follows the order of the properties in one module too, and is no reason to refuse the app.
+	private static let mailWithPressAndQuill = app("a message screen beside two values that would like each other", """
+	// module: Lists package: shop
+	public protocol MessagePage: Sendable {}
+	\(type("Account", []))
+	\(type("MessageRow", ["@Instantiated(fulfilledByType: \"MessageScreen\") let messagePageBuilder: ErasedInstantiator<(), any MessagePage>"]))
+	\(type("MessageList", isLibraryType: true, ["@Instantiated let account: Account", "@Instantiated let messageRow: MessageRow"]))
+	\(type("Press", ["@Received(onlyIfAvailable: true) let quill: Quill?"]))
+	\(type("Quill", ["@Received(onlyIfAvailable: true) let press: Press?"]))
+	\(type("MailTab", isLibraryType: true, ["@Instantiated let account: Account", "@Instantiated let messageList: MessageList", "@Received(onlyIfAvailable: true) let quill: Quill?", "@Received(onlyIfAvailable: true) let press: Press?"]))
+	// module: Pages package: shop
+	import Lists
+	public protocol ReplyButton: Sendable {}
+	\(type("MessageScreen", conformance: "MessagePage", fulfilling: "(any MessagePage)", ["@Instantiated let replyButton: any ReplyButton", "@Instantiated let messageListBuilder: Instantiator<MessageList>"]))
+	\(type("MailScreen", isLibraryType: true, ["@Instantiated let press: Press", "@Instantiated let quill: Quill", "@Instantiated let mailTab: MailTab", "@Instantiated let messageScreenBuilder: SendableInstantiator<MessageScreen>"]))
+	// module: App package: shop
+	import Lists
+	import Pages
+	\(type("ReplyFromAccount", conformance: "ReplyButton", fulfilling: "(any ReplyButton)", ["@Received let account: Account"]))
+	\(type("Root", isRoot: true, ["@Instantiated let account: Account", "@Instantiated let mailScreen: MailScreen"]))
 	""")
 
 	/// `Shop` fills every place of the kit but the shade of a lamp, which the app fills. A lamp opens a hall, whose barn opens a house with the
@@ -601,10 +768,20 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	/// How many steps the generator takes to follow the values of `app`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func stepsFollowed(in app: LibraryOwnTreeApp) async throws -> Int {
+		var steps = 0
+		try await stepsFollowed(in: app) { steps = $0 }
+		return steps
+	}
+
+	/// Hands `report` the steps also where the app is refused.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsFollowed(in app: LibraryOwnTreeApp, report: (Int) -> Void) async throws {
 		let work = GenerationWorkTotals()
+		defer {
+			report(work.recorded.reduce(0) { $1.step == .followingValuesThroughLoops ? $0 + $1.elementCount : $0 })
+		}
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		return work.recorded.reduce(0) { $1.step == .followingValuesThroughLoops ? $0 + $1.elementCount : $0 }
 	}
 }
