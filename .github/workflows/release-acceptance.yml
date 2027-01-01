@@ -25,11 +25,12 @@ name: Release Acceptance
 # must allow the most any job of the workflow it calls asks for, and
 # graph-fuzzer.yml has a job that deletes a ref.
 #
-# With `long_draws`, which only graph-fuzzer.yml's `release_acceptance`
-# passes, the run also judges the long forms of draws whose ordinary tests
-# judge less, since their whole floor takes too long for every pull request
-# ("Judge the Loop Mates Chain Draw Two Laps Deep on Linux"). So they run in
-# every run before a release cut and never in ci.yml's call.
+# With `long_draws`, which graph-fuzzer.yml's `release_acceptance` passes and
+# a ci.yml run dispatched with its own `long_draws`, the run also judges the
+# long forms of draws whose ordinary tests judge less, since their whole floor
+# takes too long for every pull request ("Judge the Loop Mates Chain Draw Two
+# Laps Deep on Linux"). So they run in every run before a release cut and
+# never for a pull request or a push to main.
 #
 # Every job builds or runs the commit of the calling run, `github.sha`, never
 # one an input names, for the reason graph-fuzzer.yml gives.
@@ -47,7 +48,7 @@ on:
         required: false
         default: ''
       long_draws:
-        description: Also judge the long forms of draws whose whole floor takes too long for every pull request. graph-fuzzer.yml's `release_acceptance` passes true; ci.yml's call leaves it false.
+        description: Also judge the long forms of draws whose whole floor takes too long for every pull request. graph-fuzzer.yml's `release_acceptance` passes true; ci.yml's call passes its own dispatch input, false in every other run.
         type: boolean
         required: false
         default: false
@@ -218,7 +219,7 @@ jobs:
   # Each cross-module matrix family's shard judges the graphs that hold every
   # pair of its values (110 filled apps, 388 fills apps), or, with
   # `long_draws`, its whole list (1,366 and 2,512), which runs before a release
-  # cut and never in ci.yml's call. The cross-module matrix's connect apps take
+  # cut and never for a pull request. The cross-module matrix's connect apps take
   # two shards: the 921 that hold every pair of their kits' values, or, with
   # `long_draws`, all 3,225. The matrix's above apps take two shards: the 370
   # that hold every value of their kits, or all 3,073; its openapp apps one: the

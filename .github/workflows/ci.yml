@@ -24,6 +24,12 @@ on:
   # ("Check Generate Time on Linux", "Build the Base SafeDITool on Linux")
   # take the branch's merge base with main.
   workflow_dispatch:
+    inputs:
+      long_draws:
+        description: Have "Release Acceptance" judge every listed graph and the long forms of draws, which a pull request's run leaves out, as graph-fuzzer.yml's `release_acceptance` does. One run then gives both answers from one build of the commit.
+        type: boolean
+        required: false
+        default: false
 
 # Keyed on the pull request, not its branch's name: pull requests from two forks often share a branch name
 # (`main`, `patch-1`), and would cancel each other's runs.
@@ -3128,8 +3134,10 @@ jobs:
   # this run from the bundle "Build Tests on Linux" built: one job that
   # builds that release (restored from a cache after its first run on main), the
   # shards of each corpus and the job that combines their reports. No required check.
-  # graph-fuzzer.yml's `release_acceptance` input checks a branch by hand, and
-  # also runs the long draws (`long_draws`), which this call leaves off. This
+  # graph-fuzzer.yml's `release_acceptance` input checks a branch by hand from
+  # any seed, and also runs the long draws (`long_draws`), which this call runs
+  # only in a run dispatched with that input: it then judges all that run
+  # judges from seed 0, and builds neither the commit nor the release again. This
   # call also leaves the build of that release to "Build for Release
   # Acceptance". The jobs it skips are listed under "skipped" in "Find the Records".
   # Chooses where the Xcode 26 tests are cut into jobs, which the comment
@@ -3312,6 +3320,8 @@ jobs:
     with:
       bundle: graph-fuzzer-test-bundle
       part: comparison
+      # No event but a dispatch has inputs, so every other run passes false.
+      long_draws: ${{ inputs.long_draws || false }}
 
   # Compiles the hand-written calls of every generated declaration the
   # Manual documents (Scripts/release-checks/written-calls.sh) against the
