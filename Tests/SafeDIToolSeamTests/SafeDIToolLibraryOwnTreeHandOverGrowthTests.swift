@@ -180,8 +180,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			// Places of one label are ways that have to be told apart, so their forms are hashed, but fewer than are compared.
 			let mayDoMore: Set<GenerationWork.Step> = [.namingMembersOfLevels, .hashingFormsOfSeamWays, .comparingDeclarationsOfPresentingCalls]
 			// Which declarations two places of one label add is told by the type, looked up once for each: two for each list.
-			#expect(work[.comparingDeclarationsOfPresentingCalls, default: 0] == 2 * lists + 2)
-			#expect(workOfLabelsApart[.comparingDeclarationsOfPresentingCalls, default: 0] == 0)
+			// With either kind of label, two looks for each list tell which declarations a place passed up by several calls lacks.
+			#expect(work[.comparingDeclarationsOfPresentingCalls, default: 0] == 4 * lists + 2)
+			#expect(workOfLabelsApart[.comparingDeclarationsOfPresentingCalls, default: 0] == 2 * lists + 4)
 			#expect(GenerationWork.Step.allCases.filter { !mayDoMore.contains($0) && work[$0, default: 0] > workOfLabelsApart[$0, default: 0] } == [])
 			#expect(work[.hashingFormsOfSeamWays, default: 0] < work[.comparingFormsOfSeamWays, default: 0])
 		}

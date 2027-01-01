@@ -96,7 +96,8 @@ struct SafeDIToolLibraryLoopEnteredPastTypeTests: ~Copyable {
 			}
 			steps.append(stepsOfHouses)
 		}
-		#expect(steps == [[2_692, 4_368], [5_380, 8_080], [13_060, 17_808]])
+		// The labels that a type on the way to a place binds are numbered once for each list of them, however many ways lead past it (2e845470a0).
+		#expect(steps == [[2_692, 4_346], [5_380, 8_042], [13_060, 17_738]])
 	}
 
 	// MARK: Apps
