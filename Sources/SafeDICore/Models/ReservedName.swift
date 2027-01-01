@@ -260,15 +260,27 @@ public enum ReservedName: Hashable, Sendable {
 
 	/// The name of the file’s own type alias of the type that `name` names at file scope, which the function `functionName` generated
 	/// into an extension of `extendedType` reads where the extended type has a nested type of the name (`TypeNamesHiddenInExtension`).
-	/// It ends in an underscore, as no name of a seam’s type alias does.
+	/// It ends in an underscore, as no name of a seam’s type alias does, and holds the generic arguments of the extended type: one
+	/// file can hold extensions of `Crate<Int>` and `Crate<String>`.
 	static func typeAliasName(ofFileScopeTypeNamed name: String, in extendedType: TypeDescription, functionNamed functionName: String) -> String {
-		"\(builderFunctionNamePrefix)\(joined(namesOf: .nested(name: name, parentType: extendedType, generics: []), after: [functionName]))_"
+		var names = [name]
+		var type = extendedType
+		while case let .nested(nestedName, parentType, generics) = type {
+			names.append(TypeDescription.simple(name: nestedName, generics: generics).asIdentifier)
+			type = parentType
+		}
+		return "\(builderFunctionNamePrefix)\(joined([functionName, type.asIdentifier] + names.reversed()))_"
 	}
 
 	/// `names` and the names of `type` from the outermost, as one part of an identifier, apart for any two that differ.
 	private static func joined(namesOf type: TypeDescription, after names: [String]) -> String {
-		(names + type.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)).map { name in
-			let spelledName = name.split(separator: "_", omittingEmptySubsequences: false).map(String.init).joined(separator: "_0")
+		joined(names + type.strippingGenerics.asSource.split(separator: ".").map(String.init))
+	}
+
+	/// `names` as one part of an identifier.
+	private static func joined(_ names: [String]) -> String {
+		names.map { name in
+			let spelledName = name.spelledWithoutBackticks.split(separator: "_", omittingEmptySubsequences: false).map(String.init).joined(separator: "_0")
 			return spelledName.hasPrefix("0") ? "_1\(spelledName.dropFirst())" : spelledName
 		}.joined(separator: "_")
 	}

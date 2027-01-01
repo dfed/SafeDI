@@ -24,6 +24,20 @@ import Testing
 @testable import SafeDICore
 
 struct IdentifierSpellingTests {
+	/// Two extensions of one generic type can stand in one file, and each has an alias of the name of the type nested in `Crate`.
+	@Test
+	func typeAliasName_isIdentifierOfItsOwn_whenExtendedTypesDifferInGenericArguments() {
+		#expect(["Crate<Int>", "Crate<String>", "Crate", "Shelf<Int>.Crate<[String]>", "Plans.Crate_A"].map { extendedType in
+			ReservedName.typeAliasName(ofFileScopeTypeNamed: "Vent", in: TypeSyntax(stringLiteral: extendedType).typeDescription, functionNamed: "mock")
+		} == [
+			"__safeDI_mock_Crate_0_0Int_Vent_",
+			"__safeDI_mock_Crate_0_0String_Vent_",
+			"__safeDI_mock_Crate_Vent_",
+			"__safeDI_mock_Shelf_0_0Int_Crate_0_0Array_0String_Vent_",
+			"__safeDI_mock_Plans_Crate_0A_Vent_",
+		])
+	}
+
 	@Test
 	func keywordsVariableNamesCannotSpell_areTheKeywordsTheParserRejects() {
 		let keywords = (UInt8.min...UInt8.max)

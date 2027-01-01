@@ -66,6 +66,41 @@ struct SafeDIToolNestedTypeNamedLikeBuiltTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(nestedIn: .libraryType, readsProtocol: readsProtocol, mock: isPublic ? "generateMock: .public" : "generateMock: true", probe: "Home.mock()")
 	}
 
+	/// The mocked type is an instance of a generic one, `Crate<Int>`, whose name Swift takes in no type alias’s name. The macro
+	/// refuses a public mock of an extension.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWhatOneModuleBuilds_whenMockedGenericTypeNestsTypeOfNameOfTypeItsTreeBuilds() async throws {
+		try await expectSameValuesAsOneModule(probe: "Crate<Int>.mock()") { isOneModule in
+			"""
+			// module: Kit package: shop
+			public protocol Breeze {}
+			@Instantiable(fulfillingAdditionalTypes: [(any Breeze).self])
+			public final class Vent: Instantiable, Breeze {
+				public init() {}
+			}
+			@Instantiable(generateMock: true)
+			public final class Row: Instantiable {
+				public init(vent: any Breeze) { self.vent = vent }
+				@Instantiated public let vent: any Breeze
+			}
+			// module: App package: shop
+			import Kit
+			public final class Crate<Content> {
+				public struct \(isOneModule ? "Style" : "Vent"): Breeze {
+					public init() {}
+				}
+				public init(row: Row) { self.row = row }
+				public let row: Row
+			}
+			@Instantiable(generateMock: true)
+			extension Crate<Int>: Instantiable {
+				public static func instantiate(row: Row) -> Crate<Int> { Crate<Int>(row: row) }
+			}
+			"""
+		}
+	}
+
 	/// The nested `Lamp` has the name of no type at file scope, no type of the tree reads the `Knob` there, and code outside the file
 	/// can’t name the nested `Row`.
 	@Test
