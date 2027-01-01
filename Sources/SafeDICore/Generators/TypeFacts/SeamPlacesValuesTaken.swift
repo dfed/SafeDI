@@ -58,17 +58,17 @@ struct SeamPlacesValuesTaken {
 				GenerationWork.record(1 + bound.count, by: .collectingValuesDeclaredInLibrary)
 				// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
 				let holeFilled = node.scope.hole(ofFillBeforeLast: targets.count - 1 - index)
-				let fields = holeFilled?.fields ?? []
-				GenerationWork.record(fields.count, by: .collectingValuesDeclaredInLibrary)
 				let targetNode = world.graph.nodes[Int(target)]
 				// The node of an open place holds the type that declares the place, which the edge doesn’t build.
 				if holeFilled != nil || targetNode.key.leaf == .none {
-					let labelsHeld = Set(fields.filter { !$0.isReceivedOnlyIfAvailable && !$0.property.typeDescription.isOptional }.map(\.property.label))
+					let labelsHeld = holeFilled?.labelsHeldOnEveryWay ?? []
 					let typeBuilt = targetNode.scope.instantiable.concreteInstantiable
 					labelsHeldByCalledLibraryByType[typeBuilt] = labelsHeldByCalledLibraryByType[typeBuilt]?.intersection(labelsHeld) ?? labelsHeld
 				}
 				// Only a fill binds such values.
 				guard !bound.isEmpty else { continue }
+				let fields = holeFilled?.fields ?? []
+				GenerationWork.record(fields.count, by: .collectingValuesDeclaredInLibrary)
 				let receiveByLabel = fields.reduce(into: [String: Declaration]()) { receiveByLabel, field in
 					guard field.isReceivedOnlyIfAvailable else { return }
 					receiveByLabel[field.property.label] = Declaration(type: field.declaringType, location: field.declarationLocation)
@@ -276,7 +276,7 @@ struct SeamPlacesValuesTaken {
 	/// place.
 	private let receiveOfCalledLibraryByRow: [Int: [String: Declaration]]
 	/// For each type that the tree builds only as the fill of a place of a library that the tree calls, the labels of the values
-	/// that every such place holds for certain.
+	/// that every such place holds for certain on every way to it.
 	private let labelsHeldByCalledLibraryByType: [TypeDescription: Set<String>]
 
 	/// Where a type of the tree declares a value.

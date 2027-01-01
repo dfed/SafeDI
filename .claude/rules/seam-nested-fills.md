@@ -65,7 +65,7 @@ Continues `seam-builder-structs.md`.
 
 **A call that closes a loop takes a value along into the called type’s `@Sendable` functions** (`SeamValuesTakenIntoFills`). A fill that reads a value bound outside the innermost `@Sendable` function on a way to its place is refused, unless the same library type stands above its call on every way from the root, whose level then holds the value. One way that loses the label, or binds a plain builder or lazy wrapper for it, keeps that error, or a reentering call’s. What leads to such a call starts after its siblings (`carrierEdges`).
 
-**A type that only fills places of called libraries leaves out an optional value that all those places hold** (`SeamPlacesValuesTaken.values(atVariant:)`). Its `@Sendable` function's level lists what the function takes, but an optional one there would hide the value itself, which the place hands, from a caller's type that requires it. Where the type is built elsewhere too, the level lists it.
+**A type that only fills places of called libraries leaves out an optional value that all those places hold on every way to them** (`SeamPlacesValuesTaken.values(atVariant:)`, `Hole.labelsHeldOnEveryWay`). Its `@Sendable` function's level lists what the function takes, but an optional one there would hide the value itself, which the place hands, from a caller's type that requires it. Where the type is built elsewhere too, the level lists it.
 
 An empty level always shows in the library’s code, in a comment with “tree gets `nil` for each”.
 

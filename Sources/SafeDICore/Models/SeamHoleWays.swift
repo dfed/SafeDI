@@ -553,6 +553,17 @@ extension SeamSignature.Hole {
 		labelsNoFillIsHandedOnSomeWay(labelsHiddenOnWholeWays: labelsHiddenOnWholeWays)
 	}
 
+	/// The labels whose value the place hands its fill on every way to it, and never as an optional.
+	var labelsHeldOnEveryWay: Set<String> {
+		func isHeld(_ field: Field?) -> Bool {
+			field.map { !$0.isReceivedOnlyIfAvailable && !$0.property.typeDescription.asInstantiatedType.isOptional } ?? false
+		}
+		GenerationWork.record(fields.count + factsOfOtherWays.count, by: .collectingValuesDeclaredInLibrary)
+		return waysFromOtherRoot.reduce(
+			Set(fields.lazy.filter(isHeld).map(\.property.label)).subtracting(factsOfOtherWays.lazy.filter { !isHeld($0.fields.first) }.map(\.label)),
+		) { $0.intersection($1.labelsHeldOnEveryWay) }
+	}
+
 	/// By way that tells of every label (`waysToldAnew`, in its order), the labels that the way binds without handing them, which
 	/// so hide the caller’s there, but for those bound from the caller’s own argument. One look at each such way’s declarations.
 	var labelsHiddenOnWholeWays: [Set<String>] {

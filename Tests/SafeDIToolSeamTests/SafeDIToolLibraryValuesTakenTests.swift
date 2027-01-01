@@ -247,6 +247,35 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `House` holds a lock at the place beneath its `Study` and `Attic`, and none beneath its `Cellar`, where `Shade` reads the lock of
+	/// the `Hall`. `Lamp` receives it only if available, and hands it on, since not every place that it fills holds one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsShadeTheNearestLock_whenCalledLibraryHoldsOneOnSomeWaysToThePlaceOnly(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "lock-on-some-ways", text: """
+		// module: Kit package: shop
+		public protocol Light: AnyObject, Sendable {}
+		\(type.type("Lock", []))
+		\(type.type("Shelf", ["@Instantiated(onlyIfAvailable: true) let light: (any Light)?"]))
+		\(type.type("Attic", ["@Instantiated let shelf: Shelf", "@Instantiated let lock: Lock"]))
+		\(type.type("Cellar", ["@Instantiated let shelf: Shelf"]))
+		\(type.type("Study", ["@Instantiated let shelf: Shelf", "@Instantiated let lock: Lock"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let study: SendableInstantiator<Study>", "@Instantiated let attic: Instantiator<Attic>", "@Instantiated let cellar: SendableInstantiator<Cellar>"]))
+		// module: Feature package: shop
+		import Kit
+		public protocol Shading: AnyObject, Sendable {}
+		\(type.type("Lamp", conformance: "Light", fulfilling: "(any Light)", ["@Instantiated let hall: Instantiator<Hall>", "@Received(onlyIfAvailable: true) let lock: Lock?", "@Instantiated let shade: any Shading"]))
+		\(type.type("Hall", ["@Instantiated let lock: Lock", "@Instantiated let house: House"]))
+		\(type.type("Shop", isLibraryType: true, ["@Instantiated let house: House"]))
+		// module: App package: shop
+		import Kit
+		import Feature
+		\(type.type("Shade", conformance: "Shading", fulfilling: "(any Shading)", ["@Received(onlyIfAvailable: true) let lock: Lock?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let shop: Shop", "@Instantiated let lock: Lock"]))
+		"""), reversed: reversed)
+	}
+
 	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
 	/// function takes is read where a level lists it.
 	@Test
