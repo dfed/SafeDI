@@ -762,7 +762,7 @@ public struct Generate: AsyncParsableCommand {
 		} else {
 			importStatementsOfModule = nil
 		}
-		func makeGenerator() -> DependencyTreeGenerator {
+		func makeGenerator(seams: SeamResolution) -> DependencyTreeGenerator {
 			DependencyTreeGenerator(
 				importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
 				// A dependent module's mock-only declarations reach this module's mocks, so its mock imports do too.
@@ -786,7 +786,7 @@ public struct Generate: AsyncParsableCommand {
 					},
 					importStatementsOfModule: importStatementsOfModule,
 				),
-				seams: seamResolution,
+				seams: seams,
 				plainTypeDeclarations: dependentModuleInfo.flatMap(\.plainTypeDeclarations) + module.plainTypeDeclarations,
 				// The levels the module's own files spell apart from those of its dependencies' files: under the SwiftPM plugin,
 				// the module's files include those of the modules it depends on, whose levels say nothing of its own imports.
@@ -811,7 +811,7 @@ public struct Generate: AsyncParsableCommand {
 				viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
 			)
 		}
-		let generator = makeGenerator()
+		let generator = makeGenerator(seams: seamResolution)
 
 		// The DOT graph, drawn by the call of `generate(_:)` that generates the module's code when the run asks for one.
 		var dotGraph: String?
@@ -1028,7 +1028,8 @@ public struct Generate: AsyncParsableCommand {
 						generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
 						endOfTreesWalk: endOfTreesWalk,
 					),
-					mocksGenerator: mockRequest.map { _ in makeGenerator() },
+					treesGeneratorReadingSeams: makeGenerator,
+					mocksGenerator: mockRequest.map { _ in makeGenerator(seams: seamResolution) },
 					mocksRequest: DependencyTreeGenerator.GenerationRequest(
 						generatesDependencyTrees: false,
 						mocks: mockRequest,
@@ -1425,11 +1426,15 @@ public struct Generate: AsyncParsableCommand {
 	/// Where the trees throw, the mocks are cancelled, since the caller reads nothing of them: the walk of the mocks' routes,
 	/// which on a large loop takes far longer than finding the trees' error, stops at its next step.
 	///
+	/// Where the trees throw on account of library types that this module can build itself, they are built once more that way
+	/// (`DependencyTreeGenerator.seamsBuildingLibraryTypesInline(insteadOf:)`), by a generator of their own.
+	///
 	/// The mocks' walk of every route starts once the trees' has ended (`EndOfTreesWalk`), or here at the latest, where an
 	/// earlier error left the trees without one.
 	private static func generatingTreesAndMocks(
 		treesGenerator: DependencyTreeGenerator,
 		treesRequest: DependencyTreeGenerator.GenerationRequest,
+		treesGeneratorReadingSeams: (SeamResolution) -> DependencyTreeGenerator,
 		mocksGenerator: DependencyTreeGenerator?,
 		mocksRequest: DependencyTreeGenerator.GenerationRequest,
 	) async -> GeneratedTreesAndMocks {
@@ -1439,7 +1444,13 @@ public struct Generate: AsyncParsableCommand {
 					await result(of: mocksRequest, on: mocksGenerator)
 				}
 			}
-			let trees = await result(of: treesRequest, on: treesGenerator)
+			var trees = await result(of: treesRequest, on: treesGenerator)
+			if case let .failure(error) = trees, let seams = try? await treesGenerator.seamsBuildingLibraryTypesInline(insteadOf: error) {
+				let treesBuildingInline = await result(of: treesRequest, on: treesGeneratorReadingSeams(seams))
+				if case .success = treesBuildingInline {
+					trees = treesBuildingInline
+				}
+			}
 			treesRequest.endOfTreesWalk?.reach()
 			// A test that compares the walk with the fold needs each walk to end (`ValidationWalkObservation.foldComparison`),
 			// one of the exceptions "Observers record and never choose a path" in `.claude/rules/test-design.md` names.

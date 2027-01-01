@@ -4121,7 +4121,9 @@ public struct SeamResolution: Sendable {
 	/// seam declared with `generateDependencyTree: true` that is in neither set – one whose module SafeDI does not know:
 	/// declared in a directory a `#SafeDIConfiguration` adds, or in a file no target of the plugin's graph lists – has
 	/// no set of declarations its signature could be computed from, so every tree builds it inline, as any other type.
-	public let foreignSeams: [TypeDescription: ForeignSeam]
+	public private(set) var foreignSeams: [TypeDescription: ForeignSeam]
+	/// The seams of other modules that this module’s trees build inline though their modules are known (`buildingInline(_:)`).
+	private(set) var seamsBuiltInline = Set<TypeDescription>()
 	/// The `generateMock: .public` types other modules declare, by concrete type, read from the same modules as
 	/// `foreignSeams`. One whose module SafeDI does not know is in neither this map nor the module's own files, and
 	/// every mock tree builds it inline, as any other type.
@@ -4224,6 +4226,15 @@ public struct SeamResolution: Sendable {
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
 			carriesUnreadTypeComment: carriesUnreadTypeComment,
 		)
+	}
+
+	/// This resolution once this module’s own trees build each of `seamTypes` inline, as they build a type that is no seam. What
+	/// other modules see stays as it is, so the signatures worked out for them do too.
+	func buildingInline(_ seamTypes: Set<TypeDescription>) -> SeamResolution {
+		var resolution = self
+		resolution.foreignSeams = foreignSeams.filter { !seamTypes.contains($0.key) }
+		resolution.seamsBuiltInline = seamTypes
+		return resolution
 	}
 
 	/// This resolution once each declaration, of whichever module, is what `declaration` makes of it. The library types’

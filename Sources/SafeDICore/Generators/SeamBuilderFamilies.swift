@@ -1612,7 +1612,7 @@ extension SeamSignature.Hole {
 		      let position = way[start...].firstIndex(where: { $0.property.typeDescription.asInstantiatedType == builtType }),
 		      let ownerType = way[position].declaringType
 		else { return nil }
-		return WayThroughBuilder(outerBuilder: way[start - 1].property, builder: way[position].property, builderOwnerType: ownerType, propertiesBeneath: way[(position + 1)...].map(\.property))
+		return WayThroughBuilder(outerBuilder: way[start - 1].property, builder: way[position].property, builderOwnerType: ownerType, stepsToHolder: way[..<start], propertiesBeneath: way[(position + 1)...].map(\.property))
 	}
 
 	/// The way to a place through a builder that a library type’s tree holds.
@@ -1622,6 +1622,8 @@ extension SeamSignature.Hole {
 		let builder: Property
 		/// The type that declares `builder`.
 		let builderOwnerType: TypeDescription
+		/// The steps to the library type that holds `builder`, the last of which builds it.
+		let stepsToHolder: ArraySlice<SeamSignature.Hole.DeclaredProperty>
 		/// The properties after `builder`, the place last.
 		let propertiesBeneath: [Property]
 	}

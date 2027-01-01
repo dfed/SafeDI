@@ -73,6 +73,13 @@ extension TypeBodies {
 					.compactMap { hole in hole.wayThroughBuilder(of: builderKey.holeType.builtType, heldBy: builderKey.seamType).map { (hole: hole, way: $0) } }
 					.first
 				guard let place else { continue }
+				let locationOfFill = instantiables[place.hole.instantiatedType]?.declarationLocation
+				var libraryTypesAboveEmptyPlace: [TypeDescription]?
+				if instantiables[place.hole.instantiatedType] == nil {
+					steps += place.way.stepsToHolder.count
+					let typesAbove = place.way.stepsToHolder.compactMap(\.declaringType) + place.way.stepsToHolder.dropLast().map(\.property.typeDescription.asInstantiatedType)
+					libraryTypesAboveEmptyPlace = Set((typesAbove.compactMap { instantiables[$0] } + [body.scope.instantiable]).filter(\.generatesDependencyTree).map(\.concreteInstantiable)).sorted()
+				}
 				values += unreadFields.map { field in
 					DependencyTreeGenerator.DependencyTreeGeneratorError.ValueKeptUnread(
 						value: field.property,
@@ -84,7 +91,8 @@ extension TypeBodies {
 						placeOwnerType: place.hole.ownerType,
 						isBuilderReadPast: outerFields.indices.contains { fieldsRead.contains(Int32($0)) },
 						sendableProperties: place.way.propertiesBeneath.filter(\.propertyType.isSendable),
-						location: instantiables[place.hole.instantiatedType]?.declarationLocation ?? locationOfFirstRoot,
+						libraryTypesAboveEmptyPlace: libraryTypesAboveEmptyPlace,
+						location: locationOfFill ?? locationOfFirstRoot,
 					)
 				}
 			}
