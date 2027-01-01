@@ -66,7 +66,7 @@ struct LoopValueWalk {
 		fileprivate init(wrongValues: [WrongValue], rootsNotFollowed: [Int: ReasonNotFollowed], provesEveryValueRight: Bool, leavesPlaceEmpty: Bool) {
 			// Of two findings about one property, the kind that `WrongValue.Kind` lists first says more.
 			var sorted = [WrongValue]()
-			for wrongValue in wrongValues.sorted(by: { ($0.type, $0.label, $0.kind.rawValue) < ($1.type, $1.label, $1.kind.rawValue) }) where sorted.last.map({ ($0.type, $0.label) == (wrongValue.type, wrongValue.label) }) != true {
+			for wrongValue in wrongValues.sorted(by: { ($0.type, $0.isOfOtherTypeOfItsName ? 1 : 0, $0.label, $0.kind.rawValue) < ($1.type, $1.isOfOtherTypeOfItsName ? 1 : 0, $1.label, $1.kind.rawValue) }) where sorted.last.map({ ($0.type, $0.isOfOtherTypeOfItsName, $0.label) == (wrongValue.type, wrongValue.isOfOtherTypeOfItsName, wrongValue.label) }) != true {
 				sorted.append(wrongValue)
 			}
 			self.wrongValues = sorted
@@ -138,8 +138,8 @@ struct LoopValueWalk {
 	indirect private enum Level {
 		/// What a function of the code returned: the body of the context, whose items the level's members are.
 		case formed(Context)
-		/// A level of the key that holds this one and nothing else.
-		case around(key: Int, Value)
+		/// A level (`levelsHeld`) that holds this one and nothing else.
+		case around(level: Int, Value)
 		/// One of the levels that the code makes from another (`BodySteps.LevelUse.made`).
 		case made(BodyIndex, use: Int, part: Int, from: Value)
 		/// A function of a library's forwarded values, which returns what the use finds. Where a library fills a place of that library too, a
@@ -438,7 +438,10 @@ struct LoopValueWalk {
 	private let keyByTypeToldApart: [String: Int]
 	/// The number of each name of a module, by record: the same name has one number in all, and another one where it means another type.
 	private let numberByName: [[Int]]
-	private let levelsHeldByCase: [Int: [[Int]]]
+	/// By record, the number of the level of each key. Two library types of one name can each have a level of one key, which hold other levels.
+	private let levelByKey: [[Int: Int]]
+	/// By a level's number, the keys of the levels that each of its cases holds, as the module of the record names them.
+	private let levelsHeld: [(record: Int, keysByCase: [[Int]])]
 	/// The properties that a rename joins are one family: a value of one of them can stand where another is asked for.
 	private let familyByKey: [Int]
 	/// The number of each dependency's key and of the key above it, by record and body.
@@ -489,6 +492,7 @@ struct LoopValueWalk {
 
 	private struct PropertyOfType: Hashable {
 		let type: String
+		let isOfOtherTypeOfItsName: Bool
 		let label: String
 	}
 
@@ -536,13 +540,22 @@ struct LoopValueWalk {
 			}
 		}
 		self.numberByName = numberByName
-		var levelsHeldByCase = [Int: [[Int]]]()
-		for (index, record) in records.enumerated() {
-			for (key, cases) in record.levelsHeldByCase where levelsHeldByCase[numberByName[index][key]] == nil {
-				levelsHeldByCase[numberByName[index][key]] = cases.map { $0.map { numberByName[index][$0] } }
-			}
+		// What tells a level from another one: its key, and the keys that each of its cases holds.
+		var levelByIdentity = [[[Int]]: Int]()
+		var levelsHeld = [(record: Int, keysByCase: [[Int]])]()
+		levelByKey = records.enumerated().map { index, record in
+			Dictionary(record.levelsHeldByCase.map { key, keysByCase in
+				let identity = ([[key]] + keysByCase).map { $0.map { numberByName[index][$0] } }
+				if let level = levelByIdentity[identity] {
+					return (key, level)
+				} else {
+					levelByIdentity[identity] = levelsHeld.count
+					levelsHeld.append((index, keysByCase))
+					return (key, levelsHeld.count - 1)
+				}
+			}) { first, _ in first }
 		}
-		self.levelsHeldByCase = levelsHeldByCase
+		self.levelsHeld = levelsHeld
 		var numberByKey = [BodySteps.Dependency.Key: Int]()
 		var firstKeyByKey = [Int]()
 		var keysReceived = Set<Int>()
@@ -726,7 +739,7 @@ struct LoopValueWalk {
 		func rank(_ value: WrongValue) -> (Int, String, String) {
 			(value.kind.rawValue, value.valueType, value.declaringType ?? "")
 		}
-		let property = PropertyOfType(type: wrongValue.type, label: wrongValue.label)
+		let property = PropertyOfType(type: wrongValue.type, isOfOtherTypeOfItsName: wrongValue.isOfOtherTypeOfItsName, label: wrongValue.label)
 		if wrongValues[property].map({ rank(wrongValue) < rank($0) }) != false {
 			wrongValues[property] = wrongValue
 		}
@@ -1239,7 +1252,7 @@ struct LoopValueWalk {
 		}
 		if let keys = use.madeAround {
 			level = made(level)
-			level = self.level(ofKeys: level.isNone ? keys[...] : keys.dropLast(use.levelsHeldInMade), in: context.index, around: level)
+			level = try self.level(ofKeys: level.isNone ? keys[...] : keys.dropLast(use.levelsHeldInMade), in: context.index.record, around: level)
 		}
 		var found = Found.value(level)
 		if let position = use.member {
@@ -1253,7 +1266,7 @@ struct LoopValueWalk {
 		}
 		if let keys = use.madeAroundMember {
 			let value = try found.asValue()
-			found = .value(self.level(ofKeys: value.isNone ? keys[...] : keys.dropLast(use.levelsHeldByMember), in: context.index, around: value))
+			found = try .value(self.level(ofKeys: value.isNone ? keys[...] : keys.dropLast(use.levelsHeldByMember), in: context.index.record, around: value))
 		}
 		return found
 	}
@@ -1272,9 +1285,12 @@ struct LoopValueWalk {
 		}
 	}
 
-	/// The levels of `keys`, names of the module of `index`, each inside the one before, with `value` in the innermost.
-	private func level(ofKeys keys: ArraySlice<Int>, in index: BodyIndex, around value: Value) -> Value {
-		keys.reversed().reduce(value) { .level(.around(key: numberByName[index.record][$1], $0)) }
+	/// The levels of `keys`, names of the module of `record`, each inside the one before, with `value` in the innermost.
+	private func level(ofKeys keys: ArraySlice<Int>, in record: Int, around value: Value) throws -> Value {
+		try keys.reversed().reduce(value) { value, key in
+			guard let level = levelByKey[record][key] else { throw Untold() }
+			return .level(.around(level: level, value))
+		}
 	}
 
 	nonisolated(nonsending) private mutating func follow(_ way: [Int], from level: Value) async throws -> Value {
@@ -1296,14 +1312,14 @@ struct LoopValueWalk {
 			opened.item = position
 			opened.fields = fields
 			return try await member(at: position, of: opened)
-		case let .around(key, value):
-			guard let levelsHeld = levelsHeldByCase[key], levelsHeld.indices.contains(position) else { throw Untold() }
-			return .value(levelsHeld[position].reversed().reduce(value) { .level(.around(key: $1, $0)) })
+		case let .around(level, value):
+			guard levelsHeld[level].keysByCase.indices.contains(position) else { throw Untold() }
+			return try .value(self.level(ofKeys: levelsHeld[level].keysByCase[position][...], in: levelsHeld[level].record, around: value))
 		case let .made(index, use, part, from):
 			guard let members = body(at: index).uses[use].made?[part], members.indices.contains(position) else { throw Untold() }
 			switch members[position] {
 			case let .read(way): return try await .value(follow(way, from: from))
-			case let .made(part, outer): return .value(self.level(ofKeys: outer[...], in: index, around: .level(.made(index, use: use, part: part, from: from))))
+			case let .made(part, outer): return try .value(self.level(ofKeys: outer[...], in: index.record, around: .level(.made(index, use: use, part: part, from: from))))
 			}
 		case .function: throw Untold()
 		case .ofCallers: return .value(value)
@@ -1520,8 +1536,8 @@ struct LoopValueWalk {
 		case let .level(.formed(context)):
 			state.structure.append(-3)
 			try await add(context, to: &state)
-		case let .level(.around(key, value)):
-			state.structure += [-4, key]
+		case let .level(.around(level, value)):
+			state.structure += [-4, level]
 			try await add(value, to: &state)
 		case let .level(.made(index, use, part, from)):
 			state.structure += [-5, index.record, index.body, use, part]
