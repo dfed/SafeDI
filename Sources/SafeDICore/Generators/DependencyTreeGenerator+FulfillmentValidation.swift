@@ -3234,7 +3234,32 @@ extension DependencyTreeGenerator {
 		}
 		if !unfulfillableProperties.isEmpty {
 			let ownAccessProof = ownAccessProof()
-			throw DependencyTreeGeneratorError.unfulfillableProperties(unfulfillableProperties.map { $0.withForwardingAccess(proof: ownAccessProof.proof) })
+			var instancesBesideChain = InstancesBesideChain(productionRootScopes: rootScopes.filter { !$0.isMock }.map(\.scope))
+			let rootScopeByType = Dictionary(rootScopes.map { ($0.scope.instantiable.concreteInstantiable, $0.scope) }, uniquingKeysWith: { first, _ in first })
+			throw DependencyTreeGeneratorError.unfulfillableProperties(unfulfillableProperties.map { unfulfillableProperty in
+				var unfulfillableProperty = unfulfillableProperty.withForwardingAccess(proof: ownAccessProof.proof)
+				let suggestedProperty = unfulfillableProperty.property.asUnwrappedProperty
+				if case .possible = unfulfillableProperty.instantiatedDeclaration,
+				   unfulfillableProperty.suggestedAlternatives.isEmpty,
+				   let rootScope = rootScopeByType[unfulfillableProperty.root],
+				   let builtScope = typeDescriptionToScopeMap[suggestedProperty.typeDescription.asInstantiatedType]
+				{
+					// In a `@Sendable` function, the receiver can share only the property's `Sendable` form.
+					let sharedProperty: Property? = if let sendableBoundaryAdvice = unfulfillableProperty.sendableBoundaryAdvice {
+						sendableBoundaryAdvice.sendableForm.map { suggestedProperty.withUpdatedTypeDescription($0) }
+					} else {
+						suggestedProperty
+					}
+					unfulfillableProperty.otherInstances = instancesBesideChain.otherInstances(
+						of: suggestedProperty,
+						sharedAs: sharedProperty,
+						for: .init(property: unfulfillableProperty.property, receiver: unfulfillableProperty.instantiable.concreteInstantiable),
+						inTreeOf: rootScope,
+						labelsReadFromAbove: { labelsReadFromAbove(by: builtScope) },
+					)
+				}
+				return unfulfillableProperty
+			})
 		}
 		if !hiddenReceivedProperties.isEmpty {
 			throw DependencyTreeGeneratorError.hiddenReceivedProperties(Self.reportingEachSeamsChainOnce(hiddenReceivedProperties, seamTypes: generatedSeamTypes))

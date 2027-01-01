@@ -304,6 +304,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.settlingLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.readingTypesOfLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.matchingReceiversToParameters: Unit(of: .seam, asserting: .noInteraction),
+		// Only for the error of a receive that nothing in its chain fulfills.
+		.findingInstancesBesideChains: Unit(of: .productionRoot, asserting: .noInteraction),
 		.findingLabelsNoParameterCanPass: Unit(of: .seam, asserting: .noInteraction),
 		.findingMemosHandedToFills: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOfPresentedWays: Unit(of: .seam, asserting: .noInteraction),

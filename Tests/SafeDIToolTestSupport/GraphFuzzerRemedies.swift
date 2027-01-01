@@ -233,7 +233,9 @@ enum GraphFuzzerRemedies {
 	/// The remedy an error states, read from its message, before it is applied.
 	enum StatedRemedy: Equatable {
 		/// `relabeling` lists the declarations a mock's tree would hide the declared property behind, which the advice relabels.
-		case instantiateOnRoot(property: GraphFuzzerRemedyProperty, root: String, receivingOnlyIfAvailable: Bool, relabeling: [HidingDeclaration] = [])
+		/// `replacingDeclarationsOf` lists the types that instantiate the property for themselves, which the advice has
+		/// receive the root's.
+		case instantiateOnRoot(property: GraphFuzzerRemedyProperty, root: String, receivingOnlyIfAvailable: Bool, relabeling: [HidingDeclaration] = [], replacingDeclarationsOf: [String] = [])
 		/// "Did you mean `@Received(onlyIfAvailable: true) let y: Y?`? Received as required, …", a suggestion whose required
 		/// receive closes a cycle in a mock.
 		case receiveSuggestedPropertyOnlyIfAvailable(label: String, suggestion: GraphFuzzerRemedyProperty)
@@ -470,7 +472,12 @@ enum GraphFuzzerRemedies {
 				let receivedLabel = Self.property(spelled: spelledReceivedProperty, attribute: "@Received")?.label
 				// Chain types spell no period followed by a space, so the hint begins after the first.
 				guard let receivedLabel, let hintStart = message[markerRange.upperBound...].range(of: ". ") else { return nil }
-				let hint = message[hintStart.upperBound...]
+				var hint = message[hintStart.upperBound...]
+				// "… `T` instantiates its own `x`, so this would be a second instance beside it." says what the remedy before it does.
+				if let warningRange = hint.range(of: " (?:`[^`]*`(?:, and | and |, )?)+(?:others )?(?:instantiates its|each instantiate their) own `[^`]*`, so this would be a second instance beside (?:it|them)\\.$", options: .regularExpression) {
+					hint = hint[..<warningRange.lowerBound]
+				}
+				let shareMarker = ". To share one instance, declare `@Instantiated let "
 				let instantiatePrefix = "Declare `@Instantiated let "
 				let instantiateRootMarker = "` on `"
 				let instantiateChainMarker = "` or on another type in the chain"
@@ -493,6 +500,21 @@ enum GraphFuzzerRemedies {
 					let suggestions = items.compactMap { Self.property(spelled: $0, attribute: "@Received") }
 					guard !suggestions.isEmpty, suggestions.count == items.count else { return nil }
 					self = .receiveSuggestedProperty(label: receivedLabel, suggestions: suggestions)
+				} else if let shareRange = hint.range(of: shareMarker) {
+					// "`T` instantiates its own `x`. To share one instance, declare `@Instantiated let x: X` on `Root` and replace `T`’s
+					// declaration with `@Received let x: X` to fix.", with "the declarations on `T` and `U`" for several types, and with
+					// ", and add `onlyIfAvailable: true` …" for a receive of an optional.
+					let receivingOnlyIfAvailable = hint.hasSuffix(", and \(onlyIfAvailableClause)")
+					let clauseEnd = ["` instantiates its own `", "` each instantiate their own `"].lazy.compactMap { hint.range(of: $0) }.first
+					let parts = hint[shareRange.upperBound...].components(separatedBy: "`")
+					guard receivingOnlyIfAvailable || hint.hasSuffix(" to fix."),
+					      !hint.contains("and receive this property as `"),
+					      !hint.contains(", and others"),
+					      let clauseEnd,
+					      parts.count > 3,
+					      let property = Self.property(spelled: Substring(parts[0]), attribute: "@Instantiated")
+					else { return nil }
+					self = .instantiateOnRoot(property: property, root: parts[2], receivingOnlyIfAvailable: receivingOnlyIfAvailable, replacingDeclarationsOf: Self.backtickedNames(in: hint[...clauseEnd.lowerBound]))
 				} else if hint.hasPrefix(instantiatePrefix),
 				          let chainMarker = hint.range(of: instantiateChainMarker),
 				          let rootMarker = hint.range(of: instantiateRootMarker, options: .backwards, range: hint.startIndex..<chainMarker.lowerBound)
@@ -683,6 +705,12 @@ enum GraphFuzzerRemedies {
 		private static func backtickedItems(in list: Substring) -> [Substring] {
 			guard list.hasPrefix("`"), list.hasSuffix("`"), list.count > 1 else { return [] }
 			return list.dropFirst().dropLast().components(separatedBy: "`, `").map { Substring($0) }
+		}
+
+		/// The names in backticks of a list in words, such as "`Hall`, `Porch` and `Shed`".
+		private static func backtickedNames(in list: Substring) -> [String] {
+			let parts = list.components(separatedBy: "`")
+			return stride(from: 1, to: parts.count, by: 2).map { parts[$0] }
 		}
 
 		/// The declarations "`x: Y` on `T`" lists, each separated from the next by ", ", " and " or ", and ", each of
@@ -1081,11 +1109,12 @@ enum GraphFuzzerRemedies {
 				files.moveMock(named: mockName, ofTypeNamed: typeName, intoClauseAtLine: clauseLine)
 			}
 			return [defaulted, moved].compactMap(\.self)
-		case let .instantiateOnRoot(property, _, receivingOnlyIfAvailable, relabeling):
+		case let .instantiateOnRoot(property, _, receivingOnlyIfAvailable, relabeling, _):
 			// Each error at the site may name another root, whose own walk reached the receive.
 			var roots = [String]()
+			var typesReceivingInstead = [String]()
 			for statedRemedy in statedRemedies {
-				guard case let .instantiateOnRoot(otherProperty, root, otherReceivingOnlyIfAvailable, otherRelabeling)? = statedRemedy,
+				guard case let .instantiateOnRoot(otherProperty, root, otherReceivingOnlyIfAvailable, otherRelabeling, replacedTypes)? = statedRemedy,
 				      otherProperty == property,
 				      otherReceivingOnlyIfAvailable == receivingOnlyIfAvailable,
 				      otherRelabeling == relabeling
@@ -1093,11 +1122,23 @@ enum GraphFuzzerRemedies {
 				if !roots.contains(root) {
 					roots.append(root)
 				}
+				for replacedType in replacedTypes where !typesReceivingInstead.contains(replacedType) {
+					typesReceivingInstead.append(replacedType)
+				}
 			}
 			guard !roots.contains(site.typeName) else { return [] }
 			var description = "declares `\(property.attribute) let \(property.label): \(property.type)` on \(roots.map { "`\($0)`" }.joined(separator: " and "))"
 			var edits: [(typeName: String, edit: ([GraphFuzzerRemedyProperty]) -> [GraphFuzzerRemedyProperty]?)] = roots.map { root in
 				(root, { properties in properties.contains { $0.label == property.label } ? nil : properties + [property] })
+			}
+			// "… and replace `T`’s declaration with `@Received let x: X`": each type that made its own takes the root's.
+			for declaringType in typesReceivingInstead {
+				let receive = GraphFuzzerRemedyProperty(attribute: "@Received", label: property.label, type: property.type)
+				description += " and receives it on `\(declaringType)`"
+				edits.append((declaringType, { properties in
+					guard properties.contains(where: { $0.label == property.label && $0.attribute.hasPrefix("@Instantiated") }) else { return nil }
+					return properties.map { $0.label == property.label ? receive : $0 }
+				}))
 			}
 			// "… and give `x: Y` on `T` a different label": each declaration a mock's tree would hide the declared property
 			// behind takes the label `xRelabeled`, which no type of the graph receives.

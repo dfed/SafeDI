@@ -2119,6 +2119,8 @@ extension DependencyTreeGenerator {
 		isOwnFile: (@Sendable (String) -> Bool)?,
 	) throws {
 		var unfilledHoles = [DependencyTreeGeneratorError.UnfilledHole]()
+		var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
+		var fillersJudged = Set<HoleDeclaration>()
 		// Read once for each library that a root leaves a place of unfilled, however many.
 		var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
 		for root in roots {
@@ -2146,8 +2148,17 @@ extension DependencyTreeGenerator {
 						switch holeArgument {
 						case let .fill(_, fulfillingScope):
 							childrenToVisit.append((fulfillingScope, holeChain + [fulfillingScope.instantiable.concreteInstantiable], callRootDependency))
+							if let owner = instantiables[hole.ownerType], owner.isFulfillerToldApart,
+							   fillersJudged.insert(HoleDeclaration(owner: hole.ownerType, property: hole.property, fulfillerOfLibrary: nil)).inserted,
+							   let dependency = owner.dependencies.first(where: { $0.property == hole.property }),
+							   let error = forwardedPropertyError(for: dependency, instantiable: fulfillingScope.instantiable, parent: owner)
+							{
+								forwardedPropertyErrors.append(error)
+							}
 						case .passUp:
-							guard !hole.builtType.isOptional, reportedDeclarations.insert(HoleDeclaration(owner: hole.ownerType, property: hole.property)).inserted else { continue }
+							guard !hole.builtType.isOptional else { continue }
+							let fulfillerOfLibrary = fulfiller(of: hole, passedUpBy: call.instantiable, in: instantiables)
+							guard reportedDeclarations.insert(HoleDeclaration(owner: hole.ownerType, property: hole.property, fulfillerOfLibrary: fulfillerOfLibrary?.type)).inserted else { continue }
 							// The tree reaches only what the root's module lists, so a module on the way to the hole that it does not
 							// list stops the walk before it meets the hole's type, and a declaration of that type gets no scope.
 							let unlistedModuleNames = hole.typesToOwner
@@ -2173,6 +2184,7 @@ extension DependencyTreeGenerator {
 								callerModuleName: callerModuleName,
 								unlistedModuleNames: unlistedModuleNames,
 								unreachedFulfillingType: unlistedModuleNames.isEmpty ? nil : fulfillingType(of: hole, seenThroughListing: unlistedModuleNames, in: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName),
+								fulfillerOfLibrary: fulfillerOfLibrary,
 								fulfilledByMockOnlyDeclaration: instantiables[hole.instantiatedType]?.mockOnly == true,
 								isBesideTypeOfTheName: productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables).map { onlySharesName($0, ofProtocolAt: hole) } ?? false,
 							))
@@ -2195,6 +2207,9 @@ extension DependencyTreeGenerator {
 				scopesToVisit.append(contentsOf: childrenToVisit.reversed())
 			}
 		}
+		if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
+			throw error
+		}
 		if !unfilledHoles.isEmpty {
 			throw DependencyTreeGeneratorError.unfilledHoles(unfilledHoles)
 		}
@@ -2216,10 +2231,27 @@ extension DependencyTreeGenerator {
 			.first?.concreteInstantiable
 	}
 
-	/// The declaration of a hole's property, by which a hole is reported once however many sites it has.
+	/// The type of `library`’s own module that fulfills `hole`, where this run tells the types several modules fulfill the name
+	/// with apart (`Instantiable.fulfillersToldApart`). The library passes the hole up all the same only where its module does
+	/// not list a module on the way to it, and no caller can fill it with that type.
+	private static func fulfiller(of hole: SeamSignature.Hole, passedUpBy library: Instantiable, in instantiables: [TypeDescription: Instantiable]) -> DependencyTreeGeneratorError.UnfilledHole.FulfillerOfLibrary? {
+		guard let moduleName = library.moduleName,
+		      let type = hole.instantiatedType.withoutAny.qualified(byModuleNamed: moduleName).flatMap({ instantiables[$0] })?.concreteInstantiable
+		else { return nil }
+		return DependencyTreeGeneratorError.UnfilledHole.FulfillerOfLibrary(
+			type: type,
+			library: library.concreteInstantiable,
+			moduleName: moduleName,
+			moduleNamesOnTheWay: hole.typesToOwner.compactMap(\.moduleName).filter { $0 != moduleName }.uniqued(),
+		)
+	}
+
+	/// The declaration of a hole's property, by which a hole is reported once however many sites it has, and once for each
+	/// library that has a type of its own for it.
 	private struct HoleDeclaration: Hashable {
 		let owner: TypeDescription
 		let property: Property
+		let fulfillerOfLibrary: TypeDescription?
 	}
 }
 
@@ -2248,10 +2280,22 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// `unlistedModuleNames` declare, when `unlistedModuleNames` is why the tree never reached it, so listing them is
 		/// the whole fix.
 		let unreachedFulfillingType: TypeDescription?
+		/// The type of the called library's own module that fulfills the hole, where another module fills the same place too.
+		let fulfillerOfLibrary: FulfillerOfLibrary?
 		let fulfilledByMockOnlyDeclaration: Bool
 		/// Whether the root's module sees an `@Instantiable` type that only shares the name of the hole's protocol
 		/// (`fulfillingInstantiable(of:in:)`).
 		let isBesideTypeOfTheName: Bool
+
+		/// A type that fulfills a place of the library type that passes the place up.
+		struct FulfillerOfLibrary {
+			let type: TypeDescription
+			let library: TypeDescription
+			/// The module that declares both.
+			let moduleName: String
+			/// The other modules that declare a type on the way to the place, in chain order.
+			let moduleNamesOnTheWay: [String]
+		}
 
 		var sourceDiagnostics: [SourceDiagnostic] {
 			let typeName = "`\(hole.instantiatedType.asSource)`"
@@ -2268,7 +2312,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			let listUnlistedModules = unlistedModuleNames.isEmpty ? "" : " A module that declares a root lists every module beneath it, and \(callerModule) does not list \(unlistedModules): \(listRemedy) Listing \(unlistedModuleNames.count > 1 ? "them" : "it") lets SafeDI follow the chain, but \(typeName) still needs a declaration that fulfills it."
 			let takenBuilder = hole.enumPlace.map { "`\(builderLabel)`, whose member `\($0.caseName)` builds `\(hole.property.label)`" } ?? "`\(builderLabel)`, which builds `\(hole.property.label)`"
 			let fill = "\(seamName) generates its dependency tree \(seamModule), so the initializer SafeDI generated for it takes \(takenBuilder), and the root `\(rootType.asSource)` must fill it.\(listUnlistedModules)"
-			let message = if let unreachedFulfillingType {
+			let message = if let fulfillerOfLibrary {
+				"`\(fulfillerOfLibrary.type.asSource)` fulfills \(reference), but the initializer SafeDI generated for `\(fulfillerOfLibrary.library.asSource)` does not build it, because module `\(fulfillerOfLibrary.moduleName)` does not list every module on that chain. List \(fulfillerOfLibrary.moduleNamesOnTheWay.map { "`\($0)`" }.joinedAsList(conjunction: "and")) both in module `\(fulfillerOfLibrary.moduleName)` and in \(callerModule): \(fulfillerOfLibrary.moduleNamesOnTheWay.count > 1 ? "for each, " : "")\(DependencyTreeGenerator.DependencyTreeGeneratorError.listModuleRemedy)"
+			} else if let unreachedFulfillingType {
 				"`\(unreachedFulfillingType.asSource)` fulfills \(reference), but SafeDI cannot follow that chain, because \(callerModule) does not list \(unlistedModules). A module that declares a root lists every module beneath it: \(listRemedy)"
 			} else if fulfilledByMockOnlyDeclaration {
 				"No production @\(InstantiableVisitor.macroName) declaration that \(callerModule) can see fulfills \(reference). \(fill) A `mockOnly: true` declaration fulfills it, but is used only to generate mocks. Add a production @\(InstantiableVisitor.macroName) declaration that fulfills \(typeName)."
@@ -4139,6 +4185,13 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					? moveRemedy(of: reader, to: seamModule)
 					: SeamAccessExplanation.moveRemedy(movingTypesThatFulfill: Set(namedPlaces.map(\.instantiatedType)), toSeamModuleName: seamModule.moduleName)
 			}
+			/// The remedy that declares `property`, a plain lazy wrapper, on `declaringTypes` in a form that a `@Sendable` function
+			/// can capture.
+			func lazyFormRemedy(for property: Property, declaredOn declaringTypes: String, isDeclaredOnce: Bool) -> String {
+				let instantiatedType = property.typeDescription.asInstantiatedType
+				let sendableForm = TypeDescription.simple(name: Dependency.sendableLazilyInstantiatedType, generics: [instantiatedType])
+				return "declare `\(property.label)` on \(declaringTypes) as `\(instantiatedType.asSource)`, or, to keep it lazy where \(isDeclaredOnce ? "\(declaringTypes) instantiates" : "they instantiate") it, as `\(sendableForm.asSource)`, which needs \(Dependency.sendableLazilyInstantiatedVersions)"
+			}
 			/// What a type of the reader's module has to build beside a declaration of `declaringType` that is built after
 			/// `builtAfter`: every property of that type that leads to a place the finding names, the first 20 by name and the
 			/// rest by their count.
@@ -4321,8 +4374,17 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				/// The remedy that forwards `property` into `function`, the `@Sendable` function that builds `functionProperty`,
 				/// `again` where an enclosing type forwards it already. Only an instantiator is passed forwarded values, so a lazy
 				/// wrapper becomes an instantiator of the type as well; a function no forwarded value reaches leaves only moving
-				/// the type that fulfills the place.
-				func forwardingRemedy(of property: Property, into functionProperty: Property, function: SeamSignature.Hole.UncarriedDeclaration.SendableFunction, again: Bool) -> String {
+				/// the type that fulfills the place. The macro warns of a forwarded wrapper, so a lazy one is forwarded as the value it
+				/// builds, which a reader of the wrapper itself can't receive, and an instantiator isn't.
+				func forwardingRemedy(of declaredProperty: Property, into functionProperty: Property, function: SeamSignature.Hole.UncarriedDeclaration.SendableFunction, again: Bool) -> String {
+					let property: Property
+					if declaredProperty.propertyType.isConstant {
+						property = declaredProperty
+					} else if declaredProperty.propertyType.isLazilyInstantiated, reader.property.propertyType.isConstant {
+						property = Property(label: declaredProperty.label, typeDescription: declaredProperty.typeDescription.asInstantiatedType)
+					} else {
+						return capitalizedMoveRemedy
+					}
 					func forward(on builtType: TypeDescription) -> String {
 						"Declare `@\(Dependency.Source.forwardedRawValue) let \(property.asSource)` on `\(builtType.asSource)`\(again ? " too" : "")"
 					}
@@ -4508,7 +4570,14 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					let moves = clauses.map { "`\($0.declaration.property.label)` before `\($0.declaration.callProperty.label)` in `\($0.declaration.declaringType.asSource)`" }
 					remedies.insert("declare \(listed(moves)), so \(callsAreSeveral ? "those calls hand" : "that call hands") it to the builder", at: 0)
 				}
-				let joinedRemedies = if isBuiltInSendableFunction, !canBeDeclaredBeforeCalls {
+				// A `@Sendable` function captures the value itself, or its `Sendable` lazy wrapper, so a declaration in the plain one
+				// stays where it is and changes its form. The `Sendable` wrapper is named only for an instantiated value, since
+				// the macro warns of a forwarded wrapper.
+				let declaredProperties = Set(clauses.map(\.declaration.property))
+				let lazyProperty = declaredProperties.count == 1 ? declaredProperties.first.flatMap { $0.propertyType.isLazilyInstantiated && !$0.propertyType.isSendable ? $0 : nil } : nil
+				let joinedRemedies = if isBuiltInSendableFunction, !canBeDeclaredBeforeCalls, let lazyProperty {
+					"SafeDI hands \(namedBuilders) only what a `@Sendable` function binds, and none can bind a `\(Dependency.lazilyInstantiatedType)`: \(lazyFormRemedy(for: lazyProperty, declaredOn: listed(clauses.map { "`\($0.declaration.declaringType.asSource)`" }), isDeclaredOnce: Set(clauses.map(\.declaration.declaringType)).count == 1))."
+				} else if isBuiltInSendableFunction, !canBeDeclaredBeforeCalls {
 					"SafeDI hands \(namedBuilders) only what a `@Sendable` function binds, so no value \(seamBuiltAgain) receives reaches \(builderPronoun): \(moveRemedy)."
 				} else {
 					SeamAccessExplanation.joined(remedies)

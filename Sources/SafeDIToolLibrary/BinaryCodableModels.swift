@@ -504,8 +504,8 @@ extension Instantiable: BinarySchemaMember {
 				BinaryLayoutField("dependencyLabelsInUnselectedClauses", \.dependencyLabelsInUnselectedClauses),
 				BinaryLayoutField("dependencyLabelsInsideConditionalBlocks", \.dependencyLabelsInsideConditionalBlocks),
 			],
-			// `rarelySetFields` holds fields written under their own names above, and `declaredName`, what one run makes
-			// of the declaration, which no file records.
+			// `rarelySetFields` holds fields written under their own names above, and `declaredName`,
+			// `fulfillersToldApart` and `isFulfillerToldApart`, what one run makes of the declaration, which no file records.
 			unwrittenProperties: ["instantiableTypes", "rarelySetFields"],
 		)
 	}
