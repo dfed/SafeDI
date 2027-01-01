@@ -92,7 +92,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	// MARK: Public
 
 	/// The types that can be fulfilled with this Instantiable.
-	public private(set) var instantiableTypes: [TypeDescription] {
+	public internal(set) var instantiableTypes: [TypeDescription] {
 		get { storage.fields.instantiableTypes }
 		set { updateFields { $0.instantiableTypes = newValue } }
 	}
@@ -361,26 +361,34 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// replaces wherever it sits inside them.
 	public var typesMembersSpell: [TypeDescription] {
 		var types = [TypeDescription]()
+		_ = membersSpellType { type in
+			types.append(type)
+			return false
+		}
+		return types
+	}
+
+	/// Whether a member of the declaration spells a type that `predicate` holds for: each of `typesMembersSpell` in turn, up to
+	/// the first.
+	func membersSpellType(where predicate: (TypeDescription) -> Bool) -> Bool {
 		for dependency in dependencies {
-			types.append(dependency.property.typeDescription)
+			guard !predicate(dependency.property.typeDescription) else { return true }
 			switch dependency.source {
 			case let .instantiated(fulfillingTypeDescription, _):
-				if let fulfillingTypeDescription {
-					types.append(fulfillingTypeDescription)
-				}
+				guard fulfillingTypeDescription.map(predicate) != true else { return true }
 			case let .aliased(fulfillingProperty, _, _):
-				types.append(fulfillingProperty.typeDescription)
+				guard !predicate(fulfillingProperty.typeDescription) else { return true }
 			case .forwarded, .received:
 				break
 			}
 		}
-		for memberInitializer in [initializer, mockInitializer].compactMap(\.self) + otherInitializers {
-			types.append(contentsOf: memberInitializer.arguments.map(\.typeDescription))
+		func initializerSpells(_ memberInitializer: Initializer) -> Bool {
+			memberInitializer.arguments.contains { predicate($0.typeDescription) }
 		}
-		if let mockReturnType {
-			types.append(mockReturnType)
-		}
-		return types
+		return initializer.map(initializerSpells) == true
+			|| mockInitializer.map(initializerSpells) == true
+			|| otherInitializers.contains(where: initializerSpells)
+			|| mockReturnType.map(predicate) == true
 	}
 
 	/// Returns a copy of this Instantiable that fulfills `instantiableTypes` in place of the types it fulfills, its first
@@ -392,17 +400,28 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		replacingMentions mentions: [TypeDescription: TypeDescription],
 		fulfillingInstantiationsOf instantiations: [TypeDescription: TypeDescription],
 	) -> Instantiable {
-		func replacedType(_ typeDescription: TypeDescription) -> TypeDescription {
-			typeDescription.replacingTypes(mentions) ?? typeDescription
-		}
-		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
-			argument.typeDescription.replacingTypes(mentions).map(argument.withUpdatedTypeDescription) ?? argument
-		}
-		var instantiable = self
+		var instantiable = respellingMembers({ $0.replacingTypes(mentions) }, fulfillingInstantiationsOf: instantiations)
 		if instantiableTypes[0] != concreteInstantiable {
 			instantiable.declaredName = concreteInstantiable
 		}
 		instantiable.instantiableTypes = instantiableTypes
+		return instantiable
+	}
+
+	/// Returns a copy of this Instantiable with each type a member of the declaration spells (`typesMembersSpell`) replaced
+	/// by what `replacement` returns for it, or kept where that is `nil`, and each dependency that instantiates a type
+	/// `instantiations` holds fulfilled by the type it holds there.
+	func respellingMembers(
+		_ replacement: (TypeDescription) -> TypeDescription?,
+		fulfillingInstantiationsOf instantiations: [TypeDescription: TypeDescription] = [:],
+	) -> Instantiable {
+		func replacedType(_ typeDescription: TypeDescription) -> TypeDescription {
+			replacement(typeDescription) ?? typeDescription
+		}
+		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
+			replacement(argument.typeDescription).map(argument.withUpdatedTypeDescription) ?? argument
+		}
+		var instantiable = self
 		instantiable.dependencies = dependencies.map { dependency in
 			let source: Dependency.Source = switch dependency.source {
 			case let .instantiated(fulfillingTypeDescription, erasedToConcreteExistential):

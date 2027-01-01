@@ -136,7 +136,7 @@ extension DependencyTreeGenerator {
 	/// `Void` is not, since only hand-written code could build one: it stays `noInstantiableFound`.
 	static func canBeHole(_ dependency: Dependency) -> Bool {
 		switch dependency.asInstantiatedType {
-		case .simple, .nested, .any, .composition:
+		case .simple, .nested, .any, .composition, .hidden:
 			true
 		case .void, .optional, .implicitlyUnwrappedOptional, .some, .metatype, .attributed, .array, .dictionary, .tuple, .closure, .unknown, .variadic:
 			false

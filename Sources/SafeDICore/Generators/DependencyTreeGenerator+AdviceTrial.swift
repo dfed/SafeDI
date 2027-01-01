@@ -210,6 +210,7 @@ extension DependencyTreeGenerator {
 				viewDeclaringModules: viewDeclaringModules,
 				adviceTrial: adviceTrial,
 				storedSeamSignaturesByModuleName: signaturesByModuleName,
+				spellsNamesAsDeclared: hiddenNames == nil,
 			)
 		}
 	}

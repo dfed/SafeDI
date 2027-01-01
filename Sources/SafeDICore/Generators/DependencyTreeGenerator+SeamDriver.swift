@@ -150,8 +150,8 @@ extension DependencyTreeGenerator {
 			zip(
 				modulesWithStoredSignatures.map(\.moduleName),
 				// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks decode at once; the result is keyed by module, in no completion order.
-				BoundedConcurrency.map(modulesWithStoredSignatures.map(\.storedSignatures), width: ProcessInfo.processInfo.activeProcessorCount) { storedSignatures, _ in
-					try storedSignatures.read()
+				BoundedConcurrency.map(modulesWithStoredSignatures, width: ProcessInfo.processInfo.activeProcessorCount) { [hiddenNames] module, _ in
+					try module.storedSignatures.read(hiddenNames?.marker(ofNamesWrittenInModuleNamed: module.moduleName))
 				},
 			),
 			uniquingKeysWith: { first, _ in first },
@@ -178,7 +178,7 @@ extension DependencyTreeGenerator {
 			if module.seams.allSatisfy({ $0.seam.storedSignatures != nil }), let storedSignatures = moduleSeam.storedSignatures {
 				var storedSignatureBySeam = [TypeDescription: StoredSeamSignature]()
 				// Of two signatures of one seam, the first is kept.
-				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read() where storedSignatureBySeam[stored.seamType] == nil {
+				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read(hiddenNames?.marker(ofNamesWrittenInModuleNamed: module.moduleName)) where storedSignatureBySeam[stored.seamType] == nil {
 					storedSignatureBySeam[stored.seamType] = stored
 				}
 				storedSeamRoots = module.seams.compactMap { seam in
@@ -197,10 +197,19 @@ extension DependencyTreeGenerator {
 			}
 			// Resolved once per module, on its first visit.
 			let visible: SeamResolution.VisibleDeclarations
+			var rootsFoundNow = Set<TypeDescription>()
 			if let resolved = visibleDeclarationsByModuleName[module.moduleName] {
 				visible = resolved
 			} else {
-				visible = try moduleSeam.visibleDeclarations()
+				let declarations = try moduleSeam.visibleDeclarations()
+				var hiddenNames = hiddenNames
+				var instantiables = declarations.instantiables
+				Self.readEach(of: &instantiables, marking: &hiddenNames) { _, instantiable in
+					if instantiable.isRoot {
+						rootsFoundNow.insert(instantiable.concreteInstantiable)
+					}
+				}
+				visible = SeamResolution.VisibleDeclarations(instantiables: instantiables, plainTypeDeclarations: declarations.plainTypeDeclarations)
 				visibleDeclarationsByModuleName[module.moduleName] = visible
 			}
 			// A module's reached modules are pushed above it on its first visit only; on its second it is computed
@@ -209,7 +218,7 @@ extension DependencyTreeGenerator {
 			if let typesListed = typesReachedByModuleName[module.moduleName] {
 				typesReached = typesListed
 			} else {
-				typesReached = Self.typesReachable(fromRoots: Self.roots(among: visible.instantiables).union(module.seams.map(\.type)), in: visible.instantiables)
+				typesReached = Self.typesReachable(fromRoots: rootsFoundNow.union(module.seams.map(\.type)), in: visible.instantiables)
 				GenerationWork.record(typesReached.count, by: .listingTypesBeneathLibraryTypes)
 				typesReachedByModuleName[module.moduleName] = typesReached
 				let dependencies = foreignModules(amongTypesReached: typesReached, in: visible.instantiables, seenBy: module.moduleName)

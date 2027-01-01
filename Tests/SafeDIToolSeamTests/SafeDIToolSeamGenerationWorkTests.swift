@@ -66,6 +66,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolLibraryValueLeftOutOfLevelTests` counts it.
 		// Collecting what a library’s types declare runs only where a closing call makes a plain function `@Sendable`:
 		// `SafeDIToolLibraryValuesTakenTests` counts it.
+		// Marking names that a module hides runs only where the module declares a type of the name another module’s type has:
+		// `SafeDIToolLibraryTypeNamedLikeAppTypeTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
@@ -157,6 +159,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.makingDeclarationsHiddenFromFills,
 			.makingRecordFactsMissingFromModule,
 			.makingRecordFactsStoreOfARun,
+			.markingHiddenNames,
 			.mergingFillFindings,
 			.numberingFormsOfPublicMocks,
 			.orderingCycleParameters,

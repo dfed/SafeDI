@@ -64,6 +64,10 @@ public actor DependencyTreeGenerator {
 	///     (`namingPlacesLeftNilByAdvice(of:)`), and `nil` for any other, which generates code.
 	///   - storedSeamSignaturesByModuleName: The signatures of modules whose library types this one’s trees can call, which
 	///     are read rather than computed. Only that trial has any beside what `seams` holds.
+	///   - namesHiddenByCaller: The names hidden by the module whose code calls what this generator computes of another
+	///     module, which it marks rather than those its own module hides.
+	///   - spellsNamesAsDeclared: Whether every type is spelled as its declaration spells it, also where the module’s own
+	///     type of the name hides it. A run that throws does so, since the advice of an error is to be written as declared.
 	public init(
 		importStatements: [ImportStatement],
 		mockImportStatements: [ImportStatement],
@@ -82,6 +86,8 @@ public actor DependencyTreeGenerator {
 		ownsRoots: Bool = true,
 		adviceTrial: AdviceTrial? = nil,
 		storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]] = [:],
+		namesHiddenByCaller: NamesHiddenByModule? = nil,
+		spellsNamesAsDeclared: Bool = false,
 	) {
 		self.ownsRoots = ownsRoots
 		self.adviceTrial = adviceTrial
@@ -105,10 +111,6 @@ public actor DependencyTreeGenerator {
 		self.importAccessSpellingOwnLevels = importAccessSpellingOwnLevels
 		importAccess = importAccessSpellingOwnLevels([:])
 		self.readOwnFiles = readOwnFiles
-		self.typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap
-		// What the declarations spell is interned first, in the order of their keys, which no arrival order decides. The
-		// order assigns the IDs, which only an `==` reads, never output: the tests intern in other orders to show it.
-		internerSpace = ConstructionInternerSpace(declarationsOf: Self.declarationsInInterningOrder(of: typeDescriptionToFulfillingInstantiableMap))
 		self.compilesGeneratedMocks = compilesGeneratedMocks
 		self.emittingModule = emittingModule
 		self.seams = seams
@@ -130,12 +132,28 @@ public actor DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
+		let declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
 			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
 			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
+			emittingModuleName: emittingModule?.identity.moduleName,
 			dependencyModuleNames: dependencyModuleNames,
 			importStatementsOfModule: emittingModule?.importStatementsOfModule,
 		)
+		self.declaredTypeNames = declaredTypeNames
+		var hiddenNames: NamesHiddenByModule? = if spellsNamesAsDeclared {
+			nil
+		} else {
+			namesHiddenByCaller ?? emittingModule?.identity.moduleName.flatMap { moduleName in
+				NamesHiddenByModule(moduleName: moduleName, declaredTypeNames: declaredTypeNames)
+			}
+		}
+		var typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap
+		let declarationsInInterningOrder = Self.declarationsInInterningOrder(of: &typeDescriptionToFulfillingInstantiableMap, marking: &hiddenNames)
+		self.hiddenNames = hiddenNames
+		self.typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap
+		// What the declarations spell is interned first, in the order of their keys, which no arrival order decides. The
+		// order assigns the IDs, which only an `==` reads, never output: the tests intern in other orders to show it.
+		internerSpace = ConstructionInternerSpace(declarationsOf: declarationsInInterningOrder)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
 			plainTypeDeclarations: plainTypeDeclarations,
@@ -634,14 +652,46 @@ public actor DependencyTreeGenerator {
 	/// construction memo compares means one value however many maps and tables the generator makes. Only the generator's
 	/// serial code reaches it.
 	let internerSpace: ConstructionInternerSpace
+	/// The names of the module’s own types, which mean other types where another module writes them, or `nil` where the run
+	/// doesn’t know the module’s name, or spells every type as declared.
+	let hiddenNames: NamesHiddenByModule?
+	/// Whether a type that another module declares may be spelled here other than as declared, because the module declares a
+	/// type of its name.
+	nonisolated public var respellsHiddenNames: Bool {
+		hiddenNames?.hidesTypeOfAnotherModule ?? false
+	}
+
 	/// The declarations of `instantiables` in the order a generator interns them: the order of their keys, which no arrival
 	/// order decides, or the order the tests set (`ConstructionInternerObservation.declarationOrder`).
 	static func declarationsInInterningOrder(of instantiables: [TypeDescription: Instantiable]) -> [Instantiable] {
-		let declarations = instantiables.map { (order: TypeDescription.ScopeOrderKey($0.key), declaration: $0.value) }
+		var instantiables = instantiables
+		var hiddenNames: NamesHiddenByModule?
+		return declarationsInInterningOrder(of: &instantiables, marking: &hiddenNames)
+	}
+
+	/// What `declarationsInInterningOrder(of:)` returns, with the names that the module hides marked in the declarations and in
+	/// `instantiables` in the same reading.
+	private static func declarationsInInterningOrder(of instantiables: inout [TypeDescription: Instantiable], marking hiddenNames: inout NamesHiddenByModule?) -> [Instantiable] {
+		var orderedDeclarations = [(order: TypeDescription.ScopeOrderKey, declaration: Instantiable)]()
+		orderedDeclarations.reserveCapacity(instantiables.count)
+		readEach(of: &instantiables, marking: &hiddenNames) { orderedDeclarations.append((order: TypeDescription.ScopeOrderKey($0), declaration: $1)) }
+		let declarations = orderedDeclarations
 			.sorted { $0.order.precedes($1.order) }
 			.map(\.declaration)
 		guard let declarationOrder = ConstructionInternerObservation.declarationOrder else { return declarations }
 		return declarationOrder(declarations.count).map { declarations[$0] }
+	}
+
+	/// Hands `read` each declaration of `instantiables` once, with the names that the module hides marked in it and in
+	/// `instantiables`, so that marking them takes no reading of its own.
+	static func readEach(of instantiables: inout [TypeDescription: Instantiable], marking hiddenNames: inout NamesHiddenByModule?, _ read: (TypeDescription, Instantiable) -> Void) {
+		for (type, instantiable) in instantiables {
+			let markedInstantiable = hiddenNames?.marked(instantiable)
+			if let markedInstantiable {
+				instantiables[type] = markedInstantiable
+			}
+			read(type, markedInstantiable ?? instantiable)
+		}
 	}
 
 	/// See `init`.
@@ -1411,6 +1461,7 @@ extension TypeDescription {
 		     .closure,
 		     .composition,
 		     .dictionary,
+		     .hidden,
 		     .metatype,
 		     .simple,
 		     .tuple,

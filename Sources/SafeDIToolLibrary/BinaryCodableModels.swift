@@ -1228,9 +1228,9 @@ extension TypeDescription: BinarySchemaMember {
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		if reader.sharesSignatureValues {
-			self = try reader.readSharedByBytes { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) }
+			self = try reader.readSharedByBytes { reader throws(BinaryDecodingError) in try reader.readTypeDescription { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) } }
 		} else {
-			try self.init(readingUnsharedFrom: &reader)
+			self = try reader.readTypeDescription { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) }
 		}
 	}
 
@@ -1348,6 +1348,9 @@ extension TypeDescription: BinarySchemaMember {
 		case let .variadic(type):
 			writer.writeTag(Tag.variadic)
 			writer.write(type)
+		case let .hidden(type, _):
+			// What hides the name is the module of this run’s, so another module reads the name alone.
+			type.writeCase(to: &writer)
 		}
 	}
 
