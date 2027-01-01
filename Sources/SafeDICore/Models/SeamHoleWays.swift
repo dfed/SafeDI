@@ -513,6 +513,16 @@ extension SeamSignature.Hole {
 		waysFromOtherRoot.reduce(labelsCarriedOnEveryWay) { $0.intersection($1.labelsHandedOnEveryWay) }
 	}
 
+	/// Those of the values the library makes itself that every way to the place hands it, and that no way to another place of its
+	/// case is without: a fill reads none of them of its caller. Unlike `labelsMadeOnEveryWay`, it holds a value that a loop of
+	/// the library makes again too, or one that hides another of its label further out: whether such a value is the right one is
+	/// for the judge of the fill to say.
+	var labelsOfOwnValuesOnEveryWay: Set<String> {
+		labelsHandedOnEveryWay
+			.intersection(labelsTold.onEveryWay)
+			.subtracting(fieldsOfEveryWay.lazy.filter(\.isSeamParameter).map(\.property.label))
+	}
+
 	/// The labels the place carries a field of on every way to it. Asked of a place as its signature lists it, never of one joined
 	/// for a call (`waysFromOtherRoot`): only what a library type publishes asks, and its calls hold every place.
 	var labelsCarriedOnEveryWay: Set<String> {
