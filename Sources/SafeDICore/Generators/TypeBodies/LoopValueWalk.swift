@@ -44,6 +44,8 @@ struct LoopValueWalk {
 		/// The type that gets the value, and the label of its property.
 		let type: String
 		let label: String
+		/// Whether the type is another one than the type of its name that the app can build, which a module above its own declares.
+		let isOfOtherTypeOfItsName: Bool
 		/// The type of the value, or the one that the property names to fulfill it.
 		let valueType: String
 		/// The nearest type above that makes the value, where one does.
@@ -407,11 +409,22 @@ struct LoopValueWalk {
 		let renamed: [Int]
 	}
 
+	/// Where a library type that a body calls is declared. Two modules that see nothing of one another can each have a library type of one
+	/// name, so only the caller's module says which one a name means.
+	enum CalledLibrary {
+		/// In the module of this record, which may be the caller's own.
+		case record(Int)
+		/// In a module whose steps say that its library types lead to no place (`StoredBodySteps.none`): such a type hands on what its caller
+		/// hands it.
+		case moduleWithoutPlaces
+	}
+
 	/// The app's own bodies first, then those of each library module.
 	private let records: [BodySteps]
-	/// The library types of the modules whose steps say that they lead to no place (`StoredBodySteps.none`): such a type hands on what its
-	/// caller hands it.
-	private let librariesWithoutPlaces: Set<String>
+	/// By record, where each library type that its bodies call is declared, by the type's name there.
+	private let libraryByCalledType: [[String: CalledLibrary]]
+	/// By record, the body of each library type that its module declares, by the type's name.
+	private let rootByType: [[String: Int]]
 	/// The types that the app can build, so that a property of one never stays `nil`.
 	private lazy var typesBuilt = typesBuiltByApp()
 	private let typesBuiltByApp: () -> Set<String>
@@ -425,7 +438,6 @@ struct LoopValueWalk {
 	private let keyByTypeToldApart: [String: Int]
 	/// The number of each name of a module, by record: the same name has one number in all, and another one where it means another type.
 	private let numberByName: [[Int]]
-	private let rootByType: [Int: BodyIndex]
 	private let levelsHeldByCase: [Int: [[Int]]]
 	/// The properties that a rename joins are one family: a value of one of them can stand where another is asked for.
 	private let familyByKey: [Int]
@@ -501,11 +513,14 @@ struct LoopValueWalk {
 	/// Of the places that stay empty though several declarations fulfill their type, the first type by name.
 	private var placeOfSeveralDeclarations: String?
 
-	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, valuesOfCallers: [Int: [Property]], typesBuilt: @escaping () -> Set<String>, typesOfSeveralDeclarations: Set<String>) {
+	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], libraryByCalledType: [[String: CalledLibrary]], notesOrder: Bool, valuesOfCallers: [Int: [Property]], typesBuilt: @escaping () -> Set<String>, typesOfSeveralDeclarations: Set<String>) {
 		self.records = records
 		self.namesOfOtherTypes = namesOfOtherTypes
 		self.typesToldApart = typesToldApart
-		self.librariesWithoutPlaces = librariesWithoutPlaces
+		self.libraryByCalledType = libraryByCalledType
+		rootByType = records.map { record in
+			Dictionary(record.roots.lazy.map { (record.names[$0.key], $0.value) }) { first, _ in first }
+		}
 		self.notesOrder = notesOrder
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
@@ -521,18 +536,12 @@ struct LoopValueWalk {
 			}
 		}
 		self.numberByName = numberByName
-		var rootByType = [Int: BodyIndex]()
 		var levelsHeldByCase = [Int: [[Int]]]()
 		for (index, record) in records.enumerated() {
 			for (key, cases) in record.levelsHeldByCase where levelsHeldByCase[numberByName[index][key]] == nil {
 				levelsHeldByCase[numberByName[index][key]] = cases.map { $0.map { numberByName[index][$0] } }
 			}
-			// The app's own roots are never called.
-			for (type, body) in record.roots {
-				rootByType[numberByName[index][type]] = BodyIndex(record: index, body: body)
-			}
 		}
-		self.rootByType = rootByType
 		self.levelsHeldByCase = levelsHeldByCase
 		var numberByKey = [BodySteps.Dependency.Key: Int]()
 		var firstKeyByKey = [Int]()
@@ -710,6 +719,7 @@ struct LoopValueWalk {
 			kind: kind,
 			type: name(body(of: context).type, in: context.index),
 			label: name(dependency.key.label, in: context.index),
+			isOfOtherTypeOfItsName: namesOfOtherTypes[context.index.record].contains(name(body(of: context).type, in: context.index)),
 			valueType: name(fulfillingType ?? dependency.key.type, in: context.index),
 			declaringType: nearest.map { name(body(at: $0.declaringBody).type, in: $0.declaringBody) },
 		)
@@ -736,7 +746,12 @@ struct LoopValueWalk {
 		for case let (reader, sibling)? in body.uses.map(\.levelOfSibling) where try !order(ofItemsIn: context.index)[reader].boundFirst.contains(sibling) {
 			readsLevelOfLaterSibling = true
 		}
-		if body.kind == .libraryCall, !librariesWithoutPlaces.contains(name(body.type, in: context.index)) {
+		let leadsToPlaces = if case .moduleWithoutPlaces = libraryByCalledType[context.index.record][name(body.type, in: context.index)] {
+			false
+		} else {
+			true
+		}
+		if body.kind == .libraryCall, leadsToPlaces {
 			try await openLibraryType(calledIn: context, declaredAbove: declaredAbove)
 		} else {
 			let values = try await valuesOfDependencies(in: context)
@@ -986,7 +1001,9 @@ struct LoopValueWalk {
 
 	private func madeLibraryCall(at index: BodyIndex) -> LibraryCall? {
 		let body = body(at: index)
-		guard let root = rootByType[numberByName[index.record][body.type]] else { return nil }
+		let type = name(body.type, in: index)
+		guard case let .record(record) = libraryByCalledType[index.record][type], let calledBody = rootByType[record][type] else { return nil }
+		let root = BodyIndex(record: record, body: calledBody)
 		let called = self.body(at: root)
 		// The label of an argument that the library's generated initializer takes for a value of its own has a prefix.
 		var positionByLabel = [String: Int]()
