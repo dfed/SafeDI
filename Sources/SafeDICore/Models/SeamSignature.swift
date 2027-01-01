@@ -207,13 +207,25 @@ public struct SeamSignature: Sendable {
 		/// The parameter as the initializer only generated code calls declares it: under `generatedOnlyArgumentLabel`, a
 		/// deferred parameter as an `@autoclosure` bound to `internalName`, which a call passes `nil` for where it holds
 		/// nothing.
-		func generatedOnlySpelling(amongTypesDeclaredEscaping typesDeclaredEscaping: Set<TypeDescription>) -> String {
-			switch deferral {
-			case .none:
-				"\(generatedOnlyArgumentLabel) \(property.functionParameterSource(amongTypesDeclaredEscaping: typesDeclaredEscaping))"
-			case let .deferred(isSendable):
-				"\(internalName == generatedOnlyArgumentLabel ? internalName : "\(generatedOnlyArgumentLabel) \(internalName)"): @autoclosure @escaping\(isSendable ? " @Sendable" : "") () -> \(property.typeDescription.asSource)"
+		func generatedOnlySpelling(amongTypesDeclaredEscaping typesDeclaredEscaping: Set<TypeDescription>, isReadUnderItsLabel: Bool) -> String {
+			if let memoType {
+				let name = isReadUnderItsLabel ? property.label : internalName
+				return "\(name == generatedOnlyArgumentLabel ? name : "\(generatedOnlyArgumentLabel) \(name)"): \(memoType.asSource)"
+			} else {
+				return "\(generatedOnlyArgumentLabel) \(property.functionParameterSource(amongTypesDeclaredEscaping: typesDeclaredEscaping))"
 			}
+		}
+
+		/// The type of the lazy wrapper the initializer only generated code calls takes a deferred parameter as, or `nil` for a
+		/// parameter taken by value.
+		public var memoType: TypeDescription? {
+			guard case let .deferred(isSendable) = deferral else { return nil }
+			return .simple(name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [property.typeDescription])
+		}
+
+		/// What a call hands a deferred parameter that it has no lazy wrapper for: one that reads `value` when it is first read.
+		static func lazySource(reading value: String) -> String {
+			".init { \(value) }"
 		}
 
 		/// The argument label of the initializer only generated code calls (`ReservedName.seamGeneratedOnlyArgumentLabel(of:)`).

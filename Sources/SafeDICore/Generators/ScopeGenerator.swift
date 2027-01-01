@@ -901,20 +901,13 @@ actor ScopeGenerator: Sendable {
 		// No parameter has a default: every call writes every argument, so a hand-written call fails to compile when the
 		// tree comes to take another parameter, rather than passing `nil` for it.
 		func generatedOnlyParameterList(of parameters: [SeamSignature.Parameter], inTierAt tier: AccessLevel) -> String {
-			(parameters.map { $0.generatedOnlySpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) } + generatedOnlyBuilderParameters(inTierAt: tier)).joined(separator: ", ")
+			(parameters.map { $0.generatedOnlySpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping, isReadUnderItsLabel: tier == signature.tiers.last && labelsOfMemosRead.contains($0.property.label)) } + generatedOnlyBuilderParameters(inTierAt: tier)).joined(separator: ", ")
 		}
 		// The narrowest tier holds each deferred parameter in a `LazilyInstantiated` under its label, which the tree reads
 		// wherever it reads the label, in parameter order – except a parameter the seam's own alias of its label reads, and one
 		// that only the types beneath read whose own declarations hide it.
 		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: instantiable)
-		let memoLines = signature.parameters.compactMap { parameter -> String? in
-			guard case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil, labelsReadOfParameters.contains(parameter.property.label) else { return nil }
-			let wrapperType = TypeDescription.simple(
-				name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType,
-				generics: [parameter.property.typeDescription],
-			)
-			return "\(bodyIndent)let \(parameter.property.label) = \(wrapperType.asSource)(\(parameter.internalName))"
-		}
+		let labelsOfMemosRead = Set(signature.parameters.lazy.filter { $0.isDeferred && autoclosureCallByLabel[$0.property.label] == nil && labelsReadOfParameters.contains($0.property.label) }.map(\.property.label))
 		let tierParameters = signature.tiers.map(signature.parameters(ofTierAt:))
 		// The places the tree gives `nil` because no initializer as visible as the type can take a builder for them.
 		let placesLeftNilDocumentation = seamRoot.placesLeftNil.map { place in
@@ -928,7 +921,7 @@ actor ScopeGenerator: Sendable {
 			let body: [String]
 			if index == signature.tiers.count - 1 {
 				let argumentList = try instantiable.generateArgumentList()
-				var bodyLines = memoLines
+				var bodyLines = [String]()
 				if !narrowestTierBody.isEmpty {
 					bodyLines.append(narrowestTierBody)
 				}
@@ -941,9 +934,9 @@ actor ScopeGenerator: Sendable {
 				let tierParameterSet = Set(parameters.map(\.property))
 				let parameterArguments = tierParameters[index + 1].map { parameter in
 					let value = if !tierParameterSet.contains(parameter.property) {
-						"nil"
+						parameter.isDeferred ? SeamSignature.Parameter.lazySource(reading: "nil") : "nil"
 					} else if parameter.isDeferred {
-						"\(parameter.internalName)()"
+						parameter.internalName
 					} else {
 						parameter.property.label
 					}
@@ -1007,7 +1000,7 @@ actor ScopeGenerator: Sendable {
 					// of which calls it, built by functions the initializer declares (`LevelsWithoutScope`).
 					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums, knownTypes: LevelsWithoutScope.KnownTypes(instantiables: instantiables, moduleName: instantiable.moduleName))
 					bodyLines = levelsWithoutScope.functionDeclarations(reachedFrom: signature.builders.map(\.enumKey), indent: bodyIndent)
-					forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.property.label)" }
+					forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.isDeferred ? SeamSignature.Parameter.lazySource(reading: $0.property.label) : $0.property.label)" }
 						+ signature.builders.map { builder in
 							"\(builder.generatedOnlyArgumentLabel(inTierAt: tier)): \(levelsWithoutScope.call(ofLevel: builder.enumKey, handing: builderLabels[builder.enumKey] ?? ReservedName.nilBuilderSource))"
 						}

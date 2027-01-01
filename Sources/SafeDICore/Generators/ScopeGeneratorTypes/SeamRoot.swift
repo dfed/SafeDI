@@ -110,7 +110,7 @@ struct SeamRoot: Sendable {
 			      fulfillingProperty.label == dependency.property.label,
 			      let parameter = signature.parameters.first(where: { $0.isDeferred && $0.property.label == fulfillingProperty.label })
 			else { continue }
-			callByLabel[parameter.property.label] = "\(parameter.internalName)()"
+			callByLabel[parameter.property.label] = "\(parameter.internalName).\(Dependency.lazilyInstantiatedInstancePropertyName)"
 		}
 		return callByLabel
 	}

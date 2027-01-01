@@ -1429,9 +1429,14 @@ struct RootCode {
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
 		let parameters = (body.forwarded + rows + form.parameters(ofBody: function.body)).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		let instantiable = body.scope.instantiable
+		let lazyTypeByLabel = Dictionary((body.scope.seamCall?.parameters ?? []).compactMap { parameter in parameter.memoType.map { (parameter.property.label, $0) } }, uniquingKeysWith: { first, _ in first })
 		var arguments = body.arguments.map { argument in
-			Self.constructionArgument(argument) { read in
-				source(ofRead: body.reads[Int(read)], in: index)
+			if case let .read(label, read) = argument, let lazyType = lazyTypeByLabel[module.values[Int(body.reads[Int(read)].value)].property.label] {
+				TypeConstruction.Argument(label: label, value: lazyValue(ofRead: body.reads[Int(read)], of: lazyType, in: index))
+			} else {
+				Self.constructionArgument(argument) { read in
+					source(ofRead: body.reads[Int(read)], in: index)
+				}
 			}
 		}
 		let argumentsBesideBuilders = arguments
@@ -1459,6 +1464,23 @@ struct RootCode {
 		let (linesBefore, value) = form.returning(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), fromFunctionOfBody: function.body)
 		let guardLines = [body.scope.seamCall?.callGuard(for: instantiable.concreteInstantiable) ?? publicMockGuard].compactMap { $0?.spelled }
 		return Self.function(named: functionNames[index], prefix: localPrefix(ofFunction: index), taking: parameters, returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
+	}
+
+	/// What a call hands a library’s initializer that takes the value `read` finds as the lazy wrapper `lazyType`: the wrapper that
+	/// holds the value where it is of that type, or a new one. A loop of library types so hands one wrapper on for as long as
+	/// nobody reads it, where a new one in each round would hold that of the round before.
+	private func lazyValue(ofRead read: TypeBody.Read, of lazyType: TypeDescription, in function: Int) -> String {
+		let held = source(of: read.answer, given: read.form, in: function)
+		let isSendable = lazyType.propertyType == .sendableLazilyInstantiated
+		let value = module.values[Int(read.value)].property.typeDescription
+		if held.form.isSuperset(of: [.exists, .isLazy]), !held.form.contains(.isGeneratedWrapper), held.form.contains(.isNotSendableWrapper) != isSendable,
+		   lazyType.lazilyInstantiatedInstanceType == (held.form.contains(.mayBeNil) ? .optional(value) : value),
+		   isSendable || !module.bodies[reads.functions[function].body].constructsActor
+		{
+			return held.expression
+		} else {
+			return ".init \(Self.closureReading(source(ofRead: read, in: function).value))"
+		}
 	}
 
 	/// How a call spells `argument`, each read of its body handed what `source` finds. A closure that `mock()` takes for a
