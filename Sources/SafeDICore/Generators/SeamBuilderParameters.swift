@@ -1874,7 +1874,9 @@ extension DependencyTreeGenerator {
 			if let known = unionByLists[lists.lists] {
 				union = known
 			} else {
-				union = self.union(of: lists.lists, work: &work)
+				let numbers = lists.lists.flatMap { self.lists[$0].numbers }
+				work += numbers.count
+				union = list(of: numbers)
 				unionByLists[lists.lists] = union
 			}
 			if let declarationsInOrder = declarationsInOrderByList[union] {
