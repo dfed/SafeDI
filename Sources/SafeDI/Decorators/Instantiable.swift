@@ -115,3 +115,6 @@ public protocol Instantiable: SendableMetatype {
 	/// Defaults to `Void`.
 	associatedtype ForwardedProperties = Void
 }
+
+// Planted for a proof run of CI; never to be merged.
+private func plantedErrorForTuistProof() -> Int { "planted" }
