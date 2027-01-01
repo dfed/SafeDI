@@ -24,7 +24,9 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// How the errors about what a library’s place can be handed name where a value stands, in both orders of the properties
-/// around it: by what is above a place or between two of them, never by one way among several.
+/// around it: by what is above a place or between two of them, never by one way among several. SafeDI takes such an error back where
+/// it can tell that every value is right, so the libraries of some apps hold a ring that is opened at two of its types, whose values
+/// may depend on the order of the properties.
 struct SafeDIToolSeamPlaceErrorWordingTests: ~Copyable {
 	// MARK: Initialization
 
@@ -52,7 +54,7 @@ struct SafeDIToolSeamPlaceErrorWordingTests: ~Copyable {
 				seamFixtureType(named: "Profile", isFinalClass: true, declarations: Self.ordered(["@Instantiated let cache: Cache", "@Instantiated let userService: any UserService"], reversed: reversed)),
 				seamFixtureType(named: "Card", isFinalClass: true, declarations: ["@Instantiated let profile: Profile"]),
 				seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: Self.ordered(["@Instantiated let card: Card", "@Instantiated let profile: Profile"], reversed: reversed)),
-			]),
+			] + SafeDIToolSeamReenteredFillTests.Fixture.ringEnteredAtTwoTypes),
 			ModuleFixture(name: "Middle", packageName: "Other", swiftFileContent: [
 				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Instantiated let inner: Inner"]),
 				seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let service: Service"]),
@@ -142,6 +144,7 @@ struct SafeDIToolSeamPlaceErrorWordingTests: ~Copyable {
 			valueBesidePlace: true,
 			reader: "@Received(onlyIfAvailable: true) let x: X?",
 			reversed: reversed,
+			holdsRingEnteredAtTwoTypes: true,
 		)) { fixtures in
 			"""
 			\(fixtures["App"]!["DefaultGadget.swift"]):10:5: error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
@@ -186,11 +189,11 @@ struct SafeDIToolSeamPlaceErrorWordingTests: ~Copyable {
 	/// `DefaultSecond`, whose own place `App` fills with `DefaultGadget`, which declares `reader`; and the values named `x`
 	/// that stand between the two, beside `SubA`’s place, and on `Host`, whose tree calls `Top`. The one between reads `SubB`
 	/// only if it’s available, so SafeDI can’t make it before the call.
-	private static func modulesCallingAgain(valueBetween: Bool = false, valueBesidePlace: Bool = false, valueOnHost: Bool = false, reader: String, reversed: Bool) -> [ModuleFixture] {
+	private static func modulesCallingAgain(valueBetween: Bool = false, valueBesidePlace: Bool = false, valueOnHost: Bool = false, reader: String, reversed: Bool, holdsRingEnteredAtTwoTypes: Bool = false) -> [ModuleFixture] {
 		func besideValue(_ declaration: String, _ hasValue: Bool) -> [String] {
 			ordered((hasValue ? ["@Instantiated let x: X"] : []) + [declaration], reversed: reversed)
 		}
-		return SafeDIToolSeamReenteredFillTests.Fixture(
+		let fixture = SafeDIToolSeamReenteredFillTests.Fixture(
 			xIsFinalClass: true,
 			xDeclarations: valueBetween ? ["@Received(onlyIfAvailable: true) let subB: SubB?"] : [],
 			subADeclarations: besideValue("@Instantiated let first: any First", valueBesidePlace),
@@ -198,7 +201,8 @@ struct SafeDIToolSeamPlaceErrorWordingTests: ~Copyable {
 			defaultFirstDeclarations: besideValue("@Instantiated let subB: SubB", valueBetween),
 			hostDeclarations: besideValue("@Instantiated let top: Top", valueOnHost),
 			gadgetDeclarations: [reader],
-		).modules
+		)
+		return (holdsRingEnteredAtTwoTypes ? fixture.withRingEnteredAtTwoTypes : fixture).modules
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

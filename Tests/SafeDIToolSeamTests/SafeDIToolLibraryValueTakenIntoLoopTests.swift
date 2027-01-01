@@ -140,17 +140,28 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
-	/// `Tabs` opens one of `Chat` and `News` with a thread-safe builder and the other with a plain one. One function builds the label
-	/// for both, and in a `@Sendable` one it can take none of the badges that `Chat` made before, whichever of the two comes first.
-	@Test(arguments: [(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator"), (chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator")], [false, true])
-	mutating func generate_throwsUnfulfillable_whenPlainAndSendableBuildersOpenTheWaysToOnePlace(form: (chatBuilder: String, newsBuilder: String), isNewsFirst: Bool) async {
+	/// `Tabs` opens `Chat`, which makes a badge, with a thread-safe builder and `News` with a plain one. The label of each round gets the
+	/// badge of the `Chat` nearest to it, whichever of the two comes first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLabelTheBadgeOfTheChatBefore_whenSendableBuilderOpensChatAndPlainBuilderOpensNews(isNewsFirst: Bool) async throws {
+		let app = Self.appMakingTheBadgeOnOneWay(rowOfNews: "@Instantiated public let row: Row", chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: isNewsFirst)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+	}
+
+	/// `Tabs` opens `Chat` with a plain builder and `News` with a thread-safe one. One function builds the label for both, and in a
+	/// `@Sendable` one it can take none of the badges that `Chat` made before, whichever of the two comes first.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenPlainBuilderOpensChatAndSendableBuilderOpensNews(isNewsFirst: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Chat` declares between where `Row` instantiates `service: any Service` and where `Tabs` instantiates it again. Inline, the `LiveService` built again receives `Chat`’s `badge`, but SafeDI can hand the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) the `badge` of an earlier level of that cycle. Move `BadgeLabel` to module `Pages` or a module that `Pages` lists among its SafeDI dependencies.
 			\(fixtures["Tabs"]!["Tabs.swift"]):15:2: note: `Chat` declares `badge: Badge` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.appMakingTheBadgeOnOneWay(rowOfNews: "@Instantiated public let row: Row", chatBuilder: form.chatBuilder, newsBuilder: form.newsBuilder, isNewsFirst: isNewsFirst).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.appMakingTheBadgeOnOneWay(rowOfNews: "@Instantiated public let row: Row", chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator", isNewsFirst: isNewsFirst).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
