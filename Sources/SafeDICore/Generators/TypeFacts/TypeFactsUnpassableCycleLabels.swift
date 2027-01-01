@@ -485,6 +485,24 @@ extension TypeFactsGraph {
 		var closedOnReceivesOfPlaces = [[(closedOn: CyclePlace, hidden: Set<Property>)]]()
 		// The functions above each place's own that a call in its body closes on, which are called again wherever it is.
 		var closedOnPlacesOfPlaces = [Set<CyclePlace>]()
+		// What a library type's call hands each fill of its own, by the fill's edge, found where a walk first enters the fill: it
+		// grows with the fields of the places filled inside the loops, once each.
+		var formsHandedToFills = [Int: Set<Property>]()
+		/// The forms that a call at `edge` hands a fill, which the fill so doesn't receive of the function around the call: each
+		/// value of its own that the called library type hands the place on every way to it.
+		func formsHandedToFill(at edge: Int, before lastEdge: Int) -> Set<Property> {
+			if let known = formsHandedToFills[edge] {
+				return known
+			} else {
+				let call = Self.source(ofEdge: edge, in: graph)
+				let scope = graph.nodes[call].scope
+				let hole = scope.hole(ofFillBeforeLast: lastEdge - edge)
+				let forms = hole.map { ScopeGenerator.fieldForms(of: $0.fields, boundLabels: $0.labelsOfOwnValuesOnEveryWay).intersection(receivedForms) } ?? []
+				GenerationWork.record(1 + (hole?.fields.count ?? 0), by: .walkingCycleFunctionBodies)
+				formsHandedToFills[edge] = forms
+				return forms
+			}
+		}
 		for place in places {
 			var body = BodyReceives()
 			var closedOnPlaces = Set<CyclePlace>()
@@ -543,7 +561,8 @@ extension TypeFactsGraph {
 						closedOnReceives.append((closedOn, frame.hiddenBeneath))
 					}
 				} else {
-					enterWalk(child, hidden: frame.hiddenBeneath, from: frame.state)
+					let handed = graph.nodes[Int(child)].key.isFill ? formsHandedToFill(at: frame.children.startIndex, before: frame.children.endIndex - 1) : []
+					enterWalk(child, hidden: frame.hiddenBeneath.union(handed), from: frame.state)
 				}
 			}
 			GenerationWork.record(walk.declarations.count, by: .walkingCycleFunctionBodies)
