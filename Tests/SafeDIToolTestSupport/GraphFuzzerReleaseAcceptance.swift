@@ -523,58 +523,6 @@ struct GraphFuzzerReleaseVerdict: Equatable {
 	}
 }
 
-/// A base corpus graph in which a `Sendable` builder reads a plain `LazilyInstantiated`. Every thread shares the value, so its
-/// creation is `@Sendable`, and in a mock it captures the value's override, whose closure type isn't: SafeDI leaves that to
-/// the compiler to report. The corpus accepts the compiler's message about this one value only because
-/// the older release refuses the graph for the same value, 2.4.6 with an error of its tool: a graph the older release
-/// builds is a break, whatever the message says. Release acceptance checks that refusal (`problem(in:)`) for each graph listed.
-struct GraphFuzzerRefusedLazyCapture: Equatable, Sendable {
-	let seed: UInt64
-	/// The captured value's label.
-	let label: String
-	/// The type of the instance the value's `LazilyInstantiated` builds.
-	let instanceTypeName: String
-
-	/// The base corpus's graphs, in seed order.
-	static let baseCorpusCaptures = [
-		GraphFuzzerRefusedLazyCapture(seed: 3_548, label: "lazyT0", instanceTypeName: "S3548_T1"),
-		GraphFuzzerRefusedLazyCapture(seed: 4_312, label: "lazyT3", instanceTypeName: "S4312_T3"),
-	]
-
-	/// What the compiler reports of the mock's capture of the value's override.
-	var compilerErrorText: String {
-		"capture of '__safeDI_\(label)__overrides' with non-Sendable type '(() -> \(instanceTypeName))?' in a '@Sendable' closure"
-	}
-
-	/// What the compiler reports of the value itself, in the code of a release that captures its wrapper.
-	var olderReleaseCompilerErrorText: String {
-		"capture of '\(label)' with non-Sendable type 'LazilyInstantiated<\(instanceTypeName)>' in a '@Sendable' closure"
-	}
-
-	/// What each error of a release's tool that refuses the capture itself says of the capture.
-	var olderReleaseErrorText: String {
-		"which cannot capture `\(label): LazilyInstantiated<\(instanceTypeName)>`"
-	}
-
-	/// Why `verdict`, release acceptance's on the graph, doesn't allow the corpus to accept the compiler's message, or `nil`
-	/// where the older release refuses the graph for the captured value alone: its tool does, or the compiler.
-	func problem(in verdict: GraphFuzzerReleaseVerdict) -> String? {
-		let errors = verdict.details.split(separator: "\n")
-		let refusalText: String? = switch verdict.rejection {
-		case .toolError:
-			olderReleaseErrorText
-		case .compileFailure:
-			olderReleaseCompilerErrorText
-		case .macroError, nil:
-			nil
-		}
-		guard let refusalText, !errors.isEmpty, errors.allSatisfy({ $0.contains(refusalText) }) else {
-			return "Seed \(seed) captures `\(label)` in a `@Sendable` closure, which the base corpus accepts only while the older release refuses the graph for it, but the older release does not (class \(verdict.classDescription)). Remove it from `GraphFuzzerRefusedLazyCapture.baseCorpusCaptures`."
-		}
-		return nil
-	}
-}
-
 /// What release acceptance needs from both releases before it compares values: either the verdict, or the probes the
 /// value comparison is to describe.
 enum GraphFuzzerReleaseClassification: Equatable {
