@@ -86,7 +86,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		if !madeTwice.isDisjoint(with: received) || receivedOptionally.contains(where: { makerByValue[$0] != nil })
-			|| !typesOfOptionalPlaces.isEmpty && typesToldApartByModule().values.contains(where: { !$0.isDisjoint(with: typesOfOptionalPlaces) })
+			|| !typesOfOptionalPlaces.isEmpty && Self.typesToldApartByModule(among: typeDescriptionToFulfillingInstantiableMap).values.contains(where: { !$0.isDisjoint(with: typesOfOptionalPlaces) })
 		{
 			return true
 		}
@@ -125,7 +125,8 @@ extension DependencyTreeGenerator {
 	/// libraries that it calls.
 	///
 	/// Each error about a library type's places judges one signature or one fill at a time. This judges the code of the whole app instead: it
-	/// shows that an error is false, and it finds what no such error sees. It asks nothing of an app in which no value could go wrong.
+	/// shows that an error is false, and it finds what no such error sees. It asks nothing of an app in which no value could go wrong, which only
+	/// a list of every module beneath the app’s tells.
 	/// - Parameter refusedRoots: The roots whose fills have a finding that the walk can prove false, and the library types of the app's module that
 	///   leave no place to their callers and have one. Only an error is taken from those: a wrong value in them is reported where a root leads to it.
 	/// - Parameter hasOtherErrors: Whether another root has a finding that it can't.
@@ -133,39 +134,62 @@ extension DependencyTreeGenerator {
 	///   computing both.
 	func followValues(ofRoots rootCount: Int, refusedRoots: Set<Int>, hasOtherErrors: Bool, in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> FollowedValues {
 		var followed = FollowedValues()
-		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && isAnyValueMadeOnTwoWays() else { return followed }
+		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && (seams.modulesNotListed != nil || isAnyValueMadeOnTwoWays()) else { return followed }
 		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
-		let typesToldApart = typesToldApartByModule()
-		let walk = LoopValueWalk(
-			records: libraries.records,
-			namesOfOtherTypes: namesOfOtherTypes(in: libraries.records, ofModules: libraries.moduleNames),
-			typesToldApart: libraries.moduleNames.enumerated().map { index, moduleName in index == 0 ? [] : Set((typesToldApart[moduleName] ?? []).map(\.asSource)) },
-			librariesWithoutPlaces: libraries.typesWithoutPlaces,
-			notesOrder: !refusedRoots.isEmpty,
-			valuesOfCallers: Dictionary(refusedRoots.lazy.filter { $0 >= rootCount }.map { (bodies.roots[$0], bodies.bodies[bodies.roots[$0]].forwarded) }) { first, _ in first },
-			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
-		)
-		nonisolated(nonsending) func outcome(ofRoots roots: [Int]) async -> LoopValueWalk.Outcome {
-			var stepCount = 0
-			let outcome = await walk.follow(roots: roots.map { bodies.roots[$0] }, stepCount: &stepCount)
-			GenerationWork.record(stepCount, by: .followingValuesThroughLoops)
-			return outcome
+		// Nothing a library does leads back to what the app fills.
+		guard !refusedRoots.isEmpty || libraries.records.count > 1 || seams.modulesNotListed == nil else { return followed }
+		nonisolated(nonsending) func follow(among declarationsOfApp: SeamResolution.VisibleDeclarations) async -> (followed: FollowedValues, leavesPlaceEmpty: Bool) {
+			var followed = FollowedValues()
+			var leavesPlaceEmpty = false
+			let typesToldApart = Self.typesToldApartByModule(among: declarationsOfApp.instantiables)
+			let walk = LoopValueWalk(
+				records: libraries.records,
+				namesOfOtherTypes: namesOfOtherTypes(in: libraries.records, ofModules: libraries.moduleNames, among: declarationsOfApp),
+				typesToldApart: libraries.moduleNames.enumerated().map { index, moduleName in index == 0 ? [] : Set((typesToldApart[moduleName] ?? []).map(\.asSource)) },
+				librariesWithoutPlaces: libraries.typesWithoutPlaces,
+				notesOrder: !refusedRoots.isEmpty,
+				valuesOfCallers: Dictionary(refusedRoots.lazy.filter { $0 >= rootCount }.map { (bodies.roots[$0], bodies.bodies[bodies.roots[$0]].forwarded) }) { first, _ in first },
+				typesBuilt: { Set(declarationsOfApp.instantiables.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
+			)
+			nonisolated(nonsending) func outcome(ofRoots roots: [Int]) async -> LoopValueWalk.Outcome {
+				var stepCount = 0
+				let outcome = await walk.follow(roots: roots.map { bodies.roots[$0] }, stepCount: &stepCount)
+				GenerationWork.record(stepCount, by: .followingValuesThroughLoops)
+				leavesPlaceEmpty = leavesPlaceEmpty || outcome.leavesPlaceEmpty
+				return outcome
+			}
+			let outcomeOfEveryRoot = hasOtherErrors || rootCount == 0 ? nil : await outcome(ofRoots: Array(0..<rootCount))
+			let areRefusedRootsOfApp = refusedRoots.allSatisfy { $0 < rootCount }
+			var provesRefusedRootsRight = areRefusedRootsOfApp && outcomeOfEveryRoot?.provesEveryValueRight == true
+			if !provesRefusedRootsRight, !refusedRoots.isEmpty, outcomeOfEveryRoot == nil || !areRefusedRootsOfApp || refusedRoots.count < rootCount {
+				// What isn't right may be beneath another root alone.
+				provesRefusedRootsRight = await outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight
+			}
+			if provesRefusedRootsRight {
+				followed.rootsProvenRight = refusedRoots
+			}
+			if let outcomeOfEveryRoot, provesRefusedRootsRight || refusedRoots.isEmpty {
+				followed.wrongValues = outcomeOfEveryRoot.wrongValues
+				followed.rootsNotFollowed = outcomeOfEveryRoot.rootsNotFollowed
+			}
+			return (followed, leavesPlaceEmpty)
 		}
-		let outcomeOfEveryRoot = hasOtherErrors || rootCount == 0 ? nil : await outcome(ofRoots: Array(0..<rootCount))
-		let areRefusedRootsOfApp = refusedRoots.allSatisfy { $0 < rootCount }
-		var provesRefusedRootsRight = areRefusedRootsOfApp && outcomeOfEveryRoot?.provesEveryValueRight == true
-		if !provesRefusedRootsRight, !refusedRoots.isEmpty, outcomeOfEveryRoot == nil || !areRefusedRootsOfApp || refusedRoots.count < rootCount {
-			// What isn't right may be beneath another root alone.
-			provesRefusedRootsRight = await outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight
-		}
-		if provesRefusedRootsRight {
-			followed.rootsProvenRight = refusedRoots
-		}
-		if let outcomeOfEveryRoot, provesRefusedRootsRight || refusedRoots.isEmpty {
-			followed.wrongValues = outcomeOfEveryRoot.wrongValues
-			followed.rootsNotFollowed = outcomeOfEveryRoot.rootsNotFollowed
+		let outcome = await follow(among: SeamResolution.VisibleDeclarations(instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations))
+		followed = outcome.followed
+		// The code says what every type gets, whatever the run's list names. Only whether a type of the app fills an empty place, and what an error
+		// says of a type, asks for the declarations of the modules that the list leaves out.
+		if let modulesNotListed = seams.modulesNotListed, outcome.leavesPlaceEmpty || !followed.wrongValues.isEmpty {
+			try modulesNotListed.requireEveryDeclaration()
+			if outcome.leavesPlaceEmpty, let everyDeclaration = modulesNotListed.declarations() {
+				followed = await follow(among: everyDeclaration).followed
+			}
 		}
 		return followed
+	}
+
+	/// What the run read, with the declarations of the modules beneath its own that its list leaves out.
+	func declarationsOfEveryModule() -> SeamResolution.VisibleDeclarations {
+		seams.modulesNotListed?.declarations() ?? SeamResolution.VisibleDeclarations(instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations)
 	}
 
 	/// Of the library types `types` of other modules, those whose modules list steps, or whose steps this run doesn't read.
@@ -226,10 +250,10 @@ extension DependencyTreeGenerator {
 	}
 
 	/// By module, the types that several modules declare something for and that the app tells apart by the module's name.
-	private func typesToldApartByModule() -> [String: Set<TypeDescription>] {
+	private static func typesToldApartByModule(among instantiables: [TypeDescription: Instantiable]) -> [String: Set<TypeDescription>] {
 		var typesByModule = [String: Set<TypeDescription>]()
-		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where !instantiable.mockOnly {
-			if let moduleName = instantiable.moduleName, let unqualifiedType = type.withoutAny.unqualified(byModuleNamed: moduleName), typeDescriptionToFulfillingInstantiableMap[unqualifiedType] == nil {
+		for (type, instantiable) in instantiables where !instantiable.mockOnly {
+			if let moduleName = instantiable.moduleName, let unqualifiedType = type.withoutAny.unqualified(byModuleNamed: moduleName), instantiables[unqualifiedType] == nil {
 				typesByModule[moduleName, default: []].insert(unqualifiedType)
 			}
 		}
@@ -239,12 +263,12 @@ extension DependencyTreeGenerator {
 	/// For each module of `records`, the names that mean another type in it than among the types that the app can build: a module can't mean a
 	/// type that a module above it declares. So a library's own protocol isn't the app's type of the same name. An extension declares no type, so
 	/// its type belongs to the modules whose plain declarations have the name; a type that SafeDI reads no declaration of is the same everywhere.
-	private func namesOfOtherTypes(in records: [BodySteps], ofModules moduleNames: [String]) -> [Set<String>] {
+	private func namesOfOtherTypes(in records: [BodySteps], ofModules moduleNames: [String], among declarations: SeamResolution.VisibleDeclarations) -> [Set<String>] {
 		let namesInLibraries = Set(records.dropFirst().lazy.flatMap(\.names))
 		var modulesByName = [String: Set<String>]()
 		// The extensions by the type that each builds, with the module that declares it.
 		var moduleOfExtensionByType = [TypeDescription: String?]()
-		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
+		for (type, instantiable) in declarations.instantiables where type == instantiable.concreteInstantiable {
 			let name = BodySteps.Dependency.typeBuilt(of: type).asSource
 			guard namesInLibraries.contains(name) else { continue }
 			if instantiable.declarationType.isExtension {
@@ -254,7 +278,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		if !moduleOfExtensionByType.isEmpty {
-			let modulesByType = Dictionary(grouping: plainTypeDeclarations.lazy.filter { moduleOfExtensionByType[$0.typeDescription] != nil }, by: \.typeDescription).mapValues { Set($0.compactMap(\.moduleName)) }
+			let modulesByType = Dictionary(grouping: declarations.plainTypeDeclarations.lazy.filter { moduleOfExtensionByType[$0.typeDescription] != nil }, by: \.typeDescription).mapValues { Set($0.compactMap(\.moduleName)) }
 			for (type, modules) in modulesByType {
 				// Where the extension's own module declares the name, it means that type.
 				let ownModule = (moduleOfExtensionByType[type] ?? nil).map { Set([$0]).intersection(modules) } ?? []

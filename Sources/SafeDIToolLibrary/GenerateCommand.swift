@@ -1845,6 +1845,14 @@ public struct Generate: AsyncParsableCommand {
 			carriesUnreadTypeComment: swiftManifest == nil && outputDirectory == nil,
 			// The configuration of the module this run generates, which declares the seams it generates.
 			generatesPlainDependencyTreeInitializers: configuration?.generatePlainDependencyTreeInitializers ?? false,
+			modulesNotListed: membership?.isTargetGraph == true || moduleInfoView.viewOnlyDeclarations.isEmpty ? nil : SeamResolution.ModulesNotListed(
+				declarations: { resolver.declarationsOfEveryModule(beneathModuleNamed: module.moduleName) },
+				requireEveryDeclaration: {
+					if let projectedModuleName = moduleInfoView.projectedSeamTypesTakingNoBuilderByModuleName.keys.min() {
+						throw ModuleProjectionInsufficiency(moduleName: projectedModuleName)
+					}
+				},
+			),
 		)
 	}
 
@@ -1961,6 +1969,20 @@ public struct Generate: AsyncParsableCommand {
 					instantiables: resolved(instantiables, plainTypeDeclarations: visiblePlainTypeDeclarations, fromModuleNamed: moduleName),
 					plainTypeDeclarations: visiblePlainTypeDeclarations,
 				)
+			}
+		}
+
+		/// What the run's module would see if its list named every module beneath it; `nil` where that would be an error.
+		func declarationsOfEveryModule(beneathModuleNamed moduleName: String?) -> SeamResolution.VisibleDeclarations? {
+			let notListed = moduleInfoView.viewOnlyDeclarations
+			let everyPlainTypeDeclaration = notListed.flatMap(\.plainTypeDeclarations) + plainTypeDeclarations
+			do {
+				return try SeamResolution.VisibleDeclarations(
+					instantiables: resolved(notListed.flatMap(\.instantiables) + unnormalizedInstantiables, plainTypeDeclarations: everyPlainTypeDeclaration, fromModuleNamed: moduleName ?? ""),
+					plainTypeDeclarations: everyPlainTypeDeclaration,
+				)
+			} catch {
+				return nil
 			}
 		}
 

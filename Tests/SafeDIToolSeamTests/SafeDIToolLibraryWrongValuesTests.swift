@@ -94,6 +94,39 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
+	/// The same apps, each beneath a library type of its own module that an app opens which lists no other module. Bazel tells the app’s run what
+	/// the others declare and do, but doesn’t list them.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeWouldGetNothingInAppThatListsTopLibraryAlone(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Top"]!["Top.swift"]):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.beneathTopLibrary(Self.feedWithWelcomeBanner(badgeModule: "App")).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesModule_whenPlaceOfUnlistedLibraryWouldStayEmpty(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` of module `Shop` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.beneathTopLibrary(Self.accountsOpenedByNumber).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The way out that the error names gives every badge its theme.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryBadgeItsTheme_whenAppListsTopLibraryAloneAndBadgeIsMovedAsErrorSays(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.beneathTopLibrary(Self.feedWithWelcomeBanner(badgeModule: "Feed")), reversed: reversed)
+	}
+
 	/// Whether SafeDI can build this app right depends on the order of its properties: `generate` stops the order in which the window would be
 	/// `nil`. SafeDI 2.4.6 wrote code for it that doesn’t compile, in either order.
 	@Test
@@ -739,6 +772,22 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		case .moduleInfo: path
 		case .swiftPackagePlugin: NormalizedFilePath(path).path
 		}
+	}
+
+	/// `app` with its root as a library type of a module `Top`, which a new app opens that imports nothing else.
+	private static func beneathTopLibrary(_ app: LibraryOwnTreeApp) -> LibraryOwnTreeApp {
+		var text = app.text
+		for (old, new) in [("// module: App ", "// module: Top "), ("isRoot: true", "generateDependencyTree: true"), (" class Root:", " class Top0:")] {
+			text = text.replacingOccurrences(of: old, with: new)
+		}
+		var app = Self.app("\(app.name), beneath a library", """
+		\(text)
+		// module: App package: shop
+		import Top
+		\(type("Root", isRoot: true, ["@Instantiated let top: Top0"]))
+		""")
+		app.dependsOnlyOnImports = true
+		return app
 	}
 
 	private static func app(_ name: String, _ text: String) -> LibraryOwnTreeApp {

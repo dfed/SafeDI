@@ -58,8 +58,10 @@ struct LoopValueWalk {
 		let rootsNotFollowed: [Int: ReasonNotFollowed]
 		/// Whether every type gets the nearest value, in every order of the properties, by code that Swift accepts.
 		let provesEveryValueRight: Bool
+		/// Whether a place of some type stays empty, which is right only where no type of the app fills it.
+		let leavesPlaceEmpty: Bool
 
-		fileprivate init(wrongValues: [WrongValue], rootsNotFollowed: [Int: ReasonNotFollowed], provesEveryValueRight: Bool) {
+		fileprivate init(wrongValues: [WrongValue], rootsNotFollowed: [Int: ReasonNotFollowed], provesEveryValueRight: Bool, leavesPlaceEmpty: Bool) {
 			// Of two findings about one property, the kind that `WrongValue.Kind` lists first says more.
 			var sorted = [WrongValue]()
 			for wrongValue in wrongValues.sorted(by: { ($0.type, $0.label, $0.kind.rawValue) < ($1.type, $1.label, $1.kind.rawValue) }) where sorted.last.map({ ($0.type, $0.label) == (wrongValue.type, wrongValue.label) }) != true {
@@ -68,6 +70,7 @@ struct LoopValueWalk {
 			self.wrongValues = sorted
 			self.rootsNotFollowed = rootsNotFollowed
 			self.provesEveryValueRight = provesEveryValueRight
+			self.leavesPlaceEmpty = leavesPlaceEmpty
 		}
 
 		/// What was found from each of several roots, followed one at a time.
@@ -76,6 +79,7 @@ struct LoopValueWalk {
 				wrongValues: outcomes.flatMap(\.wrongValues),
 				rootsNotFollowed: Dictionary(outcomes.enumerated().flatMap { position, outcome in outcome.rootsNotFollowed.values.map { (position, $0) } }) { first, _ in first },
 				provesEveryValueRight: outcomes.allSatisfy(\.provesEveryValueRight),
+				leavesPlaceEmpty: outcomes.contains(where: \.leavesPlaceEmpty),
 			)
 		}
 	}
@@ -484,6 +488,7 @@ struct LoopValueWalk {
 	private var sourcesByBody = [BodyIndex: [Source?]]()
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
+	private var leavesPlaceEmpty = false
 
 	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, valuesOfCallers: [Int: [Property]], typesBuilt: @escaping () -> Set<String>) {
 		self.records = records
@@ -662,6 +667,7 @@ struct LoopValueWalk {
 			wrongValues: Array(wrongValues.values),
 			rootsNotFollowed: reasonNotFollowed.map { reason in Dictionary(roots.indices.map { ($0, reason) }) { first, _ in first } } ?? [:],
 			provesEveryValueRight: reasonNotFollowed == nil && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling && !readsValueOfLaterSibling,
+			leavesPlaceEmpty: leavesPlaceEmpty,
 		)
 	}
 
@@ -823,6 +829,7 @@ struct LoopValueWalk {
 				}
 			case let .instantiated(by):
 				let type = name(by ?? dependency.key.type, in: context.index)
+				leavesPlaceEmpty = leavesPlaceEmpty || value.isNone
 				if value.isNone, !namesOfOtherTypes[context.index.record].contains(type) {
 					if let key = keyByTypeToldApart[type] {
 						// A type of a module's own fills only the places beneath that module's library types.
