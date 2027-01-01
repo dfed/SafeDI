@@ -529,6 +529,11 @@ extension SeamSignature.Hole {
 		reenteringPlaceFields + factsOfOtherWays.flatMap(\.reenteringPlaceFields)
 	}
 
+	/// What the ways after the hole’s own tell of each label, those from the seam’s other root enum last.
+	var factsOfEveryOtherWay: [FactsOfOtherWay] {
+		factsOfOtherWays + waysFromOtherRoot.flatMap(\.factsOfEveryOtherWay)
+	}
+
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
