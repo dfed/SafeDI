@@ -53,15 +53,15 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
-	/// The party makes a queue of its own, but the caption of an album that is opened from the party would read the queue of the round before.
-	///
-	/// `CaptionsFeature` fills every place that is left, so it leads to none itself: only the loop beneath it can be wrong.
+	/// The party makes a queue of its own, but the caption of an album that is opened from the party can’t be handed it: a `@Sendable`
+	/// function builds the album’s label, and only `Captions` knows that the caption in it reads the queue.
 	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenTypeWouldGetValueOfEarlierRound(reversed: Bool, integration: MultiModuleIntegration) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+	mutating func generate_throwsError_whenSendableFunctionCannotHandCaptionTheQueueOfItsParty(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "Captions", diagnostics: { fixtures in
 			"""
-			\(Self.path(of: "Captions", in: fixtures, integration)):14:2: error: SafeDI cannot hand `QueueLine` the `queue: Queue` that `PartyScreen`, the nearest type above it that makes one, makes: on some way to `QueueLine` through a library type of another module, it would get another one instead. One way to fix this is to move `AlbumCaption`, `Line`, and `QueueLine` to module `Labels`, so that the code of that module builds them.
+			\(Self.path(of: "Captions", in: fixtures, integration)):14:2: error: `QueueLine` receives `queue: Queue`, which `PartyScreen` declares outside the `@Sendable` function that builds `labelBuilder: SendableErasedInstantiator<(), any Label>`, and SafeDI hands the builder for `AlbumLabel`’s `captionBuilder: ErasedInstantiator<(), any Caption>` (`captionBuilder` of `albumCaption_CaptionSendableBuilder`) only what that function binds. Move `AlbumCaption` and the types it instantiates to module `Labels` or a module that `Labels` lists among its SafeDI dependencies.
+			\(Self.path(of: "Albums", in: fixtures, integration)):\(reversed ? 6 : 5):2: note: `PartyScreen` declares `queue: Queue` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.albumsWithCaptions.modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
