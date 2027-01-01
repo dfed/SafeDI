@@ -2087,6 +2087,20 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(Self.plan(plan, holding: record, holes: holes).holdingRecordForFile()?.mockedType == nil)
 	}
 
+	/// A loop hands each place anew what the types on the way make, which a plan names once for each round and its record once for
+	/// each type, so a value named more often is no fault. One more value that the loop binds is, and so is a place that the loop
+	/// leaves `nil`.
+	@Test(arguments: PlantedLoopValue.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func holdingRecordForFile_holdsTheRecord_onlyWhenLoopsBindWhatItSays(loopValue: PlantedLoopValue) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.chainOfCircles(count: 2, sharesLabels: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let plans = try #require(output.modules["Floor0"]?.moduleInfoFile).publicMockPlans.decoded
+		let plan = try #require(plans.first { $0.mockedType.asSource == "Screen0x0" })
+		let holes = try loopValue.planted(in: plan.holes)
+		#expect(holes != plan.holes)
+		#expect((Self.plan(plan, holding: plan.recordInFile, holes: holes).holdingRecordForFile() != nil) == (loopValue == .namedTwice))
+	}
+
 	/// A plan that withholds one declaration less than its record, here for another one twice, is stored with that declaration listed
 	/// (`LevelsRecord.Place.NotHanded.indicesNotWithheld`): what a module then reads withholds it no more.
 	@Test
@@ -2169,6 +2183,40 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 					reason: declaration.reason,
 				)
 			}
+			return holes
+		}
+	}
+
+	enum PlantedLoopValue: CaseIterable, Sendable {
+		case namedTwice
+		case ofAnotherType
+		case ofAnotherLabel
+		case ofThePlaceItself
+
+		func planted(in holes: [SeamSignature.Hole]) throws -> [SeamSignature.Hole] {
+			var holes = holes
+			let index = try #require(holes.firstIndex { !$0.cycleReentryDeclarations.isEmpty })
+			let value = holes[index].cycleReentryDeclarations[0]
+			let property = switch self {
+			case .namedTwice:
+				value.property
+			case .ofAnotherType:
+				Property(label: value.property.label, typeDescription: .simple(name: "Stranger", generics: []))
+			case .ofAnotherLabel:
+				Property(label: "stranger", typeDescription: .simple(name: "Stranger", generics: []))
+			case .ofThePlaceItself:
+				holes[index].property
+			}
+			holes[index].cycleReentryDeclarations.append(SeamSignature.Hole.CycleReentryDeclaration(
+				property: property,
+				declaringType: value.declaringType,
+				declarationLocation: value.declarationLocation,
+				parameterTakingType: value.parameterTakingType,
+				closedOnProperty: value.closedOnProperty,
+				closedOnBuiltType: value.closedOnBuiltType,
+				closedOnDeclaringType: value.closedOnDeclaringType,
+				reenteringType: value.reenteringType,
+			))
 			return holes
 		}
 	}

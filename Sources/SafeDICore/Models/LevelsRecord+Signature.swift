@@ -737,11 +737,31 @@ extension SeamSignature.Hole {
 		guard hasOneWay, place.hasOneWay, property == place.property else { return false }
 		GenerationWork.record(fields.count, by: .readingLevelsRecords)
 		return fields.elementsEqual(place.fields) { $0.property == $1.property }
-			&& cycleReentryDeclarations.elementsEqual(place.cycleReentryDeclarations) { $0.property == $1.property }
 			&& reenteringCallDeclarations.elementsEqual(place.reenteringCallDeclarations) { $0.property == $1.property }
 			&& reenteringPlaceFields.elementsEqual(place.reenteringPlaceFields) { $0.carried.field.property == $1.carried.field.property }
 			&& declarationsHiddenByFields.elementsEqual(place.declarationsHiddenByFields) { $0.property == $1.property }
 			&& withholds(theDeclarationsOf: place)
+			&& loopsBind(whatThoseOnTheWayTo: place)
+	}
+
+	/// Whether loops on the one way to the place bind what those on the way to `place` do, for places that are handed and withhold
+	/// the same. A record names what each type on the way makes anew, and a plan what each round does, so that one can name a value
+	/// more that its way binds outside the loop too: no fill can tell, as long as the loops bind something of the same labels.
+	private func loopsBind(whatThoseOnTheWayTo place: Self) -> Bool {
+		guard !cycleReentryDeclarations.elementsEqual(place.cycleReentryDeclarations, by: { $0.property == $1.property }) else { return true }
+		GenerationWork.record(cycleReentryDeclarations.count + place.cycleReentryDeclarations.count, by: .readingLevelsRecords)
+		let propertiesBound = Set(cycleReentryDeclarations.lazy.map(\.property))
+		let propertiesBoundOfPlace = Set(place.cycleReentryDeclarations.lazy.map(\.property))
+		var propertiesOfOne = propertiesBound.symmetricDifference(propertiesBoundOfPlace)
+		// The place's own property tells where a loop leaves it `nil` (`declarationLeavingNil`).
+		guard !propertiesOfOne.contains(property) else { return false }
+		let labelsOfBoth = Set(propertiesBound.intersection(propertiesBoundOfPlace).lazy.map(\.label))
+		guard propertiesOfOne.allSatisfy({ labelsOfBoth.contains($0.label) }) else { return false }
+		for declaration in uncarriedDeclarations where !propertiesOfOne.isEmpty {
+			GenerationWork.record(1, by: .readingLevelsRecords)
+			propertiesOfOne.remove(declaration.property)
+		}
+		return propertiesOfOne.isEmpty
 	}
 
 	/// Whether the place's one way withholds the declarations of `place`'s, in whatever order. A record lists them sorted and a plan by
