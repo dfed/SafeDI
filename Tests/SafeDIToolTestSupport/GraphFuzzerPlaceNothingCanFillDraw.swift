@@ -99,6 +99,12 @@ enum GraphFuzzerPlaceNothingCanFillDraw {
 			makerOfLamp == .forwarded && denForm != .sendableInstantiator
 		}
 
+		/// Whether each `Room` of the app can hand its panes the lamp. Otherwise a window would be `nil`, although one module hands the pane
+		/// its parent’s lamp and builds it, so SafeDI refuses the app.
+		var everyRoomIsHandedLamp: Bool {
+			roomIsHandedLamp && barn != .buildsLamp
+		}
+
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
 			"S\(seed)_"
@@ -306,8 +312,11 @@ extension GraphFuzzerPlaceNothingCanFillDraw {
 	}
 
 	/// The modules of `ring`, each above those before it.
-	/// - Parameter hasNeighbor: Whether a library type beside `Square` builds a pane by its own name.
-	static func modules(of ring: Ring, hasNeighbor: Bool) -> [ModuleFixture] {
+	/// - Parameters:
+	///   - hasNeighbor: Whether a library type beside `Square` builds a pane by its own name.
+	///   - hasRoot: Whether the last module is an app, which SafeDI refuses: the windows of its rooms would be `nil`, although one module
+	///     hands each pane its lamp and builds them.
+	static func modules(of ring: Ring, hasNeighbor: Bool, hasRoot: Bool) -> [ModuleFixture] {
 		let prefix = ring.typePrefix
 		let streets = 1...(2 * ring.towns)
 		func instantiated(_ label: String, _ type: String) -> Member {
@@ -371,7 +380,7 @@ extension GraphFuzzerPlaceNothingCanFillDraw {
 			membersOfRoot.append(instantiated("neighbor", "\(prefix)Neighbor"))
 		}
 		let root = declaration(of: "Root", isRoot: true, members: membersOfRoot)
-		let app: [String] = [imports] + panes + towns + [square] + (hasNeighbor ? [neighbor] : []) + [root]
+		let app: [String] = [imports] + panes + towns + [square] + (hasNeighbor ? [neighbor] : []) + (hasRoot ? [root] : [])
 		let modules: [(name: String, declarations: [String], dependencies: [String])] = [
 			("Plans", plans, []),
 			("Houses", houses, ["Plans"]),

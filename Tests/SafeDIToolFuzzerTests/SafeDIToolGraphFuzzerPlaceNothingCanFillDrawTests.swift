@@ -28,10 +28,9 @@ import Testing
 ///
 /// The template’s tests this suite does without:
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
-/// - `isAccepted_accepts…` and `knownIssues_…`: the draw has no graph the tool refuses.
-/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`:
-///   `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` judges every seed, and only a judged graph passes. Without the fix
-///   SafeDI refuses every seed whose `Room` isn’t handed the lamp.
+/// - `isAccepted_accepts…` and `knownIssues_…`: `outcomes_passOrRefuseTheEmptyWindow_inTheFloorsSeeds` says which graphs the tool
+///   refuses, and the draw has no known issue.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: that test judges every seed.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -73,15 +72,24 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 		}
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
-	/// issue still fails as it says.
+	/// Judges every seed of the floor, in one batch of the comparator. Where a room can’t hand a pane its lamp, its window would be `nil`
+	/// without a word, as SafeDI 2.4.6 leaves it, so those seeds are refused, and the others read what one module reads.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
-		let seeds = UInt64(0)..<Self.floorSeedCount
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerPlaceNothingCanFillDraw.graph(of: GraphFuzzerPlaceNothingCanFillDraw.draw(seed: $0)) })
-		for (seed, outcome) in zip(seeds, outcomes) {
-			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+	func outcomes_passOrRefuseTheEmptyWindow_inTheFloorsSeeds() async throws {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceNothingCanFillDraw.draw(seed:))
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerPlaceNothingCanFillDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			if draw.everyRoomIsHandedLamp {
+				#expect(outcome == .passed, "Seed \(draw.seed)")
+			} else {
+				guard case let .rejected(causeLine) = outcome else {
+					Issue.record("Seed \(draw.seed) is built with an empty window: \(outcome)")
+					continue
+				}
+				#expect(causeLine.contains("error: SafeDI cannot build `window"), "Seed \(draw.seed)")
+				#expect(causeLine.contains("through a library type of another module, it would be `nil`"), "Seed \(draw.seed)")
+			}
 		}
 	}
 
@@ -89,19 +97,19 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenEveryProbeExpectsAnotherAnswer() async throws {
-		let seeds = UInt64(0)..<3
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { seed in
-			let draw = GraphFuzzerPlaceNothingCanFillDraw.draw(seed: seed)
-			return GraphFuzzerTemplateOracle.Graph(
-				name: "place nothing can fill seed \(seed)",
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceNothingCanFillDraw.draw(seed:)).filter(\.everyRoomIsHandedLamp).prefix(3)
+		#expect(draws.count == 3)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { draw in
+			GraphFuzzerTemplateOracle.Graph(
+				name: "place nothing can fill seed \(draw.seed)",
 				modules: GraphFuzzerPlaceNothingCanFillDraw.modules(of: draw),
 				integration: draw.integration,
 				probePaths: GraphFuzzerPlaceNothingCanFillDraw.probePaths(of: draw).map { GraphFuzzerTemplateDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "another answer") },
 			)
 		})
-		for (seed, outcome) in zip(seeds, outcomes) {
+		for (draw, outcome) in zip(draws, outcomes) {
 			guard case .readsOtherValues = outcome else {
-				Issue.record("Seed \(seed) is not failed by a probe that expects another answer: \(outcome)")
+				Issue.record("Seed \(draw.seed) is not failed by a probe that expects another answer: \(outcome)")
 				continue
 			}
 		}
@@ -138,7 +146,7 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 				var filesToDelete = [URL]()
 				defer { filesToDelete.forEach { try? FileManager.default.removeItem(at: $0) } }
 				let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
-					try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerPlaceNothingCanFillDraw.modules(of: ring, hasNeighbor: hasNeighbor), integration: ring.integration, filesToDelete: &filesToDelete)
+					try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerPlaceNothingCanFillDraw.modules(of: ring, hasNeighbor: hasNeighbor, hasRoot: false), integration: ring.integration, filesToDelete: &filesToDelete)
 				}
 				// The SwiftPM plugin writes a file per source, Bazel’s rule one per module.
 				let files = try #require(output.modules["App"]?.generatedFiles.sorted { $0.key < $1.key }.map(\.value))
@@ -156,22 +164,4 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 
 	/// How many rings are judged.
 	private static let ringSeedCount: UInt64 = 16
-	/// Known issues: seeds where one parent of the `Room` hands its panes the lamp and the other hides its own. SafeDI leaves the
-	/// window of both rooms `nil`, as SafeDI 2.4.6 does, where one module fills both.
-	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
-		4: .readsOtherValues(causeLine: "window 0 of the barn: reads String \"no window\" where the draw reads its parent’s lamp"),
-		6: .readsOtherValues(causeLine: "window 0 of the barn: reads String \"no window\" where the draw reads its parent’s lamp"),
-		13: .readsOtherValues(causeLine: "window 0 of the house: reads String \"no window\" where the draw reads its parent’s lamp"),
-		18: .readsOtherValues(causeLine: "window 0 of the barn: reads String \"no window\" where the draw reads its parent’s lamp"),
-		23: .readsOtherValues(causeLine: "window 0 of the barn: reads String \"no window\" where the draw reads its parent’s lamp"),
-		26: .readsOtherValues(causeLine: "window 0 of the barn: reads String \"no window\" where the draw reads its parent’s lamp"),
-		30: .readsOtherValues(causeLine: "window 1 of the house: reads String \"no window\" where the draw reads its parent’s lamp"),
-		31: .readsOtherValues(causeLine: "window 1 of the barn: reads String \"no window\" where the draw reads its parent’s lamp"),
-		38: .readsOtherValues(causeLine: "window 1 of the house: reads String \"no window\" where the draw reads its parent’s lamp"),
-		40: .readsOtherValues(causeLine: "window 0 of the barn: reads String \"no window\" where the draw reads its parent’s lamp"),
-		43: .readsOtherValues(causeLine: "window 1 of the barn: reads String \"no window\" where the draw reads its parent’s lamp"),
-		44: .readsOtherValues(causeLine: "window 1 of the house: reads String \"no window\" where the draw reads its parent’s lamp"),
-		46: .readsOtherValues(causeLine: "window 0 of the house: reads String \"no window\" where the draw reads its parent’s lamp"),
-		47: .readsOtherValues(causeLine: "window 1 of the house: reads String \"no window\" where the draw reads its parent’s lamp"),
-	]
 }
