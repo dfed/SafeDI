@@ -184,6 +184,9 @@ jobs:
           restore-keys: |
             spm-release-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
             spm-release-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
