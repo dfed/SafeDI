@@ -308,7 +308,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [602, 2_234, 8_570])
-		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
+		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [55, 171, 595])
 		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
 		#expect(workOfApps.allSatisfy { $0.ways > 0 })
 		#expect(workOfApps[2].ways - workOfApps[1].ways <= 2 * (workOfApps[1].ways - workOfApps[0].ways))
@@ -335,7 +335,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// that fixed part weighs more than the margin, so they are compared from six on, and held to the exact counts at every size.
 		let countsWithFixedPart: [GenerationWork.Step: [Int]] = [
 			.makingLevelsHoldingOthers: [76, 436, 1_948, 8_068],
-			.answeringReadsFromAbove: [229, 1_225, 5_389, 22_225],
+			.answeringReadsFromAbove: [280, 1_464, 6_392, 26_296],
 		]
 		for (step, counts) in countsWithFixedPart {
 			#expect(work.map { $0[step, default: 0] } == counts)
@@ -371,7 +371,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return counts[3] - counts[2] > counts[1] - counts[0]
 		}
 		#expect(stepsThatGrowFaster == [])
-		#expect(work.map { $0.values.reduce(0, +) } == [730, 1_144, 1_558, 1_972])
+		#expect(work.map { $0.values.reduce(0, +) } == [768, 1_206, 1_644, 2_082])
 	}
 
 	/// `count` modules. Each holds a library type that builds the one of the module before, and two types that fill the places of

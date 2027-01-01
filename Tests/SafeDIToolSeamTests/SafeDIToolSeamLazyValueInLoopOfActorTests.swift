@@ -113,6 +113,31 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 		""", "Unexpected output \(output.modules["Houses"]?.generatedFiles["Houses.swift"] ?? "")")
 	}
 
+	/// The `Den` takes the `Lamp` itself, so the functions beneath it take the `Lamp` too, and Swift 6 finds no wrapper that they would
+	/// share with the `Den`. A `Lamp` that no `Den` has asked for yet isn’t made.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuildsInSwift6_whenActorInLoopTakesTheSendableLampItself(isEntryBuilder: Bool, reversed: Bool) async throws {
+		for opensStudyLater in [false, true] {
+			let app = App(isLampLazy: true, opensStudyLater: opensStudyLater, isEntryBuilder: isEntryBuilder, doesDenTakeLamp: true).libraryApp
+			var files = [URL]()
+			defer { filesToDelete += files }
+			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		}
+	}
+
+	/// The same `Lamp` without `Sendable`: the `Den` would share it with the `Root`, and Swift says so.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorInLoopTakesLampThatIsNotSendable(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: App(isLampLazy: true, doesDenTakeLamp: true, isLampSendable: false).libraryApp.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "Houses")
+		#expect(failure.standardError.contains("sending value of non-Sendable type 'Lamp' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	/// The wrapper is one that the `House`’s generated initializer makes, so the comment names no declaration to change.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -128,16 +153,16 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 
 	/// `size` loops, or `size` classes between the `Study` and the `Attic` of one loop: each call is looked at as often as in a
 	/// smaller app.
-	@Test(arguments: [false, true])
+	@Test(arguments: [false, true], [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_growsWithTheApp_whenMoreOrLongerLoopsTakeTheRootsLazyValue(isLonger: Bool) async throws {
+	mutating func generate_growsWithTheApp_whenMoreOrLongerLoopsTakeTheRootsLazyValue(isLonger: Bool, doesDenTakeLamp: Bool) async throws {
 		var work = [Int]()
 		for size in [10, 20, 40] {
 			let totals = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
 			try await GenerationWork.$observer.withValue(totals.observer) {
-				_ = try await executeSafeDIToolMultiModuleTest(modules: (isLonger ? App(classesInLoop: size) : App(loops: size)).libraryApp.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				_ = try await executeSafeDIToolMultiModuleTest(modules: (isLonger ? App(classesInLoop: size, doesDenTakeLamp: doesDenTakeLamp) : App(loops: size, doesDenTakeLamp: doesDenTakeLamp)).libraryApp.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
 			work.append(totals.recorded.reduce(0) { $0 + ($1.step == .settlingReadsOfRoot ? $1.elementCount : 0) })
 		}
@@ -256,6 +281,9 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 		var loops = 1
 		/// How many classes stand between the `Study` and the `Attic`.
 		var classesInLoop = 0
+		/// Whether the `Den` receives the `Lamp` in place of the `Study`, which then holds the `Attic` alone.
+		var doesDenTakeLamp = false
+		var isLampSendable = true
 
 		static let all = [
 			App(),
@@ -268,7 +296,7 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 		]
 
 		var testDescription: String {
-			"\(isLampLazy ? "lazy" : "held") lamp, \(opensStudyLater ? "built" : "held") study, \(isEntryBuilder ? "builder" : "lazy") entry\(mayLampBeMissing ? ", only if available" : "")"
+			"\(isLampLazy ? "lazy" : "held") lamp, \(opensStudyLater ? "built" : "held") study, \(isEntryBuilder ? "builder" : "lazy") entry\(mayLampBeMissing ? ", only if available" : "")\(doesDenTakeLamp ? ", taken by the den" : "")"
 		}
 
 		var libraryApp: LibraryOwnTreeApp {
@@ -288,7 +316,7 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 			}
 			let suffixes = loops == 1 ? [""] : (0..<loops).map { "\($0)" }
 			var modules = [String]()
-			modules.append((["// module: Base package: Shop\nimport SafeDI", type("Lamp", [], attribute: "@Instantiable", conformances: ", @unchecked Sendable")] + suffixes.flatMap { suffix in
+			modules.append((["// module: Base package: Shop\nimport SafeDI", type("Lamp", [], attribute: "@Instantiable", conformances: isLampSendable ? ", @unchecked Sendable" : "")] + suffixes.flatMap { suffix in
 				[
 					"public protocol Gate\(suffix): AnyObject, Sendable {}\npublic protocol Arch\(suffix): AnyObject, Sendable {}",
 					type("Entry\(suffix)", [isEntryBuilder ? "@Instantiated(fulfilledByType: \"Den\(suffix)\") public let den: ErasedInstantiator<(), any Gate\(suffix)>" : "@Instantiated public let den: LazilyInstantiated<any Gate\(suffix)>"], conformances: ", @unchecked Sendable"),
@@ -297,15 +325,15 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 			func wayBack(_ suffix: String) -> String {
 				classesInLoop == 0 ? "@Instantiated public let attic: any Arch\(suffix)" : "@Instantiated public let stair0: Stair0"
 			}
+			let lampRead = mayLampBeMissing ? "@Received(onlyIfAvailable: true) public let lamp: Lamp?" : "@Received public let lamp: Lamp"
 			let loft: [String] = isLoftBetween ? [type("Loft", ["@Instantiated public let attic: any Arch"], kind: "public actor")] : []
 			let stairs: [String] = (0..<classesInLoop).map { index in
 				type("Stair\(index)", [index + 1 == classesInLoop ? "@Instantiated public let attic: any Arch" : "@Instantiated public let stair\(index + 1): Stair\(index + 1)"], conformances: ", @unchecked Sendable")
 			}
 			modules.append((["// module: Rooms package: Shop\nimport Base\nimport SafeDI"] + suffixes.flatMap { suffix in
 				[
-					type("Den\(suffix)", [opensStudyLater ? "@Instantiated public let studyBuilder: Instantiator<Study\(suffix)>" : "@Instantiated public let study: Study\(suffix)"], attribute: fills("Gate\(suffix)"), kind: "public actor", conformances: ", Gate\(suffix)"),
-					type("Study\(suffix)", [
-						mayLampBeMissing ? "@Received(onlyIfAvailable: true) public let lamp: Lamp?" : "@Received public let lamp: Lamp",
+					type("Den\(suffix)", (doesDenTakeLamp ? [lampRead] : []) + [opensStudyLater ? "@Instantiated public let studyBuilder: Instantiator<Study\(suffix)>" : "@Instantiated public let study: Study\(suffix)"], attribute: fills("Gate\(suffix)"), kind: "public actor", conformances: ", Gate\(suffix)"),
+					type("Study\(suffix)", (doesDenTakeLamp ? [] : [lampRead]) + [
 						isLoftBetween ? "@Instantiated public let loft: Loft" : wayBack(suffix),
 					], conformances: ", @unchecked Sendable"),
 				]
@@ -320,7 +348,7 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 			var app = LibraryOwnTreeApp(name: testDescription, text: modules.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 			// `Roof` doesn’t see `Rooms`, so nothing says there that `Den` is an actor.
 			app.dependsOnlyOnImports = true
-			app.swiftLanguageMode = "5"
+			app.swiftLanguageMode = doesDenTakeLamp ? "6" : "5"
 			return app
 		}
 	}

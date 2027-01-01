@@ -74,7 +74,7 @@ struct SafeDIToolLibraryLevelOfCalledLibraryTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .answeringReadsFromAbove ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [95, 163, 299])
+		#expect(steps == [132, 222, 402])
 		// Twice the houses take no more than twice the steps.
 		#expect(steps[2] - steps[1] <= 2 * (steps[1] - steps[0]))
 	}
