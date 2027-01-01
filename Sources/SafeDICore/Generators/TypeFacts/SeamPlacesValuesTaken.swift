@@ -37,23 +37,34 @@ struct SeamPlacesValuesTaken {
 		guard tree.variants.contains(where: { tree.isMadeSendableByClosingCall($0, in: world) }) else {
 			declarationByProperty = [:]
 			labelsDeclaredAboveByRow = [:]
+			receiveOfCalledLibraryByRow = [:]
 			return
 		}
 		var declarationByProperty = [Property: Declaration]()
 		var labelsHandedDown = [(row: Int, label: String)]()
 		// What a library that the tree calls hands the types that fill its places: its own types declare that above them.
-		var labelsDeclaredAbove = [(row: Int, label: String)]()
+		var labelsDeclaredAbove = [(row: Int, label: String, receive: Declaration?)]()
 		let root = world.declaration(of: tree.rootVariant)
 		for declaration in tree.declarations {
 			let node = world.graph.nodes[Int(declaration)]
 			guard node.key.leaf == .none else { continue }
 			GenerationWork.record(1 + node.scope.instantiable.dependencies.count, by: .collectingValuesDeclaredInLibrary)
 			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
-			for (index, target) in world.edges(from: declaration).enumerated() {
+			let targets = world.edges(from: declaration)
+			for (index, target) in targets.enumerated() {
 				let bound = world.receives.boundFromScopeStruct(atEdge: edgeOffset + index)
 				GenerationWork.record(1 + bound.count, by: .collectingValuesDeclaredInLibrary)
+				guard !bound.isEmpty else { continue }
+				// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`), and only a fill binds such values.
+				let fields = node.scope.hole(ofFillBeforeLast: targets.count - 1 - index)?.fields ?? []
+				GenerationWork.record(fields.count, by: .collectingValuesDeclaredInLibrary)
+				let receiveByLabel = fields.reduce(into: [String: Declaration]()) { receiveByLabel, field in
+					guard field.isReceivedOnlyIfAvailable else { return }
+					receiveByLabel[field.property.label] = Declaration(type: field.declaringType, location: field.declarationLocation)
+				}
 				for property in bound {
-					labelsDeclaredAbove.append((Int(target), world.propertyTable[Int(property)].label))
+					let label = world.propertyTable[Int(property)].label
+					labelsDeclaredAbove.append((Int(target), label, receiveByLabel[label]))
 				}
 			}
 			for dependency in node.scope.instantiable.dependencies {
@@ -73,7 +84,11 @@ struct SeamPlacesValuesTaken {
 			}
 		}
 		self.declarationByProperty = declarationByProperty
-		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, declaredAbove: labelsDeclaredAbove, tree: tree, in: world)
+		receiveOfCalledLibraryByRow = labelsDeclaredAbove.reduce(into: [:]) { receivesByRow, labelHanded in
+			guard let receive = labelHanded.receive, receivesByRow[labelHanded.row]?[labelHanded.label] == nil else { return }
+			receivesByRow[labelHanded.row, default: [:]][labelHanded.label] = receive
+		}
+		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, declaredAbove: labelsDeclaredAbove.map { ($0.row, $0.label) }, tree: tree, in: world)
 	}
 
 	/// The labels that some type above each row declares and the row receives, from the types that declare them
@@ -133,6 +148,7 @@ struct SeamPlacesValuesTaken {
 				declaration: instantiable.dependencies.first { $0.source.isReceived && $0.property.label == property.label }.map { ownReceive in
 					Declaration(type: instantiable.concreteInstantiable, location: ownReceive.declarationLocation)
 				} ?? declaration,
+				receiveOfCalledLibrary: required.contains(column) ? nil : receiveOfCalledLibraryByRow[row]?[property.label],
 			)
 			if valueByLabel[property.label].map({ value.givesMoreForms(than: $0) }) ?? true {
 				valueByLabel[property.label] = value
@@ -205,13 +221,14 @@ struct SeamPlacesValuesTaken {
 	func declarations(atVariant variant: VariantID, labelsBound: Set<String>, drafter: SeamPlacesDeclarationDrafter) -> [SeamSignature.Places.Declaration] {
 		values(atVariant: variant).filter { !labelsBound.contains($0.property.label) }.map { value in
 			let fieldAccess = drafter.access?.access(of: value.property, declaredBy: value.declaration.type)
+			let receive = value.receiveOfCalledLibrary ?? value.declaration
 			return SeamSignature.Places.Declaration(
 				field: SeamSignature.Hole.Field(
 					property: value.property,
 					access: fieldAccess?.level ?? .internal,
 					accessCause: fieldAccess?.cause,
-					declaringType: value.declaration.type,
-					declarationLocation: value.declaration.location,
+					declaringType: receive.type,
+					declarationLocation: receive.location,
 					isReceivedOnlyIfAvailable: value.isOnlyIfAvailable,
 					parameterTakingType: nil,
 					isSeamParameter: false,
@@ -239,6 +256,9 @@ struct SeamPlacesValuesTaken {
 	private let declarationByProperty: [Property: Declaration]
 	/// The labels that some type above each row declares and the row receives.
 	private let labelsDeclaredAboveByRow: [Int: Set<String>]
+	/// By label, where a library that the tree calls receives a value only if available that it hands the row, which fills its
+	/// place.
+	private let receiveOfCalledLibraryByRow: [Int: [String: Declaration]]
 
 	/// Where a type of the tree declares a value.
 	struct Declaration {
@@ -254,6 +274,9 @@ struct SeamPlacesValuesTaken {
 		/// The receive of the function's own type, or, where only something beneath receives the value, where the library
 		/// declares it.
 		let declaration: Declaration
+		/// Where the value reaches the function only as an optional because a library that it fills a place of receives it only
+		/// if available, that receive: the one to change for a reader that requires the value.
+		let receiveOfCalledLibrary: Declaration?
 
 		/// Whether reads of other forms of the label find more in this value than in `other`.
 		func givesMoreForms(than other: Value) -> Bool {

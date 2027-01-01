@@ -3546,7 +3546,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFieldOfReenteringPlace_whenCallerAlsoFillsPlaceOnWayWithoutThePlaceThatCarriesLabel() async throws {
+	mutating func generate_handsFillTheValueOfReenteringPlace_whenCallerAlsoFillsPlaceOnWayWithoutThePlaceThatCarriesLabel() async throws {
 		// `Host` builds `SubB` beside `Top`, so its library presents `second` on a way that passes no fill too.
 		let fixture = Fixture(
 			xIsFinalClass: true,
@@ -3554,11 +3554,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			hostDeclarations: ["@Instantiated let top: Top", "@Instantiated let subB: SubB"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
-			"""
-			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			"""
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 
 	@Test

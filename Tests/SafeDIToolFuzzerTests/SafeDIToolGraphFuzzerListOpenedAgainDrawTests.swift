@@ -66,6 +66,7 @@ struct SafeDIToolGraphFuzzerListOpenedAgainDrawTests {
 			#expect(draws.contains { $0.receivesOnlyIfAvailable == isDrawn }, "selection received only if available \(isDrawn)")
 			#expect(draws.contains { $0.makersDeclareSelectionFirst == isDrawn }, "selection declared first \(isDrawn)")
 			#expect(draws.contains { $0.listIsDeclaredFirst == isDrawn }, "list declared first \(isDrawn)")
+			#expect(draws.contains { $0.keepsScreenInFeature == isDrawn }, "screen in a library type of the app's module \(isDrawn)")
 		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")

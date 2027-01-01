@@ -4267,6 +4267,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					// whatever this seam receives: a receive on this seam leaves the field as it is, and a type of this module that
 					// fulfills the place would be handed the same optional.
 					"since `\(calledSeamType.asSource)`’s tree receives it only if available. \(receiverRemedy)"
+				} else if !field.isSeamParameter, field.isReceivedOnlyIfAvailable {
+					// A type of this seam's tree makes the value, and a type beneath it takes it only if available
+					// (`SeamPlacesValuesTaken`).
+					"since `\(field.declaringType.asSource)`’s tree receives it only if available. \(receiverRemedy)"
 				} else {
 					"since \(seamName)’s tree receives it only if available. \(receiverRemedy)"
 				}
