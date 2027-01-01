@@ -762,7 +762,7 @@ public struct Generate: AsyncParsableCommand {
 		} else {
 			importStatementsOfModule = nil
 		}
-		func makeGenerator(seams: SeamResolution) -> DependencyTreeGenerator {
+		func makeGenerator(seams: SeamResolution, spellsNamesAsDeclared: Bool = false) -> DependencyTreeGenerator {
 			DependencyTreeGenerator(
 				importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
 				// A dependent module's mock-only declarations reach this module's mocks, so its mock imports do too.
@@ -809,6 +809,7 @@ public struct Generate: AsyncParsableCommand {
 				viewInstantiablesByModuleName: Dictionary(grouping: viewOnlyDeclarations, by: \.moduleName).mapValues { $0.flatMap(\.instantiables) },
 				viewPlainTypeDeclarations: viewOnlyDeclarations.flatMap(\.plainTypeDeclarations),
 				viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
+				spellsNamesAsDeclared: spellsNamesAsDeclared,
 			)
 		}
 		let generator = makeGenerator(seams: seamResolution)
@@ -1020,25 +1021,38 @@ public struct Generate: AsyncParsableCommand {
 				// with "freed pointer was not the last allocation" when it frees the child's context (seen in a debug build running
 				// four modules at once). A child task allocates from its own allocator, so the scopes either generator opens are
 				// its own. An error in the trees is thrown first, as one generator threw it before building any mock.
-				let endOfTreesWalk = EndOfTreesWalk()
-				let generated = await Self.generatingTreesAndMocks(
-					treesGenerator: generator,
-					treesRequest: DependencyTreeGenerator.GenerationRequest(
-						generatesDependencyTrees: true,
-						mocks: nil,
-						generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
-						endOfTreesWalk: endOfTreesWalk,
-						storesBodySteps: moduleInfoDestination != nil,
-					),
-					treesGeneratorReadingSeams: makeGenerator,
-					mocksGenerator: mockRequest.map { _ in makeGenerator(seams: seamResolution) },
-					mocksRequest: DependencyTreeGenerator.GenerationRequest(
-						generatesDependencyTrees: false,
-						mocks: mockRequest,
-						generatesDOTTree: false,
-						endOfTreesWalk: endOfTreesWalk,
-					),
-				)
+				func generatingTreesAndMocks(with treesGenerator: DependencyTreeGenerator, spellsNamesAsDeclared: Bool) async -> GeneratedTreesAndMocks {
+					let endOfTreesWalk = EndOfTreesWalk()
+					return await Self.generatingTreesAndMocks(
+						treesGenerator: treesGenerator,
+						treesRequest: DependencyTreeGenerator.GenerationRequest(
+							generatesDependencyTrees: true,
+							mocks: nil,
+							generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
+							endOfTreesWalk: endOfTreesWalk,
+							storesBodySteps: moduleInfoDestination != nil,
+						),
+						treesGeneratorReadingSeams: { makeGenerator(seams: $0, spellsNamesAsDeclared: spellsNamesAsDeclared) },
+						mocksGenerator: mockRequest.map { _ in makeGenerator(seams: seamResolution, spellsNamesAsDeclared: spellsNamesAsDeclared) },
+						mocksRequest: DependencyTreeGenerator.GenerationRequest(
+							generatesDependencyTrees: false,
+							mocks: mockRequest,
+							generatesDOTTree: false,
+							endOfTreesWalk: endOfTreesWalk,
+						),
+					)
+				}
+				let generated = await generatingTreesAndMocks(with: generator, spellsNamesAsDeclared: false)
+				if let error = generated.error {
+					// The code of a module whose type hides another module’s spells that one with its module, as the module’s code has
+					// to. An error advises on declarations, where SafeDI matches a type by its spelling, so the run that throws is one
+					// that spells every type as declared. A failing build of such a module pays for both.
+					if generator.respellsHiddenNames, let errorSpelledAsDeclared = await generatingTreesAndMocks(with: makeGenerator(seams: seamResolution, spellsNamesAsDeclared: true), spellsNamesAsDeclared: true).error {
+						throw errorSpelledAsDeclared
+					} else {
+						throw error
+					}
+				}
 				let results = try generated.trees.get()
 				warnings.append(contentsOf: results.warnings)
 				let mocksGeneration = try generated.mocks?.get()
@@ -1419,6 +1433,13 @@ public struct Generate: AsyncParsableCommand {
 		var trees: Result<DependencyTreeGenerator.GenerationResults, any Error>
 		/// `nil` where the run generates no mock.
 		var mocks: Result<DependencyTreeGenerator.GenerationResults, any Error>?
+		/// What the trees threw, or else what the mocks did.
+		var error: (any Error)? {
+			for case let .failure(error)? in [trees, mocks] {
+				return error
+			}
+			return nil
+		}
 	}
 
 	/// Runs `mocksRequest` on `mocksGenerator` as the child task of a group while `treesRequest` runs on `treesGenerator`, and
