@@ -83,7 +83,7 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 	mutating func generate_throwsValueKeptUnread_whenTheAppCannotBuildTheLibraryTypeAboveAPlaceItFills(reversed: Bool, dependsOnlyOnImports: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:1: error: The builder `second: ErasedInstantiator<Tag, any Second>` of `FirstFill` can keep `session: Session` alive, which `first: ErasedInstantiator<Session, any First>` forwards to `FirstFill`, though nothing built for `placeBuilder: SendableErasedInstantiator<(), any Place>` of `SecondFill` reads `session`. If `session` holds that builder in turn, neither is ever freed. To fix this, declare `second` as `SendableErasedInstantiator` in place of `ErasedInstantiator`, or declare `placeBuilder` as `ErasedInstantiator` in place of `SendableErasedInstantiator`.
+			\(fixtures["App"]!["App.swift"]):6:1: error: The builder `second: ErasedInstantiator<Tag, any Second>` of `FirstFill` can keep `session: Session` alive, which `first: ErasedInstantiator<Session, any First>` forwards to `FirstFill`, though nothing built for `placeBuilder: SendableErasedInstantiator<(), any Place>` of `SecondFill` reads `session`. If `session` holds that builder in turn, neither is ever freed. This module can’t build these types itself, which would keep nothing, because it doesn’t see `HiddenShelf` of `Upper`. To fix this, declare `second` as `SendableErasedInstantiator` in place of `ErasedInstantiator`, or declare `placeBuilder` as `ErasedInstantiator` in place of `SendableErasedInstantiator`.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(dependsOnlyOnImports: dependsOnlyOnImports, kept: .typeThatOnlyTheLibrarySees).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -185,25 +185,31 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 	/// so the error stands.
 	@Test(arguments: [
 		.typeThatOnlyTheLibrarySees,
+		LibraryTypeNotToBuildInline(name: "a type that only the library sees, beside one of the app for the same protocol", libraryModule: "", libraryType: LibraryTypeNotToBuildInline.typeThatOnlyTheLibrarySees.libraryType, shelf: "HiddenShelf", appType: """
+		@Instantiable(fulfillingAdditionalTypes: [(any Shelf).self])
+		public final class OwnShelf: Instantiable, Shelf {
+		    public init() {}
+		}
+		""", line: 10, reason: LibraryTypeNotToBuildInline.typeThatOnlyTheLibrarySees.reason),
 		LibraryTypeNotToBuildInline(name: "a type of a module that the app doesn’t list", libraryModule: """
 		// module: Shelves package: shop
 		import Base
 		import SafeDI
 		@Instantiable(fulfillingAdditionalTypes: [(any Shelf).self])
 		public final class FarShelf: Instantiable, Shelf { public init() {} }
-		""", libraryType: "import Shelves", shelf: "FarShelf", appType: "", line: 7),
+		""", libraryType: "import Shelves", shelf: "FarShelf", appType: "", line: 7, reason: " This module can’t build these types itself, which would keep nothing, because it doesn’t see `FarShelf` of `Shelves`."),
 		LibraryTypeNotToBuildInline(name: "a library type of the app", libraryModule: "", libraryType: "", shelf: nil, appType: """
 		@Instantiable(generateDependencyTree: true)
 		public final class Screen: Instantiable {
 		    public init(caller: Caller) { self.caller = caller }
 		    @Instantiated public let caller: Caller
 		}
-		""", line: 6),
+		""", line: 6, reason: ""),
 	], [false, true])
 	mutating func generate_throwsValueKeptUnread_whenTheAppCannotBuildTheLibraryTypeAboveAnEmptyPlace(kept: LibraryTypeNotToBuildInline, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):\(kept.line):1: error: The builder `second: ErasedInstantiator<Tag, any Second>` of `FirstFill` can keep `session: Session` alive, which `first: ErasedInstantiator<Session, any First>` forwards to `FirstFill`, though nothing built for `place: (any Place)?` of `Cabinet` reads `session`. If `session` holds that builder in turn, neither is ever freed. To fix this, declare `second` as `SendableErasedInstantiator` in place of `ErasedInstantiator`, or declare `placeBuilder` as `Instantiator` in place of `SendableInstantiator`.
+			\(fixtures["App"]!["App.swift"]):\(kept.line):1: error: The builder `second: ErasedInstantiator<Tag, any Second>` of `FirstFill` can keep `session: Session` alive, which `first: ErasedInstantiator<Session, any First>` forwards to `FirstFill`, though nothing built for `place: (any Place)?` of `Cabinet` reads `session`. If `session` holds that builder in turn, neither is ever freed.\(kept.reason) To fix this, declare `second` as `SendableErasedInstantiator` in place of `ErasedInstantiator`, or declare `placeBuilder` as `Instantiator` in place of `SendableInstantiator`.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(holdingOptionalPlaceInCabinet: true, appType: kept.appType, kept: kept).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -215,7 +221,7 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 	mutating func generate_namesOnlyTheWayOutBeneathTheBuilder_whenPlacesTypeReadsAnotherValueFromAboveIt(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:1: error: The builder `second: ErasedInstantiator<Tag, any Second>` of `FirstFill` can keep `session: Session` alive, which `first: ErasedInstantiator<(name: Name, session: Session), any First>` forwards to `FirstFill`, though nothing built for `placeBuilder: SendableErasedInstantiator<(), any Place>` of `SecondFill` reads `session`. If `session` holds that builder in turn, neither is ever freed. To fix this, declare `placeBuilder` as `ErasedInstantiator` in place of `SendableErasedInstantiator`.
+			\(fixtures["App"]!["App.swift"]):6:1: error: The builder `second: ErasedInstantiator<Tag, any Second>` of `FirstFill` can keep `session: Session` alive, which `first: ErasedInstantiator<(name: Name, session: Session), any First>` forwards to `FirstFill`, though nothing built for `placeBuilder: SendableErasedInstantiator<(), any Place>` of `SecondFill` reads `session`. If `session` holds that builder in turn, neither is ever freed. This module can’t build these types itself, which would keep nothing, because it doesn’t see `HiddenShelf` of `Upper`. To fix this, declare `placeBuilder` as `ErasedInstantiator` in place of `SendableErasedInstantiator`.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(forwardingNameToo: true, appType: Self.live(reading: "name: Name"), kept: .typeThatOnlyTheLibrarySees).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -308,12 +314,14 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		let appType: String
 		/// Where the app declares its first tree.
 		let line: Int
+		/// What the error says of it.
+		let reason: String
 
 		var testDescription: String {
 			name
 		}
 
-		static let typeThatOnlyTheLibrarySees = LibraryTypeNotToBuildInline(name: "a type that only the library sees", libraryModule: "", libraryType: "@Instantiable(fulfillingAdditionalTypes: [(any Shelf).self]) final class HiddenShelf: Instantiable, Shelf { init() {} }", shelf: "HiddenShelf", appType: "", line: 7)
+		static let typeThatOnlyTheLibrarySees = LibraryTypeNotToBuildInline(name: "a type that only the library sees", libraryModule: "", libraryType: "@Instantiable(fulfillingAdditionalTypes: [(any Shelf).self]) final class HiddenShelf: Instantiable, Shelf { init() {} }", shelf: "HiddenShelf", appType: "", line: 7, reason: " This module can’t build these types itself, which would keep nothing, because it doesn’t see `HiddenShelf` of `Upper`.")
 	}
 
 	private static func live(reading value: String) -> String {

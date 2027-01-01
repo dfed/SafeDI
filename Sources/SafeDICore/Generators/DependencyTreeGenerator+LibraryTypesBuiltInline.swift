@@ -27,42 +27,76 @@ extension DependencyTreeGenerator {
 	/// where it sees the same declaration of every type that the library type’s own module builds, and where no library type of
 	/// its own builds one of them: the modules that call that type work out its signature from the library types it calls.
 	/// The caller builds the trees again, once, and reports `error` where those have an error of their own.
+	///
+	/// - Throws: `error`, naming what this module doesn’t see, where that is why it can’t build the library types itself.
 	public func seamsBuildingLibraryTypesInline(insteadOf error: any Error) throws -> SeamResolution? {
-		guard let error = error as? DependencyTreeGeneratorError, let libraryTypes = error.libraryTypesAboveKeptValues,
-		      libraryTypes.isDisjoint(with: Self.typesReachable(fromRoots: generatedSeamTypes, in: typeDescriptionToFulfillingInstantiableMap))
+		guard let error = error as? DependencyTreeGeneratorError, let values = error.valuesKeptUnread else { return nil }
+		let libraryTypes = Set(values.flatMap(\.libraryTypesAbove))
+		guard libraryTypes.isDisjoint(with: Self.typesReachable(fromRoots: generatedSeamTypes, in: typeDescriptionToFulfillingInstantiableMap))
 		else { return nil }
-		for (libraryType, foreignSeam) in seams.foreignSeams where libraryTypes.contains(libraryType) {
-			let instantiables = try foreignSeam.visibleDeclarations().instantiables
-			var typesMet = Set<TypeDescription>()
-			var typesToVisit = [libraryType]
-			while let type = typesToVisit.popLast() {
-				guard typesMet.insert(type).inserted, let instantiable = instantiables[type] else { continue }
-				GenerationWork.record(1 + instantiable.dependencies.count, by: .findingValuesKeptUnread)
-				guard let instantiableSeen = typeDescriptionToFulfillingInstantiableMap[type],
-				      instantiableSeen.concreteInstantiable == instantiable.concreteInstantiable,
-				      instantiableSeen.moduleName == instantiable.moduleName
-				else { return nil }
-				// Another library type is called, or is compared on its own.
-				if type == libraryType || !instantiable.generatesDependencyTree {
-					typesToVisit += instantiable.dependencies.filter(\.isInstantiated).map(\.asInstantiatedType)
-				}
+		for libraryType in libraryTypes.sorted() {
+			guard let foreignSeam = seams.foreignSeams[libraryType] else { continue }
+			if let declaration = try declarationNotSeen(amongTypesBuiltBy: libraryType, seeing: foreignSeam.visibleDeclarations().instantiables) {
+				throw error.naming(declaration)
 			}
 		}
 		return seams.buildingInline(libraryTypes)
 	}
+
+	/// `error` where the trees that build those library types inline threw `inlineError`: it names the declaration that this
+	/// module can’t use, such as an `internal` one of the library, where that is why.
+	public static func error(_ error: any Error, afterBuildingInlineThrew inlineError: any Error) -> any Error {
+		guard let error = error as? DependencyTreeGeneratorError, case let .inaccessibleConstructions(constructions)? = inlineError as? DependencyTreeGeneratorError, let construction = constructions.first else { return error }
+		return error.naming(.init(type: construction.constructedType, moduleName: construction.declaringModule.moduleName))
+	}
+
+	/// The first declaration among `instantiables`, which the module of `libraryType` sees, that `libraryType` builds and this
+	/// module doesn’t see.
+	private func declarationNotSeen(amongTypesBuiltBy libraryType: TypeDescription, seeing instantiables: [TypeDescription: Instantiable]) -> DependencyTreeGeneratorError.ValueKeptUnread.DeclarationNotSeen? {
+		var typesMet = Set<TypeDescription>()
+		var typesToVisit = [libraryType]
+		while let type = typesToVisit.popLast() {
+			guard typesMet.insert(type).inserted, let instantiable = instantiables[type] else { continue }
+			GenerationWork.record(1 + instantiable.dependencies.count, by: .findingValuesKeptUnread)
+			guard let instantiableSeen = typeDescriptionToFulfillingInstantiableMap[type],
+			      instantiableSeen.concreteInstantiable == instantiable.concreteInstantiable,
+			      instantiableSeen.moduleName == instantiable.moduleName
+			else {
+				return .init(type: instantiable.concreteInstantiable, moduleName: instantiable.moduleName)
+			}
+			// Another library type is called, or is compared on its own.
+			if type == libraryType || !instantiable.generatesDependencyTree {
+				typesToVisit += instantiable.dependencies.filter(\.isInstantiated).map(\.asInstantiatedType)
+			}
+		}
+		return nil
+	}
 }
 
 extension DependencyTreeGenerator.DependencyTreeGeneratorError {
-	/// The library types to build inline where each error joined here is a value that a builder would keep.
-	fileprivate var libraryTypesAboveKeptValues: Set<TypeDescription>? {
-		if case let .independentErrors(errors) = self {
-			errors.reduce(Set()) { types, error in
-				types.flatMap { types in error.libraryTypesAboveKeptValues.map(types.union) }
-			}
-		} else if case let .valueKeptUnread(value) = self {
-			Set(value.libraryTypesAbove)
+	/// The values that builders would keep, where each error joined here is one.
+	fileprivate var valuesKeptUnread: [ValueKeptUnread]? {
+		let errors = if case let .independentErrors(errors) = self {
+			errors
 		} else {
-			nil
+			[self]
 		}
+		let values = errors.compactMap { error in
+			if case let .valueKeptUnread(value) = error {
+				value
+			} else {
+				nil
+			}
+		}
+		return values.count == errors.count ? values : nil
+	}
+
+	/// This error, where each value kept says that the module doesn’t see `declaration`.
+	fileprivate func naming(_ declaration: ValueKeptUnread.DeclarationNotSeen) -> Self {
+		Self.reportingAll(of: (valuesKeptUnread ?? []).map { value in
+			var value = value
+			value.declarationNotSeen = declaration
+			return .valueKeptUnread(value)
+		}) ?? self
 	}
 }

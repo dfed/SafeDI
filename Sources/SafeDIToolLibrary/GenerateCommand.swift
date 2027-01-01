@@ -1445,10 +1445,15 @@ public struct Generate: AsyncParsableCommand {
 				}
 			}
 			var trees = await result(of: treesRequest, on: treesGenerator)
-			if case let .failure(error) = trees, let seams = try? await treesGenerator.seamsBuildingLibraryTypesInline(insteadOf: error) {
-				let treesBuildingInline = await result(of: treesRequest, on: treesGeneratorReadingSeams(seams))
-				if case .success = treesBuildingInline {
-					trees = treesBuildingInline
+			if case let .failure(error) = trees {
+				do {
+					if let seams = try await treesGenerator.seamsBuildingLibraryTypesInline(insteadOf: error) {
+						trees = await result(of: treesRequest, on: treesGeneratorReadingSeams(seams)).mapError { inlineError in
+							DependencyTreeGenerator.error(error, afterBuildingInlineThrew: inlineError)
+						}
+					}
+				} catch {
+					trees = .failure(error)
 				}
 			}
 			treesRequest.endOfTreesWalk?.reach()
