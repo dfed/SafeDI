@@ -468,8 +468,8 @@ struct TypeBodies: Sendable {
 	/// The rows that hold a value of another module’s type whose name this module’s own type has (`rowsGivenHiddenNames()`).
 	private var rowsGivenByOtherModules = Set<RowOfBody>()
 
-	/// Whether a fill in a loop of a library takes a value from outside the loop where the library seems to hand the same one on in each
-	/// round (`labelsHandedOnInEveryRound(among:inCallOf:)`).
+	/// Whether a fill beneath a library takes its caller’s value where the library seems to hand the same one on everywhere
+	/// (`labelsHandedOnInEveryRound(among:handedTo:)`).
 	private let takesValuesFromOutsideLoops: Bool
 	/// Whether some fill does, so that the code is right only where following the values of the roots shows it (`LoopValueWalk`).
 	private(set) var takesSomeValueFromOutsideLoop = false
@@ -1481,11 +1481,9 @@ struct TypeBodies: Sendable {
 			arrows.append(held)
 		}
 		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:)`), or one
-		// whose type’s name a type of this module has too (`labelsHandedOnInEveryRound(among:handedTo:)`).
-		let handsHiddenName = takesValuesFromOutsideLoops && libraryCall?.parameters.contains { $0.property.typeDescription.holdsHiddenName } == true
-		let areReachedAgain = handsLazyWrappers || handsHiddenName ? Self.levelsReachedAgain(of: arrows, in: components) : levels.map { _ in false }
-		let labelsHandedOnInEveryRound = handsHiddenName && areReachedAgain.contains(true)
+		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:)`).
+		let areReachedAgain = handsLazyWrappers ? Self.levelsReachedAgain(of: arrows, in: components) : levels.map { _ in false }
+		let labelsHandedOnInEveryRound = takesValuesFromOutsideLoops && libraryCall?.parameters.contains { $0.property.typeDescription.holdsHiddenName } == true
 			? Self.labelsHandedOnInEveryRound(among: levels.flatMap { places.enumsByKey[$0.key]?.cases ?? [] }, handedTo: libraryCall)
 			: []
 		takesSomeValueFromOutsideLoop = takesSomeValueFromOutsideLoop || !labelsHandedOnInEveryRound.isEmpty
