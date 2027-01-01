@@ -1456,8 +1456,8 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 			memberValuesTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			fillsPlaceNeverAskedForBefore: fieldFlags.next(),
 		)
-		isLevelSentToActor = try fieldFlags.next()
-		isLevelInPlaceTakenByActor = try fieldFlags.next()
+		isLevelSentToActor = fieldFlags.next()
+		isLevelInPlaceTakenByActor = fieldFlags.next()
 		labelBeingMade = try reader.readOptional(flaggedIn: &fieldFlags) as String?
 		labelsOfSharedLazyValues = try reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags)
 		try fieldFlags.finish()
