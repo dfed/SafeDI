@@ -22,7 +22,7 @@ import Foundation
 
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of a library’s `actor` whose open place the app fills with an object that
 /// reads a value which the library makes lazily, the shape of a fault where the app’s code asked Swift whether the lazy wrapper,
-/// which is never `Sendable`, may be shared with the `actor`, so that Swift 6 refused an app whose object takes the value alone.
+/// which is never `Sendable`, may be shared with the `actor`, so that Swift 6 refused the app.
 ///
 /// `Page`, a library type, makes `Panel` through a builder. `Panel` holds a lazy `Ledger` and, through a `Shelf` and the library type
 /// `Frame`, the actor `Sheet`. `Sheet`, or a `Tile` that it holds, has a place for a `Badge`, which the app’s `Pin` fills, and the
@@ -33,15 +33,15 @@ import Foundation
 /// each panel has a ledger of its own.
 ///
 /// The axes of the shape matrix the draw draws:
-/// - What of the `Pin` reads the ledger (the `Pin`, under its label or another, a child, a grandchild, a child in a builder, a lazy
-///   child): drawn (`Reader`).
+/// - What of the `Pin` reads the ledger (the `Pin`, under its label or another or as the wrapper, a child, a grandchild, a child in a
+///   builder, a lazy child): drawn (`Reader`).
 /// - Where the place stands (in the `actor`, in a type that it holds by value or behind a builder): drawn (`Place`).
-/// - The ledger’s wrapper: a plain one or a `SendableLazilyInstantiated`, drawn where the `actor` keeps the ledger alone.
+/// - The ledger’s wrapper: a plain one or a `SendableLazilyInstantiated`, drawn (`wrapperIsSendable`).
 /// - Whether the place is open only if available: drawn (`placeIsOptional`).
 /// - Declaration order: drawn, each type’s properties as listed or in reverse.
 ///
 /// Cells not drawn, each with its reason:
-/// - A plain wrapper that the `actor` keeps, or a `Ledger` that isn’t `Sendable`: Swift refuses it rightly, as
+/// - A `Ledger` that isn’t `Sendable`, or that a superclass or a protocol may put on a global actor: Swift refuses it, as
 ///   `SafeDIToolSeamLazyValueSharedWithActorTests` checks.
 /// - An `actor` of the app: `GraphFuzzerLazyValueForActorDraw` draws it.
 /// - A mock: it builds the library’s types itself, in one function.
@@ -62,6 +62,16 @@ enum GraphFuzzerLazyValueSharedWithActorDraw {
 		case grandchild
 		case childInBuilder
 		case lazyChild
+		/// The `Pin`, which takes the wrapper.
+		case wrapper
+
+		/// Whether the `actor` keeps something that reads the ledger later.
+		var readsLater: Bool {
+			switch self {
+			case .pin, .renamed, .child, .grandchild: false
+			case .childInBuilder, .lazyChild, .wrapper: true
+			}
+		}
 	}
 
 	/// Where the place stands that the `Pin` fills.
@@ -91,18 +101,22 @@ enum GraphFuzzerLazyValueSharedWithActorDraw {
 		var hasShapeOfFault: Bool {
 			!wrapperIsSendable
 		}
+
+		/// Whether the `actor` keeps something that reads the ledger later, so that it has to keep what creates the ledger.
+		var actorKeepsWhatCreatesTheLedger: Bool {
+			place == .ofTileInBuilder || reader.readsLater
+		}
 	}
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let reader = random.element(of: Reader.allCases)
 		let place = random.percentChance(75) ? random.element(of: [Place.ofActor, .ofTile]) : .ofTileInBuilder
-		let actorKeepsWrapper = place == .ofTileInBuilder || reader == .childInBuilder || reader == .lazyChild
 		return Draw(
 			seed: seed,
 			reader: reader,
 			place: place,
-			wrapperIsSendable: actorKeepsWrapper || random.percentChance(25),
+			wrapperIsSendable: random.percentChance(25),
 			placeIsOptional: random.percentChance(50),
 			isReversed: random.percentChance(50),
 		)
@@ -141,6 +155,7 @@ enum GraphFuzzerLazyValueSharedWithActorDraw {
 		case .ofTileInBuilder: built("tileBuilder", "Instantiator<\(prefix)Tile>")
 		}
 		let ledger = (attribute: "@Received", label: "ledger", type: "\(prefix)Ledger")
+		let wrapper = "\(draw.wrapperIsSendable ? "Sendable" : "")LazilyInstantiated<\(prefix)Ledger>"
 		let child = type("Child", [ledger])
 		let ofPin: (member: (attribute: String, label: String, type: String), types: [String]) = switch draw.reader {
 		case .pin: (ledger, [])
@@ -149,6 +164,7 @@ enum GraphFuzzerLazyValueSharedWithActorDraw {
 		case .grandchild: (built("parent", "\(prefix)Parent"), [type("Parent", [built("child", "\(prefix)Child")]), child])
 		case .childInBuilder: (built("childBuilder", "Instantiator<\(prefix)Child>"), [child])
 		case .lazyChild: (built("child", "LazilyInstantiated<\(prefix)Child>"), [child])
+		case .wrapper: (("@Received", "ledger", wrapper), [])
 		}
 		let library = "@Instantiable(generateDependencyTree: true)"
 		let frames = [
@@ -160,7 +176,7 @@ enum GraphFuzzerLazyValueSharedWithActorDraw {
 			"import Frames\nimport SafeDI\n",
 			"public protocol \(prefix)Badge: AnyObject {}\n",
 			type("Ledger", conformances: ", Sendable"),
-			type("Panel", [built("shelf", "\(prefix)Shelf"), built("ledger", "\(draw.wrapperIsSendable ? "Sendable" : "")LazilyInstantiated<\(prefix)Ledger>")]),
+			type("Panel", [built("shelf", "\(prefix)Shelf"), built("ledger", wrapper)]),
 			type("Shelf", [built("frame", "\(prefix)Frame")]),
 			type("Page", attribute: library, [built("panelBuilder", "Instantiator<\(prefix)Panel>")]),
 			type("Sheet", attribute: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Content).self])", kind: "public actor", conformances: ", \(prefix)Content", [heldByActor]),
@@ -193,6 +209,7 @@ enum GraphFuzzerLazyValueSharedWithActorDraw {
 		case .grandchild: "pin.parent.child.ledger"
 		case .childInBuilder: "pin.childBuilder.instantiate().ledger"
 		case .lazyChild: "pin.child.instance.ledger"
+		case .wrapper: "pin.ledger.instance"
 		}
 		let statements = [
 			"func held(_ label: String, by object: Any) -> Any { Mirror(reflecting: object).children.first { $0.label == label }!.value }",

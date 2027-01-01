@@ -1569,11 +1569,13 @@ struct RootCode {
 			let object = module.bodies[Int(built)].scope.instantiable.concreteInstantiable.asSource
 			guard !rowsShared.isEmpty, seen.insert(object).inserted else { return nil }
 			let call = body.calls[Int(index)]
-			// A plain wrapper that a type declares: no declaration can change one that a library's initializer makes.
+			// A plain wrapper that a type declares: no declaration can change one that a library's initializer makes, and none has
+			// to where the wrapper carries what creates the value for every thread.
 			let keepsDeclaredWrapper = rowsShared.contains { row in
-				reads.isPlainWrapper(module.bodies[Int(built)].rows[row])
-					|| source(of: call.answers[row], given: call.forms[row], in: function).form.isSuperset(of: [.isLazy, .isDeclaredLazy, .isNotSendableWrapper])
-					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
+				let source = source(of: call.answers[row], given: call.forms[row], in: function)
+				return source.sharedLazyValue == nil && (reads.isPlainWrapper(module.bodies[Int(built)].rows[row])
+					|| source.form.isSuperset(of: [.isLazy, .isDeclaredLazy, .isNotSendableWrapper])
+					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function))
 			}
 			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, have `\(object)` instantiate its own, or make the value’s type `Sendable`\(keepsDeclaredWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : "")."
 		}
@@ -1685,7 +1687,7 @@ struct RootCode {
 		var seen = Set<String>()
 		// Swift checks what the object takes: the wrapper of a lazy value where the actor may keep that, and else the instance.
 		let read = Self.rowsShared(at: spot, of: function, in: module, reads).compactMap { row in
-			let source = source(of: call.answers[row], given: call.forms[row], in: function)
+			let source = source(of: call.answers[row], given: call.forms[row], in: function).readingSharedLazyValue
 			let keepsWrapper = reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
 			let read = if let closure = source.closureReturningWrapper {
 				keepsWrapper ? closure : "\(sharerName)(readingInstanceOf: \(closure))"
@@ -1758,7 +1760,7 @@ struct RootCode {
 			for row in module.bodies[Int(call.body)].rowsInParameterOrder {
 				let taken = reads.rows[reads.index(ofRow: row, in: called)]
 				guard taken.isParameter else { continue }
-				let source = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], in: function)
+				let source = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], in: function).handed(to: taken)
 				if let name = source.nameInsideClosure, seen.insert(name).inserted {
 					captures.append("\(name) = \(source.expression)")
 				}
@@ -1901,7 +1903,9 @@ struct RootCode {
 	/// What binds the item at `spot`. A lazy value that a `Sendable` builder reads too is created by a constant of its own,
 	/// which what reads the value there captures, and the item's own wrapper takes the value from it.
 	private func binding(at spot: Int, in function: Int) -> String {
-		guard let name = namesOfSharedLazyValues[RootReads.LoopMember(function: function, item: spot)] else { return bindingOfOwn(at: spot, in: function) }
+		guard let name = namesOfSharedLazyValues[RootReads.LoopMember(function: function, item: spot)] else {
+			return isCarriedByLevel(at: spot, in: function) ? bindingOfCarried(at: spot, in: function) : bindingOfOwn(at: spot, in: function)
+		}
 		let body = module.bodies[reads.functions[function].body]
 		let item = body.items[spot]
 		let type = Self.sharedLazyValueType(of: item.property.typeDescription)
@@ -1909,8 +1913,33 @@ struct RootCode {
 		let wrapper = property.typeDescription.unwrapped.spelledForConstruction
 		return """
 		let \(name) = \(value(at: spot, in: function, wrappedIn: type))
-		\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(wrapper) { \(name).\(Dependency.lazilyInstantiatedInstancePropertyName) }
+		\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(isCarriedByLevel(at: spot, in: function) ? "\(wrapper)(\(Dependency.sharedLazyValueLabel): \(name))" : "\(wrapper) { \(name).\(Dependency.lazilyInstantiatedInstancePropertyName) }")
 		"""
+	}
+
+	/// Whether the function hands the lazy value at `spot` to a level whose values say that the wrapper carries what creates it
+	/// for every thread (`SeamSignature.ScopeEnum.Case.labelsOfSharedLazyValues`).
+	private func isCarriedByLevel(at spot: Int, in function: Int) -> Bool {
+		let body = module.bodies[reads.functions[function].body]
+		guard body.items[spot].property.propertyType == .lazilyInstantiated else { return false }
+		return body.levelUses.contains { use in
+			guard let (scopeEnum, position) = use.member, !scopeEnum.cases[position].labelsOfSharedLazyValues.isEmpty else { return false }
+			return zip(scopeEnum.cases[position].values?.fields ?? [], use.fields).contains { field, read in
+				scopeEnum.cases[position].labelsOfSharedLazyValues.contains(field.property.label) && body.reads[Int(read)].answer == .item(Int32(spot))
+			}
+		}
+	}
+
+	/// What binds the lazy value at `spot` in a wrapper that carries what creates it for every thread.
+	private func bindingOfCarried(at spot: Int, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
+		let item = body.items[spot]
+		guard case let .built(built, _, _) = item.kind else { return bindingOfOwn(at: spot, in: function) }
+		let valueType = module.bodies[Int(built)].scope.instantiable.concreteInstantiable.asSource
+		let property = Property(label: body.name(of: item.property), typeDescription: item.boundProperty.typeDescription)
+		let declaration = BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled
+		let wrapper = property.typeDescription.unwrapped.spelledForConstruction
+		return "\(declaration) = \(wrapper)(\(Dependency.sharedLazyValueLabel): \(Dependency.sharedLazyValueType) { \(valueType)() })"
 	}
 
 	/// The type that creates the value of the lazy wrapper `wrapper` for its readers in `Sendable` builders too.
@@ -2079,6 +2108,7 @@ struct RootCode {
 			if module.bodies[reads.functions[function].body].captures(answer, for: call) {
 				found = capturedBySendableClosure(found, answering: answer, in: function)
 			}
+			found = found.handed(to: reads.rows[index])
 			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
 		} + added
 	}
@@ -2149,7 +2179,9 @@ struct RootCode {
 		guard taken.isParameter else { return nil }
 		let body = module.bodies[reads.functions[function].body]
 		var type = module.spellings[Int(body.rows[row].spelling)].typeDescription
-		if taken.form.contains(.isLazy) {
+		if taken.holdsSharedLazyValue {
+			type = Self.sharedLazyValueType(of: type)
+		} else if taken.form.contains(.isLazy) {
 			type = Self.wrapper(of: type, as: taken)
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
@@ -2207,6 +2239,19 @@ struct RootCode {
 		/// The closure that `expression` calls for the value’s wrapper, where the function takes one
 		/// (`RootReads.Row.isWrapperReturnedByClosure`).
 		var closureReturningWrapper: String?
+		/// Where the value is a lazy wrapper that carries what creates its value for every thread, what reads that.
+		var sharedLazyValue: String?
+
+		/// What a function that takes `row` is handed: what the wrapper carries, where the function takes that.
+		func handed(to row: RootReads.Row) -> Source {
+			row.holdsSharedLazyValue ? readingSharedLazyValue : self
+		}
+
+		/// What the wrapper carries, or the source itself where it is no such wrapper.
+		var readingSharedLazyValue: Source {
+			guard let sharedLazyValue else { return self }
+			return Source(expression: sharedLazyValue, form: form, nameInsideClosure: nameInsideClosure.map { "\($0)_shared".spelledAsJoinedIdentifier })
+		}
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -2245,6 +2290,11 @@ struct RootCode {
 	private func source(ofRow row: Int, named name: String, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
 		let taken = reads.rows[row]
 		guard taken.exists else { return Source() }
+		guard !taken.holdsSharedLazyValue else {
+			let body = module.bodies[reads.functions[function].body]
+			let wrapper = module.values[Int(body.rows[row - reads.functions[function].firstRow].value)].property.typeDescription
+			return Source(expression: "\(wrapper.spelledForConstruction)(\(Dependency.sharedLazyValueLabel): \(name))", form: reads.form(of: answer, given: form, in: function), sharedLazyValue: name)
+		}
 		return Source(
 			expression: taken.isReadByClosureForActor || taken.isWrapperReturnedByClosure ? "\(name)()" : name,
 			form: reads.form(of: answer, given: form, in: function),
@@ -2252,9 +2302,9 @@ struct RootCode {
 		)
 	}
 
-	private func source(ofField field: Int32, ofMember member: Int32, readsWrapper: Bool, given form: ReadForm, in function: Int) -> Source {
+	private func source(ofField field: Int32, ofMember member: Int32, readsWrapper: Bool, given form: ReadForm, in function: Int, isCarrying: Bool = false) -> Source {
 		let read = fieldRead(field, ofMember: member, readsWrapper: readsWrapper, in: function)
-		return Source(expression: read.expression, form: form, nameInsideClosure: read.nameInsideClosure)
+		return Source(expression: read.expression, form: form, nameInsideClosure: read.nameInsideClosure, sharedLazyValue: isCarrying ? "\(read.expression).\(Dependency.sharedLazyValueLabel)" : nil)
 	}
 
 	/// What the use `use` of a level by the body of `function` hands on: the level the body is handed, what the member of it
@@ -2630,7 +2680,9 @@ struct RootCode {
 			// A library's field, which a level's function reads out of the values its member is handed.
 			if !form.contains(.isLazy), module.bodies[reads.functions[function].body].members[Int(member)].fields[Int(field)].propertyType.isLazilyInstantiated {
 				// The wrapper itself is read.
-				source(ofField: field, ofMember: member, readsWrapper: true, given: form, in: function)
+				source(ofField: field, ofMember: member, readsWrapper: true, given: form, in: function, isCarrying: reads.carriesSharedLazyValue(answer, in: function))
+			} else if form.contains(.isGeneratedWrapper) {
+				source(ofField: field, ofMember: member, readsWrapper: true, given: form, in: function, isCarrying: true).readingSharedLazyValue
 			} else if let isSendable = handedWrapper(ofField: field, ofMember: member, in: function) {
 				// A value the library defers is handed in its wrapper, which a read takes as it is or reads the instance of.
 				source(ofField: field, ofMember: member, readsWrapper: true, given: form.subtracting(.isNotSendableWrapper).union(isSendable ? [.exists, .isLazy] : [.exists, .isLazy, .isNotSendableWrapper]), in: function)

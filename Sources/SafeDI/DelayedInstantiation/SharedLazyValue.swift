@@ -22,7 +22,7 @@ internal import Foundation
 
 /// Gives everyone the same instance of a lazy value that a `Sendable` builder reads. Generated code uses it in
 /// place of the `LazilyInstantiated` that a type declares, where the type’s tree reads the value from a `Sendable` builder
-/// too. Your code should not use it: it can change in any release.
+/// too, and inside one that what an `actor` keeps may read. Your code should not use it: it can change in any release.
 ///
 /// Unlike `SendableLazilyInstantiated`, it runs on every system SafeDI supports, and a value whose creation reads the value
 /// again gets one instance, as a `LazilyInstantiated` does.

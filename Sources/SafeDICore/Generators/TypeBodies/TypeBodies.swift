@@ -1387,6 +1387,7 @@ struct TypeBodies: Sendable {
 				},
 				handedWrappers: caseFacts.fields.map(\.handedWrapper),
 				boundByPublicMockRoot: caseFacts.fields.map(\.isBoundByPublicMockRoot),
+				carriesSharedLazyValue: caseFacts.fields.map { enumCase.labelsOfSharedLazyValues.contains($0.property.label) },
 				labelsPassingWrappers: caseFacts.labelsPassingWrappers,
 				labelBeingMade: caseFacts.labelBeingMade,
 				place: place,
@@ -3906,7 +3907,7 @@ struct TypeBodies: Sendable {
 			}
 			if let form {
 				if isGivenByFields {
-					return (.field(member: spot, field: Int32(field)), form, isHidden: false)
+					return (.field(member: spot, field: Int32(field)), member.carriesSharedLazyValue[field] && form.contains(.isDeclaredLazy) ? [.exists, .isLazy, .isGeneratedWrapper] : form, isHidden: false)
 				}
 			} else {
 				isHidden = isHidden || member.handedWrappers[field] == nil && !member.boundByPublicMockRoot[field]

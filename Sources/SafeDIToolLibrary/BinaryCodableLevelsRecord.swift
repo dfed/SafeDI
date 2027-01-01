@@ -136,6 +136,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
 				BinaryLayoutField("fillsPlaceNeverAskedForBefore", \.fillsPlaceNeverAskedForBefore),
 				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
+				BinaryLayoutField("labelsOfSharedLazyValues", \.labelsOfSharedLazyValues),
 			],
 			unwrittenProperties: [],
 		)
@@ -151,6 +152,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 			memberValuesTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			fillsPlaceNeverAskedForBefore: fieldFlags.next(),
 			isLevelSentToActor: fieldFlags.next(),
+			labelsOfSharedLazyValues: reader.read() as [String],
 		)
 		try fieldFlags.finish()
 	}
@@ -165,6 +167,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 		writer.writeOptional(memberValuesTypeName, flaggedIn: &fieldFlags)
 		fieldFlags.append(fillsPlaceNeverAskedForBefore)
 		fieldFlags.append(isLevelSentToActor)
+		writer.write(labelsOfSharedLazyValues)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }

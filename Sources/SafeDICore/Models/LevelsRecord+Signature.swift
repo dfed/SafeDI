@@ -88,6 +88,7 @@ extension LevelsRecord {
 							memberValuesTypeName: enumCase.memberValuesTypeName,
 							fillsPlaceNeverAskedForBefore: enumCase.fillsPlaceNeverAskedForBefore,
 							isLevelSentToActor: enumCase.isLevelSentToActor,
+							labelsOfSharedLazyValues: enumCase.labelsOfSharedLazyValues,
 						)
 					},
 				)
@@ -869,6 +870,7 @@ extension LevelsRecord.Level {
 					memberValuesTypeName: member.memberValuesTypeName,
 					fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore,
 					isLevelSentToActor: member.isLevelSentToActor,
+					labelsOfSharedLazyValues: member.labelsOfSharedLazyValues,
 				)
 			},
 		)

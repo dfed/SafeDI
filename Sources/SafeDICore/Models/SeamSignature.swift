@@ -2806,6 +2806,10 @@ public struct SeamSignature: Sendable {
 			/// handed values before the actor’s builder, which would keep them. Only the seam’s own module, which calls the member,
 			/// reads it: `false` in an enum read from a file.
 			var isLevelOfLoopTakenByActor = false
+			/// The labels of the case’s values that the seam declares as a plain `LazilyInstantiated` and creates in what it shares
+			/// between threads, sorted (`DependencyTreeGenerator.markLazyValuesSharedWithActors(in:instantiables:)`): what fills a
+			/// place that an actor keeps takes that out of the wrapper, where Swift lets it take no plain wrapper.
+			public var labelsOfSharedLazyValues = [String]()
 		}
 
 		public init(key: Key, moduleNameOfSeamTypeAlias: String?, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], describesActor: Bool, takesValuesPositionally: Bool = false) {

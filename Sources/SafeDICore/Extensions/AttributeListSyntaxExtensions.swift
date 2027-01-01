@@ -55,6 +55,20 @@ extension AttributeListSyntax {
 		}
 	}
 
+	/// Whether one of the attributes may be a global actor SafeDI doesn’t know: one without arguments besides `@Instantiable`,
+	/// `@MainActor` and `@preconcurrency`, or any inside an `#if` clause.
+	var mayNameAnotherGlobalActor: Bool {
+		contains {
+			switch $0 {
+			case let .attribute(attribute):
+				$0.instantiableMacro == nil && attribute.arguments == nil && attribute.attributeName.trimmedDescription != "preconcurrency"
+					&& !AttributeListSyntax([$0]).namesMainActor
+			case .ifConfigDecl:
+				true
+			}
+		}
+	}
+
 	public var instantiableMacro: AttributeSyntax? {
 		guard let attribute = first(where: { element in
 			element.instantiableMacro != nil

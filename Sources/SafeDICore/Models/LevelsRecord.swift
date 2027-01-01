@@ -97,7 +97,7 @@ public struct LevelsRecord: Codable, Sendable {
 
 	/// A member of a level: a property that is a place, or that leads to one.
 	public struct Member: Codable, Sendable {
-		public init(name: String, property: Property, kind: Kind, values: SeamSignature.ScopeEnum.Values?, memberValuesTypeName: String?, fillsPlaceNeverAskedForBefore: Bool, isLevelSentToActor: Bool) {
+		public init(name: String, property: Property, kind: Kind, values: SeamSignature.ScopeEnum.Values?, memberValuesTypeName: String?, fillsPlaceNeverAskedForBefore: Bool, isLevelSentToActor: Bool, labelsOfSharedLazyValues: [String]) {
 			self.name = name
 			self.property = property
 			self.kind = kind
@@ -105,6 +105,7 @@ public struct LevelsRecord: Codable, Sendable {
 			self.memberValuesTypeName = memberValuesTypeName
 			self.fillsPlaceNeverAskedForBefore = fillsPlaceNeverAskedForBefore
 			self.isLevelSentToActor = isLevelSentToActor
+			self.labelsOfSharedLazyValues = labelsOfSharedLazyValues
 		}
 
 		/// The member's name, spelled as Swift requires.
@@ -120,6 +121,8 @@ public struct LevelsRecord: Codable, Sendable {
 		public let fillsPlaceNeverAskedForBefore: Bool
 		/// See `SeamSignature.ScopeEnum.Case.isLevelSentToActor`.
 		public let isLevelSentToActor: Bool
+		/// See `SeamSignature.ScopeEnum.Case.labelsOfSharedLazyValues`.
+		public let labelsOfSharedLazyValues: [String]
 	}
 
 	/// What a member leads to. Each level is named by its key, never copied into the member.
