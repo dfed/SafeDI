@@ -3244,7 +3244,19 @@ extension DependencyTreeGenerator {
 				   let rootScope = rootScopeByType[unfulfillableProperty.root],
 				   let builtScope = typeDescriptionToScopeMap[suggestedProperty.typeDescription.asInstantiatedType]
 				{
-					unfulfillableProperty.otherInstances = instancesBesideChain.otherInstances(of: suggestedProperty, inTreeOf: rootScope, labelsReadFromAbove: labelsReadFromAbove(by: builtScope))
+					// In a `@Sendable` function, the receiver can share only the property's `Sendable` form.
+					let sharedProperty: Property? = if let sendableBoundaryAdvice = unfulfillableProperty.sendableBoundaryAdvice {
+						sendableBoundaryAdvice.sendableForm.map { suggestedProperty.withUpdatedTypeDescription($0) }
+					} else {
+						suggestedProperty
+					}
+					unfulfillableProperty.otherInstances = instancesBesideChain.otherInstances(
+						of: suggestedProperty,
+						sharedAs: sharedProperty,
+						for: .init(property: unfulfillableProperty.property, receiver: unfulfillableProperty.instantiable.concreteInstantiable),
+						inTreeOf: rootScope,
+						labelsReadFromAbove: { labelsReadFromAbove(by: builtScope) },
+					)
 				}
 				return unfulfillableProperty
 			})

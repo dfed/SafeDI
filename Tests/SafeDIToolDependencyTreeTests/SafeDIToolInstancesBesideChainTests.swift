@@ -464,6 +464,229 @@ struct SafeDIToolInstancesBesideChainTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_warnsOfSecondInstance_whenSendableInstantiatorBuildsTypeBesideChain() async {
+		// Shared, `Root`’s `lamp` would be captured by the `@Sendable` function that builds `Hall`, which Swift 6 refuses for a
+		// `Lamp` that isn’t `Sendable`.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: @Received property `lamp: Lamp` is not @Instantiated or @Forwarded in chain: Root -> Screen. Declare `@Instantiated let lamp: Lamp` on `Root` or on another type in the chain to fix. `Hall` instantiates its own `lamp`, so this would be a second instance beside it.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hallBuilder: SendableInstantiator<Hall>", "@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let lamp: Lamp"]),
+					seamFixtureType(named: "Screen", declarations: ["@Received let lamp: Lamp"]),
+					seamFixtureType(named: "Lamp", declarations: []),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_warnsOfSecondInstance_whenTypeBesideChainInstantiatesLazyPropertyBeneathSendableInstantiator() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: @Received property `lamp: LazilyInstantiated<Lamp>` is not @Instantiated or @Forwarded in chain: Root -> Screen. Declare `@Instantiated let lamp: LazilyInstantiated<Lamp>` on `Root` or on another type in the chain to fix. `Nook` instantiates its own `lamp`, so this would be a second instance beside it.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hallBuilder: SendableInstantiator<Hall>", "@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let nook: Nook"]),
+					seamFixtureType(named: "Nook", declarations: ["@Instantiated let lamp: LazilyInstantiated<Lamp>"]),
+					seamFixtureType(named: "Screen", declarations: ["@Received let lamp: LazilyInstantiated<Lamp>"]),
+					seamFixtureType(named: "Lamp", declarations: []),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_warnsOfSecondInstance_whenSendableInstantiatorBuildsReceiver() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: @Received property `lamp: Lamp` is not @Instantiated or @Forwarded in chain: Root -> Screen. Declare `@Instantiated let lamp: Lamp` on `Root` or on another type in the chain to fix. `Hall` instantiates its own `lamp`, so this would be a second instance beside it.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let screenBuilder: SendableInstantiator<Screen>"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let lamp: Lamp"]),
+					seamFixtureType(named: "Screen", declarations: ["@Received let lamp: Lamp"]),
+					seamFixtureType(named: "Lamp", declarations: []),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_warnsOfSecondInstance_whenTypeBesideChainIsActor() async {
+		// Shared, `Root`’s `lamp` would be handed to an actor and to `Screen`, which Swift 6 refuses for a `Lamp` that isn’t
+		// `Sendable`.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: @Received property `lamp: Lamp` is not @Instantiated or @Forwarded in chain: Root -> Screen. Declare `@Instantiated let lamp: Lamp` on `Root` or on another type in the chain to fix. `Hall` instantiates its own `lamp`, so this would be a second instance beside it.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let lamp: Lamp"]).replacingOccurrences(of: "public struct", with: "public actor"),
+					seamFixtureType(named: "Screen", declarations: ["@Received let lamp: Lamp"]),
+					seamFixtureType(named: "Lamp", declarations: []),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_advisesSharingInstance_whenSendableInstantiatorBuildsTypeBesideChainOfSendableLazyProperty() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: @Received property `lamp: SendableLazilyInstantiated<Lamp>` is not @Instantiated or @Forwarded in chain: Root -> Screen. `Hall` instantiates its own `lamp`. To share one instance, declare `@Instantiated let lamp: SendableLazilyInstantiated<Lamp>` on `Root` and replace `Hall`’s declaration with `@Received let lamp: SendableLazilyInstantiated<Lamp>` to fix.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hallBuilder: SendableInstantiator<Hall>", "@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let lamp: SendableLazilyInstantiated<Lamp>"]),
+					seamFixtureType(named: "Screen", declarations: ["@Received let lamp: SendableLazilyInstantiated<Lamp>"]),
+					seamFixtureType(named: "Lamp", declarations: []),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_warnsOfSecondInstance_whenTypeBeneathTypeBesideChainReceivesAnotherForm() async {
+		// Shared, `Hall`’s `lamp` would be lazy, which `Nook` doesn’t receive.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: @Received property `lamp: LazilyInstantiated<Lamp>` is not @Instantiated or @Forwarded in chain: Root -> Screen. Declare `@Instantiated let lamp: LazilyInstantiated<Lamp>` on `Root` or on another type in the chain to fix. `Hall` instantiates its own `lamp`, so this would be a second instance beside it.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let nook: Nook"]),
+					seamFixtureType(named: "Nook", declarations: ["@Received let lamp: Lamp"]),
+					seamFixtureType(named: "Screen", declarations: ["@Received let lamp: LazilyInstantiated<Lamp>"]),
+					seamFixtureType(named: "Lamp", declarations: []),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_warnsOfSecondInstance_whenTypeBeneathTypeBesideChainRenamesAnotherForm() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: @Received property `lamp: LazilyInstantiated<Lamp>` is not @Instantiated or @Forwarded in chain: Root -> Screen. Declare `@Instantiated let lamp: LazilyInstantiated<Lamp>` on `Root` or on another type in the chain to fix. `Hall` instantiates its own `lamp`, so this would be a second instance beside it.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let nook: Nook"]),
+					seamFixtureType(named: "Nook", declarations: ["@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self) let light: Lamp"]),
+					seamFixtureType(named: "Screen", declarations: ["@Received let lamp: LazilyInstantiated<Lamp>"]),
+					seamFixtureType(named: "Lamp", declarations: []),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_advisesSharingInstance_whenTypeBeneathTypeBesideChainReceivesPropertyOnlyIfAvailable() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: @Received property `lamp: Lamp` is not @Instantiated or @Forwarded in chain: Root -> Screen. `Hall` instantiates its own `lamp`. To share one instance, declare `@Instantiated let lamp: Lamp` on `Root` and replace `Hall`’s declaration with `@Received let lamp: Lamp` to fix.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let nook: Nook"]),
+					seamFixtureType(named: "Nook", declarations: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]),
+					seamFixtureType(named: "Screen", declarations: ["@Received let lamp: Lamp"]),
+					seamFixtureType(named: "Lamp", declarations: []),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_looksForInstancesInProportionToTypes_whenManyTypesReceiveOnePropertyThatNothingFulfills() async throws {
+		var counts = [Int]()
+		for count in [20, 40, 80] {
+			let work = GenerationWorkCount(of: [.findingInstancesBesideChains])
+			_ = await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							seamFixtureType(named: "Root", isRoot: true, declarations: (0..<count).flatMap { ["@Instantiated let hall\($0): Hall\($0)", "@Instantiated let screen\($0): Screen\($0)"] }),
+							seamFixtureType(named: "Lamp", declarations: []),
+						] + (0..<count).flatMap { index in
+							[
+								seamFixtureType(named: "Hall\(index)", declarations: ["@Instantiated let lamp: Lamp"]),
+								seamFixtureType(named: "Screen\(index)", declarations: ["@Received let lamp: Lamp"]),
+							]
+						},
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+			counts.append(work.elementCount)
+		}
+
+		// The root, `Lamp`, the halls and the screens in both walks, and each declaration and receive of `lamp` once.
+		#expect(counts == [143, 283, 563])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_looksForInstancesInProportionToTypes_whenEachTypeHasReceiveThatNothingFulfills() async throws {
 		var counts = [Int]()
 		for screenCount in [20, 40, 80] {
@@ -484,8 +707,9 @@ struct SafeDIToolInstancesBesideChainTests: ~Copyable {
 			counts.append(work.elementCount)
 		}
 
-		// Each of the root, `Hall`, `Lamp` and the screens in both walks, whatever number of receives asks.
-		#expect(counts == [65, 125, 245])
+		// Each of the root, `Hall`, `Lamp` and the screens in both walks, whatever number of receives asks, and the one
+		// declaration and the one receive of each label.
+		#expect(counts == [105, 205, 405])
 	}
 
 	// MARK: Private

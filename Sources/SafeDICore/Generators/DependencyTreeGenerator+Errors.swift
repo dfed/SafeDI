@@ -1829,23 +1829,19 @@ extension DependencyTreeGenerator {
 			/// declaration on the root is known to reach them all; `nil` elsewhere.
 			private func hintSharingInstance(of suggestedProperty: Property, ending: String) -> String? {
 				guard let otherInstances,
-				      let sharingRoot = otherInstances.root,
+				      let sharedDeclaration = otherInstances.sharedDeclaration,
 				      declarationsHidingReceiveInMocks.isEmpty
 				else { return nil }
-				func hint(sharing sharedProperty: Property, receiverChange: String) -> String {
-					let replaced = otherInstances.declaringTypes.count == 1
-						? "\(otherInstances.typeList)’s declaration"
-						: "the declarations on \(otherInstances.typeList)"
-					return "\(otherInstances.clause(label: suggestedProperty.label)). To share one instance, declare `@\(Dependency.Source.instantiatedRawValue) let \(sharedProperty.asSource)` on `\(sharingRoot.asSource)`\(receiverChange.isEmpty ? " and" : ",") replace \(replaced) with `@\(Dependency.Source.receivedRawValue) let \(sharedProperty.asSource)`\(receiverChange)"
-				}
-				if let sendableBoundaryAdvice {
-					guard let sendableForm = sendableBoundaryAdvice.sendableForm else { return nil }
-					return hint(
-						sharing: suggestedProperty.withUpdatedTypeDescription(sendableForm),
-						receiverChange: ", and receive this property as `\(sendableForm.asSource)`",
-					) + " to fix. \(Self.sendableLazilyInstantiatedVersionsRemedy(for: suggestedProperty, declaringType: sharingRoot))"
+				let (root, sharedProperty) = (sharedDeclaration.root, sharedDeclaration.property)
+				let replaced = otherInstances.declaringTypes.count == 1
+					? "\(otherInstances.typeList)’s declaration"
+					: "the declarations on \(otherInstances.typeList)"
+				let receivesAnotherForm = sharedProperty != suggestedProperty
+				let hint = "\(otherInstances.clause(label: suggestedProperty.label)). To share one instance, declare `@\(Dependency.Source.instantiatedRawValue) let \(sharedProperty.asSource)` on `\(root.asSource)`\(receivesAnotherForm ? "," : " and") replace \(replaced) with `@\(Dependency.Source.receivedRawValue) let \(sharedProperty.asSource)`"
+				return if receivesAnotherForm {
+					"\(hint), and receive this property as `\(sharedProperty.typeDescription.asSource)` to fix. \(Self.sendableLazilyInstantiatedVersionsRemedy(for: suggestedProperty, declaringType: root))"
 				} else {
-					return hint(sharing: suggestedProperty, receiverChange: "") + ending
+					hint + ending
 				}
 			}
 

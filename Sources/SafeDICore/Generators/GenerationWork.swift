@@ -890,8 +890,9 @@ public struct GenerationWork: Sendable {
 		/// file for it. 0 for an app that calls no library type or in which no value can go wrong.
 		case followingValuesThroughLoops
 		/// Finding, for the error of a receive that nothing in its chain fulfills, the types beside the chain that instantiate the
-		/// property for themselves (`InstancesBesideChain`): each scope of a tree with such a receive once, and each scope of the
-		/// production roots' trees at most twice in all.
+		/// property for themselves (`InstancesBesideChain`): each scope of a tree with such a receive at most twice; each scope of the
+		/// production roots’ trees at most twice in all; and each declaration and read of the property’s label once for all its
+		/// receives.
 		case findingInstancesBesideChains
 	}
 
