@@ -237,9 +237,9 @@ public struct GenerationWork: Sendable {
 		/// seam's levels declare: a further way through the same fills adds none. A value bound outside a `@Sendable` function is
 		/// made once for each place that lacks it, since the declaration names the function on the way to that place.
 		case makingDeclarationsPlacesLack
-		/// Telling which declarations a call that presents a type's own place back adds to those of the calls before it
-		/// (`PropertiesByLabel`): each declaration such a call tells of, and those of its label under another type. It grows with
-		/// what the calls tell of, not with that times what the calls before them told of.
+		/// Telling which declarations a call that presents a type's own place back adds to those of the calls before it, and which
+		/// the calls that present a passed-up place add to those it lacks (`PropertiesByLabel`): each declaration that they tell
+		/// of. It grows with what the calls tell of, not with that times what was told before.
 		case comparingDeclarationsOfPresentingCalls
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
@@ -491,6 +491,10 @@ public struct GenerationWork: Sendable {
 		/// of the next, which lead on only to the call that closes the cycle, both grow with the layers; keyed by every
 		/// identity above that recurs along any call, and entering each route, both grew with the routes.
 		case findingSeamRouteChildren
+		/// Folding which calls of a seam's tree build their callees in line and which close a cycle
+		/// (`SeamPlacesDrafts.routeFold(of:in:)`): each call the fold reads, each time it reads its caller, with the 64-bit words
+		/// of the sets of the cycles' identities that the callee then has above it. A tree without a cycle has no such identity.
+		case foldingRoutesOfSeamTrees
 		/// Reading the graph of every hole type's places in a seam's tree (`SeamDeclarationGraph.PlacesOfEveryHoleType`): each
 		/// build of a scope the walk visits, each node with the same hole types once. A tree read from facts shares a node per
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the

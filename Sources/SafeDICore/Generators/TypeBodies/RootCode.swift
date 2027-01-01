@@ -345,7 +345,7 @@ struct RootCode {
 			else { return "" }
 			guard !constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
 			for read in use.fields {
-				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
+				guard isBoundOrMade(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
 			}
 			// A level that comes in as a closure is read by a call, `up()`, whose parentheses are no part of a name.
 			let handed = source(of: use.answer, given: [.exists], in: function).expression.prefix { $0 != "(" }
@@ -540,13 +540,13 @@ struct RootCode {
 		body.items[Int(spot)].loop < 0 ? spot : body.items[Int(spot)].loop
 	}
 
-	/// Whether what `read` finds can be read just before `item` with nothing made for it: a value the function has bound, or
+	/// Whether what `answer` finds can be read just before `item` with nothing made for it: a value the function has bound, or
 	/// one of a lazy wrapper that what the function binds before has made already (`firstItemsReading`).
-	private func isBoundOrMade(_ read: TypeBody.Read, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
-		if case .made = read.answer {
+	private func isBoundOrMade(_ answer: TypeBody.Answer, given form: ReadForm, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
+		if case .made = answer {
 			return false
 		} else {
-			let source = source(of: read.answer, given: read.form, in: function)
+			let source = source(of: answer, given: form, in: function)
 			return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 		}
 	}
@@ -557,22 +557,32 @@ struct RootCode {
 	/// A run that holds a value the function hasn't bound, which a closure makes when it is called (`isBoundOrMade`), is formed
 	/// where the member is called, and so is one in a closure that returns a level (`TypeBody.LevelUse.isMadeInClosure`).
 	///
-	/// The work grows with what the function's members are handed.
+	/// The work grows with what the function's members are handed, and each run's values are spelled once: a later member that is
+	/// handed what an earlier one is only compares which reads they are.
 	/// - Returns: The longest run bound of what each use's member is handed.
 	private mutating func bindRuns(in function: Int, apartFrom namesAround: Set<String>) -> [BoundRun?] {
 		let body = module.bodies[reads.functions[function].body]
 		var runs = [BoundRun?](repeating: nil, count: body.levelUses.count)
 		guard case .type = body.kind, let carrierValues = body.library.flatMap({ module.libraries[$0]?.carrierValues }) else { return runs }
+		struct ValueSource: Equatable {
+			let answer: TypeBody.Answer
+			let form: ReadForm
+		}
 		struct Binding {
 			let spot: NumberPair
 			let run: BoundRun
 			let previous: String?
+			/// What the values are read from, in the run's order, which decides how each is spelled.
+			let sources: [ValueSource]
 			let values: [String]
+			/// Whether the values were found bound or made before the item that the run was first bound for, and so before any later.
+			let areBoundOrMade: Bool
 			/// The binding's place among the reads of runs.
 			let position: Int
 		}
 		var bindings = [Binding]()
 		var bindingByRun = [String: Int]()
+		var boundRuns = [SeamCarrierValues.Run: BoundRun]()
 		var lastReadByName = [String: Int]()
 		var position = 0
 		func read(_ name: String?) {
@@ -596,21 +606,30 @@ struct RootCode {
 			var previous: BoundRun?
 			for run in taken.runs where run.end <= takenRun.end {
 				let positions = (previous?.run.end ?? 0)..<run.end
-				let made = use.fields[positions].map { body.reads[Int($0)] }
-				guard isReadInPlace || made.allSatisfy({ isBoundOrMade($0, before: item, firstItemsReading: firstItemsReading, in: function) }) else { break }
-				let values = zip(fields[positions], made).map { field, read in
+				let bound = boundRuns[run] ?? BoundRun(run: run, name: InventedName(.run, of: run.bindingName).free { namesAround.contains($0) })
+				boundRuns[run] = bound
+				let binding = bindingByRun[bound.name].map { bindings[$0] }
+				let sources = use.fields[positions].map { ValueSource(answer: body.reads[Int($0)].answer, form: body.reads[Int($0)].form) }
+				if let binding, binding.run.run == run, binding.previous == previous?.name, binding.sources == sources, isReadInPlace || binding.areBoundOrMade {
+					previous = bound
+					continue
+				}
+				let areBoundOrMade = sources.allSatisfy { isBoundOrMade($0.answer, given: $0.form, before: item, firstItemsReading: firstItemsReading, in: function) }
+				guard isReadInPlace || areBoundOrMade else { break }
+				let values = zip(fields[positions], sources).map { field, read in
 					"\(field.property.label.spelledAsArgumentLabel): \(source(of: read.answer, given: read.form, in: function).value)"
 				}
-				let bound = BoundRun(run: run, name: InventedName(.run, of: run.bindingName).free { namesAround.contains($0) })
-				if let binding = bindingByRun[bound.name] {
-					guard bindings[binding].previous == previous?.name, bindings[binding].values == values else { break }
+				if let binding {
+					guard binding.previous == previous?.name, binding.values == values else { break }
 				} else {
 					bindingByRun[bound.name] = bindings.count
 					bindings.append(Binding(
 						spot: NumberPair(function, use.spot),
 						run: bound,
 						previous: previous?.name,
+						sources: sources,
 						values: values,
+						areBoundOrMade: areBoundOrMade,
 						position: position,
 					))
 					read(previous?.name)

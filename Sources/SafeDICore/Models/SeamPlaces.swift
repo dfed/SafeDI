@@ -203,7 +203,27 @@ extension SeamSignature {
 			/// member of its loop, is building the place; a later child that builds a type or a place is built after the next
 			/// property, and a later child that builds a type is so for the reason its receives give.
 			func beforeNextProperty(of level: Level) -> Self {
-				guard let child, let next = level.nextPosition else { return self }
+				let (isBound, builtAfter, reason) = bindingBeforeNextProperty(of: level)
+				return Self(
+					field: field,
+					isBoundBeforeNextProperty: isBound,
+					builtAfter: builtAfter,
+					reason: reason,
+					isForwarded: isForwarded,
+					cycleParameterOrigin: cycleParameterOrigin,
+					alias: alias,
+					isBoundFromCallersArgument: isBoundFromCallersArgument,
+					isCycleParameter: isCycleParameter,
+					isReboundByBuilderFunction: isReboundByBuilderFunction,
+					isFieldOfSeamParameter: isFieldOfSeamParameter,
+					fillFieldHiding: fillFieldHiding,
+					buildability: buildability,
+				)
+			}
+
+			/// What of the declaration `level`'s next property decides (`beforeNextProperty(of:)`).
+			func bindingBeforeNextProperty(of level: Level) -> (isBound: Bool, builtAfter: Property?, reason: Hole.UncarriedDeclaration.Reason) {
+				guard let child, let next = level.nextPosition else { return (isBoundBeforeNextProperty, builtAfter, reason) }
 				let placement = child.placement(before: next, of: level)
 				let reason = switch (placement, child.builtType) {
 				case (.instantiatorBuildingSite, _):
@@ -217,21 +237,7 @@ extension SeamSignature {
 				case (.bound, _), (.laterAsDeclared, _), (.receivesNextPropertyOnlyIfAvailable, .none), (.requiresFirstCarrier, .none), (.requiresSecondCarrier, .none):
 					reason
 				}
-				return Self(
-					field: field,
-					isBoundBeforeNextProperty: placement == .bound,
-					builtAfter: child.position > next && (child.builtType != nil || child.isPlace) ? level.key.nextProperty : nil,
-					reason: reason,
-					isForwarded: isForwarded,
-					cycleParameterOrigin: cycleParameterOrigin,
-					alias: alias,
-					isBoundFromCallersArgument: isBoundFromCallersArgument,
-					isCycleParameter: isCycleParameter,
-					isReboundByBuilderFunction: isReboundByBuilderFunction,
-					isFieldOfSeamParameter: isFieldOfSeamParameter,
-					fillFieldHiding: fillFieldHiding,
-					buildability: buildability,
-				)
+				return (placement == .bound, child.position > next && (child.builtType != nil || child.isPlace) ? level.key.nextProperty : nil, reason)
 			}
 		}
 

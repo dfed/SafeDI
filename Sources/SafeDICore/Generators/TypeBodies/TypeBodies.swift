@@ -3883,7 +3883,7 @@ struct TypeBodies: Sendable {
 		let member = body.members[Int(spot)]
 		let isGivenByFields = !value.isGivenOnlyByOverride && !value.passesUnprovided
 		var isHidden = false
-		for field in member.fields.indices.reversed() where member.fields[field].label == value.property.label {
+		for field in (member.positionsByLabel[value.property.label] ?? []).reversed() {
 			let form = switch member.handedWrappers[field] {
 			case .ofCallersValue:
 				// The read finds the declaration the call took the value from.

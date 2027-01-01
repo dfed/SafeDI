@@ -165,7 +165,10 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			// for the second, and the second of the places of the titles one more, each time the level’s members are named: twice.
 			#expect(work[.namingMembersOfLevels, default: 0] - workOfLabelsApart[.namingMembersOfLevels, default: 0] == 2 * lists + 2)
 			// Places of one label are ways that have to be told apart, so their forms are hashed, but fewer than are compared.
-			let mayDoMore: Set<GenerationWork.Step> = [.namingMembersOfLevels, .hashingFormsOfSeamWays]
+			let mayDoMore: Set<GenerationWork.Step> = [.namingMembersOfLevels, .hashingFormsOfSeamWays, .comparingDeclarationsOfPresentingCalls]
+			// Which declarations two places of one label add is told by the type, looked up once for each: two for each list.
+			#expect(work[.comparingDeclarationsOfPresentingCalls, default: 0] == 2 * lists + 2)
+			#expect(workOfLabelsApart[.comparingDeclarationsOfPresentingCalls, default: 0] == 0)
 			#expect(GenerationWork.Step.allCases.filter { !mayDoMore.contains($0) && work[$0, default: 0] > workOfLabelsApart[$0, default: 0] } == [])
 			#expect(work[.hashingFormsOfSeamWays, default: 0] < work[.comparingFormsOfSeamWays, default: 0])
 		}

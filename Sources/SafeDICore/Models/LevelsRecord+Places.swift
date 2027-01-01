@@ -36,16 +36,38 @@ extension LevelsRecord {
 		return (holes, reader.scopeEnums(holding: holes))
 	}
 
-	/// The places of `placesHandedToCallers()`, or those of them that `places` holds.
-	func ways(to places: Set<BuiltPlace>?) -> [SeamSignature.Hole] {
-		var reader = LevelsRecordReader(self)
-		return reader.holes(of: places)
-	}
+	/// Reads the ways to a record's places again after each change of what its places list. What the levels hand on to the places
+	/// doesn't depend on those lists, so it's worked out once for all readings.
+	///
+	/// Held for as long as one mock's plan is read back.
+	struct WaysReader {
+		init(_ record: LevelsRecord) {
+			reader = LevelsRecordReader(record)
+		}
 
-	/// `labels` without those that the levels on the ways to the place and the record's own place say are out of its reach.
-	func labelsNotSaid(of labels: [BuiltPlace: LabelsOutOfReach]) -> [BuiltPlace: LabelsOutOfReach] {
-		var reader = LevelsRecordReader(self)
-		return reader.labelsNotSaid(of: labels)
+		/// The places of `placesHandedToCallers()`, or those of them that `places` holds.
+		mutating func ways(to places: Set<BuiltPlace>?) -> [SeamSignature.Hole] {
+			reader.holes(of: places)
+		}
+
+		/// `labels` without those that the levels on the ways to the place and the record's own place say are out of its reach.
+		mutating func labelsNotSaid(of labels: [BuiltPlace: LabelsOutOfReach]) -> [BuiltPlace: LabelsOutOfReach] {
+			reader.labelsNotSaid(of: labels)
+		}
+
+		/// Those of `types`, the types on the way that a mock's plan tells of first, that the shortest way to `place` doesn't go
+		/// through, and that declare what a module which goes by that way alone would not find withheld there. `declarations` are
+		/// those of labels that several types declare, by label, that the plan says the place is not handed.
+		mutating func typesOffShortestWay(to place: BuiltPlace, declaring declarations: [String: [DeclarationNotHanded]], amongTypesOnWay types: [TypeDescription]) -> [TypeDescription] {
+			reader.typesOffShortestWay(to: place, declaring: declarations, amongTypesOnWay: types)
+		}
+
+		/// Reads `record` from now on, which differs from the one read until now only in what its places list.
+		mutating func read(_ record: LevelsRecord) {
+			reader.record = record
+		}
+
+		private var reader: LevelsRecordReader
 	}
 
 	/// A place, by its case (`SeamSignature.Hole.fillCaseKey`), as the ways of the plain or of the `@Sendable` builder lead to it.
@@ -82,11 +104,11 @@ private struct LevelsRecordReader {
 		self.indexByKey = indexByKey
 		uncarriedDeclarations = record.declarationsNotHanded.map { SeamSignature.Hole.UncarriedDeclaration($0, isBoundFromCallersArgument: false) }
 		declarationsByLabel = Dictionary(grouping: record.declarationsNotHanded.indices) { record.declarationsNotHanded[$0].property.label }
+		labelByDeclaration = record.declarationsNotHanded.map(\.property.label)
 		var declarationsOfSharedLabelsByType = [TypeDescription: [Int]]()
-		for ofLabel in declarationsByLabel.values where ofLabel.count > 1 {
-			for index in ofLabel {
-				declarationsOfSharedLabelsByType[record.declarationsNotHanded[index].declaringType, default: []].append(index)
-			}
+		// In the record's order, not the dictionary's: a reading that stops at the first that tells then counts alike in every run.
+		for (index, declaration) in record.declarationsNotHanded.enumerated() where (declarationsByLabel[declaration.property.label]?.count ?? 0) > 1 {
+			declarationsOfSharedLabelsByType[declaration.declaringType, default: []].append(index)
 		}
 		self.declarationsOfSharedLabelsByType = declarationsOfSharedLabelsByType
 		levelTypesByType = Dictionary(grouping: record.levels.map { SeamSignature.Hole.PathType(type: $0.describedType, moduleName: $0.moduleName) }.uniqued(), by: \.type)
@@ -125,14 +147,10 @@ private struct LevelsRecordReader {
 	/// The holes of the places the builders reach.
 	mutating func holes(of places: Set<LevelsRecord.BuiltPlace>? = nil) -> [SeamSignature.Hole] {
 		let reached = reachedFromBuilders()
+		let waysToLevels = waysToLevels(of: reached)
 		var holes = [SeamSignature.Hole]()
-		// A level is reached after the one that its shortest way comes from, whose way it goes on.
-		var waysToLevels = [Way]()
 		for index in reached.levels.indices {
-			let wayToLevel = reached.levels[index].parent.map { parent in
-				adding(parent.member, ofLevelAt: parent.index, in: reached, to: waysToLevels[parent.index])
-			} ?? Way()
-			waysToLevels.append(wayToLevel)
+			let wayToLevel = waysToLevels[index]
 			let level = record.levels[reached.levels[index].opening.level]
 			let formsInLevel = withholding(labelsOfLevelAt: reached.levels[index].opening.level, from: reached.levels[index].forms)
 			// A called library's own builder may be `@Sendable` beneath a plain one of the record's, whose place it is all the same.
@@ -146,7 +164,41 @@ private struct LevelsRecordReader {
 		return holes
 	}
 
-	/// See `LevelsRecord.labelsNotSaid(of:)`.
+	/// See `LevelsRecord.WaysReader.typesOffShortestWay(to:declaring:amongTypesOnWay:)`.
+	mutating func typesOffShortestWay(to place: LevelsRecord.BuiltPlace, declaring declarations: [String: [LevelsRecord.DeclarationNotHanded]], amongTypesOnWay types: [TypeDescription]) -> [TypeDescription] {
+		let reached = reachedFromBuilders()
+		guard let (index, position) = firstPlaces(in: reached)[place], case let .place(ofRecord?) = record.levels[reached.levels[index].opening.level].members[position].kind else { return [] }
+		let typesOnWayToLevel = typesOnWaysToLevels(of: reached)[index]
+		// `types` were counted where the plan's way was read, and one look tells whether each is on the shortest way too.
+		let typesOffWay = Set(types.lazy.filter { !typesOnWayToLevel.contains($0) && $0 != ofRecord.ownerType })
+		guard !typesOffWay.isEmpty else { return [] }
+		let fields = fieldsOnShortestWay(toMember: position, ofLevelAt: index, in: reached)
+		fieldsReadOfPlace[index, default: [:]][position] = fields
+		// Whether a type on the shortest way declares a label too, in a value that the place isn't handed: one look at the
+		// declarations of it that the plan names, and none for a label asked of again.
+		var isToldOnWayByLabel = [String: Bool]()
+		func isToldOnWay(_ label: String) -> Bool {
+			if let isTold = isToldOnWayByLabel[label] {
+				return isTold
+			} else {
+				let isTold = GenerationWork.taking(declarations[label] ?? [], by: .readingLevelsRecords).contains { declaration in
+					(typesOnWayToLevel.contains(declaration.declaringType) || declaration.declaringType == ofRecord.ownerType)
+						&& !fields.contains { $0.property == declaration.property && $0.declaringType == declaration.declaringType }
+				}
+				isToldOnWayByLabel[label] = isTold
+				return isTold
+			}
+		}
+		return typesOffWay.filter { type in
+			(declarationsOfSharedLabelsByType[type] ?? []).contains { index in
+				let declaration = record.declarationsNotHanded[index]
+				GenerationWork.record(1, by: .readingLevelsRecords)
+				return declarations[declaration.property.label]?.contains(declaration) == true && isToldOnWay(declaration.property.label)
+			}
+		}.sorted()
+	}
+
+	/// See `LevelsRecord.WaysReader.labelsNotSaid(of:)`.
 	mutating func labelsNotSaid(of labels: [LevelsRecord.BuiltPlace: LevelsRecord.LabelsOutOfReach]) -> [LevelsRecord.BuiltPlace: LevelsRecord.LabelsOutOfReach] {
 		var remaining = labels
 		let reached = reachedFromBuilders()
@@ -524,7 +576,18 @@ private struct LevelsRecordReader {
 		let numbersHiddenOnSomeWay: [Int]
 	}
 
-	private let record: LevelsRecord
+	fileprivate var record: LevelsRecord
+	/// What `holes(of:)` found that the builders lead to, for each reading after the first (`LevelsRecord.WaysReader`).
+	private var levelsReachedFromBuilders: ReachedLevels?
+	/// The shortest way to each of those levels, once a reading has asked for them.
+	private var waysToLevelsReached: [Way]?
+	/// The types on the shortest way to each of those levels, once asked for. A set for each level, as long as its way.
+	private var typesOnWaysToLevelsReached: [Set<TypeDescription>]?
+	/// The fields that the shortest way hands places of those levels, by the level's and the member's index, where
+	/// `typesOffShortestWay(to:declaring:amongTypesOnWay:)` read them.
+	private var fieldsReadOfPlace = [Int: [Int: [Field]]]()
+	/// Where those levels first hold each place, once asked for.
+	private var firstPlacesReached: [LevelsRecord.BuiltPlace: (index: Int, member: Int)]?
 	private let indexByKey: [SeamSignature.ScopeEnum.Key: Int]
 	/// The types the levels describe, each with its module: one of each module that declares a type of that name.
 	private let levelTypesByType: [TypeDescription: [SeamSignature.Hole.PathType]]
@@ -533,6 +596,8 @@ private struct LevelsRecordReader {
 	private let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 	/// The indices of the declarations of each label, in their order.
 	private let declarationsByLabel: [String: [Int]]
+	/// The label of each of the record's declarations.
+	private let labelByDeclaration: [String]
 	/// The indices of the declarations of each type whose label another type declares too, in no order.
 	private let declarationsOfSharedLabelsByType: [TypeDescription: [Int]]
 	/// By the level's index.
@@ -551,9 +616,70 @@ private struct LevelsRecordReader {
 	private var filledPlaces: [(key: SeamSignature.ScopeEnum.Key, index: Int)?]
 
 	private mutating func reachedFromBuilders() -> ReachedLevels {
-		levelsReached(from: record.builders.enumerated().compactMap { builder, taken in
-			indexByKey[taken.enumKey].map { Opening(level: $0, isSendable: taken.enumKey.isSendable, builder: builder) }
-		})
+		if let levelsReachedFromBuilders {
+			return levelsReachedFromBuilders
+		} else {
+			let reached = levelsReached(from: record.builders.enumerated().compactMap { builder, taken in
+				indexByKey[taken.enumKey].map { Opening(level: $0, isSendable: taken.enumKey.isSendable, builder: builder) }
+			})
+			levelsReachedFromBuilders = reached
+			return reached
+		}
+	}
+
+	/// The shortest way to each of the levels `reached`, those the builders lead to.
+	private mutating func waysToLevels(of reached: ReachedLevels) -> [Way] {
+		if let waysToLevelsReached {
+			return waysToLevelsReached
+		} else {
+			// A level is reached after the one that its shortest way comes from, whose way it goes on.
+			var ways = [Way]()
+			for level in reached.levels {
+				ways.append(level.parent.map { parent in
+					adding(parent.member, ofLevelAt: parent.index, in: reached, to: ways[parent.index])
+				} ?? Way())
+			}
+			waysToLevelsReached = ways
+			return ways
+		}
+	}
+
+	/// The types that declare what is on the shortest way to each of the levels `reached`, those the builders lead to.
+	private mutating func typesOnWaysToLevels(of reached: ReachedLevels) -> [Set<TypeDescription>] {
+		if let typesOnWaysToLevelsReached {
+			return typesOnWaysToLevelsReached
+		} else {
+			// A way goes on from its parent's, so that each level's set takes in only the types of its last steps.
+			let paths = waysToLevels(of: reached).map { $0.passedUpRoute + $0.declaredPath }
+			var types = [Set<TypeDescription>]()
+			for (level, path) in zip(reached.levels, paths) {
+				types.append(level.parent.map { parent in
+					types[parent.index].union(path.dropFirst(paths[parent.index].count).lazy.compactMap(\.declaringType))
+				} ?? [])
+			}
+			typesOnWaysToLevelsReached = types
+			return types
+		}
+	}
+
+	/// The first of the levels `reached`, those the builders lead to, that holds each place, and the place's position there.
+	private mutating func firstPlaces(in reached: ReachedLevels) -> [LevelsRecord.BuiltPlace: (index: Int, member: Int)] {
+		if let firstPlacesReached {
+			return firstPlacesReached
+		} else {
+			var places = [LevelsRecord.BuiltPlace: (index: Int, member: Int)]()
+			for index in reached.levels.indices {
+				let level = record.levels[reached.levels[index].opening.level]
+				let isSendable = record.builders[reached.levels[index].opening.builder].enumKey.isSendable
+				for (position, member) in level.members.enumerated() {
+					guard case .place(_?) = member.kind else { continue }
+					let place = LevelsRecord.BuiltPlace(caseKey: level.fillCaseKey(of: member), isSendable: isSendable)
+					places[place] = places[place] ?? (index, position)
+				}
+			}
+			firstPlacesReached = places
+			return places
+		}
 	}
 
 	/// The levels `starts` lead to, `starts` first, each once for each root level of its library that leads there.
@@ -684,12 +810,14 @@ private struct LevelsRecordReader {
 		} else {
 			let recordedMember = record.levels[index].members[position]
 			let values = recordedMember.values
-			let hidden = (values?.labelsBoundLater ?? []).compactMap { label in numberByLabel[label].map { (number: $0, forms: Forms.hidden) } }
-			let bound = (values?.fields ?? []).compactMap { field in
-				numberByLabel[field.property.label].map { (number: $0, forms: Forms(fields: [field.boundFromParameter(recordedMember.isBoundFromParameter(field))])) }
+			var formsOfLabels = (values?.labelsBoundLater ?? []).compactMap { label in numberByLabel[label].map { (number: $0, forms: Forms.hidden) } }
+			for field in values?.fields ?? [] {
+				if let number = numberByLabel[field.property.label] {
+					formsOfLabels.append((number, Forms(fields: [field.boundFromParameter(recordedMember.isBoundFromParameter(field))])))
+				}
 			}
-			GenerationWork.record(1 + hidden.count + bound.count, by: .readingLevelsRecords)
-			let forms = FormsByLabel(hidden + bound, labelCount: labels.count)
+			GenerationWork.record(1 + formsOfLabels.count, by: .readingLevelsRecords)
+			let forms = FormsByLabel(formsOfLabels, labelCount: labels.count)
 			formsByMember[member] = forms
 			return forms
 		}
@@ -834,7 +962,7 @@ private struct LevelsRecordReader {
 		let builder = record.builders[reachedLevel.opening.builder]
 		let way = adding(position, ofLevelAt: index, in: reached, to: wayToLevel)
 		let notHanded = builder.enumKey.isSendable ? place.notHandedBySendableBuilder : place.notHandedByPlainBuilder
-		var fields = fieldsOnShortestWay(toMember: position, ofLevelAt: index, in: reached)
+		var fields = fieldsReadOfPlace[index]?[position] ?? fieldsOnShortestWay(toMember: position, ofLevelAt: index, in: reached)
 		var forms = forms(in: adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel))
 		if !notHanded.labelsNotOnWay.isEmpty {
 			let labelsNotOnWay = Set(notHanded.labelsNotOnWay)
@@ -858,12 +986,16 @@ private struct LevelsRecordReader {
 		labelsNotHanded.formUnion(wrapperHiddenByLabel.keys)
 		let labelsUncarried = notHanded.labelsBoundAbove.isEmpty ? labelsNotHanded : labelsNotHanded.union(notHanded.labelsBoundAbove)
 		let declaredSitePath = way.declaredPath.dropLast() + [SeamSignature.Hole.DeclaredProperty(property: place.property, declaringType: place.ownerType, declarationLocation: place.declarationLocation)]
-		let notWithheld = Set(notHanded.declarationsNotWithheld)
-		let declarationsBound = if notHanded.bindsWhatItsWayDeclares {
-			declarationsBound(byTypes: (way.passedUpRoute + declaredSitePath).compactMap(\.declaringType) + notHanded.typesOffItsWay, besidesThoseOf: fields, notWithheld: notWithheld)
+		let boundOfSharedLabels = if notHanded.bindsWhatItsWayDeclares {
+			declarationsOfSharedLabels(byTypes: (way.passedUpRoute + declaredSitePath).compactMap(\.declaringType) + notHanded.typesOffItsWay, besidesThoseOf: fields)
 		} else {
-			DeclarationsBound(ofSharedLabels: [:], notBound: Set(notHanded.declarationsNotBound), notWithheld: notWithheld)
+			// A label is in one of both lists, so neither replaces what the other says.
+			indicesByLabel(notHanded.indicesBound).merging(declarationsByLabel(without: notHanded.indicesNotBound, among: [:])) { bound, _ in bound }
 		}
+		let declarationsBound = DeclarationsBound(
+			ofSharedLabels: boundOfSharedLabels,
+			withheldOfSharedLabels: notHanded.indicesNotWithheld.isEmpty ? boundOfSharedLabels : boundOfSharedLabels.merging(declarationsByLabel(without: notHanded.indicesNotWithheld, among: boundOfSharedLabels)) { $1 },
+		)
 		var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		uncarriedDeclarations.reserveCapacity(labelsUncarried.count)
 		for label in labelsUncarried.sorted() {
@@ -914,19 +1046,39 @@ private struct LevelsRecordReader {
 		)
 	}
 
-	/// The declarations that the ways to a place bind and do not hand it.
+	/// The declarations that the ways to a place bind and do not hand it, by their indices, of each label that the place lists some
+	/// of. Of another label they are all that the record lists.
 	private struct DeclarationsBound {
-		/// Where one way leads there, the indices of those of each label that several types declare, in their order.
 		let ofSharedLabels: [String: [Int]]
-		/// The declarations that the ways do not bind.
-		let notBound: Set<LevelsRecord.DeclarationNotHanded>
-		/// The declarations that the ways do not withhold.
-		let notWithheld: Set<LevelsRecord.DeclarationNotHanded>
+		/// Those of `ofSharedLabels` that the ways withhold.
+		let withheldOfSharedLabels: [String: [Int]]
+	}
+
+	/// The indices of the declarations of each label that one of `indices` is of but for those, among those of `indicesByLabel` where
+	/// it holds the label. Each label's are told apart once for a place, however many of its ways tell of the label.
+	private func declarationsByLabel(without indices: [Int], among indicesByLabel: [String: [Int]]) -> [String: [Int]] {
+		self.indicesByLabel(indices).reduce(into: [:]) { remaining, labelAndIndices in
+			let (label, leftOut) = labelAndIndices
+			var position = leftOut.startIndex
+			remaining[label] = GenerationWork.taking(indicesByLabel[label] ?? declarationsByLabel[label] ?? [], by: .readingLevelsRecords).filter { index in
+				while position < leftOut.endIndex, leftOut[position] < index {
+					position += 1
+				}
+				return position == leftOut.endIndex || leftOut[position] != index
+			}
+		}
+	}
+
+	/// `indices` of declarations, which stand in order, by the label of each. The record holds the declarations of one label one
+	/// after another. An index that a damaged file holds of none says nothing.
+	private func indicesByLabel(_ indices: [Int]) -> [String: [Int]] {
+		guard !indices.isEmpty else { return [:] }
+		return Dictionary(grouping: GenerationWork.taking(indices, by: .readingLevelsRecords).lazy.filter { labelByDeclaration.indices.contains($0) }) { labelByDeclaration[$0] }
 	}
 
 	/// Of the declarations that `types` make, the types on the way to a place, those of labels that other types declare too, without
 	/// what the place carries in `fields`. A label that one type alone declares has no other to be told from.
-	private func declarationsBound(byTypes types: [TypeDescription], besidesThoseOf fields: [Field], notWithheld: Set<LevelsRecord.DeclarationNotHanded>) -> DeclarationsBound {
+	private func declarationsOfSharedLabels(byTypes types: [TypeDescription], besidesThoseOf fields: [Field]) -> [String: [Int]] {
 		GenerationWork.record(types.count, by: .readingLevelsRecords)
 		let onWay = types.flatMap { declarationsOfSharedLabelsByType[$0] ?? [] }.sorted()
 		var ofSharedLabels = [String: [Int]]()
@@ -938,19 +1090,18 @@ private struct LevelsRecordReader {
 				ofSharedLabels[declaration.property.label, default: []].append(index)
 			}
 		}
-		return DeclarationsBound(ofSharedLabels: ofSharedLabels, notBound: [], notWithheld: notWithheld)
+		return ofSharedLabels
 	}
 
-	/// The indices of the declarations of `label` that `declarationsBound` holds.
-	private func declarations(of label: String, among declarationsBound: DeclarationsBound) -> [Int] {
-		let declarations = declarationsBound.ofSharedLabels[label] ?? declarationsByLabel[label] ?? []
-		return declarationsBound.notBound.isEmpty ? declarations : declarations.filter { !declarationsBound.notBound.contains(record.declarationsNotHanded[$0]) }
+	/// The indices of the declarations of `label` among `ofSharedLabels`, or of all of them where it holds none.
+	private func declarations(of label: String, among ofSharedLabels: [String: [Int]]) -> [Int] {
+		ofSharedLabels[label] ?? declarationsByLabel[label] ?? []
 	}
 
 	/// Appends the declarations of `label` that some way to `place` does not hand on, or one of no type where the record lists none.
 	private func appendUncarriedDeclarations(ofLabel label: String, wrapperHidden: Property?, boundFromCallersArgument: Property?, among declarationsBound: DeclarationsBound, at place: LevelsRecord.Place, to uncarried: inout [SeamSignature.Hole.UncarriedDeclaration]) {
 		let countBefore = uncarried.count
-		let declarations = declarations(of: label, among: declarationsBound)
+		let declarations = declarations(of: label, among: declarationsBound.ofSharedLabels)
 		if let known = wrapperHidden ?? boundFromCallersArgument {
 			let isBoundFromCallersArgument = wrapperHidden == nil
 			for index in declarations where record.declarationsNotHanded[index].property == known {
@@ -962,15 +1113,13 @@ private struct LevelsRecordReader {
 		} else if declarations.isEmpty {
 			uncarried.append(SeamSignature.Hole.UncarriedDeclaration(LevelsRecord.DeclarationNotHanded(property: Property(label: label, typeDescription: .void(.tuple)), declaringType: place.ownerType), isBoundFromCallersArgument: false))
 		} else {
-			for index in declarations where declarationsBound.notWithheld.isEmpty || !declarationsBound.notWithheld.contains(record.declarationsNotHanded[index]) {
-				uncarried.append(uncarriedDeclarations[index])
-			}
+			uncarried += self.declarations(of: label, among: declarationsBound.withheldOfSharedLabels).lazy.map { uncarriedDeclarations[$0] }
 		}
 	}
 
 	/// The declarations of `label` whose value at `place` is another than one module's.
 	private func cycleReentryDeclarations(ofLabel label: String, among declarationsBound: DeclarationsBound, at place: LevelsRecord.Place) -> [SeamSignature.Hole.CycleReentryDeclaration] {
-		let declarations = declarations(of: label, among: declarationsBound).map { record.declarationsNotHanded[$0] }
+		let declarations = declarations(of: label, among: declarationsBound.ofSharedLabels).map { record.declarationsNotHanded[$0] }
 		return (declarations.isEmpty ? [LevelsRecord.DeclarationNotHanded(property: Property(label: label, typeDescription: .void(.tuple)), declaringType: place.ownerType)] : declarations).map {
 			SeamSignature.Hole.CycleReentryDeclaration($0, at: place)
 		}

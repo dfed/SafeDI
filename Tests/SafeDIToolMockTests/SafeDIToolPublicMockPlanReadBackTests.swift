@@ -493,30 +493,30 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_storesPlan_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
-		let paneBuilders = (0..<3).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
-		let modules = [
-			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
-			import SafeDI
-
-			public protocol Gate: AnyObject, Sendable {}
-
-			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let side: Side"] + paneBuilders))
-
-			\(Self.type("Side", properties: paneBuilders))
-
-			\((0..<3).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
-			"""]),
-			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
-			import Kit
-			import SafeDI
-
-			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
-
-			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
-			"""], dependencies: ["Kit"]),
-		]
+		let modules = Self.panesOnTwoWays(count: 3)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Page"])
+	}
+
+	/// The library as above: while the record is made, the file's way to each pane tells that `Side` is not on it, so the places are
+	/// read back once. Read back twice, a wide library took half again as long to generate.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachPlaceBackOnce_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
+		var work = [Int]()
+		for count in [4, 8, 16] {
+			try await work.append(workReadingRecords(in: Array(Self.panesOnTwoWays(count: count).prefix(1))))
+		}
+		#expect(work == [814, 2_482, 8_320])
+	}
+
+	/// `Desk`, beneath `Side`, opens the panes too, so the mock’s way to a pane leads past two types that the file’s way leaves out.
+	/// Both declare the panes’ labels, and each label is looked up once for the two.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksUpEachLabelOnce_whenTwoTypesOffTheWayToPlacesDeclareIt() async throws {
+		let work = try await workReadingRecords(in: Array(Self.panesOnTwoWays(count: 4, typesBeneathPage: ["Side", "Desk"]).prefix(1)))
+		#expect(work == 1_225)
 	}
 
 	/// The two libraries’ circles share labels. `Cart` opens its search in a `@Sendable` function, while the mock of `Hall` leads into
@@ -1868,6 +1868,23 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(work[2] - work[1] < 6 * (work[1] - work[0]), "\(work)")
 	}
 
+	/// The libraries as above, all of whose screens declare a `gate` and a `token` of their own. A mock tells each place beneath it
+	/// which of them the place lacks, and looks each up among those of its label once. Compared with one another, they took seventeen
+	/// times as many steps for twice the libraries.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksUpEachDeclarationOnce_whenEveryScreenBeneathAPlaceDeclaresItsLabel() async throws {
+		var steps = [Int]()
+		for libraryCount in [4, 8, 16] {
+			let count = GenerationWorkCount(of: [.comparingDeclarationsOfPresentingCalls])
+			try await GenerationWork.$observer.withValue(count.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.chainOfCircles(count: libraryCount, sharesLabels: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			steps.append(count.elementCount)
+		}
+		#expect(steps == [639, 5_733, 47_745])
+	}
+
 	/// The check that a file's record says what the plan does stops at the first place of which it says less, wherever it is: `Stand`
 	/// opens a row of four stalls, in a plain and in a `@Sendable` function, and the plan is one of a `Stand` whose first or last
 	/// stall makes a `lamp` more than the record knows of.
@@ -1916,7 +1933,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	}
 
 	/// A plan that withholds one declaration less than its record, here for another one twice, is stored with that declaration listed
-	/// (`LevelsRecord.Place.NotHanded.declarationsNotWithheld`): what a module then reads withholds it no more.
+	/// (`LevelsRecord.Place.NotHanded.indicesNotWithheld`): what a module then reads withholds it no more.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func holdingRecordForFile_listsADeclaration_whenThePlanWithholdsOneLessThanItsRecord() async throws {
@@ -1930,6 +1947,17 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		let planInFile = try #require(Self.plan(plan, holding: record, holes: holes).holdingRecordForFile())
 		let declarationsRead = try #require(planInFile.levelsRecord.placesHandedToCallers().holes.last).uncarriedDeclarations
 		#expect(Set(declarationsRead.map(\.property)) == Set(declarations.map(\.property)).subtracting([declarationLeftOut.property]))
+	}
+
+	/// A place that lists the index of a declaration its record doesn’t hold, as only a damaged file could, says nothing by it: the
+	/// module that reads it neither crashes nor takes a declaration for another.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func placesHandedToCallers_readsTheSame_whenAPlaceListsIndicesOfNoDeclaration() async throws {
+		let record = try #require(await planOfFirstRoom().recordInFile)
+		let damaged = record.sayingOfEachPlace(indicesOfNoDeclaration: [-1, 1_000])
+		#expect(record.declarationsNotHanded.count < 1_000)
+		#expect(damaged.placesHandedToCallers().holes == record.placesHandedToCallers().holes)
 	}
 
 	/// The order of the places is no fault: the module that writes the file takes the file's order for its own code
@@ -2165,6 +2193,36 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		}
 	}
 
+	/// A library whose `Page` opens `count` panes itself and through each of `typesBeneathPage`, which hold one another, each pane with
+	/// a place, beneath an app that fills them.
+	private static func panesOnTwoWays(count: Int, typesBeneathPage: [String] = ["Side"]) -> [ModuleFixture] {
+		let paneBuilders = (0..<count).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
+		func properties(above typeBeneath: String?) -> [String] {
+			(typeBeneath.map { ["@Instantiated public let \($0.lowercased()): \($0)"] } ?? []) + paneBuilders
+		}
+		return [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: properties(above: typesBeneathPage.first)))
+
+			\(typesBeneathPage.indices.map { Self.type(typesBeneathPage[$0], properties: properties(above: typesBeneathPage.dropFirst($0 + 1).first)) }.joined(separator: "\n\n"))
+
+			\((0..<count).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
+			"""]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
+			"""], dependencies: ["Kit"]),
+		]
+	}
+
 	/// How much is read of the records that the files hold, or made of them, while every module of `modules` is generated.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func workReadingRecords(in modules: [ModuleFixture]) async throws -> Int {
@@ -2193,6 +2251,15 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 extension LevelsRecord {
 	/// The record with `label` among those that no way to any of its places binds.
 	fileprivate func sayingThatNoPlaceHas(_ label: String) -> Self {
+		saying(labelsNotOnWay: [label], indicesOfNoDeclaration: [])
+	}
+
+	/// The record with `indices` in each list of declarations of each of its places.
+	fileprivate func sayingOfEachPlace(indicesOfNoDeclaration indices: [Int]) -> Self {
+		saying(labelsNotOnWay: [], indicesOfNoDeclaration: indices)
+	}
+
+	private func saying(labelsNotOnWay: [String], indicesOfNoDeclaration: [Int]) -> Self {
 		func saying(_ notHanded: Place.NotHanded) -> Place.NotHanded {
 			Place.NotHanded(
 				labelsWithheld: notHanded.labelsWithheld,
@@ -2202,9 +2269,10 @@ extension LevelsRecord {
 				boundFromCallersArgument: notHanded.boundFromCallersArgument,
 				bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
 				typesOffItsWay: notHanded.typesOffItsWay,
-				declarationsNotBound: notHanded.declarationsNotBound,
-				labelsNotOnWay: (notHanded.labelsNotOnWay + [label]).sorted(),
-				declarationsNotWithheld: notHanded.declarationsNotWithheld,
+				indicesBound: (notHanded.indicesBound + indicesOfNoDeclaration).sorted(),
+				indicesNotBound: (notHanded.indicesNotBound + indicesOfNoDeclaration).sorted(),
+				labelsNotOnWay: (notHanded.labelsNotOnWay + labelsNotOnWay).sorted(),
+				indicesNotWithheld: (notHanded.indicesNotWithheld + indicesOfNoDeclaration).sorted(),
 			)
 		}
 		return Self(
