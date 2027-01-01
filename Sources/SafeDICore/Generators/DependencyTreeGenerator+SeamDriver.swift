@@ -545,7 +545,7 @@ extension DependencyTreeGenerator {
 		}
 		// Only a value whose type has the name of a library's is taken so, and only the values of an app's roots are followed, which is
 		// what shows that a value taken from outside a loop is the right one.
-		var bodies = try typeBodies(takingValuesFromOutsideLoops: !rootScopesToGenerate.rootScopes.isEmpty && generatedSeams.isEmpty && hiddenNames?.hidesTypeOfAnotherModule(among: declaredTypeNames) == true)
+		var bodies = try typeBodies(takingValuesFromOutsideLoops: !rootScopesToGenerate.rootScopes.isEmpty && generatedSeams.isEmpty && hiddenNames != nil)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })

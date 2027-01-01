@@ -119,7 +119,7 @@ extension DependencyTreeGenerator {
 		var wrongValues = [LoopValueWalk.WrongValue]()
 		/// The roots, by their positions, whose values weren't followed to the end, each with why. The run warns about them.
 		var rootsNotFollowed = [Int: LoopValueWalk.ReasonNotFollowed]()
-		/// Whether no value of any root can be wrong: each was followed to the end, or none has another value to be confused with.
+		/// Whether the values of every root were followed to the end, and none is wrong.
 		var areAllRight = false
 	}
 
@@ -135,11 +135,9 @@ extension DependencyTreeGenerator {
 	///   computing both.
 	func followValues(ofRoots rootCount: Int, refusedRoots: Set<Int>, hasOtherErrors: Bool, in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> FollowedValues {
 		var followed = FollowedValues()
-		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors else { return followed }
-		guard !refusedRoots.isEmpty || isAnyValueMadeOnTwoWays() else {
-			followed.areAllRight = true
-			return followed
-		}
+		// A value taken from outside a loop is followed whatever this module sees: what makes another one may be in a module that this
+		// run is told nothing of, as where Bazel lists only the modules that this one imports.
+		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && (bodies.takesSomeValueFromOutsideLoop || isAnyValueMadeOnTwoWays()) else { return followed }
 		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
 		let typesToldApart = typesToldApartByModule()
 		let walk = LoopValueWalk(
