@@ -493,6 +493,7 @@ public struct TypeAccessProof: Sendable {
 			     let .metatype(wrapped, _),
 			     let .attributed(wrapped, _, _),
 			     let .array(wrapped),
+			     let .hidden(wrapped, _),
 			     let .variadic(wrapped):
 				children = [wrapped]
 			case let .dictionary(key, value):
@@ -789,7 +790,7 @@ public struct TypeAccessProof: Sendable {
 			true
 		case let .nested(name, .simple(moduleName, []), _):
 			(moduleName == "Swift" || moduleName == "Foundation" || moduleName == "Dispatch") && allowlistedNames.contains(name)
-		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .nested, .optional, .some, .tuple, .unknown, .variadic, .void:
+		case .any, .array, .attributed, .closure, .composition, .dictionary, .hidden, .implicitlyUnwrappedOptional, .metatype, .nested, .optional, .some, .tuple, .unknown, .variadic, .void:
 			false
 		}
 	}

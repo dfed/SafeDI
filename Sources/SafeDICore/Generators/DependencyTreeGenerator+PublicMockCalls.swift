@@ -41,11 +41,11 @@ struct PublicMockPlans: Sendable {
 
 	/// The plans that the file of the module declaring `foreignPublicMock` holds, by mocked type, decoded once: which of them
 	/// this run needs is found from the plans it has read.
-	mutating func plansInFile(ofModuleOf foreignPublicMock: SeamResolution.ForeignPublicMock, _ storedPlans: StoredPublicMockPlans) throws -> [TypeDescription: StoredPublicMockPlan] {
+	mutating func plansInFile(ofModuleOf foreignPublicMock: SeamResolution.ForeignPublicMock, _ storedPlans: StoredPublicMockPlans, marking hiddenNames: NamesHiddenByModule?) throws -> [TypeDescription: StoredPublicMockPlan] {
 		if let decoded = plansInFileByModule[foreignPublicMock.declaringModule] {
 			return decoded
 		} else {
-			let decoded = try Dictionary(storedPlans.read().map { ($0.mockedType, $0) }) { first, _ in first }
+			let decoded = try Dictionary(storedPlans.read(foreignPublicMock.declaringModule.moduleName.flatMap { hiddenNames?.marker(ofNamesWrittenInModuleNamed: $0) }).map { ($0.mockedType, $0) }) { first, _ in first }
 			plansInFileByModule[foreignPublicMock.declaringModule] = decoded
 			return decoded
 		}
@@ -492,7 +492,7 @@ extension DependencyTreeGenerator {
 			// computing one builds the module's mock world, and each plan beneath it in turn. A plan depends on whether its
 			// run compiles the mocks it generates, so a run that differs from the module's in that computes it.
 			let storedPlansByType: [TypeDescription: StoredPublicMockPlan] = if let storedPlans = foreignPublicMock.storedPlans, storedPlans.compilesGeneratedMocks == compilesGeneratedMocks {
-				try plans.plansInFile(ofModuleOf: foreignPublicMock, storedPlans)
+				try plans.plansInFile(ofModuleOf: foreignPublicMock, storedPlans, marking: hiddenNames)
 			} else {
 				[:]
 			}
@@ -534,6 +534,7 @@ extension DependencyTreeGenerator {
 					moduleNamesSeenByModule: seams.moduleNamesSeenByModule,
 				),
 				plainTypeDeclarations: visible.plainTypeDeclarations,
+				namesHiddenByCaller: hiddenNames,
 			)
 			// The generator computes for this run, or for the run this generator computes for in turn.
 			let run = GenerationLayerObservation.runOfOtherModulesGenerator ?? GenerationLayerObservation.Run(moduleName: seams.currentModule.moduleName)

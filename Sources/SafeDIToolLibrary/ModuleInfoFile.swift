@@ -836,12 +836,7 @@ struct ModuleSeamSignatures: Sendable {
 	/// The signatures, decoded each time this is read from a file's encoding.
 	var decoded: [StoredSeamSignature] {
 		get throws(BinaryDecodingError) {
-			switch storage {
-			case let .decoded(signatures):
-				signatures
-			case let .encoded(encoding):
-				try Self.signatures(decodingFrom: encoding)
-			}
+			try decoded(marking: nil)
 		}
 	}
 
@@ -849,7 +844,7 @@ struct ModuleSeamSignatures: Sendable {
 	/// encoding, so only a SafeDITool that wrote a malformed one makes the read throw, never trap; a run that throws after
 	/// reading a stored signature runs again computing every signature (`Generate.generate(buildLog:)`).
 	var stored: StoredSeamSignatures {
-		StoredSeamSignatures { try StoredBlockDecodeObservation.reading(.seamSignatures) { () throws(BinaryDecodingError) in try decoded } }
+		StoredSeamSignatures { marker in try StoredBlockDecodeObservation.reading(.seamSignatures) { () throws(BinaryDecodingError) in try decoded(marking: marker) } }
 	}
 
 	/// The encoding the file holds: the bytes read, written back unchanged, or the signatures encoded each type
@@ -881,11 +876,22 @@ struct ModuleSeamSignatures: Sendable {
 
 	private let storage: Storage
 
-	private static func signatures(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredSeamSignature] {
+	/// What `decoded` returns, with the names that the marker’s module hides marked in a file’s encoding.
+	private func decoded(marking marker: NamesHiddenByModule.Marker?) throws(BinaryDecodingError) -> [StoredSeamSignature] {
+		switch storage {
+		case let .decoded(signatures):
+			signatures
+		case let .encoded(encoding):
+			try Self.signatures(decodingFrom: encoding, marking: marker)
+		}
+	}
+
+	private static func signatures(decodingFrom encoding: [UInt8], marking marker: NamesHiddenByModule.Marker?) throws(BinaryDecodingError) -> [StoredSeamSignature] {
 		// `withUnsafeBytes` rethrows untyped, so the read is carried out of it as a result.
 		try encoding.withUnsafeBytes { bytes in
 			Result { () throws(BinaryDecodingError) in
 				var reader = try BinaryReader(bytes: bytes)
+				reader.markHiddenNames(with: marker)
 				let signatures = try reader.readSharingSignatureValues { reader throws(BinaryDecodingError) in
 					try reader.read() as [StoredSeamSignature]
 				}
@@ -942,12 +948,7 @@ struct ModulePublicMockPlans: Sendable {
 	/// The plans, decoded each time this is read from a file's encoding.
 	var decoded: [StoredPublicMockPlan] {
 		get throws(BinaryDecodingError) {
-			switch storage {
-			case let .decoded(plans, _):
-				plans
-			case let .encoded(encoding):
-				try Self.plans(decodingFrom: encoding)
-			}
+			try decoded(marking: nil)
 		}
 	}
 
@@ -955,7 +956,7 @@ struct ModulePublicMockPlans: Sendable {
 	/// the encoding, so only a SafeDITool that wrote a malformed one makes the read throw, never trap; a run that throws
 	/// after it was handed a stored plan runs again computing every plan (`Generate.generate(buildLog:)`).
 	var stored: StoredPublicMockPlans {
-		StoredPublicMockPlans(compilesGeneratedMocks: compilesGeneratedMocks) { try StoredBlockDecodeObservation.reading(.publicMockPlans) { () throws(BinaryDecodingError) in try decoded } }
+		StoredPublicMockPlans(compilesGeneratedMocks: compilesGeneratedMocks) { marker in try StoredBlockDecodeObservation.reading(.publicMockPlans) { () throws(BinaryDecodingError) in try decoded(marking: marker) } }
 	}
 
 	/// The encoding the file holds: the bytes read, written back unchanged, or the plans encoded each type description
@@ -995,11 +996,22 @@ struct ModulePublicMockPlans: Sendable {
 		return (writer.encoded, writer.isNestedTooDeeply)
 	}
 
-	private static func plans(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredPublicMockPlan] {
+	/// What `decoded` returns, with the names that the marker’s module hides marked in a file’s encoding.
+	private func decoded(marking marker: NamesHiddenByModule.Marker?) throws(BinaryDecodingError) -> [StoredPublicMockPlan] {
+		switch storage {
+		case let .decoded(plans, _):
+			plans
+		case let .encoded(encoding):
+			try Self.plans(decodingFrom: encoding, marking: marker)
+		}
+	}
+
+	private static func plans(decodingFrom encoding: [UInt8], marking marker: NamesHiddenByModule.Marker?) throws(BinaryDecodingError) -> [StoredPublicMockPlan] {
 		// `withUnsafeBytes` rethrows untyped, so the read is carried out of it as a result.
 		try encoding.withUnsafeBytes { bytes in
 			Result { () throws(BinaryDecodingError) in
 				var reader = try BinaryReader(bytes: bytes)
+				reader.markHiddenNames(with: marker)
 				let plans = try reader.readSharingSignatureValues { reader throws(BinaryDecodingError) in
 					try reader.read() as [StoredPublicMockPlan]
 				}

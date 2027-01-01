@@ -81,6 +81,11 @@ public struct Property: Codable, Hashable, Comparable, Sendable {
 		"\(label): \(typeDescription.asSource)"
 	}
 
+	/// The property as its declaration spells it, which a diagnostic prints.
+	var asDeclaredSource: String {
+		"\(label): \(typeDescription.asDeclared.asSource)"
+	}
+
 	// MARK: Comparable
 
 	public static func < (lhs: Property, rhs: Property) -> Bool {
@@ -132,6 +137,7 @@ public struct Property: Codable, Hashable, Comparable, Sendable {
 		     .metatype,
 		     .array,
 		     .dictionary,
+		     .hidden,
 		     .tuple,
 		     .unknown,
 		     .variadic,
@@ -167,6 +173,7 @@ public struct Property: Codable, Hashable, Comparable, Sendable {
 			     .metatype,
 			     .array,
 			     .dictionary,
+			     .hidden,
 			     .tuple,
 			     .unknown,
 			     .variadic,
