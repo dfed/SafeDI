@@ -118,9 +118,11 @@ actor ScopeGenerator: Sendable {
 		/// How many of the whole ways neither hold a label nor are known to hide the caller’s.
 		var waysCountLeftByLabel = wholeWaysCountByLabel.filter { $0.value < labelsOfWholeWays.count && !labelsLacked.contains($0.key) }.mapValues { labelsOfWholeWays.count - $0 }
 		for (labelsHeld, labelsHidden) in zip(labelsOfWholeWays, labelsHiddenOnWholeWays) {
-			GenerationWork.record(waysCountLeftByLabel.count, by: .joiningFieldsOfACase)
-			for label in waysCountLeftByLabel.keys where !labelsHeld.contains(label) && labelsHidden.contains(label) {
-				waysCountLeftByLabel[label, default: 0] -= 1
+			// The places of a case can hold a label each that the others lack, so the shorter of both lists is gone through.
+			let labelsToLookUp = waysCountLeftByLabel.count < labelsHidden.count ? Set(waysCountLeftByLabel.keys) : labelsHidden
+			GenerationWork.record(labelsToLookUp.count, by: .joiningFieldsOfACase)
+			for label in labelsToLookUp where !labelsHeld.contains(label) && labelsHidden.contains(label) {
+				waysCountLeftByLabel[label]? -= 1
 			}
 		}
 		return labelsLacked.union(waysCountLeftByLabel.filter { $0.value > 0 }.keys)
