@@ -711,7 +711,6 @@ private func executeSafeDIToolMultiModuleTestRun(
 			StoredBlockDecodeChecks.expectNoDiscardedRun(
 				throwing: generateOutput.errorOfDiscardedRunThatReadStoredBlocks,
 				inRunOfModuleNamed: moduleName,
-				listLacksModuleBeneath: integration == .moduleInfo && modulesBeneath == nil && !Set(module.transitiveDependencies).isSubset(of: module.fixture.dependencies),
 				sourceLocation: sourceLocation,
 			)
 		}
