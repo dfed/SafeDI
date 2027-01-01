@@ -49,6 +49,7 @@ extension DependencyTreeGenerator {
 				fulfillingType: fulfillingType?.concreteInstantiable,
 				location: dependency?.declarationLocation,
 				moduleName: types[value.type]?.moduleName,
+				moduleNamesToList: value.kind == .emptyPlace ? seams.modulesNotListed?.moduleNamesToList ?? [] : [],
 				move: moduleOfFulfillingType == nil ? movedType.flatMap { search.move(soThatLibraryBuilds: $0) } : nil,
 				missingImport: moduleOfFulfillingType.flatMap { importing in
 					types[value.type]?.moduleName.map { DependencyTreeGeneratorError.ValueHandedWrongly.MissingImport(moduleName: $0, importingModuleName: importing) }
@@ -209,6 +210,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// The module that declares the type, which the error names where it has no location: a module’s file leaves those out of what it copies
 		/// of the modules beneath it.
 		let moduleName: String?
+		/// The modules that the app's own list leaves out, one of which may be on the way to a place that stays empty.
+		let moduleNamesToList: [String]
 		let move: DependencyTreeGenerator.Move?
 		let missingImport: MissingImport?
 
@@ -235,7 +238,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			case .emptyPlace:
 				"SafeDI cannot build \(property) of \(typeWithModule) everywhere: \(way), it would be `nil`, although `\(fulfillingType?.asSource ?? value.valueType)` fulfills it."
 			}
-			let remedy = move.map { move in
+			let listing = moduleNamesToList.isEmpty ? nil : " This module doesn’t list \(moduleNamesToList.count == 1 ? "module" : "modules") \(moduleNamesToList.map { "`\($0)`" }.joinedAsList). First list every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."
+			let remedy = listing ?? move.map { move in
 				let names = move.types
 				let list = names.count > 2 ? "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")" : names.joined(separator: " and ")
 				return " One way to fix this is to move \(list) to module `\(move.moduleName)`, so that the code of that module builds \(names.count > 1 ? "them" : "it")."
