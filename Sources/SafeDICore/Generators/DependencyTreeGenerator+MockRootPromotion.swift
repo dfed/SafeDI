@@ -798,19 +798,34 @@ extension DependencyTreeGenerator {
 	static func namesOfTypesDeclaredAtFileScope(
 		instantiables: [Instantiable],
 		plainTypeDeclarations: [PlainTypeDeclaration],
+		emittingModuleName: String? = nil,
 		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
 		importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])? = nil,
 	) -> DeclaredTypeNames {
 		var moduleNamesByTypeName = [String: Set<String?>]()
-		for instantiable in instantiables where !instantiable.declarationType.isExtension {
-			if case let .simple(name, _) = instantiable.concreteInstantiable {
-				moduleNamesByTypeName[name, default: []].insert(instantiable.moduleName)
+		var namesOfEmittingModule = Set<String>()
+		var concreteNamesOfEmittingModule = Set<String>()
+		for instantiable in instantiables {
+			let isOfEmittingModule = emittingModuleName != nil && instantiable.moduleName == emittingModuleName
+			if isOfEmittingModule, let name = instantiable.concreteInstantiable.outermostTypeName {
+				concreteNamesOfEmittingModule.insert(name)
+			}
+			guard !instantiable.declarationType.isExtension, case let .simple(name, _) = instantiable.concreteInstantiable else { continue }
+			moduleNamesByTypeName[name, default: []].insert(instantiable.moduleName)
+			if isOfEmittingModule {
+				namesOfEmittingModule.insert(name)
 			}
 		}
 		var importKindsByTypeName = [String: [String?: Set<String>]]()
 		for declaration in plainTypeDeclarations where declaration.extendedType == nil {
 			if case let .simple(name, _) = declaration.typeDescription {
 				moduleNamesByTypeName[name, default: []].insert(declaration.moduleName)
+				if emittingModuleName != nil, declaration.moduleName == emittingModuleName {
+					namesOfEmittingModule.insert(name)
+					if declaration.importKind != nil {
+						concreteNamesOfEmittingModule.insert(name)
+					}
+				}
 				if let importKind = declaration.importKind {
 					importKindsByTypeName[name, default: [:]][declaration.moduleName, default: []].insert(importKind)
 				}
@@ -829,7 +844,13 @@ extension DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName, importKindsByTypeName: importKindsByTypeName, dependencyModuleNames: dependencyModuleNames, imports: imports)
+		return DeclaredTypeNames(
+			moduleNamesByTypeName: moduleNamesByTypeName,
+			importKindsByTypeName: importKindsByTypeName,
+			isConcreteByNameOfEmittingModule: namesOfEmittingModule.reduce(into: [:]) { $0[$1] = concreteNamesOfEmittingModule.contains($1) },
+			dependencyModuleNames: dependencyModuleNames,
+			imports: imports,
+		)
 	}
 
 	/// The concrete type a mock builds `property` from when no `@Instantiable` fulfills its type, or `nil` when

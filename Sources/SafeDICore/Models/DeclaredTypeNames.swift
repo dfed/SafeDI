@@ -25,6 +25,7 @@ struct DeclaredTypeNames: Sendable {
 	///     SafeDITool does not know.
 	///   - importKindsByTypeName: The words that each module’s declarations of a type that isn’t `@Instantiable`, of each
 	///     name, are imported by themselves with (`PlainTypeDeclaration.importKind`).
+	///   - isConcreteByNameOfEmittingModule: See the property.
 	///   - dependencyModuleNames: The modules that the named module depends on, or some of them and through these the rest, as
 	///     far as SafeDITool is told.
 	///   - imports: The imports of the named module, as far as SafeDITool is told, or `nil` where
@@ -32,11 +33,13 @@ struct DeclaredTypeNames: Sendable {
 	init(
 		moduleNamesByTypeName: [String: Set<String?>] = [:],
 		importKindsByTypeName: [String: [String?: Set<String>]] = [:],
+		isConcreteByNameOfEmittingModule: [String: Bool] = [:],
 		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
 		imports: (@Sendable (_ moduleName: String) -> [ModuleImport])? = nil,
 	) {
 		self.moduleNamesByTypeName = moduleNamesByTypeName
 		self.importKindsByTypeName = importKindsByTypeName
+		self.isConcreteByNameOfEmittingModule = isConcreteByNameOfEmittingModule
 		self.dependencyModuleNames = dependencyModuleNames
 		self.imports = imports
 	}
@@ -60,6 +63,18 @@ struct DeclaredTypeNames: Sendable {
 	func isDeclared(_ name: String, outsideModuleNamed moduleName: String) -> Bool {
 		moduleNamesByTypeName[name, default: []].contains { $0 != moduleName }
 	}
+
+	/// The one module other than the one named `moduleName` that declares a type named `name`, or `nil` where several do or SafeDI
+	/// doesn’t know which.
+	func onlyModuleName(declaring name: String, otherThanModuleNamed moduleName: String?) -> String? {
+		let moduleNames = moduleNamesByTypeName[name, default: []].filter { $0 != moduleName }
+		return moduleNames.count == 1 ? moduleNames.first ?? nil : nil
+	}
+
+	/// The names that the module generated code is written for declares types by, each with whether SafeDI knows that the type is
+	/// a class, a struct, an actor or an enum, which `any` can’t be written before. It doesn’t know so of a protocol or of a
+	/// typealias.
+	let isConcreteByNameOfEmittingModule: [String: Bool]
 
 	/// What the modules asked about depend on, each found once (`moduleNamesPossiblyDeclaring(_:writtenInModuleNamed:reading:)`),
 	/// and what they import (`moduleMayMean(_:declaredInOneOfModulesNamed:writtenInModuleNamed:reading:)`).

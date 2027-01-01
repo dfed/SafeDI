@@ -836,12 +836,7 @@ struct ModuleSeamSignatures: Sendable {
 	/// The signatures, decoded each time this is read from a file's encoding.
 	var decoded: [StoredSeamSignature] {
 		get throws(BinaryDecodingError) {
-			switch storage {
-			case let .decoded(signatures):
-				signatures
-			case let .encoded(encoding):
-				try Self.signatures(decodingFrom: encoding)
-			}
+			try decoded(marking: nil)
 		}
 	}
 
@@ -849,7 +844,7 @@ struct ModuleSeamSignatures: Sendable {
 	/// encoding, so only a SafeDITool that wrote a malformed one makes the read throw, never trap; a run that throws after
 	/// reading a stored signature runs again computing every signature (`Generate.generate(buildLog:)`).
 	var stored: StoredSeamSignatures {
-		StoredSeamSignatures { try StoredBlockDecodeObservation.reading(.seamSignatures) { () throws(BinaryDecodingError) in try decoded } }
+		StoredSeamSignatures { hiddenNames in try StoredBlockDecodeObservation.reading(.seamSignatures) { () throws(BinaryDecodingError) in try decoded(marking: hiddenNames) } }
 	}
 
 	/// The encoding the file holds: the bytes read, written back unchanged, or the signatures encoded each type
@@ -881,11 +876,22 @@ struct ModuleSeamSignatures: Sendable {
 
 	private let storage: Storage
 
-	private static func signatures(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredSeamSignature] {
+	/// What `decoded` returns, with the names that a module hides marked in a file’s encoding.
+	private func decoded(marking hiddenNames: NamesHiddenByModule?) throws(BinaryDecodingError) -> [StoredSeamSignature] {
+		switch storage {
+		case let .decoded(signatures):
+			signatures
+		case let .encoded(encoding):
+			try Self.signatures(decodingFrom: encoding, marking: hiddenNames)
+		}
+	}
+
+	private static func signatures(decodingFrom encoding: [UInt8], marking hiddenNames: NamesHiddenByModule?) throws(BinaryDecodingError) -> [StoredSeamSignature] {
 		// `withUnsafeBytes` rethrows untyped, so the read is carried out of it as a result.
 		try encoding.withUnsafeBytes { bytes in
 			Result { () throws(BinaryDecodingError) in
 				var reader = try BinaryReader(bytes: bytes)
+				reader.mark(hiddenNames)
 				let signatures = try reader.readSharingSignatureValues { reader throws(BinaryDecodingError) in
 					try reader.read() as [StoredSeamSignature]
 				}
