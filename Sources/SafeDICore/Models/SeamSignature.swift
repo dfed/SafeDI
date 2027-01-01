@@ -770,7 +770,7 @@ public struct SeamSignature: Sendable {
 		/// declares the label, while the label's nearest declaration at the site is outside the function. Inline, the type
 		/// built again receives that declaration through the function's parameter; a fill, which reads the scope struct or
 		/// the caller's scope, reads the same value at every level of the cycle.
-		public struct CycleReentryDeclaration: Codable, Hashable, Sendable {
+		public struct CycleReentryDeclaration: Codable, Equatable, Sendable {
 			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription, reenteringType: TypeDescription, calledSeamType: TypeDescription? = nil, placeIsInFurtherSendableFunction: Bool = false, isHandedToOptionalReads: Bool = false) {
 				storage = Storage(Values(
 					property: property,
@@ -865,19 +865,6 @@ public struct SeamSignature: Sendable {
 				storage.values.isHandedToOptionalReads
 			}
 
-			/// Whether the declaration was read from another module's file, which holds its label alone, as
-			/// `UncarriedDeclaration.isReadFromRecord`: `property` then has no type that says what it gives a reader.
-			var isReadFromRecord: Bool {
-				get {
-					storage.values.isReadFromRecord
-				}
-				set {
-					var values = storage.values
-					values.isReadFromRecord = newValue
-					storage = Storage(values)
-				}
-			}
-
 			/// Whether the place stands beneath a place of another library type, which tells this of its own loops. Read while the
 			/// seam’s places are listed, and never written.
 			var isToldByCalledType: Bool {
@@ -908,11 +895,7 @@ public struct SeamSignature: Sendable {
 				lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
 			}
 
-			public func hash(into hasher: inout Hasher) {
-				storage.values.hash(into: &hasher)
-			}
-
-			private struct Values: Codable, Hashable {
+			private struct Values: Codable, Equatable {
 				let property: Property
 				let declaringType: TypeDescription
 				let declarationLocation: Dependency.DeclarationLocation?
@@ -924,7 +907,6 @@ public struct SeamSignature: Sendable {
 				let calledSeamType: TypeDescription?
 				let placeIsInFurtherSendableFunction: Bool
 				let isHandedToOptionalReads: Bool
-				var isReadFromRecord = false
 				var isToldByCalledType = false
 			}
 

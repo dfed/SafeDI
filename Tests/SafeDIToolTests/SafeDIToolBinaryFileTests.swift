@@ -1610,6 +1610,81 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func dump_printsEveryValueThatLoopKeepsFromFillsAsJSON() async throws {
+		// `Feature` fills `Hall`’s place with a type that opens a `Room` again, so its file tells whoever fills the `Vent` inside the
+		// `Room`’s `Hat` which rope the function that opens the later `Room`s doesn’t hand on.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Kit", packageName: "Town", swiftFileContent: [
+					"public protocol Cap: AnyObject, Sendable {}",
+					"public protocol Hat: AnyObject, Sendable {}",
+					"public protocol Vent: AnyObject, Sendable {}",
+					"""
+					@Instantiable
+					public final class Rope: Instantiable, @unchecked Sendable {
+					    public init() {  }
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hall: Instantiable, @unchecked Sendable {
+					    public init(rope: Rope, capBuilder: ErasedInstantiator<(), any Cap>) { self.rope = rope; self.capBuilder = capBuilder }
+					    @Instantiated public let rope: Rope
+					    @Instantiated(fulfilledByType: "CapFill") public let capBuilder: ErasedInstantiator<(), any Cap>
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Room: Instantiable, @unchecked Sendable {
+					    public init(hallBuilder: Instantiator<Hall>, hat: any Hat) { self.hallBuilder = hallBuilder; self.hat = hat }
+					    @Instantiated public let hallBuilder: Instantiator<Hall>
+					    @Instantiated public let hat: any Hat
+					}
+					""",
+				]),
+				ModuleFixture(name: "Feature", packageName: "Town", swiftFileContent: [
+					"""
+					import Kit
+					@Instantiable(fulfillingAdditionalTypes: [(any Cap).self])
+					public final class CapFill: Instantiable, Cap, @unchecked Sendable {
+					    public init(roomBuilder: SendableInstantiator<Room>) { self.roomBuilder = roomBuilder }
+					    @Instantiated public let roomBuilder: SendableInstantiator<Room>
+					}
+					""",
+					"""
+					import Kit
+					@Instantiable(fulfillingAdditionalTypes: [(any Hat).self])
+					public final class HatFill: Instantiable, Hat, @unchecked Sendable {
+					    public init(ventBuilder: ErasedInstantiator<(), any Vent>) { self.ventBuilder = ventBuilder }
+					    @Instantiated(fulfilledByType: "VentFill") public let ventBuilder: ErasedInstantiator<(), any Vent>
+					}
+					""",
+					"""
+					import Kit
+					@Instantiable(generateDependencyTree: true)
+					public final class House: Instantiable, @unchecked Sendable {
+					    public init(room: Room) { self.room = room }
+					    @Instantiated public let room: Room
+					}
+					""",
+				], dependencies: ["Kit"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		let feature = try #require(output.modules["Feature"])
+
+		let json = try Dump.parse([#require(feature.moduleInfoOutputPath)]).json()
+
+		let dumped = try JSONDecoder().decode(ModuleInfoFile.self, from: Data(json.utf8))
+		let written = try #require(feature.moduleInfoFile)
+		let labelsKeptFromFills = try dumped.seamSignatures.decoded.flatMap { $0.signature?.holes ?? [] }.flatMap(\.reenteringPlaceFields).map(\.carried.field.property.label)
+		#expect(Set(labelsKeptFromFills) == ["rope"])
+		#expect(try reflectedDescription(of: dumped.seamSignatures.decoded) == reflectedDescription(of: written.seamSignatures.decoded))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dump_printsEveryPublicMockPlanModuleInfoFileHoldsAsJSON() async throws {
 		// `Host`'s public mock takes a builder for `service`, which its module does not fulfill, so its plan holds a hole.
 		let output = try await executeSafeDIToolMultiModuleTest(

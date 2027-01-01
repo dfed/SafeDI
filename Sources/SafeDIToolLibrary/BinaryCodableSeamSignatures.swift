@@ -660,7 +660,7 @@ extension SeamSignature.Hole.CycleReentryDeclaration: BinarySchemaMember {
 				BinaryLayoutField("placeIsInFurtherSendableFunction", \.placeIsInFurtherSendableFunction),
 				BinaryLayoutField("isHandedToOptionalReads", \.isHandedToOptionalReads),
 			],
-			unwrittenProperties: ["isReadFromRecord", "isToldByCalledType"],
+			unwrittenProperties: ["isToldByCalledType"],
 		)
 	}
 
