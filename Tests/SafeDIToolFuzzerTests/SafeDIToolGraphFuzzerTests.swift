@@ -8924,7 +8924,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x4A212D18016DABC1
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x46F66F5531B5FB2C
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -10039,7 +10039,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus does not draw, changed them there (154, 527, 657); the inherited lists leave them out. Observed, not
 	/// derived: a seed here that a run finds failing its inherited shape again is a new failure, and goes back. Seed
 	/// 1567 fails it beside the order of its unlabeled pass-throughs, and is listed with it; 107, 1051 and 1504 fail the
-	/// remedy oracle's seam shape instead; 617 and the other seeds from 1000 no longer fail it. The remedy oracle's
+	/// remedy oracle's seam shape instead; the other seeds from 1000 no longer fail it. The remedy oracle's
 	/// `@Sendable` builder shape fails 167 in the
 	/// base corpus only. Seed 1329 failed the remedy oracle's seam fill shape that forwards a value into a lazy wrapper's type
 	/// instead, which the fill error's advice to declare that wrapper as an instantiator fixed. The hole draw's value outside a `@Sendable` function lands
@@ -10047,7 +10047,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// shape before the draw, and 1042, 1072 and 1492 failed theirs no longer. 1049 fails only the base corpus's split
 	/// across modules (the compile-time assertions of a module that generates nothing else), which this corpus does not run.
 	private static let seamCorpusSeedsOfOtherShapes: Set<UInt64> = [
-		35, 107, 114, 116, 167, 204, 264, 265, 309, 323, 338, 364, 431, 461, 508, 525, 527, 545, 617, 628, 632, 714,
+		35, 107, 114, 116, 167, 204, 264, 265, 309, 323, 338, 364, 431, 461, 508, 525, 527, 545, 628, 632, 714,
 		728, 735, 768, 772, 786, 847, 912, 953, 993, 1_029, 1_035, 1_044, 1_049, 1_051, 1_061, 1_072, 1_084, 1_092,
 		1_322, 1_329, 1_362, 1_366, 1_372, 1_433, 1_436, 1_447, 1_492, 1_504, 1_525, 1_531, 1_559, 1_561, 1_567, 1_580,
 		1_602, 1_633, 1_724, 1_758, 1_784, 1_832, 1_857, 1_864, 1_896, 1_898, 1_935, 1_970,
@@ -10056,7 +10056,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Seeds that `knownIssues` does not list under an inherited shape, whose graphs the seam's draw changes so that
 	/// they fail it, by the shape's reason. Observed, not derived, as `seamCorpusSeedsOfOtherShapes` is.
 	private static let seamCorpusSeedsAddedToInheritedShapes: [String: [UInt64]] = [
-		lazyCycleConfigurationFieldReason: [135, 163, 484, 1_049, 1_065, 1_154, 1_215, 1_232, 1_289, 1_293, 1_888, 1_959],
+		lazyCycleConfigurationFieldReason: [135, 163, 484, 868, 1_049, 1_065, 1_154, 1_215, 1_232, 1_289, 1_293, 1_555, 1_888, 1_959],
 	]
 
 	/// The corpus drawn with `features`: the base corpus when there are none, and a feature's corpus for that
