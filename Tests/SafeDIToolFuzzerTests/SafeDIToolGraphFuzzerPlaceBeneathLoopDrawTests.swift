@@ -147,7 +147,7 @@ struct SafeDIToolGraphFuzzerPlaceBeneathLoopDrawTests: ~Copyable {
 	/// How many seeds, from 0, the floor judges.
 	private static let floorSeedCount: UInt64 = 80
 	/// The floor’s seeds whose app SafeDI accepts.
-	private static let acceptedSeeds: [UInt64] = [0, 1, 5, 8, 10, 13, 14, 17, 19, 21, 23, 26, 28, 31, 33, 35, 38, 50, 55, 56, 58, 59, 62, 64, 65, 67, 69]
+	private static let acceptedSeeds: [UInt64] = [0, 1, 5, 6, 8, 10, 13, 14, 17, 19, 21, 23, 26, 28, 31, 33, 35, 38, 50, 55, 56, 58, 59, 62, 64, 65, 67, 69]
 
 	private var filesToDelete: [URL]
 

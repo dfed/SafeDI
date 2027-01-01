@@ -21,6 +21,7 @@
 import Foundation
 import SafeDICore
 import Testing
+@testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
 /// Where a library’s signature says that a value is lost behind a `@Sendable` function on some way round a loop, SafeDI follows every
@@ -117,6 +118,56 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.keepingTreeInLibraryType(Self.feedWhoseGuestTabLosesProfile, besideValueOfRoot: valueOfRoot).modules(reversed: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// The app follows its values through what the files of the three libraries say that their types do. Where one library's file holds that cut
+	/// short, or not at all, the run reads the library's declarations instead.
+	@Test(arguments: ["Sync", "Links", "Files"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSameCodeAsFromIntactFile_whenFileOfCalledLibraryLacksSteps(library: String, isCutShort: Bool) async throws {
+		let modules = Self.filesThatSyncLinkedLibraries.modules(reversed: false)
+		let libraries = try await executeSafeDIToolMultiModuleTest(modules: modules.dropLast(), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let app = try #require(modules.last)
+		let paths = try modules.dropLast().map { try #require(libraries.modules[$0.name]?.moduleInfoOutputPath) }
+		let intact = try await Self.generatedCode(of: app, readingLibrariesAt: paths, filesToDelete: &filesToDelete)
+		#expect(intact?.isEmpty == false)
+
+		let file = try #require(libraries.modules[library]?.moduleInfoFile)
+		let steps = try #require(file.bodySteps)
+		#expect(!steps.encoding.isEmpty)
+		try ModuleInfoFile(
+			moduleName: file.moduleName,
+			ownEntryChecksum: file.ownEntryChecksum,
+			packageName: file.packageName,
+			dependencyModuleNames: file.dependencyModuleNames,
+			imports: file.imports,
+			mockImports: file.mockImports,
+			instantiables: file.instantiables,
+			configurations: file.configurations,
+			filesWithUnexpectedNodes: file.filesWithUnexpectedNodes,
+			conditionalCompilationDecisions: file.conditionalCompilationDecisions,
+			instantiableTypeNamesInAnyClause: file.instantiableTypeNamesInAnyClause,
+			plainTypeDeclarations: file.plainTypeDeclarations,
+			seamSignatures: file.seamSignatures,
+			publicMockPlans: file.publicMockPlans,
+			bodySteps: isCutShort ? ModuleBodySteps(encoding: steps.encoding.dropLast()) : nil,
+			typesOfCalledSeamsTakingABuilder: file.typesOfCalledSeamsTakingABuilder,
+			activeCompilationConditions: file.activeCompilationConditions,
+			view: file.view,
+		).moduleInfoData.write(to: URL(fileURLWithPath: #require(libraries.modules[library]?.moduleInfoOutputPath)))
+
+		// The run tells of the steps that threw, which shows that it read those of this library.
+		let (failedBlocks, failedBlocksContinuation) = AsyncStream<StoredBlockDecodeObservation.Block>.makeStream()
+		let code = try await StoredBlockDecodeObservation.$failureObserver.withValue(TaskLocalFunction { failedBlocksContinuation.yield($0) }) {
+			try await Self.generatedCode(of: app, readingLibrariesAt: paths, filesToDelete: &filesToDelete)
+		}
+		failedBlocksContinuation.finish()
+		var blocksThatThrew = [StoredBlockDecodeObservation.Block]()
+		for await block in failedBlocks {
+			blocksThatThrew.append(block)
+		}
+		#expect(blocksThatThrew == (isCutShort ? [.bodySteps] : []))
+		#expect(code == intact)
 	}
 
 	/// `GuestTab` makes a profile for `PostList`, and the badge of the comments finds none once `FriendsScreen` opens the feed through its
@@ -624,6 +675,19 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func generatedCode(of app: ModuleFixture, readingLibrariesAt paths: [String], filesToDelete: inout [URL]) async throws -> [String: String]? {
+		try await executeSafeDIToolTest(
+			swiftFileContent: app.swiftFileContent,
+			swiftFileContentByFilePath: app.swiftFileContentByFilePath,
+			dependentModuleInfoPaths: paths,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			skipCompileVerification: true,
+			moduleMembershipArguments: ["--module-name", app.name, "--package-name", app.packageName],
+		).dependencyTreeFiles
+	}
 
 	/// How many steps the generator takes to follow the values of `app`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
