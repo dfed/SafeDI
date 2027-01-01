@@ -190,7 +190,7 @@ extension TypeFactsGraph {
 
 		fileprivate var workOfStates = 0
 		/// The keys of the fills around the states.
-		fileprivate var fillKeySets: FillKeySets
+		var fillKeySets: FillKeySets
 		fileprivate var fillKeys = [String]()
 		fileprivate var fillKeyByText = [String: Int]()
 		fileprivate var pathEntriesByFillKey = [String: Set<PathEntry>]()

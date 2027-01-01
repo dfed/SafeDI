@@ -135,9 +135,13 @@ struct TypeFactsCycleFunctionParameters {
 
 		/// Whether `declaration`, of a group, can close on its own cycle identity.
 		func containsOwnCycle(of declaration: Int32) -> Bool {
-			let index = declarations.index(of: declaration)
-			let bit = bits[index]
-			return words[firstWords[index] + bit / 64] & (1 << UInt64(bit % 64)) != 0
+			containsCycle(of: declaration, beneath: declaration)
+		}
+
+		/// Whether `declaration`, of a group, can close on the cycle identity of `member`, of the same group.
+		func containsCycle(of member: Int32, beneath declaration: Int32) -> Bool {
+			let bit = bits[declarations.index(of: member)]
+			return words[firstWords[declarations.index(of: declaration)] + bit / 64] & (1 << UInt64(bit % 64)) != 0
 		}
 
 		/// The identities that any of some declarations of one group can close on.

@@ -179,112 +179,27 @@ extension DependencyTreeGenerator {
 		refusal: (SeamOwnRootTreeReason) -> TreeFallback,
 	) throws -> [SeamSignature.Hole] {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
-		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: &siteWalk, seamType: seam.concreteInstantiable, seamModule: seamModule)
+		var hidden = HiddenInsideFills(world: factsView.world, fillKeySets: siteWalk.fillKeySets, fulfillersHaveLevels: fulfillersHaveLevels, fillingModule: seamModule)
+		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: &siteWalk, hidden: &hidden, seamType: seam.concreteInstantiable, seamModule: seamModule)
 		var ownSites = [OwnSite]()
 		// Beside each of `ownSites`, what each route the walk went down to its place holds, the first route's first.
 		var waysBySite = [[WayToSite]]()
 		// The index in `ownSites` of each placed site.
 		var ownSiteByPlacedSite = [Int]()
-		var reentryStates = TypeFactsGraph.ReentryFoldStates(fillKeySets: siteWalk.fillKeySets)
-		// A fill of a call, by the key of the place it fills.
-		struct FillOfCall: Hashable {
-			/// The call and the fills that enclose it, as in `SeamSiteWalk.hidingsByCall`.
-			let call: NumberPair
-			let key: String
-		}
-		var hiddenByFill = [FillOfCall: HiddenFromFill]()
-		var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
-		// The fills around a site, and of what each hides, the labels the types from its root down to the site declare. Sites
-		// told of the same fills and labels share what they cannot read, since a list for each site grew with the sites times
-		// what the fills hide.
-		struct FillsAroundSite: Hashable {
-			init(fills: [FillOfCall], declaredLabels: [Set<String>], areLeftThroughSendableFunction: [Bool]) {
-				self.fills = fills
-				self.declaredLabels = declaredLabels
-				self.areLeftThroughSendableFunction = areLeftThroughSendableFunction
-				// The table hashes a key several times, and the sets grow with the values that the fills hide.
-				var hasher = Hasher()
-				hasher.combine(fills)
-				hasher.combine(declaredLabels)
-				hasher.combine(areLeftThroughSendableFunction)
-				hashOfContents = hasher.finalize()
-			}
-
-			static func == (left: Self, right: Self) -> Bool {
-				left.hashOfContents == right.hashOfContents && left.fills == right.fills && left.declaredLabels == right.declaredLabels && left.areLeftThroughSendableFunction == right.areLeftThroughSendableFunction
-			}
-
-			func hash(into hasher: inout Hasher) {
-				hasher.combine(hashOfContents)
-			}
-
-			private let fills: [FillOfCall]
-			private let declaredLabels: [Set<String>]
-			private let areLeftThroughSendableFunction: [Bool]
-			private let hashOfContents: Int
-		}
-		var unreadableByFills = TableByKey<FillsAroundSite, UnreadableInsideFills>()
-		var reenterings = ReenteringTables()
-		// The same by the owner visit of a site: the places of one owner stand inside the same fills.
+		// What the types that hold a site cannot read inside the fills around it, by the owner visit of the site: the places of one
+		// owner stand inside the same fills.
 		var unreadableByOwnerVisit = [Int: UnreadableInsideFills]()
-		var workInsideFills = 0
-		// What the types that hold `placedSite` cannot read inside the fills of calls around it: what the calls inside those
-		// fills hide from them, as the tree's walk finds (`fillContexts(of:hiddenByCall:)`). The copies of its place those
-		// calls take are in its contents.
-		func unreadableInsideFills(of placedSite: SeamSiteWalk.PlacedSite) throws -> UnreadableInsideFills {
-			var fillsAroundSite = [FillOfCall]()
-			var hiddenFromFills = [(declaredLabels: Set<String>, labelsHandedByPlaces: [String: HandedByPlaces], isLeftThroughSendableFunction: Bool, hidden: HiddenFromFill)]()
-			for fillAround in placedSite.fillsAround {
-				let callInsideFills = NumberPair(fillAround.call, fillAround.enclosingKeys)
-				let fold: TypeFactsGraph.ReentryHidingsFold
-				if let known = siteWalk.hidingsByCall[callInsideFills] {
-					fold = known
-				} else {
-					var work = 0
-					let folded = factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, countsParametersOfEveryPlace: fulfillersHaveLevels, states: &reentryStates, work: &work)
-					fold = switch folded {
-					case .hidings:
-						folded
-					case .closesCycle:
-						fulfillersHaveLevels ? folded : .hidings(factsView.world.hidingsWhereEachCallMakesItsFills(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, in: siteWalk.fillKeySets))
-					}
-					siteWalk.hidingsByCall[callInsideFills] = fold
-				}
-				// The fold answers a library's fill whose tree closes a cycle too, where the parameters of every place of a function
-				// count. Each fill fills a hole of its call's.
-				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
-				let fill = FillOfCall(call: callInsideFills, key: ScopeGenerator.fillKey(of: fillHole))
-				let hiddenFromFill: HiddenFromFill
-				if let known = hiddenByFill[fill] {
-					hiddenFromFill = known
-				} else {
-					hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fillAround.fill, filling: fillHole, on: siteWalk), fillingModule: seamModule)
-					hiddenByFill[fill] = hiddenFromFill
-				}
-				fillsAroundSite.append(fill)
-				// At most the labels the walk gathered for this owner visit, which it read to get here.
-				hiddenFromFills.append((hiddenFromFill.labels.intersection(fillAround.declaredLabels), [:], fillAround.isLeftThroughSendableFunction, hiddenFromFill))
-			}
-			let fills = FillsAroundSite(fills: fillsAroundSite, declaredLabels: hiddenFromFills.map(\.declaredLabels), areLeftThroughSendableFunction: hiddenFromFills.map(\.isLeftThroughSendableFunction))
-			if let unreadableBefore = unreadableByFills[fills] {
-				return unreadableBefore
-			} else {
-				let insideFills = UnreadableInsideFills(hiddenFromFills, areAroundOwnPlaces: true, reenterings: &reenterings)
-				workInsideFills += insideFills.readCount
-				unreadableByFills.setValue(insideFills, for: fills)
-				return insideFills
-			}
-		}
 		for placedSite in placedSites {
 			guard let contents = placedSite.contents, let property = placedSite.path.last else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
 			let insideFills: UnreadableInsideFills
 			if let unreadableBefore = unreadableByOwnerVisit[placedSite.ownerVisit] {
 				insideFills = unreadableBefore
 			} else {
-				insideFills = try unreadableInsideFills(of: placedSite)
+				guard let unreadable = hidden.unreadable(insideFills: placedSite.fillsAround, on: &siteWalk) else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
+				insideFills = unreadable
 				unreadableByOwnerVisit[placedSite.ownerVisit] = insideFills
 			}
-			let way = WayToSite(contents: contents, fillsAround: placedSite.fillsAround, insideFills: insideFills, labelsToldAnew: placedSite.labelsToldAnew)
+			let way = WayToSite(contents: contents, fillsAround: placedSite.fillsAround, insideFills: insideFills, labelsToldAnew: placedSite.labelsToldAnew, isInsideOtherFills: placedSite.labelsLeftOut == nil)
 			if let firstSite = placedSite.firstSite {
 				let ownSite = ownSiteByPlacedSite[firstSite]
 				ownSiteByPlacedSite.append(ownSite)
@@ -323,8 +238,9 @@ extension DependencyTreeGenerator {
 				waysBySite.append([way])
 			}
 		}
-		GenerationWork.record(workInsideFills, by: .presentingPassedUpPlaces)
-		GenerationWork.record(reentryStates.work, by: .makingStatesInsideFills)
+		GenerationWork.record(hidden.workOfUnreadable, by: .presentingPassedUpPlaces)
+		GenerationWork.record(hidden.workOfStates, by: .makingStatesInsideFills)
+		var reenterings = hidden.reenterings
 		var workInOrder = 0
 		defer { GenerationWork.record(workInOrder, by: .orderingHiddenValuesOfOwnPlaces) }
 		// The calls that pass places up, in the order the tree's walk meets them, and what they present: the places passed up,
@@ -399,7 +315,8 @@ extension DependencyTreeGenerator {
 			if let known = labelsCarriedByPlace[place] {
 				return known
 			} else {
-				let ways = sitesByPlace[place, default: []].flatMap { waysBySite[$0] }
+				let sites = sitesByPlace[place, default: []]
+				let ways = sites.flatMap { waysBySite[$0] }
 				var labelsCarried = LabelsCarried()
 				for list in Set(ways.map(\.insideFills.reenteringCallDeclarationsPassedByFills)) {
 					for declaration in reenterings.callDeclarations.declarations(in: list, work: &workInOrder) {
@@ -418,6 +335,23 @@ extension DependencyTreeGenerator {
 							labelsThroughPlace[field.declaringType, default: []].insert(field.property.label)
 						}
 						labelsCarried.byTypeThroughPlace[place] = labelsThroughPlace
+					}
+				}
+				for site in sites {
+					// A way inside other fills than the first carries what the first does of each label it tells nothing of.
+					var labelsToldOnEveryWay = [PlaceOfLibrary: Set<String>]()
+					for way in waysBySite[site] where way.isInsideOtherFills {
+						guard let labelsTold = way.labelsToldAnew else { continue }
+						workInOrder += way.fillsAround.count
+						for place in way.fillsAround.compactMap(\.hole).map(PlaceOfLibrary.init) where labelsCarried.byTypeThroughPlace[place] != nil {
+							labelsToldOnEveryWay[place] = labelsToldOnEveryWay[place]?.intersection(labelsTold) ?? labelsTold
+						}
+					}
+					for (place, labelsTold) in labelsToldOnEveryWay {
+						workInOrder += waysBySite[site][0].contents.fields.count
+						for field in waysBySite[site][0].contents.fields where !labelsTold.contains(field.property.label) {
+							labelsCarried.byTypeThroughPlace[place, default: [:]][field.declaringType, default: []].insert(field.property.label)
+						}
 					}
 				}
 				labelsCarriedByPlace[place] = labelsCarried
@@ -563,6 +497,8 @@ extension DependencyTreeGenerator {
 		let insideFills: UnreadableInsideFills
 		/// The labels the route tells of, or `nil` for every label (`SeamSiteWalk.PlacedSite.labelsToldAnew`).
 		let labelsToldAnew: Set<String>?
+		/// Whether the route enters other fills than the first (`SeamSiteWalk.PlacedSite.labelsLeftOut`).
+		let isInsideOtherFills: Bool
 	}
 
 	/// The label a builder starts from, and the types it is named apart by where it collides.
@@ -1289,6 +1225,215 @@ extension DependencyTreeGenerator {
 		)
 	}
 
+	/// What the types inside the fills of a seam’s calls cannot read there: what the calls inside those fills hide from them, as the
+	/// tree's walk finds (`fillContexts(of:hiddenByCall:)`), each worked out once for all the ways told of the same. The copies of a
+	/// place that those calls take are in the place’s contents (`SeamSiteWalk.HoleContents`).
+	struct HiddenInsideFills {
+		/// - Parameters:
+		///   - fillKeySets: The sets of fills’ keys that the seam’s walk asks with.
+		///   - fulfillersHaveLevels: As in `ownHolesFromFacts`.
+		///   - fillingModule: The seam's module.
+		init(world: TypeFactsGraph, fillKeySets: FillKeySets, fulfillersHaveLevels: Bool, fillingModule: ModuleIdentity) {
+			self.world = world
+			self.fulfillersHaveLevels = fulfillersHaveLevels
+			self.fillingModule = fillingModule
+			reentryStates = TypeFactsGraph.ReentryFoldStates(fillKeySets: fillKeySets)
+		}
+
+		/// The sets of fills’ keys that the walk’s sites and the folds of calls name.
+		var fillKeySets: FillKeySets {
+			get { reentryStates.fillKeySets }
+			_modify { yield &reentryStates.fillKeySets }
+		}
+
+		/// What making the states of the folds cost.
+		var workOfStates: Int {
+			reentryStates.work
+		}
+
+		/// How many declarations were gathered for `unreadable(insideFills:on:)`.
+		private(set) var workOfUnreadable = 0
+
+		/// What a place inside `fillsAround` cannot read, or `nil` where the facts don’t say what some fill hides: its tree closes a
+		/// cycle, or its hole isn’t found.
+		mutating func unreadable(insideFills fillsAround: [SeamSiteWalk.FillAroundSite], on siteWalk: inout SeamSiteWalk) -> UnreadableInsideFills? {
+			var numbers = [Int]()
+			numbers.reserveCapacity(fillsAround.count)
+			for fillAround in fillsAround {
+				guard let number = number(ofWhatIsHiddenInside: fillAround, on: &siteWalk) else { return nil }
+				numbers.append(number)
+			}
+			// Most ways stand inside one fill.
+			if numbers.count == 1 {
+				return unreadableByNumber[numbers[0]]
+			} else if let known = unreadableByNumbers[numbers] {
+				return known
+			} else {
+				let unreadable = UnreadableInsideFills(joining: numbers.map { unreadableByNumber[$0] }, reenterings: &reenterings, work: &workOfUnreadable)
+				unreadableByNumbers[numbers] = unreadable
+				return unreadable
+			}
+		}
+
+		/// What the fills around a place hide from it, by label.
+		struct Contents {
+			/// By label, the number of what is hidden of it.
+			let numberByLabel: [String: Int]
+		}
+
+		/// What the fills around a place hide from it, compared with what the fills on the first way there do.
+		struct Compared {
+			let contents: Contents
+			let labelsHiddenUnlikeFirst: Set<String>
+			/// The labels of what is hidden without a number.
+			let labelsNotCompared: Set<String>
+		}
+
+		/// What a place cannot read inside `fillsAround`, compared with what it cannot inside `others`, or `nil` where the facts don’t
+		/// say.
+		mutating func hidden(insideFills fillsAround: [SeamSiteWalk.FillAroundSite], comparedWithInside others: [SeamSiteWalk.FillAroundSite], on siteWalk: inout SeamSiteWalk) -> Compared? {
+			guard let unreadable = unreadable(insideFills: fillsAround, on: &siteWalk), let unreadableInsideOthers = self.unreadable(insideFills: others, on: &siteWalk) else { return nil }
+			let number = numberOfContents(of: unreadable)
+			let numberInsideOthers = numberOfContents(of: unreadableInsideOthers)
+			let contents = contentsByNumber[number]
+			let pair = NumberPair(number, numberInsideOthers)
+			let labelsHiddenUnlikeFirst: Set<String>
+			if let known = labelsHiddenUnlike[pair] {
+				labelsHiddenUnlikeFirst = known
+			} else {
+				let contentsInsideOthers = contentsByNumber[numberInsideOthers]
+				workOfUnreadable += contents.numberByLabel.count + contentsInsideOthers.numberByLabel.count
+				labelsHiddenUnlikeFirst = Set(contents.numberByLabel.keys).union(contentsInsideOthers.numberByLabel.keys).filter { contents.numberByLabel[$0] != contentsInsideOthers.numberByLabel[$0] }
+				labelsHiddenUnlike[pair] = labelsHiddenUnlikeFirst
+			}
+			return Compared(contents: contents, labelsHiddenUnlikeFirst: labelsHiddenUnlikeFirst, labelsNotCompared: unreadable.labelsInNoList.union(unreadableInsideOthers.labelsInNoList))
+		}
+
+		/// The number, in `contentsByNumber`, of what the lists of `unreadable` hold, by label.
+		private mutating func numberOfContents(of unreadable: UnreadableInsideFills) -> Int {
+			let lists = unreadable.lists
+			if let known = numberByLists[lists] {
+				return known
+			} else {
+				var numbersByLabel = [String: [[Int]]]()
+				for (position, list) in lists.enumerated() {
+					let numbersOfList = position < UnreadableInsideFills.countOfCallDeclarationLists
+						? reenterings.callDeclarations.numbersByLabel(in: list, work: &workOfUnreadable)
+						: reenterings.placeFields.numbersByLabel(in: list, work: &workOfUnreadable)
+					for (label, numbers) in numbersOfList {
+						numbersByLabel[label, default: Array(repeating: [], count: lists.count)][position] = numbers
+					}
+				}
+				// Only equal contents have equal numbers, whichever is numbered first.
+				let numberByLabel = numbersByLabel.mapValues { numbers in
+					let number = numberByContents[numbers] ?? numberByContents.count
+					numberByContents[numbers] = number
+					return number
+				}
+				let number = contentsByNumber.count
+				contentsByNumber.append(Contents(numberByLabel: numberByLabel))
+				numberByLists[lists] = number
+				return number
+			}
+		}
+
+		/// A fill around a site with the labels declared beneath it, as far as either changes what is hidden.
+		private struct FillAround: Hashable {
+			init(_ fillAround: SeamSiteWalk.FillAroundSite, filling hole: SeamSignature.Hole) {
+				call = NumberPair(fillAround.call, fillAround.enclosingKeys)
+				self.hole = hole.identity
+				declaredLabels = fillAround.numberOfDeclaredLabels
+				isLeftThroughSendableFunction = fillAround.isLeftThroughSendableFunction
+			}
+
+			/// The call and the fills that enclose it, as in `SeamSiteWalk.hidingsByCall`.
+			let call: NumberPair
+			let hole: ObjectIdentifier
+			let declaredLabels: Int
+			let isLeftThroughSendableFunction: Bool
+		}
+
+		/// A fill of a call, by the key of the place it fills.
+		private struct FillOfCall: Hashable {
+			let call: NumberPair
+			let key: String
+		}
+
+		/// The same with those of the labels declared beneath the fill that it hides, which are all that a site is told by them.
+		private struct FillAndLabels: Hashable {
+			let fill: FillOfCall
+			let declaredLabels: Set<String>
+			let isLeftThroughSendableFunction: Bool
+		}
+
+		/// The number, in `unreadableByNumber`, of what a place cannot read inside `fillAround` alone.
+		private mutating func number(ofWhatIsHiddenInside fillAround: SeamSiteWalk.FillAroundSite, on siteWalk: inout SeamSiteWalk) -> Int? {
+			// Each fill fills a hole of its call's.
+			guard let fillHole = fillAround.hole else { return nil }
+			let around = FillAround(fillAround, filling: fillHole)
+			if let known = numberByFillAround[around] {
+				return known
+			}
+			let fold: TypeFactsGraph.ReentryHidingsFold
+			if let known = siteWalk.hidingsByCall[around.call] {
+				fold = known
+			} else {
+				var work = 0
+				let folded = world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, countsParametersOfEveryPlace: fulfillersHaveLevels, states: &reentryStates, work: &work)
+				fold = switch folded {
+				case .hidings:
+					folded
+				case .closesCycle:
+					fulfillersHaveLevels ? folded : .hidings(world.hidingsWhereEachCallMakesItsFills(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, in: reentryStates.fillKeySets))
+				}
+				siteWalk.hidingsByCall[around.call] = fold
+			}
+			// The fold answers a library's fill whose tree closes a cycle too, where the parameters of every place of a function
+			// count.
+			guard case let .hidings(hidings) = fold else { return nil }
+			let fill = FillOfCall(call: around.call, key: ScopeGenerator.fillKey(of: fillHole))
+			let hiddenFromFill: HiddenFromFill
+			if let known = hiddenByFill[fill] {
+				hiddenFromFill = known
+			} else {
+				hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fillAround.fill, filling: fillHole, on: siteWalk), fillingModule: fillingModule)
+				hiddenByFill[fill] = hiddenFromFill
+			}
+			let fillAndLabels = FillAndLabels(fill: fill, declaredLabels: hiddenFromFill.labels.intersection(fillAround.declaredLabels), isLeftThroughSendableFunction: fillAround.isLeftThroughSendableFunction)
+			let number: Int
+			if let known = numberByFillAndLabels[fillAndLabels] {
+				number = known
+			} else {
+				let unreadable = UnreadableInsideFills([(fillAndLabels.declaredLabels, [:], fillAndLabels.isLeftThroughSendableFunction, hiddenFromFill)], areAroundOwnPlaces: true, reenterings: &reenterings)
+				workOfUnreadable += unreadable.readCount
+				number = unreadableByNumber.count
+				unreadableByNumber.append(unreadable)
+				numberByFillAndLabels[fillAndLabels] = number
+			}
+			numberByFillAround[around] = number
+			return number
+		}
+
+		private let world: TypeFactsGraph
+		private let fulfillersHaveLevels: Bool
+		private let fillingModule: ModuleIdentity
+		private var reentryStates: TypeFactsGraph.ReentryFoldStates
+		private var hiddenByFill = [FillOfCall: HiddenFromFill]()
+		private var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
+		private var numberByFillAround = [FillAround: Int]()
+		private var numberByFillAndLabels = [FillAndLabels: Int]()
+		private var unreadableByNumber = [UnreadableInsideFills]()
+		/// What a place inside several fills cannot read, by the numbers of what each hides, outermost first.
+		private var unreadableByNumbers = [[Int]: UnreadableInsideFills]()
+		private var contentsByNumber = [Contents]()
+		private var numberByLists = [[Int]: Int]()
+		private var numberByContents = [[[Int]]: Int]()
+		/// By two numbers of contents, the labels that they hide unlike each other.
+		private var labelsHiddenUnlike = [NumberPair: Set<String>]()
+		/// What the calls inside the fills pass on, by the numbers that `UnreadableInsideFills` holds.
+		fileprivate private(set) var reenterings = ReenteringTables()
+	}
+
 	/// The declarations a fill of a place inside the fills `contexts` stand for cannot read, which `fillingModule`, the
 	/// module of the seam whose calls the fills are, fills, of each label a read of which in a fill's tree the visible build
 	/// rejects at its last two checks: a label the fill's hole holds no field, cycle re-entry or uncarried declaration of
@@ -1351,6 +1496,40 @@ extension DependencyTreeGenerator {
 			}
 			self.handedByPlacesAlone = handedByPlacesAlone
 			readCount = handedByPlacesAlone.count + callDeclarations.count + declarationsOutsideReenteringPlaces.count + placeFields.count + calledCopyDeclarations.count + carriedByReenteringCalls.count + handedToFillsAlone.count
+		}
+
+		/// What a place inside several fills cannot read, `parts` what each of them alone hides, outermost first.
+		fileprivate init(joining parts: [UnreadableInsideFills], reenterings: inout ReenteringTables, work: inout Int) {
+			reenteringCallDeclarations = reenterings.callDeclarations.union(of: parts.map(\.reenteringCallDeclarations), work: &work)
+			reenteringPlaceFields = reenterings.placeFields.union(of: parts.map(\.reenteringPlaceFields), work: &work)
+			reenteringPlaceFieldsNotHandedOn = reenterings.placeFields.union(of: parts.map(\.reenteringPlaceFieldsNotHandedOn), work: &work)
+			reenteringCallDeclarationsNotHandedOn = reenterings.callDeclarations.union(of: parts.map(\.reenteringCallDeclarationsNotHandedOn), work: &work)
+			reenteringCallDeclarationsPassedByFills = reenterings.callDeclarations.union(of: parts.map(\.reenteringCallDeclarationsPassedByFills), work: &work)
+			calledCopyDeclarations = parts.flatMap(\.calledCopyDeclarations)
+			carriedByReenteringCalls = parts.flatMap(\.carriedByReenteringCalls)
+			declarationsOutsideReenteringPlaces = parts.flatMap(\.declarationsOutsideReenteringPlaces)
+			handedToFillsAlone = parts.flatMap(\.handedToFillsAlone)
+			handedByPlacesAlone = parts.flatMap(\.handedByPlacesAlone)
+			readCount = calledCopyDeclarations.count + carriedByReenteringCalls.count + declarationsOutsideReenteringPlaces.count + handedToFillsAlone.count
+			work += readCount
+		}
+
+		/// How many of `lists` stand in the table of what calls pass on, the others in that of the fields of places.
+		fileprivate static let countOfCallDeclarationLists = 3
+
+		/// The lists of `ReenteringTables` that this holds, those of what calls pass on first.
+		fileprivate var lists: [Int] {
+			[reenteringCallDeclarations, reenteringCallDeclarationsNotHandedOn, reenteringCallDeclarationsPassedByFills, reenteringPlaceFields, reenteringPlaceFieldsNotHandedOn]
+		}
+
+		/// The labels of the declarations that are in no list.
+		fileprivate var labelsInNoList: Set<String> {
+			var labels = Set(calledCopyDeclarations.map(\.property.label))
+			labels.formUnion(carriedByReenteringCalls.lazy.map(\.property.label))
+			labels.formUnion(declarationsOutsideReenteringPlaces.lazy.map(\.property.label))
+			labels.formUnion(handedToFillsAlone.lazy.map(\.declaration.property.label))
+			labels.formUnion(handedByPlacesAlone.lazy.map(\.declaration.property.label))
+			return labels
 		}
 
 		/// The lists of `ReenteringTables` that hold what calls that build a filled seam again pass on.
@@ -1687,6 +1866,12 @@ extension DependencyTreeGenerator {
 			}
 		}
 
+		/// The numbers of what `list` holds, by label, in rising order.
+		func numbersByLabel(in list: Int, work: inout Int) -> [String: [Int]] {
+			work += lists[list].numbers.count
+			return Dictionary(grouping: lists[list].numbers) { declarations[$0].declaration.label }
+		}
+
 		/// `list` without what has one of `labels`: `list` itself where it holds none of them.
 		mutating func list(_ list: Int, leavingOut labels: PresentedPlace.LabelsOfFields, work: inout Int) -> Int {
 			let (numbers, labelsOfList) = lists[list]
@@ -1718,6 +1903,21 @@ extension DependencyTreeGenerator {
 				let listOfLabels = self.list(of: numbers.filter { labels.labels.contains(declarations[$0].declaration.label) })
 				listByLabelSetByList[list, default: [:]][labels.number] = listOfLabels
 				return listOfLabels
+			}
+		}
+
+		/// The number of the list of what `lists` hold together, made once for all places told of the same.
+		mutating func union(of lists: [Int], work: inout Int) -> Int {
+			let listsInOrder = Set(lists).subtracting([ReenteringTables.emptyList]).sorted()
+			guard listsInOrder.count > 1 else { return listsInOrder.first ?? ReenteringTables.emptyList }
+			if let known = unionByLists[listsInOrder] {
+				return known
+			} else {
+				let numbers = listsInOrder.flatMap { self.lists[$0].numbers }
+				work += numbers.count
+				let union = list(of: numbers)
+				unionByLists[listsInOrder] = union
+				return union
 			}
 		}
 

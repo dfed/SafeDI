@@ -97,12 +97,10 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 				[
 					.answeringReadsFromAbove: [178, 482, 1_474],
 					.comparingFormsOfSeamWays: [1_164, 4_248, 16_176],
-					.findingSeamWays: [480, 1_536, 5_376],
-					.holdingFieldsOfSeamWays: [72, 336, 1_440],
 					.listingFieldsOfEveryWay: [72, 336, 1_440],
 					.makingDeclarationsPlacesLack: [288, 768, 2_304],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
-					.readingLevelsRecords: [1_532, 5_080, 18_224],
+					.readingLevelsRecords: [1_508, 4_968, 17_744],
 				]
 			case .placeOnSeveralPaths:
 				[

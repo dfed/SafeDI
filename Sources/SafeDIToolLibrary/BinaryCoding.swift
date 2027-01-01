@@ -1163,6 +1163,14 @@ struct BinaryReader {
 		return Int(count)
 	}
 
+	/// Reads a list where it is empty, and says whether it was. Of what a hole tells of a label nearly every list is, and one
+	/// byte is quicker read than found among the values read before (``readSharingStorageOfRepeats(_:)``).
+	mutating func skipEmptyList() -> Bool {
+		guard offset < bytes.count, bytes[offset] == 0 else { return false }
+		offset += 1
+		return true
+	}
+
 	/// For each file of the locations read without a position, the highest rank read there: of a module info file's own
 	/// entry, the number of distinct locations its module recorded in that file, which is every location the file holds
 	/// without a position, since its view and its seam signatures and public mock plans hold none.
@@ -1689,7 +1697,9 @@ extension Optional: BinaryCodable where Wrapped: BinaryCodable {
 extension Array: BinaryCodable where Element: BinaryCodable {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		// A list inside a type description, which nests, is read in this frame alone: a type's lists are never shared.
-		if reader.sharesSignatureValues {
+		if reader.sharesSignatureValues, reader.skipEmptyList() {
+			self = []
+		} else if reader.sharesSignatureValues {
 			self = try reader.readSharingStorageOfRepeats { reader throws(BinaryDecodingError) in
 				try [Element](readingElementsFrom: &reader)
 			}

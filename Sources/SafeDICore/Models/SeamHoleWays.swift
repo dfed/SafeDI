@@ -132,7 +132,11 @@ extension SeamSignature.Hole {
 					firstIdentityCompared = identity
 				}
 			}
-			guard !facts.tellsAlike(first), !(others.last.map(facts.tellsAlike) ?? false) else { return false }
+			guard !facts.tellsAlike(first) else { return false }
+			// Compared in place: taken out of the list, the facts are copied.
+			if let last = others.indices.last {
+				guard !facts.tellsAlike(others[last]) else { return false }
+			}
 			if others.count < Self.mostFormsComparedOneByOne {
 				guard !others.dropLast().contains(where: facts.tellsAlike) else { return false }
 			} else {
@@ -159,29 +163,45 @@ extension SeamSignature.Hole {
 
 	/// The lists of a label's declarations by the values they share, not by what these tell: facts of one identity are equal, and
 	/// equal facts can have two. Good only while the ways they are read from are held.
-	private struct IdentityOfFacts: Hashable {
+	private enum IdentityOfFacts: Hashable {
+		/// Most ways tell a label with one declaration that they leave uncarried, and nothing else.
+		case oneUncarriedDeclaration(ObjectIdentifier)
+		case lists(IdentityOfLists)
+
 		/// `nil` where the facts hold what isn't shared.
 		init?(_ facts: FactsOfOtherWay) {
 			guard facts.reenteringCallDeclarations.isEmpty, facts.declarationsHiddenByFields.isEmpty, facts.typesTakingParameters.isEmpty else { return nil }
-			fields = facts.fields.map(\.identity)
-			uncarriedDeclarations = facts.uncarriedDeclarations.map(\.identity)
-			cycleReentryDeclarations = facts.cycleReentryDeclarations.map(\.identity)
-			reenteringPlaceFields = facts.reenteringPlaceFields.addressOfElements
+			self = if facts.uncarriedDeclarations.count == 1, facts.fields.isEmpty, facts.cycleReentryDeclarations.isEmpty, facts.reenteringPlaceFields.isEmpty {
+				.oneUncarriedDeclaration(facts.uncarriedDeclarations[0].identity)
+			} else {
+				.lists(IdentityOfLists(
+					fields: facts.fields.map(\.identity),
+					uncarriedDeclarations: facts.uncarriedDeclarations.map(\.identity),
+					cycleReentryDeclarations: facts.cycleReentryDeclarations.map(\.identity),
+					reenteringPlaceFields: facts.reenteringPlaceFields.addressOfElements,
+				))
+			}
 		}
+	}
 
-		private let fields: [ObjectIdentifier]
-		private let uncarriedDeclarations: [ObjectIdentifier]
-		private let cycleReentryDeclarations: [ObjectIdentifier]
-		private let reenteringPlaceFields: UnsafeRawPointer?
+	private struct IdentityOfLists: Hashable {
+		let fields: [ObjectIdentifier]
+		let uncarriedDeclarations: [ObjectIdentifier]
+		let cycleReentryDeclarations: [ObjectIdentifier]
+		let reenteringPlaceFields: UnsafeRawPointer?
 	}
 
 	/// The lists that the facts of many ways hold of one label, each made once.
 	private struct ListsOfLabels {
 		/// The list of `declaration` alone.
 		mutating func list(ofOnly declaration: UncarriedDeclaration) -> [UncarriedDeclaration] {
-			let list = listsOfOne[declaration.identity] ?? [declaration]
-			listsOfOne[declaration.identity] = list
-			return list
+			if let known = listsOfOne[declaration.identity] {
+				return known
+			} else {
+				let list = [declaration]
+				listsOfOne[declaration.identity] = list
+				return list
+			}
 		}
 
 		/// `fields` by label, in the order in which they first name one. Many ways share one list of them, and most of those that
@@ -234,9 +254,8 @@ extension SeamSignature.Hole {
 				hasher.combine(field.declarationLocation)
 			}
 			for declaration in facts.uncarriedDeclarations {
-				hasher.combine(declaration.property)
+				// The forms are all of one label, so the declaring type says which property it is, and where it's declared.
 				hasher.combine(declaration.declaringType)
-				hasher.combine(declaration.declarationLocation)
 				hasher.combine(declaration.reason)
 				hasher.combine(declaration.placesInTree.count)
 				// Ways through many types to one place tell of its own declaration alike but for the way itself. Its length and a
@@ -984,10 +1003,10 @@ extension SeamSignature.Hole {
 	/// at their end.
 	private func telling(_ facts: [FactsOfOtherWay], labelsOfLists: LabelsOfLists) -> Self {
 		let indexByLabel = Dictionary(facts.enumerated().map { ($1.label, $0) }, uniquingKeysWith: { first, _ in first })
-		func told<Fact>(_ own: [Fact], holding labels: Set<String>, _ list: (FactsOfOtherWay) -> [Fact], label: (Fact) -> String) -> [Fact] {
+		func told<Fact>(_ own: [Fact], holding labels: Set<String>, _ list: (Int) -> [Fact], label: (Fact) -> String) -> [Fact] {
 			// A list that holds none of the labels, on either way, stays the hole's own, not a copy for every way. The labels of a
 			// list are looked up, not looked through: a place beneath many types can lack hundreds of labels on each of its ways.
-			guard facts.contains(where: { !list($0).isEmpty || labels.contains($0.label) }) else { return own }
+			guard facts.indices.contains(where: { !list($0).isEmpty || labels.contains(facts[$0].label) }) else { return own }
 			GenerationWork.record(own.count, by: .findingSeamWays)
 			var isPlaced = Array(repeating: false, count: facts.count)
 			var told = [Fact]()
@@ -995,46 +1014,46 @@ extension SeamSignature.Hole {
 				if let index = indexByLabel[label(fact)] {
 					if !isPlaced[index] {
 						isPlaced[index] = true
-						told += list(facts[index])
+						told += list(index)
 					}
 				} else {
 					told.append(fact)
 				}
 			}
 			for index in facts.indices where !isPlaced[index] {
-				told += list(facts[index])
+				told += list(index)
 			}
 			return told
 		}
 		var way = self
 		way.typesTakingParametersOnThisWay = (typesTakingParametersOnThisWay + facts.flatMap(\.typesTakingParameters)).uniqued()
 		way.fields = told(fields, holding: labelsOfLists.fields) {
-			$0.fields
+			facts[$0].fields
 		} label: {
 			$0.property.label
 		}
 		way.uncarriedDeclarations = told(uncarriedDeclarations, holding: labelsOfLists.uncarriedDeclarations) {
-			$0.uncarriedDeclarations
+			facts[$0].uncarriedDeclarations
 		} label: {
 			$0.property.label
 		}
 		way.cycleReentryDeclarations = told(cycleReentryDeclarations, holding: labelsOfLists.cycleReentryDeclarations) {
-			$0.cycleReentryDeclarations
+			facts[$0].cycleReentryDeclarations
 		} label: {
 			$0.property.label
 		}
 		way.reenteringCallDeclarations = told(reenteringCallDeclarations, holding: labelsOfLists.reenteringCallDeclarations) {
-			$0.reenteringCallDeclarations
+			facts[$0].reenteringCallDeclarations
 		} label: {
 			$0.property.label
 		}
 		way.reenteringPlaceFields = told(reenteringPlaceFields, holding: labelsOfLists.reenteringPlaceFields) {
-			$0.reenteringPlaceFields
+			facts[$0].reenteringPlaceFields
 		} label: {
 			$0.carried.field.property.label
 		}
 		way.declarationsHiddenByFields = told(declarationsHiddenByFields, holding: labelsOfLists.declarationsHiddenByFields) {
-			$0.declarationsHiddenByFields
+			facts[$0].declarationsHiddenByFields
 		} label: {
 			$0.property.label
 		}

@@ -135,14 +135,19 @@ struct SeamCarrierValues: Sendable {
 		}
 	}
 
-	/// The run of `runs`, which are in order, that ends at `end`, found without reading each: every case of a level asks.
+	/// The run of `runs`, which are in order, that ends at `end`: every case of a level asks.
 	private static func run(endingAt end: Int, among runs: [Run]) -> Run? {
+		runs[..<numberOfRuns(among: runs, endingBy: end)].last.flatMap { $0.end == end ? $0 : nil }
+	}
+
+	/// How many of `runs`, which are in order, end at `end` or before it, found without reading each.
+	private static func numberOfRuns(among runs: [Run], endingBy end: Int) -> Int {
 		var candidates = runs[...]
-		while let last = candidates.last, last.end > end {
+		while !candidates.isEmpty {
 			let middle = candidates.startIndex + candidates.count / 2
-			candidates = runs[middle].end > end ? candidates[..<middle] : candidates[middle...].dropLast()
+			candidates = runs[middle].end > end ? candidates[..<middle] : candidates[(middle + 1)...]
 		}
-		return candidates.last.flatMap { $0.end == end ? $0 : nil }
+		return candidates.startIndex
 	}
 
 	/// Whose values a sequence holds.
@@ -345,16 +350,11 @@ struct SeamCarrierValues: Sendable {
 			return field.isDeferredParameter && !bindingMemo ? "\(path).\(Dependency.lazilyInstantiatedInstancePropertyName)" : path
 		}
 
-		/// How many runs before the struct's own hold the value at `index`, or `nil` where the member takes it positionally.
+		/// How many runs before the struct's own hold the value at `index`, or `nil` where the member takes it positionally:
+		/// the runs that end after the value, but for the struct's own. Every value that a member reads asks.
 		func hops(toFieldAt index: Int) -> Int? {
 			guard let run, index < run.end else { return nil }
-			var hops = 0
-			var runEnd = run.end
-			while let previous = runs.last(where: { $0.end < runEnd }), index < previous.end {
-				hops += 1
-				runEnd = previous.end
-			}
-			return hops
+			return SeamCarrierValues.numberOfRuns(among: runs, endingBy: run.end - 1) - SeamCarrierValues.numberOfRuns(among: runs, endingBy: index)
 		}
 
 		/// The struct's type, as `seamType` (the seam, where a caller spells it) qualifies it.

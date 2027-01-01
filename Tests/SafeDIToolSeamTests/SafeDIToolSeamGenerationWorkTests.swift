@@ -480,6 +480,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(kept == [36, 68, 132])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_foldsRoutesOfEachTypeOnceItsCallersAre_whenLayersThatEachOpenTheNextSeveralTimesDouble(leadsLastLayerBack: Bool) async throws {
+		// Each of N layers opens the next three times. Each further builder adds itself to what is above the layers beneath, which
+		// were all folded again for it: 48,015 types instead of 255 at 64 layers, each with a set of the layers above. A loop
+		// keeps those sets, a bit for each of its 3 N builders, so each of a call's four sets takes 1, 2 and 3 words here.
+		var folded = [Int]()
+		for count in [16, 32, 64] {
+			try await folded.append(Self.work(in: .foldingRoutesOfSeamTrees, ofModules: Self.layersOpeningTheNextSeveralTimes(layerCount: count, leadsLastLayerBack: leadsLastLayerBack), under: .moduleInfo))
+		}
+		#expect(folded == (leadsLastLayerBack ? [1_340, 5_004, 14_716] : [262, 550, 1_126]))
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_listsWhatALoopDeclaresOncePerScope_whenCallsInsideItGrow() async throws {
@@ -732,6 +745,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			seamFixtureType(named: "Outer", isSeam: true, declarations: (0..<pageCount).map { "@Instantiated public let page\($0): Page\($0)" }),
 		]
 		return modulesFillingPlacesOfOuter(core: core, session: session, placeCount: placeCount)
+	}
+
+	/// A seam `Office` with a place beside a builder of the first of `layerCount` layers, each of which holds three builders of the
+	/// next. The last one holds a builder of the first where `leadsLastLayerBack`.
+	private static func layersOpeningTheNextSeveralTimes(layerCount: Int, leadsLastLayerBack: Bool) -> [ModuleFixture] {
+		let layers = (0..<layerCount).map { layer in
+			seamFixtureType(named: "Layer\(layer)", declarations: layer < layerCount - 1
+				? ["first", "second", "third"].map { "@Instantiated let \($0)Builder: Instantiator<Layer\(layer + 1)>" }
+				: leadsLastLayerBack ? ["@Instantiated let layer0Builder: Instantiator<Layer0>"] : [])
+		}
+		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["public protocol Api {}"] + layers + [
+			seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let api: any Api", "@Instantiated let layer0Builder: Instantiator<Layer0>"]),
+		])]
 	}
 
 	/// A seam `Outer` that opens the first of `screenCount` screens, each of which opens the next and the one before again. The last
