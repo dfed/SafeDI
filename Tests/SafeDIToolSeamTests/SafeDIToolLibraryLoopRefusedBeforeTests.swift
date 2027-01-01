@@ -104,12 +104,13 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		)
 	}
 
-	/// `Porch` opens the same ring at two of its features as well, so what its code hands on may depend on the order of its properties,
-	/// and SafeDI refuses the app as long as it can’t tell. The error names the plain builder that leads to the ring too.
+	/// A library of the same ring also holds a `Wheel` that opens both types of another ring. What such a library’s code hands on may depend
+	/// on the order of its properties, and SafeDI refuses the app as long as it can’t tell whose values that changes. The error names the
+	/// plain builder that leads to the ring of the features too.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorNamingBuilderThatOpensRing_whenCodeMayDependOnOrderOfProperties(reversed: Bool) async {
-		let modules = Self.app(named: "loop-opened-at-two-types", of: Self.ringOpenedByOneName(makingLamp: true, alsoOpenedAtTwoTypes: true)).modules(reversed: reversed)
+		let modules = Self.app(named: "loop-beside-ring-opened-at-two-types", of: Self.ringOpenedByOneName(makingLamp: true, besideRingOpenedAtTwoTypes: true)).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Attic` builds above `Porch`’s call of `Study`, but `Porch` passes the builder for `Study`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Study` and `outside` on `Lodge` as `SendableErasedInstantiator<(), any Stair>`, so SafeDI hands it to the builder, or move `Pane` to module `Joined` or a module that `Joined` lists among its SafeDI dependencies, so `Porch` fills the builder itself.
@@ -672,20 +673,24 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		}
 	}
 
+	/// A ring of two types, and a `Wheel` that nothing builds and that opens both.
+	private static let ringOpenedAtTwoTypes = [
+		type("Hoop", holding: ["@Instantiated public let bandBuilder: Instantiator<Band>"]),
+		type("Band", holding: ["@Instantiated public let hoopBuilder: Instantiator<Hoop>"]),
+		type("Wheel", "generateDependencyTree: true", holding: ["@Instantiated public let hoopBuilder: Instantiator<Hoop>", "@Instantiated public let bandBuilder: Instantiator<Band>"]),
+	]
+
 	/// Three features that open one another in a ring, the last one by the name that the `Lodge` opens the first by. `Den` opens
 	/// `Attic` through a `Sendable` instantiator, and reads the lamp that `Attic` makes.
-	private static func ringOpenedByOneName(makingLamp: Bool, alsoOpenedAtTwoTypes: Bool = false) -> [Module] {
+	private static func ringOpenedByOneName(makingLamp: Bool, besideRingOpenedAtTwoTypes: Bool = false) -> [Module] {
 		appModules(
 			joining: [
-				("Feature1", ["Base"], [feature("Study", "Stair", [window, opening("Den", "ahead", "ErasedInstantiator<(), any Way>")])]),
+				("Feature1", ["Base"], [feature("Study", "Stair", [window, opening("Den", "ahead", "ErasedInstantiator<(), any Way>")])] + (besideRingOpenedAtTwoTypes ? ringOpenedAtTwoTypes : [])),
 				("Feature2", ["Base"], [feature("Den", "Way", (makingLamp ? [lampIfAvailable] : []) + [opening("Attic", "down", "SendableErasedInstantiator<(), any Gate>")])]),
 				("Feature3", ["Base"], [feature("Attic", "Gate", (makingLamp ? [lamp] : []) + [opening("Study", "outside", "ErasedInstantiator<(), any Stair>")])]),
 			],
 			declarationsOfBase: moduleBetween.declarations,
-			porch: ["@Instantiated public let gate: Lodge"] + (alsoOpenedAtTwoTypes ? [
-				opening("Study", "first", "SendableErasedInstantiator<(), any Stair>"),
-				opening("Attic", "second", "SendableErasedInstantiator<(), any Gate>"),
-			] : []),
+			porch: "@Instantiated public let gate: Lodge",
 			paneReadsLampIfAvailable: true,
 		)
 	}
@@ -829,10 +834,6 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// The modules of features, with a base beneath them, a library that joins them in its `Porch`, and an app that fills the
 	/// `Window` with a `Pane` that reads the lamp, or nothing.
 	private static func appModules(joining features: [Module], declarationsOfBase: [String] = [], porch: String..., paneReadsLampIfAvailable: Bool, paneReadsLamp: Bool = true) -> [Module] {
-		appModules(joining: features, declarationsOfBase: declarationsOfBase, porch: porch, paneReadsLampIfAvailable: paneReadsLampIfAvailable, paneReadsLamp: paneReadsLamp)
-	}
-
-	private static func appModules(joining features: [Module], declarationsOfBase: [String] = [], porch: [String], paneReadsLampIfAvailable: Bool, paneReadsLamp: Bool = true) -> [Module] {
 		let seenByJoined = ["Base"] + features.map(\.name)
 		return [
 			("Base", [], [
