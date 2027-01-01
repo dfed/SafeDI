@@ -2354,7 +2354,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	/// The types of `modules` in one module, none of them with a tree of its own, so that the root’s tree is built inline.
 	private static func asOneModule(_ modules: [ModuleFixture]) -> [ModuleFixture] {
 		let imports = Set(modules.map { "import \($0.name)" })
-		let source = modules.flatMap { $0.swiftFileContentByFilePath.values }
+		let source = modules.flatMap(\.swiftFileContentByFilePath.values)
 			.flatMap { $0.split(separator: "\n", omittingEmptySubsequences: false) }
 			.filter { !imports.contains(String($0)) }
 			.joined(separator: "\n")
