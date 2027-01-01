@@ -63,6 +63,19 @@ struct PublicMockPlans: Sendable {
 		}
 	}
 
+	/// Whether the module that declares `foreignPublicMock` surely sees the declaration `instantiable`, as `declarationsVisible(toModuleOf:)`
+	/// would say: its run read the module that declares it, and can name it, so that nothing it reads besides takes the type's name.
+	/// What this can't tell, only the resolved declarations do, for which a run that read a projection of that module starts over.
+	mutating func surelySees(_ instantiable: Instantiable, moduleOf foreignPublicMock: SeamResolution.ForeignPublicMock) -> Bool {
+		// The level of a type that an extension makes instantiable isn't known here, and a type told apart has another name there.
+		guard let moduleName = instantiable.moduleName, !instantiable.declarationType.isExtension, instantiable.declaredName == nil else { return false }
+		let levelNeeded: AccessRequirement = moduleName == foreignPublicMock.declaringModule.moduleName ? .internal : .public
+		guard AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(levelNeeded) else { return false }
+		let moduleNamesRead = moduleNamesReadByModule[foreignPublicMock.declaringModule] ?? foreignPublicMock.moduleNamesRead()
+		moduleNamesReadByModule[foreignPublicMock.declaringModule] = moduleNamesRead
+		return moduleNamesRead.contains(moduleName)
+	}
+
 	private struct Mock: Hashable {
 		let type: TypeDescription
 		let declaringModule: ModuleIdentity
@@ -70,6 +83,7 @@ struct PublicMockPlans: Sendable {
 
 	private var plansByMock = [Mock: Result<StoredPublicMockPlan?, any Error>]()
 	private var visibleDeclarationsByModule = [ModuleIdentity: SeamResolution.VisibleDeclarations]()
+	private var moduleNamesReadByModule = [ModuleIdentity: Set<String>]()
 	private var plansInFileByModule = [ModuleIdentity: [TypeDescription: StoredPublicMockPlan.InFile]]()
 }
 
@@ -181,8 +195,12 @@ extension DependencyTreeGenerator {
 			// Nor where the declaring module generates the mock under a condition this module's mocks do not compile under,
 			// which no call of the mock compiles in (`PublicMockCall.mockConditionsAgree`): the type stays built inline there too.
 			let isCalledToHonorPublicMocksBuilders: Bool
-			if typesReachedByOwnPublicMocks.contains(type), PublicMockCall.mockConditionsAgree(declaringModuleMockCondition: foreignPublicMock.declaringModuleMockCondition, callerModuleMockCondition: seams.currentModuleMockCondition) {
-				// Resolved only for a type a `.public` mock reaches.
+			if typesReachedByOwnPublicMocks.contains(type),
+			   PublicMockCall.mockConditionsAgree(declaringModuleMockCondition: foreignPublicMock.declaringModuleMockCondition, callerModuleMockCondition: seams.currentModuleMockCondition),
+			   // A tree of types that the declaring module surely sees fills no place.
+			   !constructions.allSatisfy({ foreignPublicMockPlans.surelySees($0.instantiable, moduleOf: foreignPublicMock) })
+			{
+				// Resolved only for a type a `.public` mock reaches, whose tree may hold a type its module doesn't see.
 				let instantiables = try foreignPublicMockPlans.declarationsVisible(toModuleOf: foreignPublicMock).instantiables
 				let receivedFromTheCaller = Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received
 				var fillsAPlace = false
