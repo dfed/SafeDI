@@ -6278,7 +6278,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(onRefresh: onRefresh, __safeDI_placeBuilder: { onRefresh_handed in __safeDI_inner_serviceBuilder_(onRefresh: onRefresh_handed) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder<__safeDI_Built>(onRefresh: @escaping Refresh, __safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { onRefresh_handed in __safeDI_placeBuilder(onRefresh_handed) }) }, modelBuilder: { values in __safeDI_modelBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder(onRefresh) }) })
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) }, modelBuilder: { values in __safeDI_modelBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder(onRefresh) }) })
 		        }
 		        func __safeDI_pageBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(modelBuilder: { values in __safeDI_modelBuilder(__safeDI_placeBuilder: { [values_onRefresh = values.onRefresh] in __safeDI_placeBuilder(values_onRefresh) }) })
@@ -6630,7 +6630,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { onRefresh in __safeDI_inner_serviceBuilder_(onRefresh: onRefresh) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { onRefresh in __safeDI_placeBuilder(onRefresh) }) })
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		        }
 		        func __safeDI_pageBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(service: { values in __safeDI_placeBuilder(values.onRefresh) })
@@ -6980,7 +6980,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            .init(inner_serviceSendableBuilder: { _ in __safeDI_inner_serviceSendableBuilder(__safeDI_placeBuilder: { onRefresh in __safeDI_inner_serviceSendableBuilder_(onRefresh: onRefresh) }) })
 		        }
 		        @Sendable nonisolated func __safeDI_inner_serviceSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (@escaping Refresh) -> __safeDI_Built) -> Inner.SafeDISendableMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { onRefresh in __safeDI_placeBuilder(onRefresh) }) })
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 		        }
 		        @Sendable nonisolated func __safeDI_pageBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(service: { values in __safeDI_placeBuilder(values.onRefresh) })

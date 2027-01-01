@@ -640,7 +640,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				#endif
 
 				nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-				    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }) })
+				    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 				}
 
 				nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
@@ -687,7 +687,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				#endif
 
 				nonisolated func __safeDI_level_Inner_794F41CEDB5FC1DA<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-				    .init(panelBuilder: { __safeDI_level_Inner_9EB3D1ECD68F96D2(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }) })
+				    .init(panelBuilder: { __safeDI_level_Inner_9EB3D1ECD68F96D2(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 				}
 
 				nonisolated func __safeDI_level_Inner_9EB3D1ECD68F96D2<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier_Panel<__safeDI_Built> {
@@ -734,11 +734,11 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				#endif
 
 				nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-				    .init(innerBuilder_Sendable: __safeDI_level_Inner_794F41CEDB5FC1DA(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }))
+				    .init(innerBuilder_Sendable: __safeDI_level_Inner_794F41CEDB5FC1DA(__safeDI_placeBuilder: __safeDI_placeBuilder))
 				}
 
 				nonisolated func __safeDI_level_Inner_794F41CEDB5FC1DA<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-				    .init(panelBuilder: { __safeDI_level_Inner_9EB3D1ECD68F96D2(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }) })
+				    .init(panelBuilder: { __safeDI_level_Inner_9EB3D1ECD68F96D2(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 				}
 
 				nonisolated func __safeDI_level_Inner_9EB3D1ECD68F96D2<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier_Panel<__safeDI_Built> {
@@ -1027,7 +1027,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_DeepShell_96F1EA280544A54A<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_DeepShell.__safeDI_YarnSendableCarrier<__safeDI_Built> {
-			    .init(deepBuilder: { __safeDI_level_Deep_852E8E5871B7464D(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			    .init(deepBuilder: { __safeDI_level_Deep_852E8E5871B7464D(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			}
 
 			nonisolated func __safeDI_level_Deep_852E8E5871B7464D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Deep.__safeDI_YarnCarrier<__safeDI_Built> {
@@ -1232,7 +1232,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				#endif
 
 				nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-				    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+				    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 				}
 
 				nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
@@ -1563,7 +1563,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			}
 
 			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
@@ -1724,7 +1724,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			}
 
 			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
@@ -3132,7 +3132,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }) })
+			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			}
 
 			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
@@ -4125,7 +4125,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			#endif
 
 			nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: __safeDI_placeBuilder) })
 			}
 
 			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<__safeDI_Built> {

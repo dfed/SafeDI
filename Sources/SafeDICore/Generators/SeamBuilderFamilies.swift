@@ -1623,6 +1623,30 @@ extension SeamSignature.Hole {
 	var forwardingLocation: Dependency.DeclarationLocation? {
 		passedUpRoute.first?.declarationLocation ?? declarationLocation
 	}
+
+	/// The builder of `builtType` that the tree of the library type `holder` holds on the way to the place, or `nil` where the way
+	/// doesn’t lead through such a builder.
+	func wayThroughBuilder(of builtType: TypeDescription, heldBy holder: TypeDescription) -> WayThroughBuilder? {
+		let way = passedUpRoute + declaredSitePath
+		guard let start = way.firstIndex(where: { $0.declaringType == holder }), start > 0,
+		      let position = way[start...].firstIndex(where: { $0.property.typeDescription.asInstantiatedType == builtType }),
+		      let ownerType = way[position].declaringType
+		else { return nil }
+		return WayThroughBuilder(outerBuilder: way[start - 1].property, builder: way[position].property, builderOwnerType: ownerType, stepsToHolder: way[..<start], propertiesBeneath: way[(position + 1)...].map(\.property))
+	}
+
+	/// The way to a place through a builder that a library type’s tree holds.
+	struct WayThroughBuilder {
+		/// The property that builds the library type.
+		let outerBuilder: Property
+		let builder: Property
+		/// The type that declares `builder`.
+		let builderOwnerType: TypeDescription
+		/// The steps to the library type that holds `builder`, the last of which builds it.
+		let stepsToHolder: ArraySlice<SeamSignature.Hole.DeclaredProperty>
+		/// The properties after `builder`, the place last.
+		let propertiesBeneath: [Property]
+	}
 }
 
 extension [SeamSignature.Hole] {

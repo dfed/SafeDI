@@ -383,6 +383,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Only a production root’s values are followed, through the library types that it calls.
 		.followingValuesThroughLoops: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingValuesTiersOmit: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingValuesKeptUnread: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingPublicMockTierOmissionsFromPlaces: Unit(of: .world, asserting: .noInteraction),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
