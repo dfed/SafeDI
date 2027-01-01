@@ -1917,17 +1917,6 @@ public struct SeamSignature: Sendable {
 			/// Whether the case is a call's for a builder it fills, which leads into what the fill builds.
 			public let leadsIntoFill: Bool
 
-			/// This step with its inner scope bound at the property `length` properties from the seam's root lead to: the only
-			/// part of a step the path it is on decides.
-			public func atBindingPathLength(_ length: Int) -> Self {
-				Self(
-					caseName: caseName,
-					values: values,
-					innerScope: innerScope.map { InnerScope(callPathLength: length, innerKey: $0.innerKey, enumType: $0.enumType, builderLabel: $0.builderLabel, name: $0.name) },
-					leadsIntoFill: leadsIntoFill,
-				)
-			}
-
 			/// A case's payload on a route: the name the seam's tree binds it under, before the case's property is built, the
 			/// type of its struct, as the seam's extension spells it, and its fields, what the case's type binds before its
 			/// property.
@@ -1943,42 +1932,14 @@ public struct SeamSignature: Sendable {
 				public let fields: [Field]
 			}
 
-			/// The scope value an inner seam hands a fill its caller declares, as a place inside the fill's tree reads it: the
-			/// call's path, the inner seam's root enum the builder the fill is passed for is handed, and the name of the
-			/// parameter the fill, and each dispatcher that leads to it, take the value under.
+			/// The scope value an inner seam hands a fill its caller declares, as a place inside the fill's tree reads it: the inner
+			/// seam's root enum the builder the fill is passed for is handed.
 			public struct InnerScope: Codable, Equatable, Sendable {
-				public init(callPathLength: Int, innerKey: ScopeEnum.Key, enumType: TypeDescription, builderLabel: String, name: String) {
-					self.callPathLength = callPathLength
+				public init(innerKey: ScopeEnum.Key) {
 					self.innerKey = innerKey
-					self.enumType = enumType
-					self.builderLabel = builderLabel
-					self.name = name
 				}
 
-				/// How many properties of the path of the place or call the route leads to, from the seam's root, lead to the
-				/// call. A length, not the path: a route holds a step per level, so a path per step would grow with the square of
-				/// the place's depth.
-				public let callPathLength: Int
 				public let innerKey: ScopeEnum.Key
-				public let enumType: TypeDescription
-				/// The label of the builder the fill is passed for, which the name is made from.
-				public let builderLabel: String
-				public let name: String
-
-				/// The call's path, from the seam's root, on the route to the place or call at `sitePath`.
-				public func callPath(onRouteTo sitePath: [Property]) -> [Property] {
-					Array(sitePath.prefix(callPathLength))
-				}
-			}
-
-			/// The step with its payload bound under `bindingName`, and its inner scope named `innerScopeName`.
-			func named(_ bindingName: String?, innerScopeName: String? = nil) -> RouteStep {
-				RouteStep(
-					caseName: caseName,
-					values: values.map { Values(bindingName: bindingName ?? $0.bindingName, type: $0.type, fields: $0.fields) },
-					innerScope: innerScope.map { InnerScope(callPathLength: $0.callPathLength, innerKey: $0.innerKey, enumType: $0.enumType, builderLabel: $0.builderLabel, name: innerScopeName ?? $0.name) },
-					leadsIntoFill: leadsIntoFill,
-				)
 			}
 		}
 
@@ -2082,16 +2043,6 @@ public struct SeamSignature: Sendable {
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 		callShapeOfAllButHoles = Self.callShapeOfAllButHoles(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers)
 		guardTypeName = Self.guardTypeName(of: seamType, callShape: callShapeOfAllButHoles)
-	}
-
-	/// The route from a root enum nested by type to a call's case: the cases on it hold the scope values its fills take, whose
-	/// names the seam's own generation settles. No caller reads a route, so it is no field of a signature.
-	struct CallRoute {
-		/// The properties from the seam's root to the call's property.
-		let sitePath: [Property]
-		/// The root enum the route starts at.
-		let rootKey: ScopeEnum.Key
-		let route: [Hole.RouteStep]
 	}
 
 	/// The seam's concrete type.
