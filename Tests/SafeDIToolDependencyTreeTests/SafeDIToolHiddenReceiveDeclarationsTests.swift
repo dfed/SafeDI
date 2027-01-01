@@ -287,7 +287,7 @@ struct SafeDIToolHiddenReceiveDeclarationsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_wrapsTheServiceOfTheRootInEveryRound_whenTheValueThatHidARenameUnderItsOwnLabelHasAnotherLabel() async throws {
+	mutating func generate_handsOnTheServiceOfTheRootInEveryRound_whenTheValueThatHidARenameUnderItsOwnLabelHasAnotherLabel() async throws {
 		// The hidden error's advice, followed.
 		let fixture = wrappedServiceFixtureTypes + [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [wrappedServiceDeclaration, "@Instantiated let homeBuilder: Instantiator<Home>"]),
