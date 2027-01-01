@@ -94,7 +94,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	// MARK: Public
 
 	/// The types that can be fulfilled with this Instantiable.
-	public internal(set) var instantiableTypes: [TypeDescription] {
+	public private(set) var instantiableTypes: [TypeDescription] {
 		get { storage.fields.instantiableTypes }
 		set { updateFields { $0.instantiableTypes = newValue } }
 	}
@@ -102,13 +102,6 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// The concrete type that fulfills `instantiableTypes`.
 	public var concreteInstantiable: TypeDescription {
 		instantiableTypes[0]
-	}
-
-	/// Whether the type lists one of its own name that it spells with a module (`any Kit.Badge`, for a class `Badge`).
-	var listsTypeOfItsNameWithModule: Bool {
-		instantiableTypes.dropFirst().contains { type in
-			type.outermostTypeName.flatMap(concreteInstantiable.qualified) == type
-		}
 	}
 
 	/// Whether the instantiable type is a root of a dependency graph.

@@ -278,7 +278,7 @@ extension StoredPublicMockPlan: Codable {
 /// The plans a module info file carries of the public mocks its module declares, read when a run first calls one of
 /// them.
 public struct StoredPublicMockPlans: Sendable {
-	public init(compilesGeneratedMocks: Bool, read: @escaping @Sendable (NamesHiddenByModule.Marker?) throws -> [StoredPublicMockPlan]) {
+	public init(compilesGeneratedMocks: Bool, read: @escaping @Sendable () throws -> [StoredPublicMockPlan]) {
 		self.compilesGeneratedMocks = compilesGeneratedMocks
 		self.read = read
 	}
@@ -286,7 +286,6 @@ public struct StoredPublicMockPlans: Sendable {
 	/// Whether the run that computed the plans compiled the mocks it generated, which a plan depends on: a run that
 	/// differs in it computes the plans itself.
 	public let compilesGeneratedMocks: Bool
-	/// Decodes the plans, with the names that the marker’s module hides marked, which throws only for a file a SafeDITool
-	/// wrote malformed.
-	public let read: @Sendable (NamesHiddenByModule.Marker?) throws -> [StoredPublicMockPlan]
+	/// Decodes the plans, which throws only for a file a SafeDITool wrote malformed.
+	public let read: @Sendable () throws -> [StoredPublicMockPlan]
 }

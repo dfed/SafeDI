@@ -503,7 +503,7 @@ public struct TypeAccessProof: Sendable {
 			     let .metatype(wrapped, _),
 			     let .attributed(wrapped, _, _),
 			     let .array(wrapped),
-			     let .hidden(wrapped, _),
+			     let .hidden(wrapped),
 			     let .variadic(wrapped):
 				children = [wrapped]
 			case let .dictionary(key, value):

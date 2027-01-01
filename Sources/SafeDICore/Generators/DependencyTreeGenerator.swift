@@ -64,10 +64,6 @@ public actor DependencyTreeGenerator {
 	///     (`namingPlacesLeftNilByAdvice(of:)`), and `nil` for any other, which generates code.
 	///   - storedSeamSignaturesByModuleName: The signatures of modules whose library types this one’s trees can call, which
 	///     are read rather than computed. Only that trial has any beside what `seams` holds.
-	///   - namesHiddenByCaller: The names hidden by the module whose code calls what this generator computes of another
-	///     module, which it marks rather than those its own module hides.
-	///   - spellsNamesAsDeclared: Whether every type is spelled as its declaration spells it, also where the module’s own
-	///     type of the name hides it. A run that throws does so, since the advice of an error is to be written as declared.
 	public init(
 		importStatements: [ImportStatement],
 		mockImportStatements: [ImportStatement],
@@ -86,8 +82,6 @@ public actor DependencyTreeGenerator {
 		ownsRoots: Bool = true,
 		adviceTrial: AdviceTrial? = nil,
 		storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]] = [:],
-		namesHiddenByCaller: NamesHiddenByModule? = nil,
-		spellsNamesAsDeclared: Bool = false,
 	) {
 		self.ownsRoots = ownsRoots
 		self.adviceTrial = adviceTrial
@@ -140,15 +134,11 @@ public actor DependencyTreeGenerator {
 			importStatementsOfModule: emittingModule?.importStatementsOfModule,
 		)
 		self.declaredTypeNames = declaredTypeNames
-		var hiddenNames: NamesHiddenByModule? = if spellsNamesAsDeclared {
-			nil
-		} else {
-			namesHiddenByCaller ?? emittingModule?.identity.moduleName.flatMap { moduleName in
-				NamesHiddenByModule(moduleName: moduleName, declaredTypeNames: declaredTypeNames)
-			}
+		let hiddenNames = emittingModule?.identity.moduleName.map { moduleName in
+			NamesHiddenByModule(moduleName: moduleName, names: Set(declaredTypeNames.isConcreteByNameOfEmittingModule.keys))
 		}
 		var typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap
-		let declarationsInInterningOrder = Self.declarationsInInterningOrder(of: &typeDescriptionToFulfillingInstantiableMap, marking: &hiddenNames)
+		let declarationsInInterningOrder = Self.declarationsInInterningOrder(of: &typeDescriptionToFulfillingInstantiableMap, marking: hiddenNames)
 		self.hiddenNames = hiddenNames
 		self.typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap
 		// What the declarations spell is interned first, in the order of their keys, which no arrival order decides. The
@@ -653,30 +643,21 @@ public actor DependencyTreeGenerator {
 	/// serial code reaches it.
 	let internerSpace: ConstructionInternerSpace
 	/// The names of the module’s own types, which mean other types where another module writes them, or `nil` where the run
-	/// doesn’t know the module’s name, or spells every type as declared.
+	/// doesn’t know the module’s name.
 	let hiddenNames: NamesHiddenByModule?
-	/// Whether a type that another module declares may be spelled here other than as declared, because the module declares a
-	/// type of its name, and a run that spells every type as declared still builds the same tree. It doesn’t where a type
-	/// fills a library’s place of its own name by listing the protocol with its module, which the place doesn’t show as declared.
-	nonisolated public var canSpellHiddenNamesAsDeclared: Bool {
-		hiddenNames?.hidesTypeOfAnotherModule == true
-			&& !typeDescriptionToFulfillingInstantiableMap.values.contains(where: \.listsTypeOfItsNameWithModule)
-	}
-
 	/// The declarations of `instantiables` in the order a generator interns them: the order of their keys, which no arrival
 	/// order decides, or the order the tests set (`ConstructionInternerObservation.declarationOrder`).
 	static func declarationsInInterningOrder(of instantiables: [TypeDescription: Instantiable]) -> [Instantiable] {
 		var instantiables = instantiables
-		var hiddenNames: NamesHiddenByModule?
-		return declarationsInInterningOrder(of: &instantiables, marking: &hiddenNames)
+		return declarationsInInterningOrder(of: &instantiables, marking: nil)
 	}
 
 	/// What `declarationsInInterningOrder(of:)` returns, with the names that the module hides marked in the declarations and in
 	/// `instantiables` in the same reading.
-	private static func declarationsInInterningOrder(of instantiables: inout [TypeDescription: Instantiable], marking hiddenNames: inout NamesHiddenByModule?) -> [Instantiable] {
+	private static func declarationsInInterningOrder(of instantiables: inout [TypeDescription: Instantiable], marking hiddenNames: NamesHiddenByModule?) -> [Instantiable] {
 		var orderedDeclarations = [(order: TypeDescription.ScopeOrderKey, declaration: Instantiable)]()
 		orderedDeclarations.reserveCapacity(instantiables.count)
-		readEach(of: &instantiables, marking: &hiddenNames) { orderedDeclarations.append((order: TypeDescription.ScopeOrderKey($0), declaration: $1)) }
+		readEach(of: &instantiables, marking: hiddenNames) { orderedDeclarations.append((order: TypeDescription.ScopeOrderKey($0), declaration: $1)) }
 		let declarations = orderedDeclarations
 			.sorted { $0.order.precedes($1.order) }
 			.map(\.declaration)
@@ -686,7 +667,7 @@ public actor DependencyTreeGenerator {
 
 	/// Hands `read` each declaration of `instantiables` once, with the names that the module hides marked in it and in
 	/// `instantiables`, so that marking them takes no reading of its own.
-	static func readEach(of instantiables: inout [TypeDescription: Instantiable], marking hiddenNames: inout NamesHiddenByModule?, _ read: (TypeDescription, Instantiable) -> Void) {
+	static func readEach(of instantiables: inout [TypeDescription: Instantiable], marking hiddenNames: NamesHiddenByModule?, _ read: (TypeDescription, Instantiable) -> Void) {
 		for (type, instantiable) in instantiables {
 			let markedInstantiable = hiddenNames?.marked(instantiable)
 			if let markedInstantiable {

@@ -1351,7 +1351,7 @@ extension TypeDescription: BinarySchemaMember {
 		case let .variadic(type):
 			writer.writeTag(Tag.variadic)
 			writer.write(type)
-		case let .hidden(type, _):
+		case let .hidden(type):
 			// What hides the name is the module of this run’s, so another module reads the name alone.
 			type.writeCase(to: &writer)
 		}

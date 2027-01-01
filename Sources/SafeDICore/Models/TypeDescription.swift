@@ -56,10 +56,10 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	indirect case variadic(TypeDescription)
 	/// A name that a declaration of another module writes, where the module that generated code is written for declares a
 	/// type of that name itself, so that the bare name would mean that type there. The outermost name of a type alone is
-	/// marked so: `.simple`, at the top, in a parent or in a generic argument. `==` and `hash` read it as the name it holds.
-	/// `moduleName` is the module that declares the type, whose name `asSource` spells before it, or `nil` where SafeDI can’t
-	/// write that name. No declaration is parsed as one (`NamesHiddenByModule`).
-	indirect case hidden(TypeDescription, moduleName: String?)
+	/// marked so: `.simple`, at the top, in a parent or in a generic argument. `==`, `hash` and `asSource` read it as the name it
+	/// holds, so that a module’s own spelling of the value can take its place. No declaration is parsed as one
+	/// (`NamesHiddenByModule`).
+	indirect case hidden(TypeDescription)
 	/// A type that can't be represented by the above cases.
 	case unknown(text: String)
 
@@ -162,17 +162,6 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 
 	/// A canonical representation of this type that can be used in source code.
 	public var asSource: String {
-		source(namingModules: true)
-	}
-
-	/// The type as source, where `namesModules` says whether a name that is marked as another module’s (`hidden`) is spelled with
-	/// its module.
-	///
-	/// An optional never spells one, whatever asks: what it holds may be missing. SafeDI matches types by their spelling, so a
-	/// value that the app makes as `any Kit.Vent` meets no `any Vent` of a library, and a `nil` in its place would compile once
-	/// the generated code names the module. As declared, the name means the app’s own type or is ambiguous, and Swift stops the
-	/// app.
-	private func source(namingModules namesModules: Bool) -> String {
 		switch self {
 		case let .void(representation):
 			return representation.description
@@ -180,26 +169,26 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			return if generics.isEmpty {
 				name
 			} else {
-				"\(name)<\(generics.map { $0.source(namingModules: namesModules) }.joined(separator: ", "))>"
+				"\(name)<\(generics.map(\.asSource).joined(separator: ", "))>"
 			}
 		case let .composition(types):
-			return types.map { $0.source(namingModules: namesModules) }.joined(separator: " & ")
+			return types.map(\.asSource).joined(separator: " & ")
 		case let .optional(type):
-			return "\(type.wrappedIfAmbiguous.source(namingModules: false))?"
+			return "\(type.wrappedIfAmbiguous.asSource)?"
 		case let .implicitlyUnwrappedOptional(type):
-			return "\(type.wrappedIfAmbiguous.source(namingModules: false))!"
+			return "\(type.wrappedIfAmbiguous.asSource)!"
 		case let .nested(name, parentType, generics):
 			return if generics.isEmpty {
-				"\(parentType.source(namingModules: namesModules)).\(name)"
+				"\(parentType.asSource).\(name)"
 			} else {
-				"\(parentType.source(namingModules: namesModules)).\(name)<\(generics.map { $0.source(namingModules: namesModules) }.joined(separator: ", "))>"
+				"\(parentType.asSource).\(name)<\(generics.map(\.asSource).joined(separator: ", "))>"
 			}
 		case let .metatype(type, isType):
-			return "\(type.wrappedIfAmbiguous.source(namingModules: namesModules)).\(isType ? "Type" : "Protocol")"
+			return "\(type.wrappedIfAmbiguous.asSource).\(isType ? "Type" : "Protocol")"
 		case let .some(type):
-			return "some \(type.wrappedIfAmbiguous.source(namingModules: namesModules))"
+			return "some \(type.wrappedIfAmbiguous.asSource)"
 		case let .any(type):
-			return "any \(type.wrappedIfAmbiguous.source(namingModules: namesModules))"
+			return "any \(type.wrappedIfAmbiguous.asSource)"
 		case let .attributed(type, specifiers, attributes):
 			// Specifiers come before attributes per the Swift reference manual:
 			// https://docs.swift.org/swift-book/ReferenceManual/Types.html#grammar_type
@@ -207,37 +196,32 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 				specifiers.isEmpty ? nil : specifiers.joined(separator: " "),
 				attributes.isEmpty ? nil : attributes.map { "@\($0)" }.joined(separator: " "),
 			].compactMap(\.self).joined(separator: " ")
-			return "\(prefix) \(type.source(namingModules: namesModules))"
+			return "\(prefix) \(type.asSource)"
 		case let .array(element):
-			return "[\(element.source(namingModules: namesModules))]"
+			return "[\(element.asSource)]"
 		case let .dictionary(key, value):
-			return "[\(key.source(namingModules: namesModules)): \(value.source(namingModules: namesModules))]"
+			return "[\(key.asSource): \(value.asSource)]"
 		case let .tuple(types):
 			return """
 			(\(types.map {
 				if let label = $0.label {
-					"\(label): \($0.typeDescription.source(namingModules: namesModules))"
+					"\(label): \($0.typeDescription.asSource)"
 				} else {
-					$0.typeDescription.source(namingModules: namesModules)
+					$0.typeDescription.asSource
 				}
 			}.joined(separator: ", ")))
 			"""
 		case let .closure(arguments, isAsync, doesThrow, thrownType, returnType):
 			let throwsClause = if doesThrow {
-				thrownType.map { " throws(\($0.source(namingModules: namesModules)))" } ?? " throws"
+				thrownType.map { " throws(\($0.asSource))" } ?? " throws"
 			} else {
 				""
 			}
-			return "(\(arguments.map { $0.source(namingModules: namesModules) }.joined(separator: ", ")))\([isAsync ? " async" : "", throwsClause].removingEmpty().joined()) -> \(returnType.source(namingModules: namesModules))"
+			return "(\(arguments.map(\.asSource).joined(separator: ", ")))\([isAsync ? " async" : "", throwsClause].removingEmpty().joined()) -> \(returnType.asSource)"
 		case let .variadic(type):
-			return "\(type.wrappedIfAmbiguous.source(namingModules: namesModules))..."
-		case let .hidden(type, moduleName):
-			let source = type.source(namingModules: namesModules)
-			return if namesModules, let moduleName {
-				"\(moduleName).\(source)"
-			} else {
-				source
-			}
+			return "\(type.wrappedIfAmbiguous.asSource)..."
+		case let .hidden(type):
+			return type.asSource
 		case let .unknown(text):
 			return text
 		}
@@ -359,7 +343,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			.closure(arguments: arguments.map(\.withNamesErased), isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType?.withNamesErased, returnType: returnType.withNamesErased)
 		case let .variadic(type):
 			.variadic(type.withNamesErased)
-		case let .hidden(type, _):
+		case let .hidden(type):
 			type.withNamesErased
 		}
 	}
@@ -425,47 +409,9 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 	}
 
-	/// The receiver as its declaration spells it, with no name marked as `.hidden`, which a diagnostic prints.
-	var asDeclared: TypeDescription {
-		switch self {
-		case let .hidden(type, _):
-			type.asDeclared
-		case .unknown, .void:
-			self
-		case let .simple(name, generics):
-			.simple(name: name, generics: generics.map(\.asDeclared))
-		case let .nested(name, parentType, generics):
-			.nested(name: name, parentType: parentType.asDeclared, generics: generics.map(\.asDeclared))
-		case let .composition(types):
-			.composition(UnorderedEquatingCollection(types.map(\.asDeclared)))
-		case let .optional(type):
-			.optional(type.asDeclared)
-		case let .implicitlyUnwrappedOptional(type):
-			.implicitlyUnwrappedOptional(type.asDeclared)
-		case let .some(type):
-			.some(type.asDeclared)
-		case let .any(type):
-			.any(type.asDeclared)
-		case let .metatype(type, isType):
-			.metatype(type.asDeclared, isType: isType)
-		case let .attributed(type, specifiers, attributes):
-			.attributed(type.asDeclared, specifiers: specifiers, attributes: attributes)
-		case let .array(element):
-			.array(element: element.asDeclared)
-		case let .dictionary(key, value):
-			.dictionary(key: key.asDeclared, value: value.asDeclared)
-		case let .tuple(elements):
-			.tuple(elements.map { TupleElement(label: $0.label, $0.typeDescription.asDeclared) })
-		case let .closure(arguments, isAsync, doesThrow, thrownType, returnType):
-			.closure(arguments: arguments.map(\.asDeclared), isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType?.asDeclared, returnType: returnType.asDeclared)
-		case let .variadic(type):
-			.variadic(type.asDeclared)
-		}
-	}
-
 	/// The name a `.hidden` type holds, and every other type itself.
 	private var withoutHiddenAtTop: TypeDescription {
-		if case let .hidden(type, _) = self {
+		if case let .hidden(type) = self {
 			type
 		} else {
 			self
@@ -514,7 +460,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			.closure(arguments: arguments.map(\.withoutAny), isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType?.withoutAny, returnType: returnType.withoutAny)
 		case let .variadic(type):
 			.variadic(type.withoutAny)
-		case let .hidden(type, _):
+		case let .hidden(type):
 			type.withoutAny
 		}
 	}
@@ -589,8 +535,8 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			return .closure(arguments: arguments.map(withoutDifferences), isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType.map(withoutDifferences), returnType: withoutDifferences(returnType))
 		case let .variadic(type):
 			return .variadic(withoutDifferences(type))
-		case let .hidden(type, moduleName):
-			return .hidden(withoutDifferences(type), moduleName: moduleName)
+		case let .hidden(type):
+			return .hidden(withoutDifferences(type))
 		}
 	}
 
@@ -603,7 +549,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	public static func == (lhs: TypeDescription, rhs: TypeDescription) -> Bool {
 		if case let .any(constraint) = rhs {
 			lhs == constraint
-		} else if case let .hidden(type, _) = rhs {
+		} else if case let .hidden(type) = rhs {
 			lhs == type
 		} else {
 			lhs.isSameType(asTypeNotSpelledWithAny: rhs)
@@ -623,7 +569,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		switch self {
 		case let .any(constraint):
 			return constraint == other
-		case let .hidden(type, _):
+		case let .hidden(type):
 			return type == other
 		case let .void(spelling):
 			guard case let .void(otherSpelling) = other else { return false }
@@ -709,7 +655,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			hasher.combine(type)
 		case let .any(constraint):
 			constraint.hash(into: &hasher)
-		case let .hidden(type, _):
+		case let .hidden(type):
 			type.hash(into: &hasher)
 		case let .metatype(type, isType):
 			hasher.combine(7)
@@ -1129,7 +1075,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			return parts.joined(separator: "_")
 		case let .variadic(type):
 			return "\(type.asIdentifier)_Variadic"
-		case let .hidden(type, _):
+		case let .hidden(type):
 			return type.asIdentifier
 		case let .unknown(text):
 			return text.filter(\.isLetter)
@@ -1238,16 +1184,6 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		return name
 	}
 
-	/// This type with the module that declares it, where its outermost name is marked as one that the module generated code is
-	/// written for declares too and one module alone can have declared it (`TypeDescription.hidden`), or `nil`.
-	var hiddenNameWithItsModule: TypeDescription? {
-		if case let .hidden(type, moduleName) = self {
-			moduleName.flatMap(type.qualified)
-		} else {
-			nil
-		}
-	}
-
 	/// The generic arguments spelled on this type and on the types enclosing it, the outermost type's first.
 	var genericArgumentsOfThisAndEnclosingTypes: [TypeDescription] {
 		var genericArgumentsFromInnermost = [[TypeDescription]]()
@@ -1270,8 +1206,8 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			.simple(name: name)
 		case let .nested(name, parentType, _):
 			parentType.withoutGenericArguments.map { .nested(name: name, parentType: $0) }
-		case let .hidden(type, moduleName):
-			type.withoutGenericArguments.map { .hidden($0, moduleName: moduleName) }
+		case let .hidden(type):
+			type.withoutGenericArguments.map { .hidden($0) }
 		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
 			nil
 		}
@@ -1306,8 +1242,8 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			.simple(name: name, generics: [])
 		case let .nested(name, parentType, _):
 			.nested(name: name, parentType: parentType, generics: [])
-		case let .hidden(type, moduleName):
-			.hidden(type.strippingGenerics, moduleName: moduleName)
+		case let .hidden(type):
+			.hidden(type.strippingGenerics)
 		case .array, .attributed, .any, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
 			self
 		}
@@ -1449,8 +1385,8 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			)
 		case let .variadic(type):
 			return type.replacingTypes(replacements).map { .variadic($0) }
-		case let .hidden(type, moduleName):
-			return type.replacingTypes(replacements).map { .hidden($0, moduleName: moduleName) }
+		case let .hidden(type):
+			return type.replacingTypes(replacements).map { .hidden($0) }
 		case .unknown, .void:
 			return nil
 		}
@@ -1464,7 +1400,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			.nested(name: name, parentType: .simple(name: moduleName), generics: generics)
 		case let .nested(name, parentType, generics):
 			parentType.qualified(byModuleNamed: moduleName).map { .nested(name: name, parentType: $0, generics: generics) }
-		case let .hidden(type, _):
+		case let .hidden(type):
 			type.qualified(byModuleNamed: moduleName)
 		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
 			nil
@@ -1547,7 +1483,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 				|| (parentType.namePath.map { predicate($0 + [name]) } ?? false)
 				|| generics.contains(where: { $0.namesType(where: predicate) })
 		case let .any(wrapped),
-		     let .hidden(wrapped, _),
+		     let .hidden(wrapped),
 		     let .implicitlyUnwrappedOptional(wrapped),
 		     let .optional(wrapped),
 		     let .some(wrapped):
@@ -1589,7 +1525,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	/// The receiver with each type it names nested as `nestingOutermostNames(in:)` nests it, or `nil` when
 	/// `enclosingType` returns `nil` for every outermost name, so that a caller keeps the receiver without rebuilding it.
 	public func nestingOutermostNamesIfAny(in enclosingType: (String) -> TypeDescription?) -> TypeDescription? {
-		replacingOutermostNamesIfAny { name, generics, _ in
+		replacingOutermostNamesIfAny { name, generics in
 			enclosingType(name).map { .nested(name: name, parentType: $0, generics: generics) }
 		}
 	}
@@ -1597,20 +1533,19 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	/// The receiver with each outermost name it spells replaced, wherever in the receiver that name sits, or `nil` when
 	/// `replacement` returns `nil` for every one, so that a caller keeps the receiver without rebuilding it.
 	/// - Parameter replacement: Returns the type to write for an outermost name with its generic arguments, whose own names are
-	///   replaced already, and whether the name has to be a protocol’s or a namespace’s where it stands, after `any`, alone or
-	///   in a composition, or before a member type, or `nil` to keep the name as written.
-	func replacingOutermostNamesIfAny(isAfterAnyOrBeforeMember: Bool = false, _ replacement: (_ name: String, _ generics: [TypeDescription], _ isAfterAnyOrBeforeMember: Bool) -> TypeDescription?) -> TypeDescription? {
+	///   replaced already, or `nil` to keep the name as written.
+	func replacingOutermostNamesIfAny(_ replacement: (_ name: String, _ generics: [TypeDescription]) -> TypeDescription?) -> TypeDescription? {
 		switch self {
 		case let .simple(name, generics):
 			let replacedGenerics = generics.replacingElementsIfAny { $0.replacingOutermostNamesIfAny(replacement) }
-			return replacement(name, replacedGenerics ?? generics, isAfterAnyOrBeforeMember) ?? replacedGenerics.map { .simple(name: name, generics: $0) }
+			return replacement(name, replacedGenerics ?? generics) ?? replacedGenerics.map { .simple(name: name, generics: $0) }
 		case let .nested(name, parentType, generics):
-			let replacedParentType = parentType.replacingOutermostNamesIfAny(isAfterAnyOrBeforeMember: true, replacement)
+			let replacedParentType = parentType.replacingOutermostNamesIfAny(replacement)
 			let replacedGenerics = generics.replacingElementsIfAny { $0.replacingOutermostNamesIfAny(replacement) }
 			guard replacedParentType != nil || replacedGenerics != nil else { return nil }
 			return .nested(name: name, parentType: replacedParentType ?? parentType, generics: replacedGenerics ?? generics)
 		case let .composition(types):
-			return Array(types).replacingElementsIfAny { $0.replacingOutermostNamesIfAny(isAfterAnyOrBeforeMember: isAfterAnyOrBeforeMember, replacement) }.map { .composition(UnorderedEquatingCollection($0)) }
+			return Array(types).replacingElementsIfAny { $0.replacingOutermostNamesIfAny(replacement) }.map { .composition(UnorderedEquatingCollection($0)) }
 		case let .optional(type):
 			return type.replacingOutermostNamesIfAny(replacement).map { .optional($0) }
 		case let .implicitlyUnwrappedOptional(type):
@@ -1618,7 +1553,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		case let .some(type):
 			return type.replacingOutermostNamesIfAny(replacement).map { .some($0) }
 		case let .any(type):
-			return type.replacingOutermostNamesIfAny(isAfterAnyOrBeforeMember: true, replacement).map { .any($0) }
+			return type.replacingOutermostNamesIfAny(replacement).map { .any($0) }
 		case let .metatype(type, isType):
 			return type.replacingOutermostNamesIfAny(replacement).map { .metatype($0, isType: isType) }
 		case let .attributed(type, specifiers, attributes):
@@ -1647,16 +1582,16 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			)
 		case let .variadic(type):
 			return type.replacingOutermostNamesIfAny(replacement).map { .variadic($0) }
-		case let .hidden(type, moduleName):
+		case let .hidden(type):
 			// The name itself is replaced already.
 			guard case let .simple(name, generics) = type else { return nil }
-			return generics.replacingElementsIfAny { $0.replacingOutermostNamesIfAny(replacement) }.map { .hidden(.simple(name: name, generics: $0), moduleName: moduleName) }
+			return generics.replacingElementsIfAny { $0.replacingOutermostNamesIfAny(replacement) }.map { .hidden(.simple(name: name, generics: $0)) }
 		case .unknown, .void:
 			return nil
 		}
 	}
 
-	/// The closure with these parts, with each outermost name replaced as `replacingOutermostNamesIfAny(isAfterAnyOrBeforeMember:_:)`
+	/// The closure with these parts, with each outermost name replaced as `replacingOutermostNamesIfAny(_:)`
 	/// replaces it, or `nil` when that replaces nothing. It is apart from that function so that its locals do not add to the frame
 	/// of each level of a deeply nested type, which a debug build's task stack holds at most 128 of (`BinaryReader`).
 	private static func closureReplacingOutermostNamesIfAny(
@@ -1665,7 +1600,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		doesThrow: Bool,
 		thrownType: TypeDescription?,
 		returnType: TypeDescription,
-		replacement: (_ name: String, _ generics: [TypeDescription], _ isAfterAnyOrBeforeMember: Bool) -> TypeDescription?,
+		replacement: (_ name: String, _ generics: [TypeDescription]) -> TypeDescription?,
 	) -> TypeDescription? {
 		let replacedArguments = arguments.replacingElementsIfAny { $0.replacingOutermostNamesIfAny(replacement) }
 		let replacedThrownType = thrownType?.replacingOutermostNamesIfAny(replacement)
@@ -1681,7 +1616,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	}
 
 	/// Whether `predicate` holds for an outermost name the receiver spells: one of the names, and only those, that
-	/// `replacingOutermostNamesIfAny(isAfterAnyOrBeforeMember:_:)` passes to its `replacement`, so the two walk the receiver alike and change
+	/// `replacingOutermostNamesIfAny(_:)` passes to its `replacement`, so the two walk the receiver alike and change
 	/// together. It builds nothing, so a caller can tell cheaply that nesting would keep every name as written.
 	public func namesOutermostName(where predicate: (String) -> Bool) -> Bool {
 		switch self {
@@ -1698,7 +1633,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		     let .metatype(type, _),
 		     let .attributed(type, _, _),
 		     let .array(type),
-		     let .hidden(type, _),
+		     let .hidden(type),
 		     let .variadic(type):
 			type.namesOutermostName(where: predicate)
 		case let .dictionary(key, value):
@@ -1722,7 +1657,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			[name]
 		case let .nested(name, parentType, _):
 			parentType.namePath.map { $0 + [name] }
-		case let .hidden(type, _):
+		case let .hidden(type):
 			type.namePath
 		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
 			nil
@@ -1736,7 +1671,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			(name, nil, generics)
 		case let .nested(name, parentType, generics):
 			(name, parentType, generics)
-		case let .hidden(type, _):
+		case let .hidden(type):
 			type.simpleNameAndGenerics
 		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
 			nil

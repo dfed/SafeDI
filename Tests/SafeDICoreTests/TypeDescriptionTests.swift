@@ -2427,35 +2427,31 @@ struct TypeDescriptionTests {
 
 	// MARK: - hidden
 
-	/// `source` with each `Den`, `Space` and `Box` marked as `NamesHiddenByModule` marks a name that `Plans` writes.
+	/// `source` with each `Den`, `Space` and `Box` marked as `NamesHiddenByModule` marks a name that another module writes.
 	private static func hiding(_ source: String) -> TypeDescription {
 		let type = parsedType(source)
-		return type.replacingOutermostNamesIfAny { name, generics, isAfterAnyOrBeforeMember in
-			["Den", "Space", "Box"].contains(name) ? .hidden(.simple(name: name, generics: generics), moduleName: isAfterAnyOrBeforeMember ? "Plans" : nil) : nil
+		return type.replacingOutermostNamesIfAny { name, generics in
+			["Den", "Space", "Box"].contains(name) ? .hidden(.simple(name: name, generics: generics)) : nil
 		} ?? type
 	}
 
 	@Test(arguments: [
-		("any Den", "any Plans.Den"),
-		("Den", "Den"),
-		("[Space.Pin]", "[Plans.Space.Pin]"),
-		("Lamp", "Lamp"),
-		("(any Den)?", "(any Plans.Den)?"),
-		("(any Den)!", "(any Plans.Den)!"),
-		("some Den", "some Den"),
-		("(any Den).Type", "(any Plans.Den).Type"),
-		("@Sendable (any Den) throws(Den) -> any Den", "@Sendable (any Plans.Den) throws(Den) -> any Plans.Den"),
-		("[String: any Den]", "[String: any Plans.Den]"),
-		("(pin: any Den, Int)", "(pin: any Plans.Den, Int)"),
-		("any Den & Other", "any (Plans.Den & Other)"),
-		("Den & Other", "Den & Other"),
-		("Box<any Den>", "Box<any Plans.Den>"),
-		("Space.Pin<any Den>", "Plans.Space.Pin<any Plans.Den>"),
-		("(any Den...) -> Void", "((any Plans.Den)...) -> Void"),
-		("(inout Den) -> Void", "(inout Den) -> Void"),
+		"any Den",
+		"[Space.Pin]",
+		"(any Den)?",
+		"(any Den)!",
+		"some Box<any Den>",
+		"(any Den).Type",
+		"@Sendable (any Den) throws(Space.Pin) -> any Den",
+		"[String: any Den]",
+		"(pin: any Den, Int)",
+		"any Den & Other",
+		"Space.Pin<any Den>",
+		"(any Den...) -> Void",
 	])
-	func asSource_spellsModule_whenHiddenNameStandsAfterAnyOrBeforeMember(source: String, expected: String) {
-		#expect(Self.hiding(source).asSource == expected)
+	func asSource_spellsHiddenNamesLikeAnyOther(source: String) {
+		#expect(Self.hiding(source).holdsHiddenName)
+		#expect(Self.hiding(source).asSource == Self.parsedType(source).asSource)
 	}
 
 	@Test(arguments: ["any Den", "Den", "[Space.Pin]", "(any Den)?", "Box<any Den>", "Space.Pin<Den>", "(any Den) -> Den", "any Den & Other", "Den.Type"])
@@ -2493,29 +2489,6 @@ struct TypeDescriptionTests {
 	])
 	func holdsHiddenName_isTrue_whenNameAtAnyDepthIsHidden(source: String, expected: Bool) {
 		#expect(Self.hiding(source).holdsHiddenName == expected)
-	}
-
-	@Test(arguments: [
-		"any Den",
-		"[Space.Pin]",
-		"(any Den)?",
-		"(any Den)!",
-		"some Box<any Den>",
-		"(any Den).Type",
-		"@Sendable (any Den) throws(Space.Pin) -> any Den",
-		"[String: any Den]",
-		"(pin: any Den, Int)",
-		"any Den & Other",
-		"Space.Pin<any Den>",
-		"(any Den...) -> Void",
-	])
-	func asDeclared_spellsNoModule_whenTypeHoldsHiddenNames(source: String) {
-		let type = Self.parsedType(source)
-		let declared = Self.hiding(source).asDeclared
-
-		#expect(Self.hiding(source).holdsHiddenName)
-		#expect(declared.asSource == type.asSource)
-		#expect(!declared.holdsHiddenName)
 	}
 
 	/// Beside a value that this module’s own type reads, the hidden name would mean the module’s type.

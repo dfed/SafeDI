@@ -1518,22 +1518,22 @@ struct BinaryReader {
 		}
 	}
 
-	/// Has every type description read from here on hold the names that `marker` marks in it. A table of strings that holds
+	/// Has every type description read from here on hold the names of `hiddenNames` marked. A table of strings that holds
 	/// none of them leaves nothing to mark.
-	mutating func markHiddenNames(with marker: NamesHiddenByModule.Marker?) {
-		guard let marker, marker.hidesName(among: strings) else { return }
-		hiddenNameMarker = marker
+	mutating func mark(_ hiddenNames: NamesHiddenByModule?) {
+		guard let hiddenNames, hiddenNames.hidesName(among: strings) else { return }
+		hiddenNamesToMark = hiddenNames
 	}
 
-	/// Reads a type description, marked as a whole: whether a name can be written bare depends on what stands around it.
+	/// Reads a type description and marks the names in it once, as a whole.
 	mutating func readTypeDescription(_ read: (inout BinaryReader) throws(BinaryDecodingError) -> TypeDescription) throws(BinaryDecodingError) -> TypeDescription {
-		// The descriptions inside this one are read without the marker.
-		guard var marker = hiddenNameMarker else {
+		// The descriptions inside this one are read without marks.
+		guard let hiddenNames = hiddenNamesToMark else {
 			return try read(&self)
 		}
-		hiddenNameMarker = nil
-		let typeDescription = try marker.marked(read(&self))
-		hiddenNameMarker = marker
+		hiddenNamesToMark = nil
+		let typeDescription = try hiddenNames.marked(read(&self))
+		hiddenNamesToMark = hiddenNames
 		return typeDescription
 	}
 
@@ -1564,7 +1564,7 @@ struct BinaryReader {
 	private var repeatableValues = TableByWords<RepeatableValueKey, (start: Int, box: AnyObject)>()
 	/// The lengths of the values in `repeatableValues` of eight bytes or more, by their first eight bytes.
 	private var lengthsOfRepeatableValuesByLeadingBytes = TableByWords<RepeatableValueKey, [Int]>()
-	private var hiddenNameMarker: NamesHiddenByModule.Marker?
+	private var hiddenNamesToMark: NamesHiddenByModule?
 	private var nestingDepth = 0
 
 	private mutating func readByte() throws(BinaryDecodingError) -> UInt8 {

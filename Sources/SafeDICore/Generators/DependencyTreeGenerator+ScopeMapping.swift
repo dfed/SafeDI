@@ -279,16 +279,16 @@ extension DependencyTreeGenerator {
 			let reader: Reader
 
 			func warning(owner: Instantiable) -> SourceDiagnostic {
-				let ownerName = owner.concreteInstantiable.asDeclared.asSource
+				let ownerName = owner.concreteInstantiable.asSource
 				let cause = if reader.instantiable.concreteInstantiable == owner.concreteInstantiable {
-					"`\(ownerName)` renames the instance to `\(reader.property.asDeclaredSource)`. Declare `\(instanceProperty.asDeclaredSource)` instead, or read `\(property.label).\(Dependency.lazilyInstantiatedInstancePropertyName)` where `\(ownerName)` needs it."
+					"`\(ownerName)` renames the instance to `\(reader.property.asSource)`. Declare `\(instanceProperty.asSource)` instead, or read `\(property.label).\(Dependency.lazilyInstantiatedInstancePropertyName)` where `\(ownerName)` needs it."
 				} else {
-					"`\(reader.instantiable.concreteInstantiable.asDeclared.asSource)` is created with `\(ownerName)` and receives the instance as `\(reader.property.asDeclaredSource)`. To instantiate it lazily, receive `\(reader.receivedLabel): \(property.typeDescription.unwrapped.asDeclared.asSource)` on `\(reader.instantiable.concreteInstantiable.asDeclared.asSource)`."
+					"`\(reader.instantiable.concreteInstantiable.asSource)` is created with `\(ownerName)` and receives the instance as `\(reader.property.asSource)`. To instantiate it lazily, receive `\(reader.receivedLabel): \(property.typeDescription.unwrapped.asSource)` on `\(reader.instantiable.concreteInstantiable.asSource)`."
 				}
 				return SourceDiagnostic(
 					severity: .warning,
 					location: declarationLocation,
-					message: "@\(Dependency.Source.instantiatedRawValue) property `\(property.asDeclaredSource)` is instantiated whenever `\(ownerName)` is created: \(cause)",
+					message: "@\(Dependency.Source.instantiatedRawValue) property `\(property.asSource)` is instantiated whenever `\(ownerName)` is created: \(cause)",
 				)
 			}
 		}

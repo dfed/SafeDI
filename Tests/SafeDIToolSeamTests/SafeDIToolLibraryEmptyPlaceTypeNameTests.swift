@@ -168,6 +168,18 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
+	/// The `Badge` that `Page` may lack is written with its module’s name by the type that makes it, so SafeDI takes it for
+	/// another type. What stops the app in Swift is `Board`, which makes a `Badge` that its `Frame` needs: if the code that
+	/// builds the two compiled, `Page` would lack its value without a word.
+	@Test(arguments: [false, true], [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenLibraryTypeNeedsValueThatAnotherPlaceMayLack(isMadeByLibrary: Bool, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(
+			Self.appWithValueNeededBesidePlace(isMadeByLibrary: isMadeByLibrary),
+			message: "'any' has no effect on concrete type 'Badge'",
+			reversed: reversed,
+		)
+	}
+
 	/// The library’s module only imports the protocol of its place. Each build system tells SafeDI by other means which modules
 	/// that import can lead to, and the app stops with each.
 	@Test(arguments: PlacesProtocol.allCases, MultiModuleIntegration.allCases)
@@ -653,6 +665,70 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		public final class Root: Instantiable {
 			public init(hallBuilder: Instantiator<Hall>) { self.hallBuilder = hallBuilder }
 			@Instantiated public let hallBuilder: Instantiator<Hall>
+		}
+		""")
+	}
+
+	/// `Room`, of the app or of a library between, holds a `Medal` as the `Badge` that `Social` declares, beside the `Page`
+	/// that may receive one. `Board` makes a `Badge` that its `Frame` needs.
+	private static func appWithValueNeededBesidePlace(isMadeByLibrary: Bool) -> LibraryOwnTreeApp {
+		let room = """
+		@Instantiable
+		public final class Medal: Instantiable, Social.Badge {
+			public init() {}
+		}
+		@Instantiable
+		public final class Room: Instantiable {
+			public init(badge: any Social.Badge, page: Page) {
+				self.badge = badge
+				self.page = page
+			}
+			@Instantiated(fulfilledByType: "Medal") public let badge: any Social.Badge
+			@Instantiated public let page: Page
+		}
+		"""
+		return app("value-needed-beside-place", """
+		// module: Social package: Shop
+		public protocol Badge {}
+		@Instantiable
+		public final class Page: Instantiable {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Received(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		@Instantiable
+		public final class Pin: Instantiable, Badge {
+			public init() {}
+		}
+		@Instantiable
+		public final class Frame: Instantiable {
+			public init(pin: any Badge) { self.pin = pin }
+			@Received public let pin: any Badge
+		}
+		@Instantiable
+		public final class Board: Instantiable {
+			public init(pin: any Badge, frame: Frame) {
+				self.pin = pin
+				self.frame = frame
+			}
+			@Instantiated(fulfilledByType: "Pin") public let pin: any Badge
+			@Instantiated public let frame: Frame
+		}
+		\(isMadeByLibrary ? "// module: Rooms package: Shop\nimport Social\n\(room)" : "")
+		// module: App package: Shop
+		import Social
+		\(isMadeByLibrary ? "import Rooms" : room)
+		@Instantiable
+		public final class Badge: Instantiable {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(room: Room, board: Board) {
+				self.room = room
+				self.board = board
+			}
+			@Instantiated public let room: Room
+			@Instantiated public let board: Board
 		}
 		""")
 	}

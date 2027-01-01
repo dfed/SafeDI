@@ -577,8 +577,7 @@ public struct GenerationWork: Sendable {
 		/// call that hands such a row on (`TypeBodies.rowsGivenHiddenNames()`).
 		case answeringReadsFromAbove
 		/// Marking the names that the module’s own types hide in other modules’ declarations (`NamesHiddenByModule`): each
-		/// declaration that spells such a name once, and each name in the lists read of what the modules that write it depend on,
-		/// to find which declares it. The others are seen to spell none where a pass that lists every declaration reads them
+		/// declaration that spells such a name once. The others are seen to spell none where a pass that lists every declaration reads them
 		/// anyway, and aren’t counted.
 		case markingHiddenNames
 		/// Finding the places that a library builds while it makes the `actor` that keeps them: each level beneath the `actor` with

@@ -219,7 +219,7 @@ enum StoredPlaceGraphChecks {
 			guard !(value is Dependency.DeclarationLocation), !(value is Dependency.SourceRange) else {
 				return nil
 			}
-			if case let .hidden(type, _) = value as? TypeDescription {
+			if case let .hidden(type) = value as? TypeDescription {
 				value = type
 				continue
 			}

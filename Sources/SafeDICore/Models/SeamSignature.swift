@@ -3461,12 +3461,12 @@ extension KeyedEncodingContainer {
 public struct StoredSeamSignatures: Sendable {
 	/// - Parameter read: Returns the signatures, as `SafeDITool` decodes them from the module info file, with the names that
 	///   the marker’s module hides marked.
-	public init(read: @escaping @Sendable (NamesHiddenByModule.Marker?) throws -> [StoredSeamSignature]) {
+	public init(read: @escaping @Sendable (NamesHiddenByModule?) throws -> [StoredSeamSignature]) {
 		self.read = read
 	}
 
 	/// The signatures, each of one seam, decoded each time this is called.
-	public let read: @Sendable (NamesHiddenByModule.Marker?) throws -> [StoredSeamSignature]
+	public let read: @Sendable (NamesHiddenByModule?) throws -> [StoredSeamSignature]
 }
 
 public struct StoredSeamSignature: Codable, Sendable {

@@ -113,9 +113,9 @@ extension DependencyTreeGenerator {
 	/// The type that fulfills `hole` in `instantiables`, the declarations a module calling the seam sees, or `nil`
 	/// when none does (`productionInstantiable(fulfilling:in:)`).
 	///
-	/// A class, a struct or an actor fills a place of its own name that the seam spells `any Badge` only where it lists that
-	/// protocol with its module: a type written after `any` is a protocol, so the seam’s `Badge` is another module’s. The rule
-	/// reads the two names and not which types they mean, so it can’t tell a place spelled `Badge` from the module’s own type.
+	/// A class, a struct or an actor never fills a place of its own name that the seam spells `any Badge`: a type written
+	/// after `any` is a protocol, so the seam’s `Badge` is another module’s. The rule reads the two names and not which
+	/// types they mean, so it can't tell a place spelled `Badge` from the module’s own type.
 	static func fulfillingInstantiable(of hole: SeamSignature.Hole, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
 		guard let instantiable = productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables),
 		      !onlySharesName(instantiable, ofProtocolAt: hole)
@@ -127,10 +127,8 @@ extension DependencyTreeGenerator {
 	/// (`fulfillingInstantiable(of:in:)`).
 	private static func onlySharesName(_ instantiable: Instantiable, ofProtocolAt hole: SeamSignature.Hole) -> Bool {
 		guard case .any = hole.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.unwrapped else { return false }
-		let placeType = hole.property.typeDescription.asInstantiatedType
-		return placeType == hole.instantiatedType
+		return hole.property.typeDescription.asInstantiatedType == hole.instantiatedType
 			&& instantiable.concreteInstantiable == hole.instantiatedType
-			&& placeType.hiddenNameWithItsModule.map(instantiable.instantiableTypes.contains) != true
 	}
 
 	/// Whether `dependency`, an `@Instantiated` one, is a hole in a seam's tree when no production declaration fulfills

@@ -150,8 +150,8 @@ extension DependencyTreeGenerator {
 			zip(
 				modulesWithStoredSignatures.map(\.moduleName),
 				// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks decode at once; the result is keyed by module, in no completion order.
-				BoundedConcurrency.map(modulesWithStoredSignatures, width: ProcessInfo.processInfo.activeProcessorCount) { [hiddenNames] module, _ in
-					try module.storedSignatures.read(hiddenNames?.marker(ofNamesWrittenInModuleNamed: module.moduleName))
+				BoundedConcurrency.map(modulesWithStoredSignatures.map(\.storedSignatures), width: ProcessInfo.processInfo.activeProcessorCount) { [hiddenNames] storedSignatures, _ in
+					try storedSignatures.read(hiddenNames)
 				},
 			),
 			uniquingKeysWith: { first, _ in first },
@@ -178,7 +178,7 @@ extension DependencyTreeGenerator {
 			if module.seams.allSatisfy({ $0.seam.storedSignatures != nil }), let storedSignatures = moduleSeam.storedSignatures {
 				var storedSignatureBySeam = [TypeDescription: StoredSeamSignature]()
 				// Of two signatures of one seam, the first is kept.
-				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read(hiddenNames?.marker(ofNamesWrittenInModuleNamed: module.moduleName)) where storedSignatureBySeam[stored.seamType] == nil {
+				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read(hiddenNames) where storedSignatureBySeam[stored.seamType] == nil {
 					storedSignatureBySeam[stored.seamType] = stored
 				}
 				storedSeamRoots = module.seams.compactMap { seam in
@@ -202,9 +202,8 @@ extension DependencyTreeGenerator {
 				visible = resolved
 			} else {
 				let declarations = try moduleSeam.visibleDeclarations()
-				var hiddenNames = hiddenNames
 				var instantiables = declarations.instantiables
-				Self.readEach(of: &instantiables, marking: &hiddenNames) { _, instantiable in
+				Self.readEach(of: &instantiables, marking: hiddenNames) { _, instantiable in
 					if instantiable.isRoot {
 						rootsFoundNow.insert(instantiable.concreteInstantiable)
 					}

@@ -382,7 +382,7 @@ final class ConstructionInterner: Sendable {
 			case tuple([ExactTupleElement])
 			case closure(arguments: [TypeID], isAsync: Bool, doesThrow: Bool, thrownType: TypeID?, returnType: TypeID)
 			case variadic(TypeID)
-			case hidden(TypeID, moduleName: [UInt8]?)
+			case hidden(TypeID)
 			case unknown([UInt8])
 		}
 
@@ -450,8 +450,8 @@ final class ConstructionInterner: Sendable {
 				.closure(arguments: arguments.map { intern($0) }, isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType.map { intern($0) }, returnType: intern(returnType))
 			case let .variadic(variadicType):
 				.variadic(intern(variadicType))
-			case let .hidden(hiddenType, moduleName):
-				.hidden(intern(hiddenType), moduleName: moduleName.map { Array($0.utf8) })
+			case let .hidden(hiddenType):
+				.hidden(intern(hiddenType))
 			case let .unknown(text):
 				.unknown(Array(text.utf8))
 			}
@@ -463,7 +463,7 @@ final class ConstructionInterner: Sendable {
 			switch type {
 			case let .any(constraint):
 				return classID(of: constraint)
-			case let .hidden(hiddenType, _):
+			case let .hidden(hiddenType):
 				return classID(of: hiddenType)
 			case .void:
 				key = .void

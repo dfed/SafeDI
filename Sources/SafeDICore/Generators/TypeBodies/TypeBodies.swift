@@ -582,6 +582,8 @@ struct TypeBodies: Sendable {
 	private struct Spelling: Hashable {
 		let value: Int32
 		let type: String
+		/// Whether the type holds a name that the module’s own type hides, which is written like that type’s own.
+		var holdsHiddenName = false
 	}
 
 	/// Whether the bodies are read for the first time. They are then thrown away and made again if a library's own root lacks a level.
@@ -893,7 +895,7 @@ struct TypeBodies: Sendable {
 
 	/// The index of `property`, its type unwrapped, among the spellings of the value of the index `value`.
 	private mutating func index(ofSpelling property: Property, of value: Int32) -> Int32 {
-		let spelling = Spelling(value: value, type: property.typeDescription.asSource)
+		let spelling = Spelling(value: value, type: property.typeDescription.asSource, holdsHiddenName: property.typeDescription.holdsHiddenName)
 		let index = indexBySpelling[spelling] ?? Int32(spellings.count)
 		if Int(index) == spellings.count {
 			indexBySpelling[spelling] = index
@@ -4268,7 +4270,7 @@ struct TypeBodies: Sendable {
 	/// A name of another module that this module’s own type hides (`TypeDescription.hidden`) is spelled as this module’s own
 	/// declarations spell the value where they alone give it: a type of this module that reads the value too takes no other,
 	/// and Swift hands it on to the library’s. Where another module’s declaration gives the value as well, the row keeps the
-	/// library’s name.
+	/// spelling of the library’s type.
 	///
 	/// The work grows with what the calls hand, and with the uses of a row for each more explicit spelling the row takes.
 	private mutating func spellRowsAsDeclared() {
