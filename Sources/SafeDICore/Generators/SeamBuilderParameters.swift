@@ -899,8 +899,6 @@ extension DependencyTreeGenerator {
 			struct Source: Hashable {
 				let list: Int
 				let index: Int
-				/// Whether the way on leads through the value's own tree (`LevelOnPath.indexOfValueBeingMade`).
-				let isBeingMade: Bool
 			}
 		}
 
@@ -944,7 +942,7 @@ extension DependencyTreeGenerator {
 		mutating func move(to call: CallPassingUpPlaces) -> Int {
 			let path = call.pathDeclarations
 			var kept = 0
-			while kept < min(path.count, levelsRead.count), let number = path[kept].number, number == levelsRead[kept].levelOnPath.number, (path[kept].level == nil) == (levelsRead[kept].levelOnPath.level == nil), path[kept].indexOfValueBeingMade == levelsRead[kept].levelOnPath.indexOfValueBeingMade {
+			while kept < min(path.count, levelsRead.count), let number = path[kept].number, number == levelsRead[kept].levelOnPath.number, (path[kept].level == nil) == (levelsRead[kept].levelOnPath.level == nil) {
 				kept += 1
 			}
 			while levelsRead.count > kept {
@@ -975,7 +973,7 @@ extension DependencyTreeGenerator {
 				levelsRead[level].isNumbered = true
 				levels[level].hasDeclarationsOfOtherLevels = levelsRead[level].countOfOtherLevels > 0
 				let list: List?
-				if levelsRead[level].countOfOtherLevels == 0, levelsRead[level].properties.count == levelsRead[level].levelOnPath.declarations.count, levelsRead[level].levelOnPath.indexOfValueBeingMade == nil {
+				if levelsRead[level].countOfOtherLevels == 0, levelsRead[level].properties.count == levelsRead[level].levelOnPath.declarations.count {
 					list = levelsRead[level].levelOnPath.number.map { .whole($0) }
 				} else {
 					work += levels[level].declarations.count
@@ -988,7 +986,23 @@ extension DependencyTreeGenerator {
 					return number
 				}
 			}
+			positionsOfValuesBeingMade.removeAll(keepingCapacity: true)
+			for (level, levelOnPath) in path.enumerated() {
+				if let index = levelOnPath.indexOfValueBeingMade, let position = positionByProperty[levelOnPath.declarations[index].property] {
+					let nearest = levels[position.level].declarations[position.index]
+					if nearest.level == level, nearest.index == index {
+						positionsOfValuesBeingMade[position.level, default: []].insert(position.index)
+					}
+				}
+			}
 			return work
+		}
+
+		/// Where in `levels` the declarations at `level` stand in whose value's own tree the path leads on
+		/// (`LevelOnPath.indexOfValueBeingMade`). The lists that paths share don't tell of it, since the ways on from a level that
+		/// binds many values would each bring a list of its own.
+		func valuesBeingMade(at level: Int) -> Set<Int> {
+			positionsOfValuesBeingMade[level] ?? []
 		}
 
 		/// Whether the library type whose place the path fills there hands on `nearest`, or its own level does.
@@ -1043,6 +1057,7 @@ extension DependencyTreeGenerator {
 		}
 
 		private var levelsRead = [LevelRead]()
+		private var positionsOfValuesBeingMade = [Int: Set<Int>]()
 		private var positionByProperty = [Property: (level: Int, index: Int)]()
 		/// The number of each list that some path has told of.
 		private var numbersOfLists = [List: Int]()
@@ -1052,14 +1067,12 @@ extension DependencyTreeGenerator {
 			let level = levels.count
 			levels.append(CallPassingUpPlaces.NearestDeclarations())
 			var read = LevelRead(levelOnPath: levelOnPath)
-			let indexOfValueBeingMade = levelOnPath.indexOfValueBeingMade
 			for (index, declaration) in levelOnPath.declarations.enumerated() {
-				let isBeingMade = index == indexOfValueBeingMade
 				let nearest = CallPassingUpPlaces.NearestDeclaration(
-					declaration: isBeingMade ? declaration.beingMade : declaration,
+					declaration: declaration,
 					level: level,
 					index: index,
-					source: levelOnPath.number.map { .init(list: $0, index: index, isBeingMade: isBeingMade) },
+					source: levelOnPath.number.map { .init(list: $0, index: index) },
 					isChild: levelOnPath.level != nil && levelOnPath.kinds[index].child != nil,
 				)
 				if let outer = positionByProperty[declaration.property] {
@@ -1837,7 +1850,9 @@ extension DependencyTreeGenerator {
 				// Most calls lead through the list by the way on that an earlier one took.
 				guard handedOnBefore == nil || wayOn == nil || handedOnBefore?.wayOn != wayOn else { continue }
 				var stillHandedOn = HandedOnOfList(wayOn: wayOn)
-				let indices: [Int]
+				let valuesBeingMade = path.valuesBeingMade(at: position)
+				let notToldBefore = handedOnBefore?.notTold ?? []
+				var indices: [Int]
 				if let handedOnBefore {
 					// What isn't a child is handed on by every way on from its level, but by one that hands on nothing.
 					if handedOnBefore.others.isEmpty {
@@ -1848,6 +1863,10 @@ extension DependencyTreeGenerator {
 						indices = handedOnBefore.children
 						stillHandedOn.others = handedOnBefore.others
 					}
+					let others = valuesBeingMade.union(notToldBefore).subtracting(indices)
+					if !others.isEmpty {
+						indices = (indices + others).sorted()
+					}
 					// With nothing left that every call handed on, this one can't say more.
 					guard !indices.isEmpty else { continue }
 				} else {
@@ -1857,6 +1876,17 @@ extension DependencyTreeGenerator {
 				for index in indices {
 					let nearest = level.declarations[index]
 					let isHandedOn = path.isHandedOn(nearest)
+					let isToldBefore = handedOnBefore != nil && !notToldBefore.contains(index)
+					if valuesBeingMade.contains(index) {
+						add(nearest.declaration.beingMade, withReason: reason, isBoundOnPathToCall: true, isHandedOn: isHandedOn)
+						// The way says nothing of the value itself, which is as the ways before it left it.
+						if !isToldBefore {
+							stillHandedOn.notTold.insert(index)
+						} else if handedOnBefore?.children.contains(index) == true {
+							stillHandedOn.children.append(index)
+						}
+						continue
+					}
 					if isHandedOn {
 						if nearest.isChild {
 							stillHandedOn.children.append(index)
@@ -1864,7 +1894,7 @@ extension DependencyTreeGenerator {
 							stillHandedOn.others.append(index)
 						}
 					}
-					if handedOnBefore == nil || !isHandedOn {
+					if !isToldBefore || !isHandedOn {
 						add(nearest.declaration, withReason: reason, isBoundOnPathToCall: true, isHandedOn: isHandedOn)
 					}
 				}
@@ -1880,6 +1910,8 @@ extension DependencyTreeGenerator {
 			let wayOn: Int?
 			var children = [Int]()
 			var others = [Int]()
+			/// Those that no call told of so far, since each led through the value's own tree.
+			var notTold = Set<Int>()
 		}
 
 		/// By the number of each list added (`CallPassingUpPlaces.NearestDeclarations`).
