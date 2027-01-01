@@ -335,6 +335,12 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 }
 
 extension DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding {
+	/// The label of the value that the finding says a library binds above a call whose place it passes up, or `nil` where it says another.
+	var labelBoundByPassingUpSeam: String? {
+		guard case let .declarationBoundAfterSite(_, declaration, _) = kind, case .boundByPassingUpSeam = declaration.reason else { return nil }
+		return declaration.property.label
+	}
+
 	/// Whether the finding says that a loop hands a value on wrongly, or that a library binds a value above a call whose place it
 	/// passes up though the called library may bind a nearer one, either of which `LoopValueWalk` can show to be no fault.
 	var isOfValueThatLoopWalkCanProveRight: Bool {

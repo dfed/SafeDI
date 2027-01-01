@@ -388,7 +388,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return counts[3] - counts[2] > counts[1] - counts[0]
 		}
 		#expect(stepsThatGrowFaster == [])
-		#expect(work.map { $0.values.reduce(0, +) } == [730, 1_144, 1_558, 1_972])
+		// Following the values of the app’s root takes the order of its children once more: one step, since it has one child (b0a8154cea).
+		#expect(work.map { $0.values.reduce(0, +) } == [731, 1_145, 1_559, 1_973])
 	}
 
 	/// `count` modules. Each holds a library type that builds the one of the module before, and two types that fill the places of

@@ -1892,20 +1892,27 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	}
 
 	/// The ring as above, with library types that generate their own trees. `Home` receives the `basket` that `Search` makes only
-	/// if available: `Cart`’s `start` leads back to it past `Search`, so it would get `nil` there though a `basket` exists.
-	@Test
-	mutating func generate_reportsTheValueLeftOut_whenAWayThroughARingOfThreeModulesLeadsPastTheTypeThatMakesIt() async {
-		await assertThrowsError(containing: "error: `Home` receives `basket: Basket?`, which `Cart`’s tree builds where it instantiates `Cart` again") {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.ringOfScreens(homeReceivesBasket: true, asLibraryTypes: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-	}
-
-	/// The same where `Home` has a public mock too, so that the module of `Root` reads its stored plan.
-	@Test
-	mutating func generate_reportsTheValueLeftOut_whenTheTypeThatLosesItHasAPublicMock() async {
-		await assertThrowsError(containing: "error: `Home` receives `basket: Basket?`, which `Cart`’s tree builds where it instantiates `Cart` again") {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.ringOfScreens(homeReceivesBasket: true, asLibraryTypes: true, homeHasPublicMock: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	/// if available: `Cart`’s `start` leads back to it past `Search`, and it holds the nearest `basket` above it there too. Where
+	/// `Home` has a public mock as well, the module of `Root` reads its stored plan. Where it has none, only `Cart`’s file says how its
+	/// builder is written, so a run without the stored blocks can’t build the ring.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsOnTheNearestValue_whenAWayThroughARingOfThreeModulesLeadsPastTheTypeThatMakesIt(homeHasPublicMock: Bool, reversed: Bool) async throws {
+		let modules = Self.ringOfScreens(homeReceivesBasket: true, asLibraryTypes: true, homeHasPublicMock: homeHasPublicMock, reversed: reversed)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, comparesRunComputingStoredBlocks: homeHasPublicMock, filesToDelete: &files)
+		// A run that compiles nothing checks that the app is generated.
+		guard compileVerificationIsEnabled else { return }
+		let oneModule = Self.asOneModule(modules)
+		let graph = try await DifferentialValueGraph(
+			name: "ringOfScreens",
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files), modules: oneModule),
+			probes: [DifferentialValueProbe("Root()")],
+		)
+		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &files)?.first?.result.get())
+		#expect(comparison.differences == [])
 	}
 
 	/// `Orders` opens `Home` and `Cart`, whose ways lead back to `Home` as well, and `Home` opens `Wallet`, which opens `Orders`:
@@ -2326,9 +2333,12 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 
 	/// Three modules whose screens open each other in a ring, in which `Cart` leads straight back to `Home` too, beneath an app that sees all.
 	/// `Search` makes a `basket`, or `Home` does and `Search` receives it only if available.
-	private static func ringOfScreens(homeMakesBasket: Bool = false, homeReceivesBasket: Bool = false, asLibraryTypes: Bool = false, homeHasPublicMock: Bool = false) -> [ModuleFixture] {
+	private static func ringOfScreens(homeMakesBasket: Bool = false, homeReceivesBasket: Bool = false, asLibraryTypes: Bool = false, homeHasPublicMock: Bool = false, reversed: Bool = false) -> [ModuleFixture] {
 		let tree = asLibraryTypes ? "(generateDependencyTree: true)" : ""
 		let publicMock = asLibraryTypes ? "(generateDependencyTree: true, generateMock: .public)" : "(generateMock: .public)"
+		func type(_ name: String, attribute: String, conformances: String = "", initializerAccess: String = "public ", properties: [String]) -> String {
+			Self.type(name, attribute: attribute, conformances: conformances, initializerAccess: initializerAccess, properties: reversed ? properties.reversed() : properties)
+		}
 		let modules: [(name: String, dependencies: [String], declarations: String)] = [
 			(name: "Kit", dependencies: [], declarations: "public protocol Screen: AnyObject {}\n\n" + type("Basket", attribute: "(generateMock: .public)", properties: [])),
 			(name: "HomeFeature", dependencies: ["Kit"], declarations: type("Home", attribute: homeHasPublicMock ? publicMock : tree, conformances: "Screen, ", initializerAccess: homeHasPublicMock ? "" : "public ", properties: ["@Instantiated(fulfilledByType: \"Cart\") public let next: ErasedInstantiator<(), any Screen>"] + (homeMakesBasket ? ["@Instantiated public let basket: Basket"] : homeReceivesBasket ? ["@Received(onlyIfAvailable: true) public let basket: Basket?"] : []))),
@@ -2339,6 +2349,18 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		return modules.map { module in
 			ModuleFixture(name: module.name, packageName: "shop", swiftFileContentByFilePath: ["\(module.name).swift": (module.dependencies + ["SafeDI"]).map { "import \($0)\n" }.joined() + "\n" + module.declarations], dependencies: module.dependencies)
 		}
+	}
+
+	/// The types of `modules` in one module, none of them with a tree of its own, so that the root’s tree is built inline.
+	private static func asOneModule(_ modules: [ModuleFixture]) -> [ModuleFixture] {
+		let imports = Set(modules.map { "import \($0.name)" })
+		let source = modules.flatMap(\.swiftFileContentByFilePath.values)
+			.flatMap { $0.split(separator: "\n", omittingEmptySubsequences: false) }
+			.filter { !imports.contains(String($0)) }
+			.joined(separator: "\n")
+			.replacingOccurrences(of: "(generateDependencyTree: true)", with: "")
+			.replacingOccurrences(of: "generateDependencyTree: true, ", with: "")
+		return [ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": source])]
 	}
 
 	/// A library whose `Page` opens `count` panes itself and through each of `typesBeneathPage`, which hold one another, each pane with

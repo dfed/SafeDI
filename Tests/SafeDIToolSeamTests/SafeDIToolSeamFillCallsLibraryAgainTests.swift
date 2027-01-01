@@ -447,8 +447,9 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		// twice as many count the column that says when each child starts, one for each edge of a world of a library.
 		// As many as those that ask which levels give a value look for the loops that SafeDI refused before (`findingLoopsRefusedBefore`).
 		// 33, 49, 69 and 93, `2 * n * n + 2 * n + 9`, list the properties of the types that the libraries’ scopes build.
-		// Four times as many as those that ask which levels give a value look for a level of an actor, one for each level and case.
-		#expect(steps == [5_480, 8_175, 11_601, 15_791])
+		// 31, 47, 67 and 91, `2 * n * n + 2 * n + 7`, read the types of a library after all that lead to them, each once for a way
+		// that reaches it (`foldingRoutesOfSeamTrees`). None looks for a level of an actor, since no library creates a lazy value.
+		#expect(steps == [5_451, 8_130, 11_536, 15_702])
 		// Each scope in the trees of the library types that the app calls, read once for a label received in two forms. It’s counted by
 		// itself since it got a name; before that, each called type’s tree was read apart and no step said so.
 		#expect(scopesReadForLabels == [22, 31, 42, 55])
