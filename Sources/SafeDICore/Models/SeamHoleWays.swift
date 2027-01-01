@@ -548,6 +548,11 @@ extension SeamSignature.Hole {
 		reenteringPlaceFields + factsOfOtherWays.flatMap(\.reenteringPlaceFields)
 	}
 
+	/// What the ways after the hole’s own tell of each label, those from the seam’s other root enum last.
+	var factsOfEveryOtherWay: [FactsOfOtherWay] {
+		factsOfOtherWays + waysFromOtherRoot.flatMap(\.factsOfEveryOtherWay)
+	}
+
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
@@ -564,9 +569,21 @@ extension SeamSignature.Hole {
 	/// nothing on those ways gives it one (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). A value a public mock binds from
 	/// its caller's argument is not one: the caller's own can be the same value.
 	var labelsNoFillIsHandedOnSomeWay: LabelsNotHanded {
-		var notHanded = LabelsNotHanded(minimumCapacity: uncarriedDeclarations.count)
-		for declaration in uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
-			notHanded.add(declaration.property.label)
+		labelsNoFillIsHandedOnSomeWay(labelsHiddenOnWholeWays: labelsHiddenOnWholeWays)
+	}
+
+	/// By way that tells of every label (`waysToldAnew`, in its order), the labels that the way binds without handing them, which
+	/// so hide the caller’s there, but for those bound from the caller’s own argument. One look at each such way’s declarations.
+	var labelsHiddenOnWholeWays: [Set<String>] {
+		[Set(uncarriedDeclarations.lazy.filter { !$0.isBoundFromCallersArgument }.map(\.property.label))] + waysFromOtherRoot.flatMap(\.labelsHiddenOnWholeWays)
+	}
+
+	/// `labelsNoFillIsHandedOnSomeWay`, for a caller that has the place’s `labelsHiddenOnWholeWays`.
+	func labelsNoFillIsHandedOnSomeWay(labelsHiddenOnWholeWays: [Set<String>]) -> LabelsNotHanded {
+		let labelsHidden = labelsHiddenOnWholeWays[0]
+		var notHanded = LabelsNotHanded(minimumCapacity: labelsHidden.count)
+		for label in labelsHidden {
+			notHanded.add(label)
 		}
 		for field in fields where !notHanded.isEmpty {
 			notHanded.remove(field.property.label)
