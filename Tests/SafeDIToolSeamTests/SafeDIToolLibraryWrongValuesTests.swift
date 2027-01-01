@@ -108,6 +108,55 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
+	/// The feed makes a tint for the badge in its panel, but the panel’s library is in another package, whose code can’t name the tint.
+	/// Moving the feed to another library wouldn’t change that.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatSaysToMakeTypePublic_whenLibraryOfAnotherPackageCannotNameIt(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):8:2: error: SafeDI cannot hand `Mark` the `tint: Tint?` that `LiveFeed`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead. The way leads through module `PanelKit`, whose code can’t name `Tint`, since it isn’t `public`. Make `Tint` `public` to fix.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedWithPanel(tintAccess: "package").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same, where the tint is asked for by two protocols that the panel’s library can’t name.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatSaysToMakeTypesPublic_whenLibraryOfAnotherPackageCannotNameTwo(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):10:2: error: SafeDI cannot hand `Mark` the `tint: (any (Shade & Tone))?` that `LiveFeed`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead. The way leads through module `PanelKit`, whose code can’t name `Shade` and `Tone`, since they aren’t `public`. Make `Shade` and `Tone` `public` to fix.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedWithPanelOfTintOfTwoProtocols.modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same, where SafeDI isn’t told the package of the panel’s library, which may be the one of the tint.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesPackageToo_whenLibraryThatCannotNameTypeHasNoPackageName(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
+			"""
+			\(fixtures["BadgeKit"]!["BadgeKit.swift"]):8:2: error: SafeDI cannot hand `Mark` the `tint: Tint?` that `LiveFeed`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead. The way leads through module `PanelKit`, whose code can’t name `Tint`, since it isn’t `public`. Give module `PanelKit` the package name of module `BadgeKit` (`SWIFT_PACKAGE_NAME` under Tuist, `package_name` on `safedi_swift_library` under Bazel, `--package-name` in a custom build) if the two are in one package, or make `Tint` `public` to fix.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedWithPanel(tintAccess: "package").modules(reversed: reversed).map { module in
+				ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContentByFilePath: module.swiftFileContentByFilePath, dependencies: module.dependencies, omitsPackageName: module.name == "PanelKit")
+			}, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The first of them as its error asks for it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsBadgeTheTintOfTheFeed_whenTypeIsPublicAsErrorSays(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.feedWithPanel(tintAccess: "public"), reversed: reversed)
+	}
+
 	/// SafeDI finds an error about a value beneath the app’s other root, and takes it back once following the values shows that every one there is
 	/// right. That says nothing of the feed, whose badges would find no theme.
 	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
@@ -515,6 +564,73 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(type("HouseRoot", isRoot: true, ["@Instantiated let house: House"]))
 		""")
 	}()
+
+	/// An app and its badges in one package, with the panels and screens of another package between them.
+	private static func feedWithPanel(tintAccess: String) -> LibraryOwnTreeApp {
+		app("a feed makes a \(tintAccess) tint for the badge in another package’s panel", """
+		// module: BadgeKit package: kit
+		@Instantiable
+		\(tintAccess) final class Tint: Instantiable, Sendable {
+			\(tintAccess) init() {}
+		}
+		@Instantiable
+		public final class Mark: Instantiable, Sendable {
+			\(tintAccess) init(tint: Tint?) { self.tint = tint }
+			@Received(onlyIfAvailable: true) \(tintAccess) let tint: Tint?
+		}
+		\(type("Badge", isLibraryType: true, ["@Instantiated let mark: Mark"]))
+		\(panelAndScreen)
+		// module: Shell package: kit
+		import BadgeKit
+		import PanelKit
+		import ScreenKit
+		@Instantiable(fulfillingAdditionalTypes: [(any Feed).self])
+		public final class LiveFeed: Feed, Instantiable, Sendable {
+			\(tintAccess) init(tint: Tint, panel: Panel) { self.tint = tint; self.panel = panel }
+			@Instantiated \(tintAccess) let tint: Tint
+			@Instantiated public let panel: Panel
+		}
+		\(type("Root", isRoot: true, ["@Instantiated let screen: Screen"]))
+		""")
+	}
+
+	/// The same app with a tint that the badge knows by two protocols.
+	private static let feedWithPanelOfTintOfTwoProtocols = app("a feed makes a tint of two protocols for the badge in another package’s panel", """
+	// module: BadgeKit package: kit
+	package protocol Shade: Sendable {}
+	package protocol Tone: Sendable {}
+	@Instantiable(fulfillingAdditionalTypes: [(any Shade & Tone).self])
+	public final class Tint: Shade, Tone, Instantiable {
+		public init() {}
+	}
+	@Instantiable
+	public final class Mark: Instantiable, Sendable {
+		package init(tint: (any Shade & Tone)?) { self.tint = tint }
+		@Received(onlyIfAvailable: true) package let tint: (any Shade & Tone)?
+	}
+	\(type("Badge", isLibraryType: true, ["@Instantiated let mark: Mark"]))
+	\(panelAndScreen)
+	// module: Shell package: kit
+	import BadgeKit
+	import PanelKit
+	import ScreenKit
+	@Instantiable(fulfillingAdditionalTypes: [(any Feed).self])
+	public final class LiveFeed: Feed, Instantiable, Sendable {
+		package init(tint: any Shade & Tone, panel: Panel) { self.tint = tint; self.panel = panel }
+		@Instantiated package let tint: any Shade & Tone
+		@Instantiated public let panel: Panel
+	}
+	\(type("Root", isRoot: true, ["@Instantiated let screen: Screen"]))
+	""")
+
+	private static let panelAndScreen = """
+	// module: PanelKit package: other
+	import BadgeKit
+	\(type("Panel", isLibraryType: true, ["@Instantiated let badge: Badge"]))
+	// module: ScreenKit package: other
+	public protocol Feed: Sendable {}
+	\(type("Screen", isLibraryType: true, ["@Instantiated let feed: any Feed"]))
+	"""
 
 	/// A page makes a club, and the page’s slots offer a button that only the app has. `CourtTabs` opens the page through a `Sendable` builder,
 	/// which can’t hand the club to the button.
