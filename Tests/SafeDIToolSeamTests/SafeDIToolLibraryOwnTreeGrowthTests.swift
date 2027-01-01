@@ -56,13 +56,27 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// with the layers squared.
 		// The pass that finds the scopes met on several routes follows each scope the walk made once, so it grows as they do.
 		// Each type’s list holds the places of every layer beneath it, which grow with the layers.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays, .listingPlacesInTrees])
+		// Too few labels for the forms that are kept: `generate_keepsAsManyFormsForEachFurtherLayer_whenTheLabelsFillABlock` asks for them.
+		#expect(stepsThatGrowFaster.filter { $0 != .keepingFormsOfSeamWays } == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays, .listingPlacesInTrees])
 		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] <= $0[.findingSeamWays, default: 0] })
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMost(2, times: counts[1] - counts[0])
 		}
 		#expect(stepsThatGrowFasterThanTheSquare == [])
+	}
+
+	/// A route copies the forms of 32 labels at once (`SeamSiteWays.FormsByLabel`). So what each layer adds grows until the library
+	/// declares 32 labels, and no more from there.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsAsManyFormsForEachFurtherLayer_whenTheLabelsFillABlock() async throws {
+		var counts = [Int]()
+		for layers in [24, 32, 40] {
+			try await counts.append(countedWorkWithoutStoredFile(of: Self.libraryOfLayers(layers))[.keepingFormsOfSeamWays, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect((counts[2] - counts[1]).isAtMost(1, times: counts[1] - counts[0]), "\(counts)")
 	}
 
 	@Test
@@ -1102,6 +1116,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The work of a run that writes no module info file. The tests compare what such a file holds with what the run computed, which
+	/// takes minutes for a library of 32 layers.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedWorkWithoutStoredFile(of module: ModuleFixture) async throws -> [GenerationWork.Step: Int] {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolTest(swiftFileContent: module.swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &files, skipCompileVerification: true, moduleMembershipArguments: ["--module-name", module.name])
+		}
+		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
+	}
 
 	/// The elements each counted step of `generate` counts over `modules`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

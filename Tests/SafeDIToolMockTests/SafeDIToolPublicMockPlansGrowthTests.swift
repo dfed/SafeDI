@@ -91,6 +91,20 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		#expect(counts == [18, 22, 26])
 	}
 
+	/// A route copies the forms of 32 labels at once (`SeamSiteWays.FormsByLabel`). So what each layer adds grows until the library
+	/// declares 32 labels, and no more from there. Only the last four layers lead on in two ways, since the walk that validates what
+	/// a fill closes a cycle through goes down every way.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsNoMoreFormsForEachFurtherLayer_whenTheLabelsFillABlock() async throws {
+		var counts = [Int]()
+		for layerCount in [16, 32, 48] {
+			try await counts.append(workByStep(in: Self.loopThroughFill(layerCount: layerCount, layersOfOneWay: layerCount - 4))[.keepingFormsOfSeamWays, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect(counts[2] - counts[1] <= counts[1] - counts[0], "\(counts)")
+	}
+
 	/// As above, over every step generation counts: each further layer doubles the ways to `Queue`'s place inside the fill, and
 	/// a step that went down each way would double with it. With as many layers added again, no step adds more than it did
 	/// but the comparison of what the ways to a place hold, which reads the labels of every layer above each way, as in a library of such layers
@@ -106,7 +120,8 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 			let work = workByStep.map { $0[step, default: 0] }
 			return work[2] - work[1] > work[1] - work[0]
 		}
-		#expect(stepsAddingMore == [.comparingFormsOfSeamWays])
+		// Too few labels for the forms that are kept: `generate_keepsNoMoreFormsForEachFurtherLayer_whenTheLabelsFillABlock` asks for them.
+		#expect(stepsAddingMore.filter { $0 != .keepingFormsOfSeamWays } == [.comparingFormsOfSeamWays])
 		// Which loops and fills come again beneath each type, joined along each call once: 96 for each two further
 		// layers.
 		#expect(workByStep.map { $0[.joiningWhatSeamSitesReach, default: 0] } == [324, 420, 516])
@@ -350,12 +365,15 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 	/// `Drawing`, whose `Queue` has a public mock with a place, and `App`, whose `Harbor` fills it: `Harbor` builds `layerCount`
 	/// layers of two types that each build both of the next, the last of which builds `Queue` again through `Loader`, whose own
 	/// loop with `Editor` closes in two ways.
-	private static func loopThroughFill(layerCount: Int) -> [ModuleFixture] {
+	private static func loopThroughFill(layerCount: Int, layersOfOneWay: Int = 0) -> [ModuleFixture] {
 		func buildsNext(_ layer: Int) -> String {
 			layer == layerCount - 1 ? """
 			    public init(loaderBuilder: SendableInstantiator<Loader>, detecting: (any Detecting)?) { self.loaderBuilder = loaderBuilder; self.detecting = detecting }
 			    @Instantiated let loaderBuilder: SendableInstantiator<Loader>
 			    @Instantiated(onlyIfAvailable: true) let detecting: (any Detecting)?
+			""" : layer < layersOfOneWay ? """
+			    public init(left\(layer + 1): Left\(layer + 1)) { self.left\(layer + 1) = left\(layer + 1) }
+			    @Instantiated let left\(layer + 1): Left\(layer + 1)
 			""" : """
 			    public init(left\(layer + 1): Left\(layer + 1), right\(layer + 1): Right\(layer + 1)) { self.left\(layer + 1) = left\(layer + 1); self.right\(layer + 1) = right\(layer + 1) }
 			    @Instantiated let left\(layer + 1): Left\(layer + 1)

@@ -56,11 +56,23 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 
 		// A step in line with the size adds twice as much from 8 to 16 as from 4 to 8.
 		let stepsThatGrowFaster = work.filter { _, counts in counts[2] - counts[1] > 2 * (counts[1] - counts[0]) }
-		#expect(stepsThatGrowFaster == shape.growthDebt)
+		// Too few labels for this step: `generate_keepsAsManyFormsForEachFurtherLoop_whenTheLabelsFillABlock` asks for it.
+		#expect(stepsThatGrowFaster.filter { step, _ in shape != .loopsBesidePlaces || step != .keepingFormsOfSeamWays } == shape.growthDebt)
 		// A step that grows with the square of the size adds four times as much from 8 to 16 as from 4 to 8, one that counts each pair of
 		// two loops a little more (6, 28 and 120 pairs), and one that grows with the cube eight times.
 		#expect(stepsThatGrowFaster.filter { _, counts in counts[2] - counts[1] > 5 * (counts[1] - counts[0]) } == [:])
 		#expect(work.values.contains { counts in counts[2] > counts[0] })
+	}
+
+	/// A route copies the forms of 32 labels at once (`SeamSiteWays.FormsByLabel`). So what each loop adds grows until the library
+	/// declares 32 labels, and no more from there.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsAsManyFormsForEachFurtherLoop_whenTheLabelsFillABlock() async throws {
+		let work = try await countedWork(ofSizes: [16, 32, 48], in: Shape.loopsBesidePlaces.modules, by: [.keepingFormsOfSeamWays])
+		let counts = try #require(work[.keepingFormsOfSeamWays])
+		#expect(counts[0] > 0)
+		#expect(counts[2] - counts[1] <= counts[1] - counts[0], "\(counts)")
 	}
 
 	// MARK: Shapes
