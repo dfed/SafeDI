@@ -203,7 +203,7 @@ struct LoopValueWalk {
 		/// Which value it is, `none` or `level`.
 		let cell: Int
 		let family: Int
-		/// Whether it is bound before what is opened only in the declared order of the properties.
+		/// Whether one module could bind it before what is opened where this code binds it after, or the other way round.
 		let isByOrder: Bool
 		/// Whether what is opened may get `nil` as well, as in a single module.
 		let canBeMissing: Bool
@@ -253,7 +253,7 @@ struct LoopValueWalk {
 			declaringBody = other.declaringBody
 		}
 
-		/// This declaration, where only the order of the properties binds it first.
+		/// This declaration, where one module could bind it earlier or later.
 		var byOrder: Nearest {
 			Nearest(cell: cell, family: family, isByOrder: true, canBeMissing: canBeMissing, like: self)
 		}
@@ -383,7 +383,8 @@ struct LoopValueWalk {
 
 	/// What the order of a type's properties hides from what one of its items builds.
 	private struct Hidden {
-		/// The siblings that aren't bound first in every order, by their numbers, and whether what the item builds gets `nil` for them.
+		/// The siblings that aren't bound first in every order, by their numbers, whether what the item builds gets `nil` for them, and whether
+		/// one module could do it the other way round.
 		let siblings: [(key: Int, isLeftNil: Bool, isByOrder: Bool)]
 		/// The item's own number and those of what renames it, where the item is a value.
 		let own: Int?
@@ -430,7 +431,8 @@ struct LoopValueWalk {
 	private var wrongValues = [PropertyOfType: WrongValue]()
 	/// Whether the code reads a level of a sibling that another order of the properties binds later.
 	private var readsLevelOfLaterSibling = false
-	/// Whether a type gets a value of a sibling of a type above it that another order of the properties binds later.
+	/// Whether a type would like a value that a module above it binds before or after it only by the order of the properties, or only since
+	/// that module can't see that the type would like it. One module could build the other of the two first.
 	private var readsValueOfLaterSibling = false
 
 	/// Which items of a body are bound before one of them.
@@ -472,20 +474,13 @@ struct LoopValueWalk {
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
 		typesBuiltByApp = typesBuilt
-		var numberByNameOfType = [String: Int]()
-		var numberByNameOfOtherType = [String: Int]()
-		let numberByName = zip(records, namesOfOtherTypes).map { record, namesOfOtherTypes in
+		// SafeDI hands a library what the app declares by the name alone, so a library's protocol and the app's type of its name are one here.
+		var positionByName = [String: Int]()
+		let numberByName = records.map { record in
 			record.names.map { name in
-				let next = numberByNameOfType.count + numberByNameOfOtherType.count
-				if namesOfOtherTypes.contains(name) {
-					let number = numberByNameOfOtherType[name] ?? next
-					numberByNameOfOtherType[name] = number
-					return number
-				} else {
-					let number = numberByNameOfType[name] ?? next
-					numberByNameOfType[name] = number
-					return number
-				}
+				let position = positionByName[name] ?? positionByName.count
+				positionByName[name] = position
+				return position
 			}
 		}
 		self.numberByName = numberByName
@@ -843,7 +838,8 @@ struct LoopValueWalk {
 				siblings: body.items.indices.compactMap { sibling in
 					let isLeftNil = leftNil.contains(sibling)
 					guard sibling != item, isLeftNil || !order[item].boundFirst.contains(sibling), let key = key(ofDependency: body.items[sibling].dependency, in: index), keysReceived.contains(key) else { return nil }
-					// What is made from the item can't be bound yet where the item is built, whatever the order.
+					// What waits for the item can't be bound yet where the item is built. Whether it only would like the item, so that one
+					// module could build it first, isn't known here.
 					let isMissing = isLeftNil || order[sibling].waitsFor.contains(item)
 					return isMissing || !followsOrderInOneModule ? (key, isMissing, !isLeftNil) : nil
 				},

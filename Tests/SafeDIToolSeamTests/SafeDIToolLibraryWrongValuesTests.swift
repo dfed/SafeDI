@@ -148,6 +148,42 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		)
 	}
 
+	/// The app’s `Den` is the library’s `Den` by its name alone, without `fulfillingAdditionalTypes`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLibraryTheDenOfTheApp_whenItsTypeIsNamedLikeLibraryProtocol(reversed: Bool) async throws {
+		let app = Self.app("a den named like the library’s protocol", """
+		// module: Plans package: shop
+		public protocol Den: Sendable {}
+		public protocol Badge: Sendable {}
+		\(Self.type("Door", ["@Received let den: any Den"]))
+		\(Self.type("Screen", isLibraryType: true, ["@Instantiated let door: Door", "@Instantiated let badge: any Badge"]))
+		// module: App package: shop
+		import Plans
+		\(Self.type("Den", conformance: "Plans.Den", []))
+		\(Self.type("Sticker", conformance: "Badge", fulfilling: "(any Badge)", ["@Received let den: Den"]))
+		\(Self.type("Root", isRoot: true, ["@Instantiated let den: Den", "@Instantiated let screen: Screen"]))
+		""")
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			// The library’s `Den` and the app’s can’t stand in one module, so the protocol has another name there.
+			oneModule: Self.app("a den beneath a screen", """
+			// module: App package: shop
+			public protocol AnyDen: Sendable {}
+			public protocol Badge: Sendable {}
+			\(Self.type("Den", conformance: "AnyDen", []))
+			\(Self.type("Door", ["@Received let den: Den"]))
+			\(Self.type("Sticker", conformance: "Badge", fulfilling: "(any Badge)", ["@Received let den: Den"]))
+			\(Self.type("Screen", ["@Instantiated let door: Door", "@Instantiated let badge: any Badge"]))
+			\(Self.type("Root", isRoot: true, ["@Instantiated let den: Den", "@Instantiated let screen: Screen"]))
+			""").modules(reversed: reversed),
+			probe: "[true, true]",
+			splitProbe: "{ let root = Root(); return [(root.screen.door.den as? App.Den) === root.den, (root.screen.badge as? Sticker)?.den === root.den] }()",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	/// The table’s cards stand in more ways than SafeDI follows. No app is left unchecked without a word.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
