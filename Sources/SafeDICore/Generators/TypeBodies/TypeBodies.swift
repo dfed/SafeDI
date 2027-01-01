@@ -1126,7 +1126,7 @@ struct TypeBodies: Sendable {
 				}
 			case .alias:
 				guard let fulfilling = node.alias?.fulfillingProperty, let reference = references[property] else { continue }
-				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), dependency: dependency, loop: loop))
+				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential && !(node.isOnlyIfAvailableAlias && Self.isRename(property, toItself: fulfilling)), reference: reference), dependency: dependency, loop: loop))
 				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot), for: dependency))
 			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration && body.isRoot:
 				// The root binds it from its overrides, with no item.
@@ -2051,6 +2051,14 @@ struct TypeBodies: Sendable {
 			}
 		}
 		return levels
+	}
+
+	/// Whether `property`, a rename of `fulfilling` only if available, has its label and its type, so that a type instantiated
+	/// beneath the one that declares `property` reads `property` as `fulfilling`. Wrapped, the value would be one wrapper deeper
+	/// in each round of a loop that leads back to the type, so such a rename takes the value as it is. Without
+	/// `onlyIfAvailable`, SafeDI rejects it as one that renames nothing.
+	private static func isRename(_ property: Property, toItself fulfilling: Property) -> Bool {
+		property.label == fulfilling.label && property.typeDescription.unwrapped == fulfilling.typeDescription.unwrapped
 	}
 
 	/// The item a level's function, or a call's, binds for a member or a builder of `level`'s: a builder of what the member

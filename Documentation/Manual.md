@@ -894,7 +894,7 @@ A rename cannot start from another rename on the same type. Start it from the pr
 
 A rename may keep the original label, to change only the type. A type below `LoggedInView` can declare `@Received(fulfilledByDependencyNamed: "userManager", ofType: UserManager.self) private let userManager: UserVendor`. Types below that type then receive `userManager` only as a `UserVendor`.
 
-In a [dependency cycle](#dependency-cycles), a rename that keeps its label is the nearest declaration of that label for the type built again. So a rename received only if available that keeps its label and type and wraps the value, as `erasedToConcreteExistential: true` does, wraps the wrapper of the round before: one wrapper deeper each time around the cycle. To wrap only once, give the rename a new label.
+In a [dependency cycle](#dependency-cycles), a rename that keeps its label is the nearest declaration of that label for the type built again. A rename that keeps both its label and its type takes the value as it is, even with `erasedToConcreteExistential: true`: SafeDI does not wrap an `AnyUserVendor` in another `AnyUserVendor`.
 
 ### Sharing one instance across properties of disparate types
 

@@ -267,10 +267,9 @@ extension GraphFuzzerSpellingDraw {
 		/// since a required receive of an optional that only such a value fulfills is no supported shape. A rename is a
 		/// declaration of its own, so what it makes optional a required receive may read.
 		var leafAttribute = "@Received"
-		/// Whether `item` wraps the property above of its own label, so that in a loop it wraps the round before’s.
-		var wrapsItsOwnLabel = false
 		var keepsItsLabel = false
-		var isErasingRename = false
+		/// Whether `item` wraps what it reads. An `AnyReadable` renamed to its own label and type is taken as it is.
+		var wrapsWhatItReads = false
 	}
 
 	/// The attribute `name` with `arguments`.
@@ -513,9 +512,8 @@ extension GraphFuzzerSpellingDraw {
 										expectation: isOwn ? .ownSource(declared) : .pageSource(declared),
 										subjectForm: form,
 										leafForm: form,
-										wrapsItsOwnLabel: keepsLabel && base == .erasedReadable,
 										keepsItsLabel: keepsLabel,
-										isErasingRename: change == .erased,
+										wrapsWhatItReads: change == .erased && !(keepsLabel && base == .erasedReadable),
 									))
 								}
 							}
@@ -656,7 +654,7 @@ extension GraphFuzzerSpellingDraw {
 		var checks = [Check]()
 		func check(_ holder: String, readsFrom above: String) {
 			func object(_ form: Form, _ expression: String) -> String {
-				spelling.isErasingRename ? "((\(expression) as AnyReadable?)?.wrapped as AnyObject?)" : form.object(of: expression)
+				spelling.wrapsWhatItReads ? "((\(expression) as AnyReadable?)?.wrapped as AnyObject?)" : form.object(of: expression)
 			}
 			let held = "\(holder)Item"
 			let leaf = "\(holder)LeafItem"
@@ -673,8 +671,6 @@ extension GraphFuzzerSpellingDraw {
 			case let .ownSource(form):
 				checks.append(Check(name: "\(holder) reads its source", condition: "\(held) === \(form.object(of: "\(holder).\(label)"))"))
 			case let .pageSource(form):
-				// Around a wrapper of its own label, the nearest value is the wrapper of the round before.
-				let form = above == "subject" ? Form(.erasedReadable, isOptional: true) : form
 				checks.append(Check(name: "\(holder) reads what \(above) holds", condition: "\(held) === \(form.object(of: "\(above).\(label)"))"))
 			}
 			checks.append(Check(name: "\(holder) holds something", condition: "\(held) != nil"))
@@ -684,7 +680,7 @@ extension GraphFuzzerSpellingDraw {
 		if place.isInLoop {
 			statements.append("let step = subject.stepBuilder.instantiate(\(stepDeclaresAgain ? pageArguments : ""))")
 			statements.append("let again = step.againBuilder.instantiate(\(subjectArguments))")
-			check("again", readsFrom: stepDeclaresAgain ? "step" : spelling.wrapsItsOwnLabel ? "subject" : "page")
+			check("again", readsFrom: stepDeclaresAgain ? "step" : "page")
 		}
 		return App(
 			family: .spellingAtPlace,

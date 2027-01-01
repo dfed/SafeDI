@@ -384,7 +384,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_wrapsValueAbove_whenErasedRenameReadOnlyIfAvailableKeepsItsLabel() async throws {
+	mutating func generate_handsValueAboveOnAsItIs_whenErasedRenameReadOnlyIfAvailableKeepsItsLabelAndType() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -452,7 +452,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		    public convenience init() {
 		        let service = AnyService(Impl())
 		        func __safeDI_homeBuilder(service_above: AnyService?) -> Home {
-		            let service: AnyService? = (service_above as AnyService?).map { AnyService($0) } // Declared as Home.service
+		            let service: AnyService? = service_above // Declared as Home.service
 		            let leaf = Leaf(service: service)
 		            return Home(service: service, leaf: leaf)
 		        }
@@ -466,7 +466,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_wrapsInstanceOfLazyValueAbove_whenErasedRenameReadOnlyIfAvailableKeepsItsLabelAndIsRequiredBeneath() async throws {
+	mutating func generate_handsInstanceOfLazyValueAboveOnAsItIs_whenErasedRenameReadOnlyIfAvailableKeepsItsLabelAndTypeAndIsRequiredBeneath() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -542,7 +542,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		            Leaf(service: service)
 		        }
 		        func __safeDI_homeBuilder(service_above: LazilyInstantiated<AnyService>) -> Home {
-		            let service: AnyService? = AnyService(service_above.instance) // Declared as Home.service
+		            let service: AnyService? = service_above.instance // Declared as Home.service
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(service: service)
 		            }
@@ -558,7 +558,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_wrapsValueOfEachLap_whenErasedRenameInLoopKeepsItsLabel() async throws {
+	mutating func generate_handsSameValueOnInEachLap_whenErasedRenameInLoopKeepsItsLabelAndType() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -628,7 +628,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		    public convenience init() {
 		        let service = AnyService(Impl())
 		        func __safeDI_pageBuilder(service_above: AnyService?) -> Page {
-		            let service: AnyService? = (service_above as AnyService?).map { AnyService($0) } // Declared as Page.service
+		            let service: AnyService? = service_above // Declared as Page.service
 		            let cellBuilder = Instantiator<Cell> {
 		                __safeDI_cellBuilder(service: service)
 		            }
