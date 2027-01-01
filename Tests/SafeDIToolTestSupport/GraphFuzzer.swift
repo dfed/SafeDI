@@ -17920,8 +17920,13 @@ struct GraphFuzzerFailure: Equatable {
 		details.split(separator: "\n").filter { $0.contains("error: ") }
 	}
 
+	/// The first 16 digits of the SHA-256 digest of `details`, which stands for a text too long for a list of seeds.
+	var detailsDigest: String {
+		String(sha256HexDigest(of: Data(details.utf8)).prefix(16))
+	}
+
 	/// For `renamedGraphDiffers`, what differs: a known issue of that kind documents the failure only when one of its
-	/// signatures names exactly this.
+	/// signatures names exactly this, and, where the signature holds a digest, only the difference with that `detailsDigest`.
 	var renamedGraphDifference: GraphFuzzerOutcomeDifference.Aspect?
 	/// For `remedyLeavesErrorAtSite`, a line for each remedy that leaves an error at its site: a known issue of that kind
 	/// documents the failure only when every one of them contains the text of one of its remedy signatures.
@@ -18210,6 +18215,9 @@ struct GraphFuzzerKnownIssue: Equatable {
 		/// A renamed graph gives other results, in exactly this aspect. Each difference is its own failure, so a graph
 		/// that differs in two aspects is documented only by a shape that lists both.
 		case renamedGraphDiffers(GraphFuzzerOutcomeDifference.Aspect)
+		/// As `renamedGraphDiffers`, for the one difference whose details have this digest (`GraphFuzzerFailure.detailsDigest`):
+		/// any other difference in the aspect is a new failure.
+		case renamedGraphDiffersExactly(GraphFuzzerOutcomeDifference.Aspect, detailsDigest: String)
 		/// The fixture itself fails to compile, with an error whose message contains this text: the macro rejects
 		/// a shape the generator emits before the macro accepts it.
 		case macroRejectsFixture(containing: String)
@@ -18302,7 +18310,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .mockBuildsOtherValuesThanProduction, .valueOracleFixtureDoesNotCompile, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks:
 				true
-			case .remedyLeavesErrorAtSite, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .holeNamesChangeWithSecondPlace, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .remedyLeavesErrorAtSite, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .renamedGraphDiffersExactly, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .holeNamesChangeWithSecondPlace, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			case .builderSurface:
 				false
@@ -18317,7 +18325,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees:
 				true
-			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .renamedGraphDiffersExactly, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			case .builderSurface:
 				false
@@ -18332,7 +18340,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees:
 				true
-			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .builderSurface, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .renamedGraphDiffersExactly, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .builderSurface, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			}
 		}
@@ -18347,7 +18355,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 	var masksNoLaterFailure: Bool {
 		signatures.allSatisfy { signature in
 			switch signature {
-			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .builderSurface, .renamedGraphDiffers:
+			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .builderSurface, .renamedGraphDiffers, .renamedGraphDiffersExactly:
 				true
 			case .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .holeAcceptedWhereVisibleBuildRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
@@ -18375,6 +18383,8 @@ struct GraphFuzzerKnownIssue: Equatable {
 				failure.kind == .compilerCrashedOnGeneratedCode && failure.details.contains("+SafeDIMock.swift")
 			case let .renamedGraphDiffers(aspect):
 				failure.kind == .renamedGraphDiffers && failure.renamedGraphDifference == aspect
+			case let .renamedGraphDiffersExactly(aspect, detailsDigest):
+				failure.kind == .renamedGraphDiffers && failure.renamedGraphDifference == aspect && failure.detailsDigest == detailsDigest
 			case let .macroRejectsFixture(text):
 				failure.kind == .fixtureDoesNotCompile && failure.details.contains(text)
 			case let .integrationsDiffer(text):
@@ -18628,6 +18638,10 @@ enum GraphFuzzerFinding: Equatable {
 			for case let .renamedGraphDiffers(aspect) in knownIssue.signatures where !shownAspects.contains(aspect) {
 				findings.append(.staleRenamedGraphDifference(knownIssue, aspect))
 			}
+			let shownDigests = Set(([failure] + laterFailures).filter { $0.kind == .renamedGraphDiffers }.map(\.detailsDigest))
+			for case let .renamedGraphDiffersExactly(aspect, detailsDigest) in knownIssue.signatures where !shownDigests.contains(detailsDigest) {
+				findings.append(.staleRenamedGraphDifference(knownIssue, aspect))
+			}
 			let shownKinds = Set(([failure] + laterFailures).map(\.kind))
 			for case let .builderSurface(kind) in knownIssue.signatures where !shownKinds.contains(kind) {
 				findings.append(.staleBuilderSurfaceSignature(knownIssue, kind))
@@ -18657,8 +18671,9 @@ enum GraphFuzzerFinding: Equatable {
 		case let .staleLeakEntry(knownIssue):
 			"stale \(seed) \(knownIssue.reason): the graph no longer keeps alive what its leak's entry lists, though it still fails what the seed's other entries list; remove the seed from the leak's entry"
 		case let .failure(failure) where failure.kind == .renamedGraphDiffers:
-			// Each difference of a graph is a finding, so its line says which, without the sentence's period.
-			"failure \(seed) \(failure.kind.rawValue): \(failure.details.prefix { $0 != "\n" }.dropLast())"
+			// Each difference of a graph is a finding, so its line says which, without the sentence's period, and gives the
+			// digest that an entry listing exactly this difference names.
+			"failure \(seed) \(failure.kind.rawValue): \(failure.details.prefix { $0 != "\n" }.dropLast()) [\(failure.detailsDigest)]"
 		case let .failure(failure):
 			"failure \(seed) \(failure.kind.rawValue)"
 		}
