@@ -182,24 +182,13 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		}
 	}
 
-	/// The outer fill builds the stamp, or receives it from the caller, and the inner fill doesn’t receive it, so nothing hands
-	/// it to the innermost value, whether that needs it or takes it only if available.
+	/// The outer fill builds the stamp, or receives it from the caller, and the inner fill doesn’t receive it. The caller’s own
+	/// levels hand it to the innermost value all the same. SafeDI once refused these apps.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsDeclarationBoundOnPath_whenInnerFillDoesNotReceiveWhatTheOuterFillHolds(isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool) async {
+	mutating func generate_handsInnermostValueWhatTheOuterFillHolds_whenTheInnerFillDoesNotReceiveIt(isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool) async throws {
 		let app = Self.stampTheInnerFillDoesNotReceive(isReceivedFromCaller: isReceivedFromCaller, isReadOnlyIfAvailable: isReadOnlyIfAvailable, isRequired: true)
-		let receive = isReadOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let stamp: Stamp?" : "@Received let stamp: Stamp"
-		let holder = isReceivedFromCaller ? "`Caller` builds where it calls `SecondFill`" : "`FirstFill` builds above `Caller`’s call of `SecondFill`"
-		let notHandedOn = isReceivedFromCaller ? "`Caller`’s values" : "that value"
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			let declaration = isReceivedFromCaller ? "\(fixtures["Upper"]!["Upper.swift"]):12:5: note: `Caller`" : "\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill`"
-			return """
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `stamp: Stamp\(isReadOnlyIfAvailable ? "?" : "")`, which \(holder), but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it \(notHandedOn). Declare `\(receive)` on `SecondFill`, so SafeDI hands it to the builder, or move `Live` to module `Upper` or a module that `Upper` lists among its SafeDI dependencies, so `Caller` fills the builder itself.
-			\(declaration) declares `stamp: Stamp` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, filesToDelete: &filesToDelete)
 	}
 
 	/// The caller’s code and `.safedi`, and the work of generating it, are what a chain takes beyond the libraries beneath the
