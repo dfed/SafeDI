@@ -73,7 +73,7 @@ struct SafeDIToolLibraryLoopRemakesReceivedValueTests: ~Copyable {
 			}
 			counts.append(work.recorded.reduce(0) { $1.step == .findingLibraryLevelsReachedAgain ? $0 + $1.elementCount : $0 })
 		}
-		#expect(counts == [20, 36, 68, 132])
+		#expect(counts == [60, 108, 204, 396])
 	}
 
 	// MARK: Apps

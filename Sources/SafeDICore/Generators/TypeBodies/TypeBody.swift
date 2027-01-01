@@ -1201,7 +1201,7 @@ struct TypeBody: Sendable {
 
 	/// The value a library's own lazy wrapper is made around, by who hands it to the library.
 	enum HandedWrapper: Sendable {
-		/// The call whose level this is hands it, in the only round there is, so the call's own callers declare it.
+		/// The call whose level this is hands it, in the only round there is or in every one, so the call's own callers declare it.
 		case ofCallersValue
 		/// A library beneath the one the call calls is handed it, by the call another library makes, or a type of the called
 		/// library hands it on where a loop opens the called type again, so no declaration the call's own callers bind need be
@@ -1214,7 +1214,7 @@ struct TypeBody: Sendable {
 		/// The values the library hands at the case, as the case's struct holds them, in its order.
 		let fields: [Property]
 		/// The value each field wraps, where the field is a lazy wrapper a library makes around a value its caller hands it, by
-		/// the field's index: no type declares the wrapper.
+		/// the field's index: no type declares the wrapper. So is a field without a wrapper that holds the caller's value in every round.
 		let handedWrappers: [HandedWrapper?]
 		/// Whether a public mock's root binds each field before its tree, by the field's index: no type above the place need
 		/// declare the label then (`SeamSignature.Hole.Field.isBoundByPublicMockRoot`).
