@@ -76,7 +76,7 @@ struct SafeDIToolLibraryLoopPlaceReadsValueOfItsOwnScreenTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .walkingCycleFunctionBodies ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [138, 340, 1008, 3400])
+		#expect(steps == [138, 340, 1_008, 3_400])
 	}
 
 	// MARK: Private
