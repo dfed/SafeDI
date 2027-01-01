@@ -69,6 +69,14 @@ struct RootCode {
 				names[rowNames[row]] = allocator.claim(InventedName(.maker, of: rowNames[row]))
 			}
 		}
+		namesOfSharedLazyValues = reads.itemsSharingCreation.isEmpty ? [:] : reads.functions.indices.reduce(into: [:]) { names, function in
+			for (item, bound) in module.bodies[reads.functions[function].body].items.enumerated() {
+				let member = RootReads.LoopMember(function: function, item: item)
+				if reads.itemsSharingCreation.contains(member) {
+					names[member] = allocator.claim(InventedName(.sharedLazyValue, of: bound.property.label), apartFrom: form)
+				}
+			}
+		}
 		giverName = reads.typesHandingValuesToActors.isEmpty ? "" : allocator.claim(InventedName(.giver))
 		sharesObjectsWithActors = reads.functions.indices.contains { function in
 			let body = module.bodies[reads.functions[function].body]
@@ -189,6 +197,8 @@ struct RootCode {
 	private let rowNames: [String]
 	/// The name of the parameter that takes what makes a row's value (`RootReads.Row.takesMaker`), by the row's name.
 	private let makerParameterNames: [String: String]
+	/// The name of what creates each lazy value that a `Sendable` builder reads too, by the item that declares the value.
+	private let namesOfSharedLazyValues: [RootReads.LoopMember: String]
 	/// The name of the functions that give a builder to a child of an actor (`linesGivingValuesToChildrenOfActors()`), or empty
 	/// where the root has none.
 	private let giverName: String
@@ -1085,6 +1095,11 @@ struct RootCode {
 		}
 	}
 
+	/// What stands before `func` of the function of index `index`.
+	private func localPrefix(ofFunction index: Int) -> String {
+		ScopeGenerator.localFunctionPrefix(isSendable: isSendable(function: index) || reads.functionsMakingSharedValues.contains(index))
+	}
+
 	/// Whether the function of index `index` is declared `@Sendable`.
 	private func isSendable(function index: Int) -> Bool {
 		reads.isSendable(function: index) || functionsDeclaredSendable.contains(index)
@@ -1364,7 +1379,7 @@ struct RootCode {
 	/// The first line of the function that builds a type.
 	private func firstLineOfTypeFunction(_ index: Int) -> String {
 		let body = module.bodies[reads.functions[index].body]
-		return Self.firstLineOfFunction(named: functionNames[index], prefix: ScopeGenerator.localFunctionPrefix(isSendable: isSendable(function: index)), taking: parametersOfTypeFunction(index), returning: body.returnedType)
+		return Self.firstLineOfFunction(named: functionNames[index], prefix: localPrefix(ofFunction: index), taking: parametersOfTypeFunction(index), returning: body.returnedType)
 	}
 
 	/// What the function that builds a type returns, after what the form writes before it: alone in a function that makes and
@@ -1416,7 +1431,7 @@ struct RootCode {
 		}
 		let (linesBefore, value) = form.returning(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), fromFunctionOfBody: function.body)
 		let guardLines = [body.scope.seamCall?.callGuard(for: instantiable.concreteInstantiable) ?? publicMockGuard].compactMap { $0?.spelled }
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: isSendable(function: index), returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
+		return Self.function(named: functionNames[index], prefix: localPrefix(ofFunction: index), taking: parameters, returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
 	}
 
 	/// How a call spells `argument`, each read of its body handed what `source` finds. A closure that `mock()` takes for a
@@ -1601,7 +1616,7 @@ struct RootCode {
 			let isShared = body.isBeneathActor
 			guard !property.propertyType.isConstant, !body.calls[Int(call)].isInPlace else {
 				let made = shared(constructed(built, by: call, in: function), erasedTo: isErased ? property.typeDescription.unwrapped : nil, withActor: isShared, at: spot, in: function)
-				return form.built(made, atPlace: spot, ofBody: reads.functions[function].body) ?? made
+				return form.built(made, atPlace: spot, ofBody: reads.functions[function].body, wrappedIn: nil) ?? made
 			}
 			let called = reads.function(ofBody: built)
 			let place = TypeCodeCall(caller: reads.functions[function].body, call: call)
@@ -1874,11 +1889,31 @@ struct RootCode {
 		}
 	}
 
+	/// What binds the item at `spot`. A lazy value that a `Sendable` builder reads too is created by a constant of its own,
+	/// which what reads the value there captures, and the item's own wrapper takes the value from it.
 	private func binding(at spot: Int, in function: Int) -> String {
+		guard let name = namesOfSharedLazyValues[RootReads.LoopMember(function: function, item: spot)] else { return bindingOfOwn(at: spot, in: function) }
+		let body = module.bodies[reads.functions[function].body]
+		let item = body.items[spot]
+		let type = Self.sharedLazyValueType(of: item.property.typeDescription)
+		let property = Property(label: body.name(of: item.property), typeDescription: item.boundProperty.typeDescription)
+		let wrapper = property.typeDescription.unwrapped.spelledForConstruction
+		return """
+		let \(name) = \(value(at: spot, in: function, wrappedIn: type))
+		\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(wrapper) { \(name).\(Dependency.lazilyInstantiatedInstancePropertyName) }
+		"""
+	}
+
+	/// The type that creates the value of the lazy wrapper `wrapper` for its readers in `Sendable` builders too.
+	private static func sharedLazyValueType(of wrapper: TypeDescription) -> TypeDescription {
+		.simple(name: Dependency.sharedLazyValueType, generics: [wrapper.unwrapped.lazilyInstantiatedInstanceType ?? wrapper])
+	}
+
+	private func bindingOfOwn(at spot: Int, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let item = body.items[spot]
 		let property = Property(label: body.name(of: item.property), typeDescription: item.boundProperty.typeDescription)
-		if let built = form.built(valueBuiltHere(at: spot, in: function), atPlace: spot, ofBody: reads.functions[function].body) {
+		if let built = form.built(valueBuiltHere(at: spot, in: function), atPlace: spot, ofBody: reads.functions[function].body, wrappedIn: nil) {
 			return "let \(property.asSource) = \(built)"
 		} else {
 			switch item.kind {
@@ -1916,21 +1951,21 @@ struct RootCode {
 
 	// MARK: Values
 
-	/// The value of the item at `spot`.
-	private func value(at spot: Int, in function: Int) -> String {
-		let value = valueBuiltHere(at: spot, in: function)
-		return form.built(value, atPlace: spot, ofBody: reads.functions[function].body) ?? value
+	/// The value of the item at `spot`, in `wrapper` where it isn’t in the wrapper that the item’s property declares.
+	private func value(at spot: Int, in function: Int, wrappedIn wrapper: TypeDescription? = nil) -> String {
+		let value = valueBuiltHere(at: spot, in: function, wrappedIn: wrapper)
+		return form.built(value, atPlace: spot, ofBody: reads.functions[function].body, wrappedIn: wrapper) ?? value
 	}
 
 	/// The value of the item at `spot`, where no builder of the root's builds it.
-	private func valueBuiltHere(at spot: Int, in function: Int) -> String {
+	private func valueBuiltHere(at spot: Int, in function: Int, wrappedIn wrapper: TypeDescription? = nil) -> String {
 		let caller = reads.functions[function].body
-		guard case let .built(_, call, _) = module.bodies[caller].items[spot].kind else { return builtValue(at: spot, in: function) }
-		return form.bound(builtValue(at: spot, in: function), at: TypeCodeCall(caller: caller, call: call))
+		guard case let .built(_, call, _) = module.bodies[caller].items[spot].kind else { return builtValue(at: spot, in: function, wrappedIn: wrapper) }
+		return form.bound(builtValue(at: spot, in: function, wrappedIn: wrapper), at: TypeCodeCall(caller: caller, call: call), wrappedIn: wrapper)
 	}
 
 	/// The value of the item at `spot`, before the form spells it where it is bound.
-	private func builtValue(at spot: Int, in function: Int) -> String {
+	private func builtValue(at spot: Int, in function: Int, wrappedIn otherWrapper: TypeDescription?) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let property = body.items[spot].property
 		switch body.items[spot].kind {
@@ -1939,7 +1974,7 @@ struct RootCode {
 		case let .place(use):
 			let built = levelRead(use, in: function)
 			guard !property.propertyType.isConstant else { return built }
-			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
+			let wrapper = (otherWrapper ?? property.typeDescription.unwrapped).spelledForConstruction
 			// An instantiator keeps the builder the place's member returns; any other wrapper is made around a call of it.
 			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(built))" : "\(wrapper) { \(built) }"
 		case let .alias(_, read, _, _):
@@ -1956,7 +1991,7 @@ struct RootCode {
 		case let .evaluated(_, read, isBuilder):
 			let closure = source(ofRead: body.reads[Int(read)], in: function).value
 			guard isBuilder, !property.propertyType.isConstant else { return "\(closure)()" }
-			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
+			let wrapper = (otherWrapper ?? property.typeDescription.unwrapped).spelledForConstruction
 			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(closure))" : "\(wrapper) { \(closure)() }"
 		case let .built(built, call, isErased):
 			let place = TypeCodeCall(caller: reads.functions[function].body, call: call)
@@ -1967,10 +2002,10 @@ struct RootCode {
 			let called = reads.function(ofBody: built)
 			let arguments = arguments(of: call, at: place, calling: called, in: function).map(\.spelled)
 			guard property.propertyType.isAnyInstantiator else {
-				return ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionNames[called], cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased)
+				return ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionNames[called], cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, in: otherWrapper)
 			}
 			let forwardedArguments = (CallArgument.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded) + arguments).joined(separator: ", ")
-			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
+			let wrapper = (otherWrapper ?? property.typeDescription.unwrapped).spelledForConstruction
 			if reads.buildersSharedWithActors.contains(RootReads.LoopMember(function: function, item: spot)), !Self.rowsShared(at: spot, of: function, in: module, reads).isEmpty {
 				let made = shared(.call(function: functionNames[called], arguments: forwardedArguments), erasedTo: isErased ? property.typeDescription.unwrapped.asInstantiatedType : nil, withActor: true, at: spot, in: function)
 				return ScopeGenerator.wrapperClosure(of: wrapper, calling: made, onOneLine: false)
@@ -2131,7 +2166,7 @@ struct RootCode {
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {
-		.simple(name: taken.isSendableWrapper ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
+		.simple(name: taken.isGeneratedWrapper ? Dependency.sharedLazyValueType : taken.isSendableWrapper ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
 	}
 
 	/// `source` as the lazy wrapper `taken` takes: the wrapper that holds it where that is of the same type.
@@ -2559,7 +2594,9 @@ struct RootCode {
 		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
 		switch answer {
 		case let .item(item):
-			if form.contains(.isOnlyWhereSet) {
+			if form.contains(.isLazy), let name = namesOfSharedLazyValues[RootReads.LoopMember(function: function, item: Int(item))] {
+				Source(expression: name, form: reads.form(of: answer, given: form, in: function))
+			} else if form.contains(.isOnlyWhereSet) {
 				instanceOnlyWhereSet(ofItem: Int(item), given: form, in: function)
 			} else if form.contains(.isBehindOverride) {
 				valueBehindOverride(ofItem: Int(item), given: form, in: function)

@@ -20,13 +20,13 @@
 
 /// The wrappers that are not `Sendable` which the `@Sendable` functions of one root would capture
 /// (`ScopeGenerator.NonSendableWrapperCapture`), read from the root's answers, but for those in a loop of types that
-/// `isLeftToTheCompiler(_:of:)` names. Made only for a root whose answers find that
+/// `isMadeByOneObject(_:handedTo:)` names. Made only for a root whose answers find that
 /// one may be captured (`RootReads.mayCaptureNonSendableWrapper()`), so a root that captures none pays nothing for it.
 ///
 /// The walk goes breadth first from the root, a body's reads before its calls, its calls in build order and what each hands
 /// in the order the function takes it. So the first chain it meets for a read is the shortest, and the first in that order
-/// among the shortest. It visits each body once, and each row of a body once captured and once not, however many declarations
-/// reach the row, and notes each call that hands a visited row on. Along those notes the first declarations in source order
+/// among the shortest. It visits each body once, and each row of a body once for each way of its wrapper (captured or not, forwarded or
+/// not), however many declarations reach the row, and notes each call that hands a visited row on. Along those notes the first declarations in source order
 /// that reach each row are joined, a fixed number of them and whether there are more (`FirstDeclarations`). So the walk grows
 /// with the functions the root writes and what each takes, joining the declarations with the notes in a bounded number of
 /// steps each, and naming a report's chain and declarations with the types and declarations it names. What a body reads, and
@@ -56,6 +56,10 @@ struct RootCaptures {
 		/// Whether that function is one of a library's that builds a level of its places. The place beneath it that the wrapper
 		/// is handed to names the function (`builder`), as the library's own types do not.
 		var isInLibrarysFunction = false
+		/// Whether the app made the wrapper and forwards it.
+		var isForwarded = false
+		/// Whether `declaration` is the type that forwards the wrapper, not one that would instantiate what a mock takes for it.
+		var isForwardedByDeclaringType = false
 	}
 
 	/// A `@Sendable` function that captures what it reads from outside it: the item a body builds in it, or the function
@@ -72,7 +76,7 @@ struct RootCaptures {
 	/// `wrapper` as `call` of `body`, the body of the index `bodyIndex`, hands it on to `row` of the body it calls: captured
 	/// by the `@Sendable` function the call is made in, unless one captured it before.
 	private func handing(_ wrapper: Wrapper, answering answer: TypeBody.Answer, to row: Int32, by call: TypeBody.Call, in body: TypeBody, ofIndex bodyIndex: Int) -> Wrapper {
-		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction)
+		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction, isForwarded: wrapper.isForwarded, isForwardedByDeclaringType: wrapper.isForwardedByDeclaringType)
 		guard handed.builder == nil, handed.isInLibrarysFunction || body.captures(answer, for: call) else { return handed }
 		switch body.kind {
 		case .type, .libraryCall, .placeBuilder:
@@ -93,6 +97,7 @@ struct RootCaptures {
 		let row: Int32
 		let isCaptured: Bool
 		let isInLibrarysFunction: Bool
+		let isForwarded: Bool
 	}
 
 	/// A read, which is reported once whatever it captures.
@@ -172,7 +177,18 @@ struct RootCaptures {
 					// What a mock's `@Sendable` function declares and nothing provides is `nil` there, whatever the mock takes.
 					guard !module.values[Int(called.rows[row].value)].isUnprovidedInSendableFunction, reads.isHandedToParameter(call.answers[row], in: reads.function(ofBody: Int32(state.body))), let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
-					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations.first)
+					let isForwarded = if case .forwarded = call.answers[row] {
+						true
+					} else {
+						false
+					}
+					let wrapper = Wrapper(
+						row: Int32(row),
+						property: declared.property,
+						declaration: declarations.first,
+						isForwarded: isForwarded,
+						isForwardedByDeclaringType: isForwarded && isForwardedDependency(declared, of: state.body),
+					)
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
 					let isParameter = if case .field = call.answers[row] {
 						!call.within.contains { body.calls[Int($0)].handsSendableClosure }
@@ -180,7 +196,7 @@ struct RootCaptures {
 						false
 					}
 					let handed = isParameter ? wrapper : handing(wrapper, answering: call.answers[row], to: Int32(row), by: call, in: body, ofIndex: state.body)
-					guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(row, of: called) else { continue }
+					guard handed.builder != nil || handed.isInLibrarysFunction || !isMadeByOneObject(handed, handedTo: called) else { continue }
 					let reached = reach(handed, in: Int(call.body), from: index)
 					for declaration in declarations {
 						states[reached].declarations.append(self.index(of: declaration))
@@ -212,12 +228,13 @@ struct RootCaptures {
 			ownDeclaration = declaration(of: declaredAgain, in: state.body)
 			declared.property = declaredAgain.property
 			declared.declaration = ownDeclaration
+			declared.isForwardedByDeclaringType = false
 		}
 		for use in body.uses(ofRow: Int(passed.row)) {
 			steps += 1
 			let call = body.calls[Int(use.call)]
 			let handed = handing(declared, answering: .row(passed.row), to: use.row, by: call, in: body, ofIndex: state.body)
-			guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(Int(use.row), of: module.bodies[Int(call.body)]) else { continue }
+			guard handed.builder != nil || handed.isInLibrarysFunction || !isMadeByOneObject(handed, handedTo: module.bodies[Int(call.body)]) else { continue }
 			let reached = reach(handed, in: Int(call.body), from: index)
 			if let ownDeclaration {
 				states[reached].declarations.append(self.index(of: ownDeclaration))
@@ -231,7 +248,7 @@ struct RootCaptures {
 			let caller = module.bodies[Int(use.body)]
 			let call = caller.calls[Int(use.call)]
 			let handed = handing(passed, answering: call.answers[Int(use.row)], to: use.row, by: call, in: caller, ofIndex: Int(use.body))
-			guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(Int(use.row), of: module.bodies[Int(call.body)]) else { continue }
+			guard handed.builder != nil || handed.isInLibrarysFunction || !isMadeByOneObject(handed, handedTo: module.bodies[Int(call.body)]) else { continue }
 			let reached = reach(handed, in: Int(call.body), from: index)
 			states[reached].callers.append(index)
 		}
@@ -253,18 +270,24 @@ struct RootCaptures {
 			steps += call.answers.count
 			for (row, answer) in call.answers.enumerated() where answer == .item(spot) {
 				let handed = handing(passed, answering: answer, to: Int32(row), by: call, in: body, ofIndex: state.body)
-				guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(row, of: module.bodies[Int(call.body)]) else { continue }
+				guard handed.builder != nil || handed.isInLibrarysFunction || !isMadeByOneObject(handed, handedTo: module.bodies[Int(call.body)]) else { continue }
 				let reached = reach(handed, in: Int(call.body), from: index)
 				states[reached].callers.append(index)
 			}
 		}
 	}
 
-	/// Whether SafeDI leaves it to the compiler to report a capture of the plain lazy wrapper that a call outside every
-	/// `@Sendable` function hands the row `row` of `body`: the body’s type is in a loop, and what reads the row reads the instance.
-	/// 2.4.6 builds some of these roots in the Swift 5 language mode, where the capture is a warning.
-	private func isLeftToTheCompiler(_ row: Int, of body: TypeBody) -> Bool {
-		!module.values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
+	/// Whether a `@Sendable` function may capture the plain lazy wrapper `wrapper` that a call outside every such function hands
+	/// `body`: the body’s type is in a loop, what reads the row reads the instance, and SafeDI makes the wrapper, so one object
+	/// creates its value for every thread (`RootReads.itemsSharingCreation`). A wrapper that the app made and forwards has
+	/// no such object: two threads that read it first at once would create two values, or crash.
+	private func isMadeByOneObject(_ wrapper: Wrapper, handedTo body: TypeBody) -> Bool {
+		!wrapper.isForwarded && isReadAsInstance(wrapper, inLoopEnteredAt: body)
+	}
+
+	/// Whether `body`, whose type is in a loop, takes the instance of `wrapper` rather than the wrapper.
+	private func isReadAsInstance(_ wrapper: Wrapper, inLoopEnteredAt body: TypeBody) -> Bool {
+		!module.values[Int(body.rows[Int(wrapper.row)].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
 	}
 
 	/// The dependency of the type of the body of the index `index` that instantiates `property`, where the module can't build
@@ -287,7 +310,7 @@ struct RootCaptures {
 
 	/// The state in which `wrapper` answers its row of `body`, which the first wrapper to reach the row makes.
 	private mutating func reach(_ wrapper: Wrapper, in body: Int, from caller: Int) -> Int {
-		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil, isInLibrarysFunction: wrapper.isInLibrarysFunction)
+		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil, isInLibrarysFunction: wrapper.isInLibrarysFunction, isForwarded: wrapper.isForwarded)
 		if let state = stateByRow[row] {
 			return state
 		} else {
@@ -351,6 +374,14 @@ struct RootCaptures {
 		}
 	}
 
+	/// Whether the type of the body of the index `body` declares `declared`, a parameter whose declaration
+	/// (`declaration(of:in:)`) is found before, with `@Forwarded`. A mock and a library’s initializer also take what the type
+	/// instantiates or receives.
+	private func isForwardedDependency(_ declared: (property: Property, dependency: Int32), of body: Int) -> Bool {
+		let position = module.bodies[body].isRoot ? dependenciesDeclaredByRoot[body]?[declared.property] : Int(declared.dependency)
+		return position.map { module.bodies[body].scope.instantiable.dependencies[$0].source == .forwarded } ?? false
+	}
+
 	/// Reports `read`, which `wrapper` answers at the state of the index `index`, the first time a `@Sendable` function
 	/// captures the wrapper.
 	private mutating func report(_ read: TypeBody.Read, of wrapper: Wrapper, at index: Int) {
@@ -373,9 +404,13 @@ struct RootCaptures {
 		statesByReceive[receive, default: []].append(index)
 		guard reportedReceives.insert(receive).inserted else { return }
 		var chain = [TypeDescription]()
+		var entersLoop = false
 		var caller: Int? = index
 		while let state = caller {
 			steps += 1
+			if let passed = states[state].wrapper, passed.builder == nil, !passed.isInLibrarysFunction, isReadAsInstance(passed, inLoopEnteredAt: module.bodies[states[state].body]) {
+				entersLoop = true
+			}
 			// A level of a library is the library's call, which the chain names once.
 			if !module.bodies[states[state].body].formsLevel {
 				chain.append(module.bodies[states[state].body].scope.instantiable.concreteInstantiable)
@@ -396,6 +431,8 @@ struct RootCaptures {
 			wrapperProperty: declaration == nil && received.propertyType.isNonSendableWrapper && !received.typeDescription.isOptional ? received : wrapper.property,
 			wrapperDeclaringType: declaration?.declaringType,
 			wrapperDeclarationLocation: declaration?.declarationLocation,
+			isWrapperForwarded: wrapper.isForwardedByDeclaringType,
+			sharesInstantiatedWrapper: entersLoop,
 		))
 	}
 

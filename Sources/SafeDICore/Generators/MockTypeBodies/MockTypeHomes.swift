@@ -381,7 +381,7 @@ extension MockTypeBodies {
 			guard declarationByRow[row] == nil else { continue }
 			let instantiable = module.bodies[Int(row)].scope.instantiable
 			let reads = reads(ofRoot: Int(row), attributes: instantiable.mockAttributes)
-			var rootCode = RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self, publicMock: nil))
+			var rootCode = RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self, publicMock: nil, callsSharingCreation: reads.callsSharingCreation))
 			try rootCode.declareFunctionsForActorsOnce()
 			let lines = try rootCode.sharedFunctionLines(named: ReservedName.mockBuilderFunctionName, attributes: instantiable.mockAttributes)
 			let called = calledHomes(of: reads)

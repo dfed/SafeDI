@@ -653,7 +653,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	mutating func run_throwsCaptureError_whenSendableBuilderBelowTypeForwardingLazyValueReadsItOnlyIfAvailable() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in """
-			\(fixtures["Reader.swift"]):7:5: error: @Received property `token: Token?` cannot be received inside a `@Sendable` function in chain: Root -> Page -> Maker -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Maker` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Page`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Page` as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`.
+			\(fixtures["Reader.swift"]):7:5: error: @Received property `token: Token?` cannot be received inside a `@Sendable` function in chain: Root -> Page -> Maker -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Maker` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Page`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Page` as `@Forwarded let token: Token` to fix. `Token` must be `Sendable`.
 			\(fixtures["Page.swift"]):8:5: note: `token: LazilyInstantiated<Token>` is declared here
 			""" },
 		) {
@@ -1107,7 +1107,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	mutating func run_throwsCaptureError_whenInstanceOfForwardedLazyWrapperIsReadInsideSendableFunction() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in """
-			\(fixtures["Reader.swift"]):7:5: error: @Received property `token: Token` cannot be received inside a `@Sendable` function in chain: Root -> Page -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Page` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Page`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Page` as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`.
+			\(fixtures["Reader.swift"]):7:5: error: @Received property `token: Token` cannot be received inside a `@Sendable` function in chain: Root -> Page -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Page` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Page`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Page` as `@Forwarded let token: Token` to fix. `Token` must be `Sendable`.
 			\(fixtures["Page.swift"]):8:5: note: `token: LazilyInstantiated<Token>` is declared here
 			""" },
 		) {

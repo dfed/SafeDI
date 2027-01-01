@@ -110,15 +110,15 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_capturesTheOpenersPlainWrapper_whenAppsLoopBesideLibraryCallReadsLazyValueInSendableFunction() async throws {
+	mutating func generate_createsTheOpenersValueInOneObject_whenAppsLoopBesideLibraryCallReadsLazyValueInSendableFunction() async throws {
 		// The app builds a library type and, beside it, a loop: `Hub` builds `Reader`, `Reader` builds `Opener`, and `Opener`
 		// declares `value` and builds `Hub` again. `Reader` reads `value` from the second round on.
-		// The loop is entered outside every `@Sendable` function, so SafeDI hands the wrapper on as it is, and the compiler
-		// reports the capture: a warning in the Swift 5 language mode, an error in Swift 6's, so nothing compiles the code here.
+		// The loop is entered outside every `@Sendable` function, so the value stays lazy, and the functions hand on the object
+		// that creates it.
 		let modules = [
 			Self.module("Feature", [
 				Self.placeProtocol("Service"),
-				Self.type("Value"),
+				Self.type("Value").replacingOccurrences(of: ": Instantiable", with: ": Instantiable, Sendable"),
 				Self.type("Outer", isSeam: true, ["@Instantiated public let service: any Service"]),
 			]),
 			Self.module("App", [
@@ -129,7 +129,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 				Self.type("Opener", ["@Instantiated let hub: Hub", "@Instantiated let value: LazilyInstantiated<Value>"]),
 			], importing: ["Feature"]),
 		]
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
@@ -141,22 +141,23 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 		            .init(service: { DefaultService() })
 		        }
 		        func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_8783409CB40861FC.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "", declaringModule: "Feature"))
+		            _ = Outer.__safeDI_Outer_8783409CB40861FC.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
-		        @Sendable nonisolated func __safeDI_readerBuilder(value: @escaping () -> LazilyInstantiated<Value?>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(value: __safeDI_SharedLazyValue<Value?>) -> Reader {
 		            let openerBuilder = SendableInstantiator<Opener>(__safeDI_openerBuilder)
-		            return Reader(openerBuilder: openerBuilder, value: value().instance)
+		            return Reader(openerBuilder: openerBuilder, value: value.instance)
 		        }
 		        @Sendable nonisolated func __safeDI_openerBuilder() -> Opener {
-		            let value = LazilyInstantiated<Value>(__safeDI_value)
-		            let hub: Hub = __safeDI_hub_(value: value)
+		            let __safeDI_shared_value = __safeDI_SharedLazyValue<Value>(__safeDI_value)
+		            let value = LazilyInstantiated<Value> { __safeDI_shared_value.instance }
+		            let hub: Hub = __safeDI_hub_(value: __safeDI_shared_value)
 		            return Opener(hub: hub, value: value)
 		        }
-		        @Sendable nonisolated func __safeDI_hub_(value: LazilyInstantiated<Value>) -> Hub {
+		        @Sendable nonisolated func __safeDI_hub_(value: __safeDI_SharedLazyValue<Value>) -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(value: { LazilyInstantiated<Value?> { value.instance } })
+		                __safeDI_readerBuilder(value: __safeDI_SharedLazyValue<Value?> { value.instance })
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
@@ -165,7 +166,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 		        }
 		        func __safeDI_hub() -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(value: { LazilyInstantiated<Value?> { nil } })
+		                __safeDI_readerBuilder(value: __safeDI_SharedLazyValue<Value?> { nil })
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }

@@ -67,6 +67,23 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 		Self.expectLinear(workByMemberCount)
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_sharesOneCreationWithWorkLinearInLevels_whenDeepestMemberOfNestedCyclesReceivesRootsLazyValue() async throws {
+		// Each level hands the object that creates `leaf` on, so the walk from its readers up to `Root` passes every level.
+		let (workByLevel, errorCounts) = try await workAndErrors(ofSizes: Self.sizes) { Self.nestedCycles(levels: $0, deepestReceivesTag: false, deepestReceivesLeaf: true) }
+		#expect(errorCounts == [0, 0, 0])
+		Self.expectLinear(workByLevel)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_sharesOneCreationWithWorkLinearInMembers_whenEveryMemberOfOneBigGroupReceivesRootsLazyValue() async throws {
+		let (workByMemberCount, errorCounts) = try await workAndErrors(ofSizes: Self.sizes) { Self.bigGroup(memberCount: $0, receivesLeaf: true) }
+		#expect(errorCounts == [0, 0, 0])
+		Self.expectLinear(workByMemberCount)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -119,17 +136,12 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 	/// Levels of two-member cycles, `X<n>` and `Y<n>` building each other, where `X<n>` builds `X<n+1>` and `Y<n>` builds
 	/// `Y<n+1>` `@Sendable`, and `X<n+1>` builds `X<n>` again: each level's cycle is entered at both its members. Where
 	/// `deepestReceivesTag`, the deepest `X` receives the root's `Instantiator<Tag>`, which a `@Sendable` function above it
-	/// captures.
-	private static func nestedCycles(levels: Int, deepestReceivesTag: Bool) -> [String] {
-		var content = ["""
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		    @Instantiated let x0Builder: Instantiator<X0>
-		    @Instantiated let tagBuilder: Instantiator<Tag>
-		    public init(x0Builder: Instantiator<X0>, tagBuilder: Instantiator<Tag>) { self.x0Builder = x0Builder; self.tagBuilder = tagBuilder }
-		}
-		""", """
-		@Instantiable public final class Tag: Instantiable { public init() {} }
-		"""]
+	/// captures. Where `deepestReceivesLeaf`, it receives the root's lazy `leaf`.
+	private static func nestedCycles(levels: Int, deepestReceivesTag: Bool, deepestReceivesLeaf: Bool = false) -> [String] {
+		var content = [
+			declaration(of: "Root", isRoot: true, instantiated: ["x0Builder: Instantiator<X0>", "tagBuilder: Instantiator<Tag>"] + (deepestReceivesLeaf ? [lazyLeaf] : []), received: []),
+			"@Instantiable public final class Tag: Instantiable { public init() {} }",
+		] + (deepestReceivesLeaf ? [leaf] : [])
 		for level in 0..<levels {
 			for member in ["X", "Y"] {
 				let partner = member == "X" ? "y\(level)Builder: Instantiator<Y\(level)>" : "x\(level)Builder: Instantiator<X\(level)>"
@@ -140,7 +152,7 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 				if member == "X", level > 0 {
 					instantiated.append("x\(level - 1)Builder: Instantiator<X\(level - 1)>")
 				}
-				let received = member == "X" && level + 1 == levels && deepestReceivesTag ? ["tagBuilder: Instantiator<Tag>"] : []
+				let received = member == "X" && level + 1 == levels ? (deepestReceivesTag ? ["tagBuilder: Instantiator<Tag>"] : []) + (deepestReceivesLeaf ? ["leaf: Leaf"] : []) : []
 				content.append(declaration(of: "\(member)\(level)", instantiated: instantiated, received: received))
 			}
 		}
@@ -148,16 +160,22 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 	}
 
 	/// A ring of `memberCount` types, each building the next and, `@Sendable`, the one after it, every one of which the root
-	/// builds.
-	private static func bigGroup(memberCount: Int) -> [String] {
-		var content = [declaration(of: "Root", isRoot: true, instantiated: (0..<memberCount).map { "n\($0)Builder: Instantiator<N\($0)>" }, received: [])]
+	/// builds. Where `receivesLeaf`, each receives the root's lazy `leaf`.
+	private static func bigGroup(memberCount: Int, receivesLeaf: Bool = false) -> [String] {
+		var content = [declaration(of: "Root", isRoot: true, instantiated: (0..<memberCount).map { "n\($0)Builder: Instantiator<N\($0)>" } + (receivesLeaf ? [lazyLeaf] : []), received: [])]
+		if receivesLeaf {
+			content.append(leaf)
+		}
 		for member in 0..<memberCount {
 			let next = (member + 1) % memberCount
 			let afterNext = (member + 2) % memberCount
-			content.append(declaration(of: "N\(member)", instantiated: ["n\(next)Builder: Instantiator<N\(next)>", "n\(afterNext)Builder: SendableInstantiator<N\(afterNext)>"], received: []))
+			content.append(declaration(of: "N\(member)", instantiated: ["n\(next)Builder: Instantiator<N\(next)>", "n\(afterNext)Builder: SendableInstantiator<N\(afterNext)>"], received: receivesLeaf ? ["leaf: Leaf"] : []))
 		}
 		return content
 	}
+
+	private static let leaf = "@Instantiable public final class Leaf: Instantiable, Sendable { public init() {} }"
+	private static let lazyLeaf = "leaf: LazilyInstantiated<Leaf>"
 
 	private static func declaration(of typeName: String, isRoot: Bool = false, instantiated: [String], received: [String]) -> String {
 		let parameters = instantiated + received

@@ -370,6 +370,24 @@ private final class GeneratedCodeSupplyReader: SyntaxVisitor {
 		return nil
 	}
 
+	/// The label of the lazy value that `variable`, declared beside it, creates for every thread, `let x = LazilyInstantiated<T>
+	/// { __safeDI_shared_x.instance }`.
+	private func labelOfValueCreated(by name: String, declaredBy variable: VariableDeclSyntax) -> String? {
+		guard let block = variable.parent?.parent?.as(CodeBlockItemListSyntax.self) else { return nil }
+		for item in block {
+			guard let sibling = item.item.as(VariableDeclSyntax.self) else { continue }
+			for binding in sibling.bindings {
+				if let wrapper = binding.initializer?.value.as(FunctionCallExprSyntax.self), wrapper.arguments.isEmpty,
+				   let created = wrapper.trailingClosure?.statements.first?.item.as(ExprSyntax.self)?.as(MemberAccessExprSyntax.self), created.declName.baseName.text == "instance",
+				   created.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == name
+				{
+					return binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
+				}
+			}
+		}
+		return nil
+	}
+
 	/// The value `expression` casts, `x` of `x as T?`, which the parser leaves an unfolded sequence.
 	private static func valueCast(_ expression: ExprSyntax) -> ExprSyntax? {
 		if let cast = expression.as(AsExprSyntax.self) {
@@ -399,7 +417,10 @@ private final class GeneratedCodeSupplyReader: SyntaxVisitor {
 				values.insert("\(frame.name).\(name)")
 			default:
 				let isAlias = kind == "alias"
-				if let initializer = binding.initializer?.value, isAlias || initializer.is(NilLiteralExprSyntax.self) || initializer.is(DeclReferenceExprSyntax.self) || initializer.is(MemberAccessExprSyntax.self) {
+				if let label = labelOfValueCreated(by: name, declaredBy: variable) {
+					// What creates a lazy value for every thread supplies the declaration that takes the value from it.
+					resolve(name: label, at: Syntax(variable), anywhereInBlocks: true, into: &values, visitedFunctions: &visitedFunctions)
+				} else if let initializer = binding.initializer?.value, isAlias || initializer.is(NilLiteralExprSyntax.self) || initializer.is(DeclReferenceExprSyntax.self) || initializer.is(MemberAccessExprSyntax.self) {
 					// A rename – an alias – reads the declaration of its fulfilling property where it is bound.
 					resolve(initializer, into: &values, visitedFunctions: &visitedFunctions)
 				} else if wrappedFunction(in: binding.initializer?.value, at: Syntax(variable)) != nil, let function = frame.function.as(FunctionDeclSyntax.self), case let places = places(of: function), !places.isEmpty {

@@ -50,6 +50,11 @@ struct NonSendableWrapperCapture: Hashable, Sendable {
 	let wrapperDeclaringType: TypeDescription?
 	/// Where `wrapperProperty` is declared, when a type in the tree declares it.
 	let wrapperDeclarationLocation: Dependency.DeclarationLocation?
+	/// Whether the type that declares `wrapperProperty` forwards it, so that the code that builds the type creates it.
+	let isWrapperForwarded: Bool
+	/// Whether the receiver would share the wrapper with every thread if the type instantiated it: the wrapper enters a loop
+	/// before a `@Sendable` function captures it (`RootReads.itemsSharingCreation`).
+	let sharesInstantiatedWrapper: Bool
 	/// The other declarations of the wrapper's label that the receive reads first on some path above it, which no capture
 	/// reports where the function that captures the wrapper is laid out once for every path: the
 	/// receive's type must match them too, so the error's remedy names them.

@@ -23,8 +23,9 @@
 ///
 /// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
-	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, hiddenValues: MockValuesHiddenInLoops = .init()) {
+	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, hiddenValues: MockValuesHiddenInLoops = .init(), callsSharingCreation: Set<TypeCodeCall>) {
 		self.types = types
+		self.callsSharingCreation = callsSharingCreation
 		self.hiddenValues = hiddenValues
 		self.bodiesWithoutOverrides = bodiesWithoutOverrides
 		self.publicMock = publicMock
@@ -32,6 +33,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	let types: MockTypeBodies
+	/// The calls that create a lazy value that a `Sendable` builder reads too (`RootReads.itemsSharingCreation`).
+	let callsSharingCreation: Set<TypeCodeCall>
 	/// Where the mock hides the values its loops keep. A function that mocks share is in no loop.
 	let hiddenValues: MockValuesHiddenInLoops
 	/// The bodies whose functions construct their type, and those they build in place, without asking for a closure instead of
@@ -348,14 +351,15 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	/// Whether a `@Sendable` function reads the override, or a builder that is sent to an actor: by the function that builds the
-	/// actor, or on a loop, where the function that makes the builder again may be called for an actor further down. None can
+	/// actor, or on a loop, where the function that makes the builder again may be called for an actor further down, or what
+	/// creates a lazy value that a `Sendable` builder reads too. None can
 	/// capture `mock()`'s overrides or a configuration that is not `Sendable`: the caller's function reads the override before.
 	func readsOverrideFromLocal(at call: TypeCodeCall) -> Bool {
 		let caller = bodies[call.caller]
 		let called = caller.calls[Int(call.call)]
 		let item = caller.items[Int(called.spot)]
 		let isSentToActor = (caller.sendsArgumentsToActor || item.loop >= 0 && types.bodiesBuildingActors.contains(Int(called.body))) && !item.property.propertyType.isConstant
-		guard called.isInSendableFunction || isSentToActor, bodies[Int(called.body)].mockConstruction.override != .none, !types.places.calls[call.caller][Int(call.call)].isCut else { return false }
+		guard called.isInSendableFunction || isSentToActor || callsSharingCreation.contains(call), bodies[Int(called.body)].mockConstruction.override != .none, !types.places.calls[call.caller][Int(call.call)].isCut else { return false }
 		return caller.isRoot || types.places.takesPlaces[call.caller] || !storesFieldsAsClosures(call.caller)
 	}
 

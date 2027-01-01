@@ -29,15 +29,18 @@ import Foundation
 /// The code once captured the wrapper, which Swift 6 refuses.
 ///
 /// The probe walks three rooms deep and reads that every reader gets the nearest `Lamp`, and how many exist before the first
-/// room is opened: a repair that hands the instance on may make none earlier. SafeDI 2.4.6 reads the same in every cell.
+/// room is opened: a repair that hands the instance on may make none earlier. SafeDI 2.4.6 reads the same in every cell but
+/// the last eight, whose capture it reports.
+///
+/// In the last eight cells there is no `Porch`, and `Home` opens its first `Room` with a builder. No type of the loop makes a
+/// `Lamp`, and nothing has read the value yet, so one object creates it for every `Room` (`__safeDI_SharedLazyValue`). They
+/// are an app’s root alone, since a mock’s override of the `Lamp` isn’t `@Sendable`, which Swift 6 refuses there.
 ///
 /// Every type’s name starts with `K<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
 /// Cells not listed, each with its reason:
-/// - No type around the `SendableInstantiator` reads the value: the capture is the app’s own, which the compiler reports.
 /// - A type beneath the `SendableInstantiator` receives the wrapper itself: SafeDI reports it.
-/// - No `Porch`: SafeDI 2.4.6 reports the capture.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 	struct Cell: Equatable {
@@ -54,6 +57,8 @@ enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 		let passageReads: Bool
 		/// Whether each type that reads the value receives it under another name, which its function binds first.
 		let isRenamed: Bool
+		/// Whether `Home` opens its first `Room` with a builder and `Room` opens no `Porch`, and otherwise `Home` holds that `Room`.
+		var opensFirstRoom = false
 
 		var typePrefix: String {
 			"K\(number)_"
@@ -65,7 +70,9 @@ enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 		}
 	}
 
-	static let cells: [Cell] = (0..<20).map { cell(numbered: $0, isRenamed: false) } + (20..<40).map { cell(numbered: $0, isRenamed: true) }
+	static let cells: [Cell] = (0..<20).map { cell(numbered: $0, isRenamed: false) } + (20..<40).map { cell(numbered: $0, isRenamed: true) } + (0..<8).map { form in
+		Cell(number: 40 + form, isMock: false, roomReads: form & 1 == 0, opensPassage: form & 2 == 0, isReversed: form & 4 == 0, passageReads: false, isRenamed: false, opensFirstRoom: true)
+	}
 
 	/// The cell numbered `number`: the last four of each twenty are the ones in which `Passage` reads the value too.
 	private static func cell(numbered number: Int, isRenamed: Bool) -> Cell {
@@ -107,17 +114,15 @@ enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 			""",
 			type("Room", (cell.roomReads ? [reader(onlyIfAvailable: cell.passageReads)] : []) + [
 				("@Instantiated", "hall", "\(prefix)Hall"),
-				("@Instantiated", "porchBuilder", "Instantiator<\(prefix)Porch>"),
-			]),
+			] + (cell.opensFirstRoom ? [] : [("@Instantiated", "porchBuilder", "Instantiator<\(prefix)Porch>")])),
 			type("Hall", (cell.roomReads ? [] : [reader(onlyIfAvailable: false)]) + [
 				cell.opensPassage ? ("@Instantiated", "passageBuilder", "SendableInstantiator<\(prefix)Passage>") : roomBuilder,
 			]),
-			type("Porch", [("@Instantiated", "lamp", "SendableLazilyInstantiated<\(prefix)Lamp>"), roomBuilder]),
 			type("Home", attribute: cell.isMock ? "@Instantiable(generateMock: true)" : "@Instantiable(isRoot: true)", [
 				("@Instantiated", "lamp", "LazilyInstantiated<\(prefix)Lamp>"),
-				("@Instantiated", "room", "\(prefix)Room"),
+				cell.opensFirstRoom ? ("@Instantiated", "roomBuilder", "Instantiator<\(prefix)Room>") : ("@Instantiated", "room", "\(prefix)Room"),
 			]),
-		] + (cell.opensPassage ? [type("Passage", (cell.passageReads ? [reader(onlyIfAvailable: false)] : []) + [("@Instantiated", "roomBuilder", "Instantiator<\(prefix)Room>")])] : [])
+		] + (cell.opensFirstRoom ? [] : [type("Porch", [("@Instantiated", "lamp", "SendableLazilyInstantiated<\(prefix)Lamp>"), roomBuilder])]) + (cell.opensPassage ? [type("Passage", (cell.passageReads ? [reader(onlyIfAvailable: false)] : []) + [("@Instantiated", "roomBuilder", "Instantiator<\(prefix)Room>")])] : [])
 		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + types.joined(separator: "\n")])]
 	}
 
@@ -126,21 +131,27 @@ enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 		let prefix = cell.typePrefix
 		let lamp = cell.roomReads ? cell.readerLabel : "hall.\(cell.readerLabel)"
 		let opensNext = cell.opensPassage ? "passageBuilder.instantiate().roomBuilder.instantiate()" : "roomBuilder.instantiate()"
+		let readsBeneathHome = ["first.\(lamp) === lamp", "second.\(lamp) === lamp", "third.\(lamp) === lamp"]
+		let readsBeneathPorch = ["porch.lamp.instance !== lamp", "beneath.\(lamp) === porch.lamp.instance", "beneath.hall.\(opensNext).\(lamp) === porch.lamp.instance"]
 		let statements = [
 			"let home = \(prefix)Home\(cell.isMock ? ".mock" : "")()",
 			"let made = \(prefix)lampCount",
+			"let first = home.\(cell.opensFirstRoom ? "roomBuilder.instantiate()" : "room")",
 			"let lamp = home.lamp.instance",
-			"let second = home.room.hall.\(opensNext)",
+			"let second = first.hall.\(opensNext)",
 			"let third = second.hall.\(opensNext)",
+		] + (cell.opensFirstRoom ? [
+			"return \"\\(made) \\([\(readsBeneathHome.joined(separator: ", "))]) \\(\(prefix)lampCount)\"",
+		] : [
 			"let porch = second.porchBuilder.instantiate()",
 			"let beneath = porch.roomBuilder.instantiate()",
-			"return \"\\(made) \\(home.room.\(lamp) === lamp) \\(second.\(lamp) === lamp) \\(third.\(lamp) === lamp) \\(porch.lamp.instance !== lamp) \\(beneath.\(lamp) === porch.lamp.instance) \\(beneath.hall.\(opensNext).\(lamp) === porch.lamp.instance)\"",
-		]
+			"return \"\\(made) \\([\((readsBeneathHome + readsBeneathPorch).joined(separator: ", "))])\"",
+		])
 		return [
 			.init(
 				name: "lamps",
 				expression: "{ () -> String in \(statements.joined(separator: "; ")) }()",
-				expected: "1 true true true true true true",
+				expected: cell.opensFirstRoom ? "0 [true, true, true] 1" : "1 [true, true, true, true, true, true]",
 			),
 		]
 	}

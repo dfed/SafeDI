@@ -129,17 +129,10 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) of \(Self.floorSeedCount) judged")
 	}
 
-	/// The floor's seeds judged, shared by the tests that read them: in one batch, but for each known issue whose generated
-	/// code does not compile, which is judged on its own. A batch that does not compile compiles each of its graphs alone.
+	/// The floor's seeds judged, shared by the tests that read them, in one batch: one that does not compile compiles each of
+	/// its graphs alone.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
-		let draws = (UInt64(0)..<floorSeedCount).map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:))
-		let batch = draws.filter { !isKnownNotToCompile($0.seed) }
-		let batchOutcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: batch)
-		var outcomeBySeed = Dictionary(zip(batch.map(\.seed), batchOutcomes)) { first, _ in first }
-		for draw in draws where isKnownNotToCompile(draw.seed) {
-			outcomeBySeed[draw.seed] = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: [draw]).first
-		}
-		return draws.map { outcomeBySeed[$0.seed] ?? .valuesNotJudged }
+		try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:)))
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -157,31 +150,27 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_sayTheCompilerReportsTheCapture_forTheSeedsWhoseSendableInstantiatorCapturesThePlainWrapper() async throws {
+	func outcomes_pass_forTheSeedsWhoseSendableInstantiatorSharesThePlainWrappersValue() async throws {
 		// Each seed's graph is not `Sendable`, and a `Sendable` instantiator on its cycle builds a type that receives
-		// `Opener`'s plain `LazilyInstantiated` `leaf`. Production code of a module without library types keeps the wrapper,
-		// which the compiler refuses to capture in Swift 6, where release 2.4.5 creates the leaf when the opener is built.
-		let draws = Self.sendableCaptureSeeds.map { GraphFuzzerLazyReceiveOnCycleDraw.draw(seed: $0.seed) }
-		#expect(draws.allSatisfy { $0.hubTakesInstanceForSendableCapture })
-		// Each on its own: a batch that does not compile compiles each of its graphs alone after it.
-		var outcomes = [GraphFuzzerLazyReceiveOnCycleOracle.Outcome]()
-		for draw in draws {
-			try await outcomes += GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: [draw])
-		}
-		#expect(outcomes == Self.sendableCaptureSeeds.map(\.outcome))
+		// `Opener`'s plain `LazilyInstantiated` `leaf`. Every probe reads the opener's own instance, and the leaves built by
+		// then show that the value is created at its first read, where release 2.4.5 creates it when the opener is built.
+		let draws = Self.sharedLazyLeafSeeds.map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:))
+		#expect(draws.allSatisfy { $0.sendableBuilderSharesOpenersLazyLeaf })
+		let outcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: draws)
+		#expect(outcomes == Self.sharedLazyLeafSeeds.map { _ in .passed })
 	}
 
 	/// The shape the roll after the template's rolls adds, a graph whose types are not `Sendable` with a `Sendable`
 	/// instantiator on its cycle, judged to pass at least the judged floor of times. The floor's own seeds of that shape are
 	/// known issues (`knownIssues`), so these seeds come from beyond it: of the 26 seeds of the shape in 100 to 291, these twelve
-	/// pass. None is of the capture rule's own shape (`hubTakesInstanceForSendableCapture`), which
-	/// `outcomes_sayTheCompilerReportsTheCapture_forTheSeedsWhoseSendableInstantiatorCapturesThePlainWrapper` judges.
+	/// pass. None is of the shape whose value every thread shares (`sendableBuilderSharesOpenersLazyLeaf`), which
+	/// `outcomes_pass_forTheSeedsWhoseSendableInstantiatorSharesThePlainWrappersValue` judges.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_passAtLeastTheJudgedFloor_forTheSendableInstantiatorShapesSeeds() async throws {
 		let draws = Self.sendableInstantiatorShapeSeeds.map(GraphFuzzerLazyReceiveOnCycleDraw.draw(seed:))
 		#expect(draws.allSatisfy { $0.drawsSendableInstantiatorBetweenTypesThatAreNotSendable })
-		#expect(draws.allSatisfy { !$0.hubTakesInstanceForSendableCapture })
+		#expect(draws.allSatisfy { !$0.sendableBuilderSharesOpenersLazyLeaf })
 		let outcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: draws)
 		for (seed, outcome) in zip(Self.sendableInstantiatorShapeSeeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
@@ -295,18 +284,12 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		}
 	}
 
-	@Test
-	func knownIssuesBeneathSeam_areAmongTheFloorsSeeds_forEveryEntry() {
-		#expect(Self.knownIssuesBeneathSeam.keys.allSatisfy { $0 < Self.seamFloorSeedCount }, "Every known issue is among the seeds judged")
-	}
-
-	/// Judges every seed of the cell's floor in one batch, as `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` does.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeedsBeneathASeam() async throws {
+	func outcomes_pass_inTheFloorsSeedsBeneathASeam() async throws {
 		let outcomes = try await Self.seamFloorOutcomes.value
 		for (seed, outcome) in zip(UInt64(0)..<Self.seamFloorSeedCount, outcomes) {
-			#expect(outcome == Self.knownIssuesBeneathSeam[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
 	}
 
@@ -671,41 +654,11 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		// of these (each run through both tools in one module).
 		11: .rejected(causeLine: "Feature.swift:16:1: error: @Received property `leaf: S11_Leaf?` cannot be received inside a `@Sendable` function in chain: S11_Hub -> S11_Reader -> S11_Opener -> S11_Hub. `S11_Hub`’s generated initializer takes `leaf` as a `@Sendable` closure, because a `@Sendable` function inside `S11_Hub`’s tree reads it, and that closure cannot capture `leaf: LazilyInstantiated<S11_Leaf>` on `S11_Opener`, because `LazilyInstantiated<S11_Leaf>` is not `Sendable`. Declare `leaf` on `S11_Opener` as `SendableLazilyInstantiated<S11_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S11_Leaf`, to be `Sendable`."),
 		38: .rejected(causeLine: "Feature.swift:16:1: error: @Received property `leaf: S38_Leaf?` cannot be received inside a `@Sendable` function in chain: S38_Hub -> S38_Reader -> S38_Opener -> S38_Hub. `S38_Hub`’s generated initializer takes `leaf` as a `@Sendable` closure, because a `@Sendable` function inside `S38_Hub`’s tree reads it, and that closure cannot capture `leaf: LazilyInstantiated<S38_Leaf>` on `S38_Opener`, because `LazilyInstantiated<S38_Leaf>` is not `Sendable`. Declare `leaf` on `S38_Opener` as `SendableLazilyInstantiated<S38_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S38_Leaf`, to be `Sendable`."),
-		// A `Sendable` instantiator between the plain `LazilyInstantiated` and `Reader` in production code of a module without
-		// library types, which captures the wrapper for the compiler to report. Release 2.4.5 creates seed 31's instance early
-		// there and in seed 59, and refuses seed 87.
-		27: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:35:43: error: implicit capture of 'leaf' requires that 'LazilyInstantiated<S27_Leaf>' conforms to 'Sendable'"),
-		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:34:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
-		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:36:81: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
-		87: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:27:80: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S87_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
-	]
-
-	/// The seeds of `drawBeneathSeam(seed:)` whose graphs fail today, each with its outcome, as `knownIssues` holds
-	/// `draw(seed:)`'s.
-	static let knownIssuesBeneathSeam: [UInt64: GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
-		// The seam's own code beneath a `Sendable` instantiator captures the plain `LazilyInstantiated`, for the compiler to
-		// report, as an app's root does (`knownIssues`). Release 2.4.6 refuses these three with an error of its own.
-		11: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDI.swift:18:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
-		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:49:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
-		38: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDI.swift:36:48: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S38_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
-		// The same capture where release 2.4.6 compiles, because it creates the instance as soon as the cycle is entered again.
-		// With `Opener`'s `leaf` as a `SendableLazilyInstantiated` both graphs compile, and the instance is created at first read.
-		27: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature.swift:39:42: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S27_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
-		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:53:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
 	]
 
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 100
-	/// Whether `knownIssues` says that the generated code of `seed`'s graph does not compile.
-	private static func isKnownNotToCompile(_ seed: UInt64) -> Bool {
-		if case .generatedCodeDoesNotCompile = knownIssues[seed] {
-			true
-		} else {
-			false
-		}
-	}
-
 	/// Half of the 68 of the 100 the tool accepted when the floor was set.
 	private static let acceptedSeedFloor = 34
 	/// The seeds of `drawBeneathSeam(seed:)` judged.
@@ -714,12 +667,9 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	private static let judgedSeedFloor = 10
 	/// The seeds that fail with the fix reverted and pass with it (`outcomes_pass_forTheSeedsThatReFindTheFix`).
 	private static let reFindingSeeds: [UInt64] = [144, 152, 297]
-	/// The seeds whose `Sendable` instantiator captures the plain wrapper, each with what the compiler says
-	/// (`outcomes_sayTheCompilerReportsTheCapture_forTheSeedsWhoseSendableInstantiatorCapturesThePlainWrapper`).
-	private static let sendableCaptureSeeds: [(seed: UInt64, outcome: GraphFuzzerLazyReceiveOnCycleOracle.Outcome)] = [
-		(1_412, .generatedCodeDoesNotCompile(causeLine: "App: App.swift:18:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure")),
-		(2_519, .generatedCodeDoesNotCompile(causeLine: "App: App.swift:19:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure")),
-	]
+	/// The seeds whose `Sendable` instantiator shares the value of a plain wrapper
+	/// (`outcomes_pass_forTheSeedsWhoseSendableInstantiatorSharesThePlainWrappersValue`).
+	private static let sharedLazyLeafSeeds: [UInt64] = [1_412, 2_519]
 	/// The first twelve seeds from 100 of the roll's shape whose graphs the tool generates and the oracle judges
 	/// (`outcomes_passAtLeastTheJudgedFloor_forTheSendableInstantiatorShapesSeeds`). Seed 278 is left
 	/// out, as release 2.4.5 also builds three leaves where the draw expects two.

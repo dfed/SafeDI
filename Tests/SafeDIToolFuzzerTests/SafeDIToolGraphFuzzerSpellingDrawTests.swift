@@ -302,7 +302,7 @@ struct SafeDIToolGraphFuzzerSpellingDrawTests {
 		.twoFormsAboveOneRead: [.readInsideSendableFunction: 37, .notProvided: 92],
 		.erasingRename: [:],
 		.erasingRenameThreeRounds: [.hidden: 13],
-		.lazyHandedThroughSendable: [.readInsideSendableFunction: 12, .notProvided: 17],
+		.lazyHandedThroughSendable: [.readInsideSendableFunction: 13, .notProvided: 17],
 	]
 
 	/// Selected apps the tool refuses with “SafeDI cannot yet generate code”. Release 2.4.6 builds each.
@@ -312,20 +312,11 @@ struct SafeDIToolGraphFuzzerSpellingDrawTests {
 	///
 	/// - A mock builds the type that conforms to the property’s protocol where `fulfilledByType` names a type no
 	///   declaration gives, which is `nil` in the app’s own tree. Release 2.4.6 does the same.
-	/// - A plain `LazilyInstantiated` read beneath a `Sendable` builder in a loop is captured by a `@Sendable` closure, which
-	///   the compiler refuses, as “Sendable wrappers” in the Manual says.
 	private static let knownFailures: [KnownFailure: Set<String>] = [
 		.wrongValue: [
 			"spellingAtPlace: Instantiated value, fulfilledByType only if available, nothing fulfills it, mock, plain builders, declared once, written, moduleInfo",
 			"spellingAtPlace: Instantiated value, fulfilledByType only if available, nothing fulfills it, mockLoop, Sendable builders, declared once, written, moduleInfo",
 			"spellingAtPlace: Instantiated value, fulfilledByType only if available, nothing fulfills it, mockLoop, plain builders, declared once, written, moduleInfo",
-		],
-		.doesNotCompile: [
-			"lazyHandedThroughSendable: forwardedLazy, beside forwarded, frame instantiator, Sendable cells, read onlyIfAvailable, in a loop, reversed, moduleInfo",
-			"lazyHandedThroughSendable: lazy, beside none, frame none, Sendable cells, read required, in a loop, written, moduleInfo",
-			"lazyHandedThroughSendable: lazy, beside none, frame value, Sendable cells, read required, in a loop, written, moduleInfo",
-			"spellingAtPlace: Renamed value, same label, erased only if available, built as LazilyInstantiated, beneathLoop, Sendable builders, declared once, reversed, swiftPackagePlugin",
-			"spellingAtPlace: Renamed value, same label, erased only if available, protocol built as LazilyInstantiated, beneathLoop, Sendable builders, declared once, written, moduleInfo",
 		],
 	]
 }

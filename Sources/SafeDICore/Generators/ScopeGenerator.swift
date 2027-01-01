@@ -555,9 +555,9 @@ actor ScopeGenerator: Sendable {
 		erasedToConcreteExistential: Bool,
 		onOneLine: Bool = false,
 		capturing captures: [String] = [],
+		in wrapper: TypeDescription? = nil,
 	) -> String {
-		let unwrappedTypeDescription = property
-			.typeDescription
+		let unwrappedTypeDescription = (wrapper ?? property.typeDescription)
 			.unwrapped
 			.asSource
 		guard !cycleArguments.isEmpty || erasedToConcreteExistential else { return "\(unwrappedTypeDescription)(\(functionName))" }

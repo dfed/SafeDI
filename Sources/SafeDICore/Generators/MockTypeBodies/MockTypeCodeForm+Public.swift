@@ -28,21 +28,22 @@ extension MockTypeCodeForm {
 
 	/// A public mock takes a value for each dependency it promotes, and builds the dependency where it is passed none,
 	/// or where a test set an override that comes first (`MockOverridesBeforePassedValues`).
-	func bound(_ value: String, at call: TypeCodeCall) -> String {
+	func bound(_ value: String, at call: TypeCodeCall, wrappedIn wrapper: TypeDescription?) -> String {
 		guard let publicMock, bodies[call.caller].isRoot else { return value }
 		let property = bodies[call.caller].items[Int(bodies[call.caller].calls[Int(call.call)].spot)].property
 		guard publicMock.promotedProperties.contains(property) else { return value }
 		let parameter = publicMock.promotedParameterNames[property] ?? property.label
-		if let evaluated = boundOnceEvaluated(value, unlessPassed: parameter, for: property, at: call) {
+		if let evaluated = boundOnceEvaluated(value, unlessPassed: parameter, for: property, at: call, wrappedIn: wrapper) {
 			return evaluated
 		}
 		let conditions = ["let \(parameter)", isOverrideUnset(at: call)].compactMap(\.self)
-		return "if \(conditions.joined(separator: ", ")) { \(parameter) } else { \(value) }"
+		let passed = wrapper.map { "\($0.spelledForConstruction) { \(parameter).\(Dependency.lazilyInstantiatedInstancePropertyName) }" } ?? parameter
+		return "if \(conditions.joined(separator: ", ")) { \(passed) } else { \(value) }"
 	}
 
 	/// The same where the override holds its values as closures, and tells whether a test set it once they are evaluated: a
 	/// wrapper that evaluates them where it builds its instance, and decides there. `nil` for any other override.
-	private func boundOnceEvaluated(_ value: String, unlessPassed parameter: String, for property: Property, at call: TypeCodeCall) -> String? {
+	private func boundOnceEvaluated(_ value: String, unlessPassed parameter: String, for property: Property, at call: TypeCodeCall, wrappedIn wrapper: TypeDescription?) -> String? {
 		let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
 		guard types.overridesBeforePassedValues.contains(Int(call.call), ofBody: call.caller),
 		      types.configurations.tellingWhetherSet.publicTypeNamesEvaluated.contains(called.scope.instantiable.concreteInstantiable.asSource),
@@ -54,7 +55,7 @@ extension MockTypeCodeForm {
 		let instance = property.propertyType.isAnyInstantiator ? "instantiate(\(forwarded))" : Dependency.lazilyInstantiatedInstancePropertyName
 		let indentedValue = GeneratedCodeText.indentingNonEmptyLines(of: value, by: ScopeGenerator.standardIndent).dropFirst(ScopeGenerator.standardIndent.count)
 		return """
-		\(property.typeDescription.unwrapped.spelledForConstruction) {\(forwarded.isEmpty ? "" : " \(forwarded) in")
+		\((wrapper ?? property.typeDescription.unwrapped).spelledForConstruction) {\(forwarded.isEmpty ? "" : " \(forwarded) in")
 		    let \(overrides) = \(overrides).\(ReservedName.mockConfigurationEvaluatedPropertyName)
 		    return if let \(parameter), \(overrides).\(ReservedName.mockConfigurationIsUnsetPropertyName) { \(parameter).\(instance) } else { \(indentedValue).\(instance) }
 		}

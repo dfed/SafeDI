@@ -234,29 +234,27 @@ struct SafeDIToolReleaseAcceptanceTests {
 		] + lazyValuesCapturedBySendableBuilders + loopMatrixOpenDefects + crossModuleOpenDefects + crossModuleGraphsWithoutProbes).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
 	]
 
-	/// The matrix graphs whose code no longer compiles because a `@Sendable` builder in a loop captures a plain lazy value,
-	/// which 2.4.6 created early instead. The lead accepted these five by name on 2026-12-26; with a
-	/// `SendableLazilyInstantiated` each compiles. Each is listed with the compiler's whole text, so that another cause in
-	/// the same graph fails.
+	/// The matrix graphs in which a `Sendable` builder in a loop reads a plain lazy value: it stays lazy, and every thread
+	/// shares it (`__safeDI_SharedLazyValue`), where 2.4.6 creates it as soon as the loop is entered again. Every value is equal,
+	/// and in each creation order only the lazy value of each round stands later. Each is listed with the digest of its
+	/// whole difference, so that another one in the same graph fails.
 	static let lazyValuesCapturedBySendableBuilders: [ListedSeed] = {
-		func capture(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ seed: UInt64, of typeName: String, alsoInAnIsolatedClosure: Bool) -> ListedSeed {
-			let capture = "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<\(typeName)>' in"
-			let inSendableClosure = "\(capture) a '@Sendable' closure [#SendableClosureCaptures]"
-			return ListedSeed(
+		func createdLater(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ seed: UInt64, digest: String) -> ListedSeed {
+			ListedSeed(
 				corpus: corpus,
 				seed: seed,
 				kind: .knownBreak,
-				verdictClass: .currentDoesNotCompile,
+				verdictClass: .valuesDiffer,
 				reason: lazyValueStaysLazyBeneathSendableBuilderReason,
-				expectedDetails: alsoInAnIsolatedClosure ? "\(inSendableClosure)\n\(capture) an isolated closure" : inSendableClosure,
+				expectedDetailsDigest: digest,
 			)
 		}
 		return [
-			capture(.crossModuleAbove, 205, of: "S205_Leaf", alsoInAnIsolatedClosure: true),
-			capture(.crossModuleAbove, 1_002, of: "S1002_YLeaf", alsoInAnIsolatedClosure: true),
-			capture(.crossModuleTypes, 232, of: "S232_Leaf?", alsoInAnIsolatedClosure: false),
-			capture(.crossModuleTypes, 235, of: "S235_Leaf?", alsoInAnIsolatedClosure: false),
-			capture(.crossModuleTypes, 237, of: "S237_Leaf", alsoInAnIsolatedClosure: true),
+			createdLater(.crossModuleAbove, 205, digest: "0648cb529f57d6da"),
+			createdLater(.crossModuleAbove, 1_002, digest: "1924bce89b2c3b69"),
+			createdLater(.crossModuleTypes, 232, digest: "5cb060a3eb7f7f89"),
+			createdLater(.crossModuleTypes, 235, digest: "a2de7d22803772b0"),
+			createdLater(.crossModuleTypes, 237, digest: "df2c32dabf2892bc"),
 		]
 	}()
 
@@ -655,7 +653,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The tool reports a read inside a `@Sendable` function that 2.4.6 generated code for.
 	static let rejectsReadInSendableFunctionReason = "this tree rejects a read of a value that isn’t `Sendable` inside a `@Sendable` function, which 2.4.6 generated"
 	/// The compiler reports an error in the generated code, or stops without one.
-	static let lazyValueStaysLazyBeneathSendableBuilderReason = "release-noted: a plain lazy value a `Sendable` builder in a loop captures stays lazy, and the compiler refuses the capture, where 2.4.6 created the value early"
+	static let lazyValueStaysLazyBeneathSendableBuilderReason = "release-noted: a plain lazy value that a `Sendable` builder in a loop reads stays lazy, where 2.4.6 created it early; the values are equal"
 	static let generatedCodeDoesNotCompileReason = "the generated code does not compile"
 	static let overrideIsGoneReason = "a mock’s `SafeDIOverrides` no longer takes a builder that 2.4.6’s takes"
 	static let openPlaceIsFilledReason = "2.4.6’s plain initializer requires a builder of a type its own module builds, which this tree fills"
@@ -909,9 +907,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
-	func listedSeed_accountsForItsBreak_onlyWhenTheDetailsAreTheExpectedOnes() throws {
-		let listedSeed = try #require(Self.lazyValuesCapturedBySendableBuilders.first)
-		let expectedDetails = try #require(listedSeed.expectedDetails)
+	func listedSeed_accountsForItsBreak_onlyWhenTheDetailsAreTheExpectedOnes() {
+		let expectedDetails = "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure"
+		let listedSeed = ListedSeed(corpus: .base, seed: 0, kind: .knownBreak, verdictClass: .currentDoesNotCompile, reason: Self.generatedCodeDoesNotCompileReason, expectedDetails: expectedDetails)
 		let detailsAndAnswers = [
 			(expectedDetails, true),
 			// The planted fault: a second error beside the accepted one.
@@ -981,14 +979,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
-	func refusedLazyCapture_hasNoProblem_whenTheCompilerReportsTheCaptureInTheOlderReleasesCodeToo() throws {
+	func refusedLazyCapture_hasNoProblem_whenTheCompilerReportsTheValuesWrapperInTheOlderReleasesCode() throws {
 		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
-		#expect(try capture.problem(in: Self.verdict(older: Self.runCapturing(capture), current: Self.runCapturing(capture))) == nil)
+		#expect(try capture.problem(in: Self.verdict(older: .compiledRun(exitCode: 1, stderr: "/scratch/Generated/Root+SafeDI.swift:9:4: error: \(capture.olderReleaseCompilerErrorText)"), current: Self.runCapturing(capture))) == nil)
 	}
 
 	@Test
 	func refusedLazyCapture_hasAProblemBesideTheBreak_whenOlderReleaseBuildsTheGraph() throws {
-		// The planted fault: an app the older release builds, whose code now captures a lazy value.
+		// The planted fault: an app the older release builds, whose code now captures a lazy value’s override.
 		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
 		let verdict = try Self.verdict(older: .cleanRun(), current: Self.runCapturing(capture))
 		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: capture.compilerErrorText))

@@ -69,6 +69,8 @@ enum GraphFuzzerRemedyKind: String, CaseIterable, Comparable {
 	/// "and this property", take the `Sendable` wrapper it spells. Where the error names no declaring type ("where it is
 	/// declared and where it is received as `Instantiator<X>`"), every property of that label and type takes it, in every
 	/// type of the graph: more than the chain the error names where another branch declares the same label and type.
+	/// Where the named type forwards a lazy wrapper, the error says "Declare `x` on `T` as `@Forwarded let x: X` to fix"
+	/// instead, and the declaration takes that type.
 	case declareAsSendableWrapper = "declare-as-sendable-wrapper"
 	/// "Declare `@Forwarded let x: X` on a type below `Root` in the chain, and pass the value to the `Instantiator` that
 	/// builds that type", for an unfulfilled receive of a type SafeDI cannot build as a constant: the receiver, a type
@@ -608,9 +610,10 @@ enum GraphFuzzerRemedies {
 			} else if message.contains(Self.sendableCaptureMarker) {
 				// "… Declare `x` on `T`, and this property, as `W` to fix. …", "… Declare `x` on `T` as `W` to fix. …", either
 				// with several types listed in place of `T`, or "… Declare `x` as `W` where it is declared and where it is
-				// received as `V` to fix. …".
+				// received as `V` to fix. …". For a wrapper that `T` forwards, `W` is `@Forwarded let x: X`, and in a loop
+				// "to fix or, if each `T` may have a `X` of its own, as `@Instantiated let x: LazilyInstantiated<X>`, …" follows, which this remedy does not try.
 				let declarePrefix = " Declare `"
-				guard let fixEnd = message.range(of: "` to fix. "),
+				guard let fixEnd = message.range(of: "` to fix. ") ?? message.range(of: "` to fix or, if each "),
 				      let fixStart = message.range(of: declarePrefix, options: .backwards, range: message.startIndex..<fixEnd.lowerBound)
 				else { return nil }
 				let fix = message[fixStart.upperBound..<fixEnd.lowerBound]
@@ -634,7 +637,16 @@ enum GraphFuzzerRemedies {
 					guard let namesEnd = andRange ?? rest.range(of: asMarker),
 					      let declaringTypes = SeamFillRemedy.backtickedNames(in: "`\(rest[..<namesEnd.lowerBound])`")
 					else { return nil }
-					self = .declareAsSendableWrapper(label: label, declaringTypes: declaringTypes, sendableType: String(rest[namesEnd.upperBound...]), retypesReceive: andRange != nil, receivedAs: nil)
+					let forwardedPrefix = "@Forwarded let \(label): "
+					let declaration = rest[namesEnd.upperBound...]
+					let instanceType = declaration.hasPrefix(forwardedPrefix) ? String(declaration.dropFirst(forwardedPrefix.count)) : nil
+					self = .declareAsSendableWrapper(
+						label: label,
+						declaringTypes: declaringTypes,
+						sendableType: instanceType ?? String(declaration),
+						retypesReceive: andRange != nil,
+						receivedAs: instanceType.map { "LazilyInstantiated<\($0)>" },
+					)
 				} else {
 					return nil
 				}
@@ -1053,7 +1065,7 @@ enum GraphFuzzerRemedies {
 			// An alias that receives the property names its type too (`ofType:`), and its own property and the aliases of
 			// it are typed after it: the error's "where it is received" covers them, which the oracle does not edit.
 			guard statedRemedies.allSatisfy({ $0 == firstStatedRemedy }),
-			      sendableType.hasPrefix("Sendable"),
+			      sendableType.hasPrefix("Sendable") || receivedAs != nil,
 			      !files.contents.contains(where: { $0.contains("fulfilledByDependencyNamed: \"\(label)\"") })
 			else { return [] }
 			let wrapperType = receivedAs ?? String(sendableType.dropFirst("Sendable".count))
