@@ -1454,9 +1454,9 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 		} == [true])
 	}
 
-	@Test
+	@Test(arguments: ["S1_T2", "LazilyInstantiated<S1_T2>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func remedyRuns_forwardTheInstanceAndLeaveNoErrorAtTheReceive_whenASendableBuilderFunctionCapturesAForwardedLazyWrapper() async throws {
+	func remedyRuns_forwardTheInstanceAndLeaveNoErrorAtTheReceive_whenASendableBuilderFunctionCapturesAForwardedLazyWrapper(receipt: String) async throws {
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
 			"""
 			@Instantiable(isRoot: true)
@@ -1483,11 +1483,11 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			"""
 			@Instantiable
 			public final class S1_T1: Instantiable {
-				public init(t2: S1_T2) {
+				public init(t2: \(receipt)) {
 					self.t2 = t2
 				}
 
-				@Received let t2: S1_T2
+				@Received let t2: \(receipt)
 			}
 			""",
 			Self.leaf("S1_T2"),

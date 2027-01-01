@@ -72,6 +72,8 @@ struct NonSendableWrapperCapture: Hashable, Sendable {
 	struct OtherWrapperDeclaration: Hashable, Sendable {
 		let declaringType: TypeDescription
 		let declarationLocation: Dependency.DeclarationLocation?
+		/// Whether the type forwards the wrapper (`isWrapperForwarded`).
+		let isForwarded: Bool
 
 		/// Orders declarations by location, and by type name where neither precedes the other.
 		static func precedesInSourceOrder(_ lhs: Self, _ rhs: Self) -> Bool {

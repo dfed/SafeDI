@@ -99,6 +99,11 @@ struct SafeDIToolGraphFuzzerLazyValueFromOutsideLoopDrawTests {
 			}
 			let owner = draw.typePrefix + (draw.way == .forwarded ? "Front" : "Hall")
 			#expect(causeLine.contains("cannot capture `leaf: \(draw.valueType)` on `\(owner)`, because `\(draw.valueType)` is not `Sendable`."), "Seed \(draw.seed): \(causeLine)")
+			if draw.way == .forwarded {
+				let instance = "\(draw.typePrefix)Leaf"
+				let asReceived = draw.receipt == .wrapper ? " and receive it here as `\(instance)`" : ""
+				#expect(causeLine.contains(" Declare `leaf` on `\(owner)` as `@Forwarded let leaf: \(instance)`\(asReceived) to fix"), "Seed \(draw.seed): \(causeLine)")
+			}
 		}
 	}
 

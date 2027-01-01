@@ -183,6 +183,55 @@ struct SafeDIToolSharedLazyValueTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_throwsErrorThatAdvisesForwardingTheInstanceOnBoth_whenLoopReadsTheWrapperThatTwoTypesForward(declaresBackFirst: Bool) async {
+		let first = declaresBackFirst ? "Back" : "Front"
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Page.swift"]):8:5: error: @Received property `leaf: Leaf` cannot be received inside a `@Sendable` function in chain: Root -> \(first) -> Page -> Detail -> Page. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Page` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<Leaf>` on `\(first)`, because `LazilyInstantiated<Leaf>` is not `Sendable`. Declare `leaf` on `Back` and `Front` as `@Forwarded let leaf: Leaf` to fix. `Leaf` must be `Sendable`.
+			\(fixtures["\(first).swift"]):8:5: note: `leaf: LazilyInstantiated<Leaf>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [Self.rootOfFrontAndBack(declaresBackFirst: declaresBackFirst), Self.leaf, Self.front, Self.forwardingBack, Self.page, Self.detail],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_throwsErrorThatAdvisesReceivingTheInstance_whenLoopReceivesTheForwardedWrapperItself(isOptional: Bool) async {
+		let receipt = isOptional ? "LazilyInstantiated<Leaf>?" : "LazilyInstantiated<Leaf>"
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Page.swift"]):8:5: error: @Received property `leaf: \(receipt)` cannot be received inside a `@Sendable` function in chain: Root -> Front -> Page -> Detail -> Page. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Page` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<Leaf>` on `Front`, because `LazilyInstantiated<Leaf>` is not `Sendable`. Declare `leaf` on `Front` as `@Forwarded let leaf: Leaf` and receive it here as `\(isOptional ? "Leaf?" : "Leaf")` to fix. `Leaf` must be `Sendable`.
+			\(fixtures["Front.swift"]):8:5: note: `leaf: LazilyInstantiated<Leaf>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [Self.rootOfFront, Self.leaf, Self.front, Self.page(receiving: receipt, isOptional: isOptional), Self.detail],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test(arguments: ["Leaf", "Leaf?"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_generatesCodeThatCompiles_whenTwoTypesForwardTheInstanceAndTheLoopReceivesItAsTheErrorSays(receipt: String) async throws {
+		// `executeSafeDIToolTest` compiles what it generates.
+		_ = try await executeSafeDIToolTest(
+			swiftFileContent: [Self.rootOfFrontAndBack(declaresBackFirst: false), Self.leaf]
+				+ [Self.front, Self.forwardingBack].map { $0.replacingOccurrences(of: "LazilyInstantiated<Leaf>", with: "Leaf") }
+				+ [Self.page(receiving: receipt, isOptional: receipt.hasSuffix("?")), Self.detail],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_throwsError_whenLoopReadsAForwardedWrapperAndOneThatATypeDeclares(declaresOwnFirst: Bool, isMock: Bool) async {
@@ -493,6 +542,9 @@ struct SafeDIToolSharedLazyValueTests: ~Copyable {
 		.replacingOccurrences(of: "Front", with: "Back")
 		.replacingOccurrences(of: "@Forwarded", with: "@Instantiated")
 
+	/// A `Back` that is handed its lazy value, as `front` is.
+	private static let forwardingBack = front.replacingOccurrences(of: "Front", with: "Back")
+
 	private static let leaf = """
 	@Instantiable
 	public final class Leaf: Instantiable, Sendable {
@@ -512,6 +564,13 @@ struct SafeDIToolSharedLazyValueTests: ~Copyable {
 	    @Instantiated let detailBuilder: SendableInstantiator<Detail>
 	}
 	"""
+
+	/// `page` with another type for the value it receives.
+	private static func page(receiving type: String, isOptional: Bool) -> String {
+		page
+			.replacingOccurrences(of: "leaf: Leaf", with: "leaf: \(type)")
+			.replacingOccurrences(of: "@Received", with: isOptional ? "@Received(onlyIfAvailable: true)" : "@Received")
+	}
 
 	private static let detail = """
 	@Instantiable

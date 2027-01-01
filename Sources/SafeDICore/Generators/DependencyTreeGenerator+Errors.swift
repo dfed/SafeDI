@@ -611,6 +611,12 @@ extension DependencyTreeGenerator {
 			let receivesWrapper = !capture.receivedProperty.propertyType.isConstant
 			// The instance a lazily instantiated property stands for.
 			let instanceProperty = wrapperProperty.asUnwrappedProperty.asValidatedForDependencyCycles
+			// The type that a reader which takes the wrapper, or an optional one, can take the instance as.
+			let receivedInstanceType = if capture.receivedProperty.typeDescription.isOptional, !instanceProperty.typeDescription.isOptional {
+				TypeDescription.optional(instanceProperty.typeDescription)
+			} else {
+				instanceProperty.typeDescription
+			}
 			let capturedProperty: String
 			let fix: String
 			let advisesForwardingInstance: Bool
@@ -620,8 +626,9 @@ extension DependencyTreeGenerator {
 				// to that capture's own error, whose remedy names no declaration.
 				let receiving = captures.filter { $0.declarationLocation == capture.declarationLocation && $0.receivedProperty == capture.receivedProperty }
 				// A forwarded wrapper is deprecated, its `Sendable` twin too, so the remedy is to forward the instance, where every
-				// type the error names forwards the wrapper. A reader that takes the wrapper would have to change with it.
-				advisesForwardingInstance = wrapperProperty.propertyType.isLazilyInstantiated && !receivesWrapper && receiving.allSatisfy { $0.isWrapperForwarded && $0.otherWrapperDeclarations.isEmpty }
+				// type the error names forwards the wrapper. A reader that takes the wrapper then takes the instance.
+				advisesForwardingInstance = wrapperProperty.propertyType.isLazilyInstantiated
+					&& receiving.allSatisfy { $0.isWrapperForwarded && $0.otherWrapperDeclarations.allSatisfy(\.isForwarded) && !$0.hasMoreOtherWrapperDeclarations }
 				let allDeclaringTypes = receiving
 					.flatMap { other in (other.wrapperDeclaringType.map { [WrapperDeclaration(typeName: $0.asSource, location: other.wrapperDeclarationLocation)] } ?? []) + other.otherWrapperDeclarations.map { WrapperDeclaration(typeName: $0.declaringType.asSource, location: $0.declarationLocation) } }
 					.sorted(by: WrapperDeclaration.precedesInSourceOrder)
@@ -634,7 +641,7 @@ extension DependencyTreeGenerator {
 					allDeclaringTypes.joinedAsList
 				}
 				fix = if advisesForwardingInstance {
-					"Declare `\(label)` on \(declaringTypes) as `@\(Dependency.Source.forwardedRawValue) let \(instanceProperty.asSource)` to fix"
+					"Declare `\(label)` on \(declaringTypes) as `@\(Dependency.Source.forwardedRawValue) let \(instanceProperty.asSource)`\(receivesWrapper ? " and receive it here as `\(receivedInstanceType.asSource)`" : "") to fix"
 						// What the type instantiates is an object of its own, not the one its builder is handed.
 						+ (capture.sharesInstantiatedWrapper && allDeclaringTypes.count == 1 ? " or, if each \(declaringTypes) may have a `\(instanceProperty.typeDescription.asSource)` of its own, as `@\(Dependency.Source.instantiatedRawValue) let \(wrapperProperty.asSource)`, which SafeDI creates on first use." : ".")
 				} else {

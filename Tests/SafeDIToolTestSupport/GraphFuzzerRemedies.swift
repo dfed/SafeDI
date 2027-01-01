@@ -70,7 +70,7 @@ enum GraphFuzzerRemedyKind: String, CaseIterable, Comparable {
 	/// declared and where it is received as `Instantiator<X>`"), every property of that label and type takes it, in every
 	/// type of the graph: more than the chain the error names where another branch declares the same label and type.
 	/// Where the named type forwards a lazy wrapper, the error says "Declare `x` on `T` as `@Forwarded let x: X` to fix"
-	/// instead, and the declaration takes that type.
+	/// instead, and the declaration takes that type; where the receive takes the wrapper, "and receive it here as `X`" follows.
 	case declareAsSendableWrapper = "declare-as-sendable-wrapper"
 	/// "Declare `@Forwarded let x: X` on a type below `Root` in the chain, and pass the value to the `Instantiator` that
 	/// builds that type", for an unfulfilled receive of a type SafeDI cannot build as a constant: the receiver, a type
@@ -610,7 +610,8 @@ enum GraphFuzzerRemedies {
 			} else if message.contains(Self.sendableCaptureMarker) {
 				// "… Declare `x` on `T`, and this property, as `W` to fix. …", "… Declare `x` on `T` as `W` to fix. …", either
 				// with several types listed in place of `T`, or "… Declare `x` as `W` where it is declared and where it is
-				// received as `V` to fix. …". For a wrapper that `T` forwards, `W` is `@Forwarded let x: X`, and in a loop
+				// received as `V` to fix. …". For a wrapper that `T` forwards, `W` is `@Forwarded let x: X`, with "and receive it
+				// here as `X`" where the receive takes the wrapper, and in a loop
 				// "to fix or, if each `T` may have a `X` of its own, as `@Instantiated let x: LazilyInstantiated<X>`, …" follows, which this remedy does not try.
 				let declarePrefix = " Declare `"
 				guard let fixEnd = message.range(of: "` to fix. ") ?? message.range(of: "` to fix or, if each "),
@@ -638,13 +639,14 @@ enum GraphFuzzerRemedies {
 					      let declaringTypes = SeamFillRemedy.backtickedNames(in: "`\(rest[..<namesEnd.lowerBound])`")
 					else { return nil }
 					let forwardedPrefix = "@Forwarded let \(label): "
-					let declaration = rest[namesEnd.upperBound...]
+					let receivedInstanceRange = rest.range(of: "` and receive it here as `")
+					let declaration = rest[namesEnd.upperBound..<(receivedInstanceRange?.lowerBound ?? rest.endIndex)]
 					let instanceType = declaration.hasPrefix(forwardedPrefix) ? String(declaration.dropFirst(forwardedPrefix.count)) : nil
 					self = .declareAsSendableWrapper(
 						label: label,
 						declaringTypes: declaringTypes,
 						sendableType: instanceType ?? String(declaration),
-						retypesReceive: andRange != nil,
+						retypesReceive: andRange != nil || receivedInstanceRange != nil,
 						receivedAs: instanceType.map { "LazilyInstantiated<\($0)>" },
 					)
 				} else {

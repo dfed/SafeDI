@@ -335,7 +335,8 @@ struct RootCaptures {
 	private mutating func declarations(of declared: (property: Property, dependency: Int32), answering answer: TypeBody.Answer, in body: Int) -> [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration] {
 		if case let .field(member, field) = answer {
 			module.bodies[body].members[Int(member)].declarationsOfFields[Int(field)].map {
-				ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: $0.declaringType, declarationLocation: $0.declarationLocation)
+				// What a library stores of its types doesn't say whether one forwards the field.
+				ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: $0.declaringType, declarationLocation: $0.declarationLocation, isForwarded: false)
 			}
 		} else {
 			declaration(of: declared, in: body).map { [$0] } ?? []
@@ -366,19 +367,20 @@ struct RootCaptures {
 				dependenciesDeclaredByRoot[body] = declared
 			}
 			return dependenciesDeclaredByRoot[body]?[declared.property].map {
-				ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: instantiable.concreteInstantiable, declarationLocation: instantiable.dependencies[$0].declarationLocation)
+				ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: instantiable.concreteInstantiable, declarationLocation: instantiable.dependencies[$0].declarationLocation, isForwarded: instantiable.dependencies[$0].source == .forwarded)
 			}
 		} else {
 			// An item of a library's call or level binds no dependency of the type (`TypeBody.Item.dependency`).
-			let declarationLocation = switch module.bodies[body].kind {
+			let dependency = switch module.bodies[body].kind {
 			case .type:
-				instantiable.dependencies[Int(declared.dependency)].declarationLocation
+				instantiable.dependencies[Int(declared.dependency)]
 			case .libraryCall, .level, .placeBuilder:
-				nil as Dependency.DeclarationLocation?
+				nil as Dependency?
 			}
 			return ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(
 				declaringType: instantiable.concreteInstantiable,
-				declarationLocation: declarationLocation,
+				declarationLocation: dependency?.declarationLocation,
+				isForwarded: dependency?.source == .forwarded,
 			)
 		}
 	}
