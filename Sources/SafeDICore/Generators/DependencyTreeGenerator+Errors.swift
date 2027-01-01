@@ -2312,19 +2312,32 @@ extension DependencyTreeGenerator {
 			let libraryTypesAbove: [TypeDescription]
 			/// Where the type that fills the place is declared, or the module’s first root where nothing fills it.
 			let location: Dependency.DeclarationLocation?
-			/// Why the module can’t build `libraryTypesAbove` itself, where a declaration that it doesn’t see is the reason.
-			var declarationNotSeen: DeclarationNotSeen?
+			/// Why the module can’t build `libraryTypesAbove` itself, which would keep nothing.
+			var reasonNotBuiltInline: ReasonNotBuiltInline?
 
-			/// A declaration that a library type builds and the module doesn’t see.
-			struct DeclarationNotSeen: Hashable {
-				let type: TypeDescription
-				let moduleName: String?
+			enum ReasonNotBuiltInline: Hashable {
+				/// A library type builds a declaration that the module doesn’t see.
+				case declarationNotSeen(type: TypeDescription, moduleName: String?)
+				/// The module’s own library type builds `libraryType`, which the modules that call it have to know of.
+				case builtByOwnLibraryType(TypeDescription, libraryType: TypeDescription)
+
+				var isDeclarationNotSeen: Bool {
+					switch self {
+					case .declarationNotSeen: true
+					case .builtByOwnLibraryType: false
+					}
+				}
 			}
 
 			var sourceDiagnostic: SourceDiagnostic {
-				let reasonNotBuiltInline = declarationNotSeen.map { declaration in
-					" This module can’t build these types itself, which would keep nothing, because it doesn’t see `\(declaration.type.asSource)`\(declaration.moduleName.map { " of `\($0)`" } ?? "")."
-				} ?? ""
+				let (explanation, lastWayOut) = switch reasonNotBuiltInline {
+				case nil:
+					("", "")
+				case let .declarationNotSeen(type, moduleName):
+					(" This module can’t build these types itself, which would keep nothing, because it doesn’t see `\(type.asSource)`\(moduleName.map { " of `\($0)`" } ?? "").", "")
+				case let .builtByOwnLibraryType(ownLibraryType, libraryType):
+					(" This module can’t build these types itself, which would keep nothing, because `\(ownLibraryType.asSource)` builds `\(libraryType.asSource)`, and its `generateDependencyTree: true` lets other modules build `\(ownLibraryType.asSource)`.", ", or, if no other module builds `\(ownLibraryType.asSource)`, remove `generateDependencyTree: true` from it")
+				}
 				let sendablePrefix = "Sendable"
 				let wrapperName = builder.propertyType.wrapperTypeName ?? ""
 				let plainWrappers = sendableProperties.map { property in
@@ -2334,7 +2347,7 @@ extension DependencyTreeGenerator {
 				return SourceDiagnostic(
 					severity: .error,
 					location: location,
-					message: "The builder `\(builder.asSource)` of `\(builderOwnerType.asSource)` can keep `\(value.asSource)` alive, which `\(outerBuilder.asSource)` forwards to `\(forwardingType.asSource)`, though nothing built for `\(place.asSource)` of `\(placeOwnerType.asSource)` reads `\(value.label)`. If `\(value.label)` holds that builder in turn, neither is ever freed.\(reasonNotBuiltInline) To fix this, \(isBuilderReadPast ? "" : "declare `\(builder.label)` as `\(sendablePrefix)\(wrapperName)` in place of `\(wrapperName)`, or ")declare \(plainWrappers).",
+					message: "The builder `\(builder.asSource)` of `\(builderOwnerType.asSource)` can keep `\(value.asSource)` alive, which `\(outerBuilder.asSource)` forwards to `\(forwardingType.asSource)`, though nothing built for `\(place.asSource)` of `\(placeOwnerType.asSource)` reads `\(value.label)`. If `\(value.label)` holds that builder in turn, neither is ever freed.\(explanation) To fix this, \(isBuilderReadPast ? "" : "declare `\(builder.label)` as `\(sendablePrefix)\(wrapperName)` in place of `\(wrapperName)`, or ")declare \(plainWrappers)\(lastWayOut).",
 				)
 			}
 		}
