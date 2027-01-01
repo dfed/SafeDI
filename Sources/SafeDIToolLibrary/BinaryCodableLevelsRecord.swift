@@ -152,7 +152,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 			memberValuesTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			fillsPlaceNeverAskedForBefore: fieldFlags.next(),
 			isLevelSentToActor: fieldFlags.next(),
-			labelsOfSharedLazyValues: reader.read() as [String],
+			labelsOfSharedLazyValues: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 		)
 		try fieldFlags.finish()
 	}
@@ -167,7 +167,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 		writer.writeOptional(memberValuesTypeName, flaggedIn: &fieldFlags)
 		fieldFlags.append(fillsPlaceNeverAskedForBefore)
 		fieldFlags.append(isLevelSentToActor)
-		writer.write(labelsOfSharedLazyValues)
+		writer.writeAbsentWhenEmpty(labelsOfSharedLazyValues, flaggedIn: &fieldFlags)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
