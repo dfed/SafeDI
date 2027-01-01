@@ -231,6 +231,21 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		])
 	}
 
+	/// The library’s `Screen` hands `Sticker` a value that it holds as `any Den`, its own protocol, and `Sticker` takes the app’s
+	/// class, which Swift converts it to nowhere. Where a third module declares a type of the name too, the message names no module.
+	@Test(arguments: HandsValueOn.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingBothTypes_whenLibraryHandsItsOwnTypeToReaderOfAppTypeOfThatName(handsOn: HandsValueOn, isDeclaredByThirdModule: Bool) async throws {
+		let app = Self.app(text: Self.textOfSticker(handsOn: handsOn, isDeclaredByThirdModule: isDeclaredByThirdModule))
+		for (integration, reversed) in MultiModuleIntegration.allCases.flatMap({ integration in [false, true].map { (integration, $0) } }) {
+			let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+				try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: integration, filesToDelete: &filesToDelete)
+			}
+			let message = try #require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last)
+			#expect(message == "error: `den: Den` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that \(isDeclaredByThirdModule ? "another module" : "`Plans`") declares. Give this module’s `Den` another name and receive the value as \(isDeclaredByThirdModule ? "that module" : "`Plans`") declares it, or receive a type that holds the value instead.")
+		}
+	}
+
 	/// A test hands an override’s closure any value of the library’s protocol, so a mock names that with its module.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -347,6 +362,12 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// How the library’s `Screen` comes by the value that it hands to what fills its place.
+	enum HandsValueOn: CaseIterable {
+		case insideItsOwnLoop
+		case receivedFromTheApp
+	}
 
 	/// How the app declares `Den`.
 	enum OwnType: CaseIterable {
@@ -567,6 +588,55 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			\((0..<count).map { "@Instantiated public let den\($0): Den\($0)" }.joined(separator: "\n\t"))
 			@Instantiated public let house\(count - 1): House\(count - 1)
+		}
+		"""
+	}
+
+	private static func textOfSticker(handsOn: HandsValueOn, isDeclaredByThirdModule: Bool) -> String {
+		let property = switch handsOn {
+		case .insideItsOwnLoop: (attribute: "@Instantiated", declaration: "screenBuilder: Instantiator<Screen>", label: "screenBuilder")
+		case .receivedFromTheApp: (attribute: "@Received", declaration: "den: any Den", label: "den")
+		}
+		return """
+		// module: Plans package: shop
+		public protocol Den {}
+		public protocol Badge {}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(den: any Den) { self.den = den }
+			@Received public let den: any Den
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable {
+			public init(door: Door, badge: any Badge, \(property.declaration)) {
+				self.door = door
+				self.badge = badge
+				self.\(property.label) = \(property.label)
+			}
+			@Instantiated public let door: Door
+			@Instantiated public let badge: any Badge
+			\(property.attribute) public let \(property.declaration)
+		}
+		\(isDeclaredByThirdModule ? "// module: Sites package: shop\npublic struct Den: Sendable {}\n@Instantiable\npublic final class Site: Instantiable {\n\tpublic init(den: Den) { self.den = den }\n\t@Forwarded public let den: Den\n}" : "")
+		// module: App package: shop
+		import Plans
+		@Instantiable
+		public final class Den: Instantiable, Plans.Den {
+			public init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+		public final class Sticker: Instantiable, Badge {
+			public init(den: Den) { self.den = den }
+			@Received public let den: Den
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(den: Den, screenBuilder: Instantiator<Screen>) {
+				self.den = den
+				self.screenBuilder = screenBuilder
+			}
+			@Instantiated public let den: Den
+			@Instantiated public let screenBuilder: Instantiator<Screen>
 		}
 		"""
 	}
