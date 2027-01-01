@@ -1089,14 +1089,15 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
-			        @inline(never) func __safeDI_xBuilder(up: __safeDI_WidgetCarrier_X<any Widget>) -> X {
-			            let p: P = __safeDI_p(up: up.p, up_above: up)
+			        let __safeDI_widgetBuilder_xBuilder = __safeDI_widgetBuilder.xBuilder
+			        @inline(never) func __safeDI_xBuilder() -> X {
+			            let p: P = __safeDI_p(up: __safeDI_widgetBuilder_xBuilder.p)
 			            return X(p: p)
 			        }
-			        @inline(never) func __safeDI_p(up: __safeDI_WidgetCarrier_P<any Widget>, up_above: __safeDI_WidgetCarrier_X<any Widget>) -> P {
+			        @inline(never) func __safeDI_p(up: __safeDI_WidgetCarrier_P<any Widget>) -> P {
 			            @inline(never) func __safeDI_make_aBuilder() -> Instantiator<A> {
 			                Instantiator<A> {
-			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up.aBuilder, up_above: up_above)
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up.aBuilder)
 			                }
 			            }
 			            @inline(never) func __safeDI_make_bBuilder() -> Instantiator<B> {
@@ -1108,19 +1109,15 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            let bBuilder = __safeDI_make_bBuilder()
 			            return P(aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_aBuilder(bBuilder: Instantiator<B>, up: __safeDI_WidgetCarrier_A<any Widget>, up_above: __safeDI_WidgetCarrier_X<any Widget>) -> A {
-			            let xBuilder = Instantiator<X> {
-			                __safeDI_xBuilder(up: up_above)
-			            }
+			        @inline(never) func __safeDI_aBuilder(bBuilder: Instantiator<B>, up: __safeDI_WidgetCarrier_A<any Widget>) -> A {
+			            let xBuilder = Instantiator<X>(__safeDI_xBuilder)
 			            let widget: any Widget = up.widget(bBuilder, xBuilder)
 			            return A(bBuilder: bBuilder, widget: widget, xBuilder: xBuilder)
 			        }
 			        @inline(never) func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
 			            B(aBuilder: aBuilder)
 			        }
-			        let xBuilder = Instantiator<X> {
-			            __safeDI_xBuilder(up: __safeDI_widgetBuilder.xBuilder)
-			        }
+			        let xBuilder = Instantiator<X>(__safeDI_xBuilder)
 			        self.init(xBuilder: xBuilder)
 			    }
 			}
