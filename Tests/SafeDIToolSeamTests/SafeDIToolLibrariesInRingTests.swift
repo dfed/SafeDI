@@ -87,11 +87,18 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		await assertRefusesLampOfLastModule(moduleCount: moduleCount, isEntryBeneath: true, reversed: reversed)
 	}
 
-	@Test(arguments: [(2, false), (2, true), (3, true)], [false, true])
-	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenFillReadsValueThatLastScreenOfRingIsForwarded(ring: (moduleCount: Int, isEntryBeneath: Bool), reversed: Bool) async {
+	@Test(arguments: [2, 3], [false, true])
+	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenFillReadsValueThatLastScreenOfRingIsForwarded(moduleCount: Int, reversed: Bool) async {
 		// One module hands `Window` the value from the second round on, as it does a value that the last screen makes.
-		let app = Ring(moduleCount: ring.moduleCount, lampModule: 1, isEntryBeneath: ring.isEntryBeneath, forwardingModules: [ring.moduleCount], forwardedValueRead: ring.moduleCount).app
-		await assertRefuses("id\(ring.moduleCount): Int", ofLastOf: ring.moduleCount, modules: app.modules(reversed: reversed), reversed: reversed)
+		let app = Ring(moduleCount: moduleCount, lampModule: 1, isEntryBeneath: true, forwardingModules: [moduleCount], forwardedValueRead: moduleCount).app
+		await assertRefuses("id\(moduleCount): Int", ofLastOf: moduleCount, modules: app.modules(reversed: reversed), reversed: reversed)
+	}
+
+	/// `Top` holds the ring, and each round’s level hands `Window` the value that the last screen was forwarded in the round before.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenLastScreenOfRingIsForwardedIt(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Ring(moduleCount: 2, lampModule: 1, forwardingModules: [2], forwardedValueRead: 2), reversed: reversed)
 	}
 
 	@Test(arguments: [false, true])
@@ -109,45 +116,45 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 	}
 
 	/// `C1` opens `C2` in a `@Sendable` function, which opens `C1` again and can hand it no builder but a `@Sendable` one. `House`
-	/// leads to the first `C1` through a plain builder, so the error names that one too.
+	/// leads to the first `C1` through a plain builder, and each later round’s level hands the place the lamp of its round.
 	@Test(arguments: [2, 3], [false, true])
-	mutating func generate_throwsErrorNamingBuilderThatOpensRing_whenRingEnteredInModuleBeneathItHasSendableBuilder(moduleCount: Int, reversed: Bool) async {
-		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, firstBuilder: "SendableErased").app.modules(reversed: reversed)
-		await assertRefuses("lamp: Lamp", ofLastOf: moduleCount, modules: modules, reversed: reversed, builderToChange: " and `p1Builder` on `House` as `SendableErasedInstantiator<(), any P1>`")
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenRingEnteredInModuleBeneathItHasSendableBuilder(moduleCount: Int, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, firstBuilder: "SendableErased"), reversed: reversed)
 	}
 
 	@Test(arguments: [2, 3], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesItAndBuilderThatOpensRingIsSendable(moduleCount: Int, reversed: Bool) async throws {
-		// What the error above says to declare.
+		// The same rings, where the place’s own screen receives the lamp too.
 		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "SendableErased", firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
 	}
 
 	/// Where `House` is no library type, `Street` builds its tree and hands the place’s builder on as it is.
 	@Test(arguments: [2, 3], [false, true])
-	mutating func generate_throwsErrorThatNamesNoBuilderToChange_whenTypeThatOpensRingInModuleBeneathItIsNoLibraryType(moduleCount: Int, reversed: Bool) async {
-		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, isEntryALibraryType: false, firstBuilder: "SendableErased").app.modules(reversed: reversed)
-		await assertRefuses("lamp: Lamp", ofLastOf: moduleCount, modules: modules, reversed: reversed)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenTypeThatOpensRingInModuleBeneathItIsNoLibraryType(moduleCount: Int, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, isEntryALibraryType: false, firstBuilder: "SendableErased"), reversed: reversed)
 	}
 
 	@Test(arguments: [2, 3], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesItAndTypeThatOpensRingIsNoLibraryType(moduleCount: Int, reversed: Bool) async throws {
-		// What the error above says to declare.
+		// The same rings, where the place’s own screen receives the lamp too.
 		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, isEntryALibraryType: false, firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
 	}
 
 	/// `House`’s `LazilyInstantiated` hands the place’s builder on as it is.
 	@Test(arguments: [2, 3], [false, true])
-	mutating func generate_throwsErrorThatNamesNoBuilderToChange_whenRingEnteredInModuleBeneathItIsOpenedLazily(moduleCount: Int, reversed: Bool) async {
-		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "Lazily", firstBuilder: "SendableErased").app.modules(reversed: reversed)
-		await assertRefuses("lamp: Lamp", ofLastOf: moduleCount, modules: modules, reversed: reversed)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenRingEnteredInModuleBeneathItIsOpenedLazily(moduleCount: Int, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "Lazily", firstBuilder: "SendableErased"), reversed: reversed)
 	}
 
 	@Test(arguments: [2, 3], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesItAndRingIsOpenedLazily(moduleCount: Int, reversed: Bool) async throws {
-		// What the error above says to declare.
+		// The same rings, where the place’s own screen receives the lamp too.
 		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "Lazily", firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
 	}
 
@@ -176,10 +183,17 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 
 	/// `C3` leads back to `C1` through a builder that is handed what `C3` receives. The `Lamp` that `House` receives says nothing
 	/// of the one that `C2` makes.
-	@Test(arguments: ["Erased", "SendableErased"], [false, true])
-	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenTypeThatOpensRingReceivesWhatMiddleModuleMakes(firstBuilder: String, reversed: Bool) async {
-		let modules = Ring(moduleCount: 3, lampModule: 2, isEntryBeneath: true, firstBuilder: firstBuilder, isLampReceivedByEntry: true).app.modules(reversed: reversed)
-		await assertRefuses("lamp: Lamp", of: 2, declaredAt: ("M2", reversed ? 5 : 6), place: ("(any V)?", "vOptionalBuilder"), modules: modules, windowLine: 9, builderToChange: firstBuilder == "Erased" ? "" : " and `p1Builder` on `House` as `SendableErasedInstantiator<(), any P1>`")
+	@Test(arguments: [false, true])
+	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenTypeThatOpensRingReceivesWhatMiddleModuleMakes(reversed: Bool) async {
+		let modules = Ring(moduleCount: 3, lampModule: 2, isEntryBeneath: true, isLampReceivedByEntry: true).app.modules(reversed: reversed)
+		await assertRefuses("lamp: Lamp", of: 2, declaredAt: ("M2", reversed ? 5 : 6), place: ("(any V)?", "vOptionalBuilder"), modules: modules, windowLine: 9)
+	}
+
+	/// The same ring, whose rounds open in a `@Sendable` function. Each later round’s level hands the place the lamp of its round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenTypeThatOpensSendableRingReceivesWhatMiddleModuleMakes(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Ring(moduleCount: 3, lampModule: 2, isEntryBeneath: true, firstBuilder: "SendableErased", isLampReceivedByEntry: true), reversed: reversed)
 	}
 
 	@Test(arguments: ["Erased", "SendableErased"], [false, true])
@@ -346,15 +360,15 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 	}
 
 	/// Expects the error that `Window` can’t be handed `value`, which the last screen of the ring declares.
-	private mutating func assertRefuses(_ value: String, ofLastOf moduleCount: Int, modules: [ModuleFixture], reversed: Bool, builderToChange: String = "") async {
-		await assertRefuses(value, of: moduleCount, declaredAt: ("M\(moduleCount)", reversed ? 5 : 6), place: ("(any V)?", "vOptionalBuilder"), modules: modules, windowLine: moduleCount + 6, builderToChange: builderToChange)
+	private mutating func assertRefuses(_ value: String, ofLastOf moduleCount: Int, modules: [ModuleFixture], reversed: Bool) async {
+		await assertRefuses(value, of: moduleCount, declaredAt: ("M\(moduleCount)", reversed ? 5 : 6), place: ("(any V)?", "vOptionalBuilder"), modules: modules, windowLine: moduleCount + 6)
 	}
 
 	/// Expects the error that `Window` can’t be handed `value`, which `C` with `number` declares.
-	private mutating func assertRefuses(_ value: String, of number: Int, declaredAt note: (module: String, line: Int), place: (type: String, builder: String), modules: [ModuleFixture], windowLine: Int, builderToChange: String = "") async {
+	private mutating func assertRefuses(_ value: String, of number: Int, declaredAt note: (module: String, line: Int), place: (type: String, builder: String), modules: [ModuleFixture], windowLine: Int) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: {
 			"""
-			\($0["App"]!["App.swift"]):\(windowLine):2: error: `Window` receives `\(value)?`, which `C\(number)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(place.type)` (`value` of `\(place.builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let \(value)?` on `C1`\(builderToChange), so SafeDI hands it to the builder, or move `Window` to module `Top` or a module that `Top` lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\($0["App"]!["App.swift"]):\(windowLine):2: error: `Window` receives `\(value)?`, which `C\(number)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(place.type)` (`value` of `\(place.builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let \(value)?` on `C1`, so SafeDI hands it to the builder, or move `Window` to module `Top` or a module that `Top` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\($0[note.module]!["\(note.module).swift"]):\(note.line):2: note: `C\(number)` declares `\(value)` here.
 			"""
 		}) {

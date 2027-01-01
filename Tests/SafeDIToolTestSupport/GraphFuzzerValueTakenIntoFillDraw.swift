@@ -101,10 +101,14 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 		let integration: MultiModuleIntegration
 
 		/// Whether SafeDI refuses the graph. A plain attic beside a `Sendable` cellar is served where each of them has a place of its
-		/// own. Plain ones alone hand the lock on through a plain builder of the hall, which has to come after it.
+		/// own. Plain ones alone hand the lock on through a plain builder of the hall, which has to come after it. Where one shelf holds
+		/// the place behind a plain cellar, and the hall makes a lock and opens its house with a builder, what the libraries’ code hands on
+		/// may depend on the order of their properties, so the check for wrong values doesn’t take the error back.
 		var isRefused: Bool {
 			switch (atticBuilder, cellarBuilder) {
-			case (.sendable, .plain), (.sendable, .sendable):
+			case (.sendable, .plain):
+				hasShelf && hallMakesLock && hallOpensHouseWithBuilder
+			case (.sendable, .sendable):
 				false
 			case (.plain, .sendable):
 				hasShelf

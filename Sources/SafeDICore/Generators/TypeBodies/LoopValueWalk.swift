@@ -429,6 +429,9 @@ struct LoopValueWalk {
 	private(set) var stepCount = 0
 	private var stepLimit = 0
 	private var wrongValues = [PropertyOfType: WrongValue]()
+	/// Whether an error stands that only a proof takes away (`Outcome.provesEveryValueRight`). Otherwise nobody asks which values depend on the
+	/// order of the properties, and the walk spends no steps on them.
+	private let notesOrder: Bool
 	/// Whether the code reads a level of a sibling that another order of the properties binds later.
 	private var readsLevelOfLaterSibling = false
 	/// Whether a type would like a value that a module above it binds before or after it only by the order of the properties, or only since
@@ -466,11 +469,12 @@ struct LoopValueWalk {
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
 
-	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, typesBuilt: @escaping () -> Set<String>) {
+	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, typesBuilt: @escaping () -> Set<String>) {
 		self.records = records
 		self.namesOfOtherTypes = namesOfOtherTypes
 		self.typesToldApart = typesToldApart
 		self.librariesWithoutPlaces = librariesWithoutPlaces
+		self.notesOrder = notesOrder
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
 		typesBuiltByApp = typesBuilt
@@ -841,7 +845,8 @@ struct LoopValueWalk {
 					// What waits for the item can't be bound yet where the item is built. Whether it only would like the item, so that one
 					// module could build it first, isn't known here.
 					let isMissing = isLeftNil || order[sibling].waitsFor.contains(item)
-					return isMissing || !followsOrderInOneModule ? (key, isMissing, !isLeftNil) : nil
+					let isByOrder = notesOrder && !isLeftNil
+					return isMissing || isByOrder && !followsOrderInOneModule ? (key, isMissing, isByOrder) : nil
 				},
 				own: own,
 				// A value isn't bound yet where it is built, and neither is what renames it.

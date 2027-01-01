@@ -26,7 +26,7 @@ import Foundation
 /// `ProductList` too. `Product`'s `ProductDetail` fills both places and opens the `ProductList` again as its similar products. It holds a
 /// place of its own, `favorite`, which `App`'s `SaveButton` fills. `Shop`'s library type `ShopScreen` holds the `ShopTab` and passes
 /// that place up. `SaveButton` receives the `Selection`, which the `ProductList`, the `ProductDetail`, the `ShopTab`, the `ShopScreen` and
-/// the `Root` may make. Every type's name starts with `X<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
+/// the `Root` may make. The `Root` may also keep all that in a library type of its own module, `ShopFeature`. Every type's name starts with `X<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
 ///
 /// SafeDI may refuse a graph in which some round loses the nearest `Selection`, but never build one that reads another `Selection` or
 /// none. What the probe reads: whether each `SaveButton` holds the nearest `Selection` on every way through `stepsOfProbe` pages.
@@ -37,6 +37,7 @@ import Foundation
 /// - How the `ShopTab` and the `ProductDetail` open the `ProductList`: plain builder or `Sendable` builder.
 /// - How the `ProductDetail` holds its place, and the `ShopScreen` the `ShopTab`: by value or behind a builder.
 /// - Whether the `Selection` is received only if available: drawn. A required one needs the `Root` to make one, or every way to.
+/// - Who holds the `ShopScreen`: the `Root`, or the `ShopFeature` with the `Root`'s `Selection`, where the error is one of that library type.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
@@ -76,6 +77,8 @@ enum GraphFuzzerListOpenedAgainDraw {
 		let receivesOnlyIfAvailable: Bool
 		let makersDeclareSelectionFirst: Bool
 		let listIsDeclaredFirst: Bool
+		/// Whether a library type of the app's module holds what the `Root` would hold.
+		let keepsScreenInFeature: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
@@ -117,6 +120,7 @@ enum GraphFuzzerListOpenedAgainDraw {
 			receivesOnlyIfAvailable: receivesOnlyIfAvailable,
 			makersDeclareSelectionFirst: random.percentChance(50),
 			listIsDeclaredFirst: random.percentChance(50),
+			keepsScreenInFeature: random.percentChance(50),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 		)
 	}
@@ -172,13 +176,18 @@ enum GraphFuzzerListOpenedAgainDraw {
 				Member(attribute: "@Instantiated", label: "shopTab", type: draw.holdsShopTabInBuilder ? "Instantiator<\(prefix)ShopTab>" : "\(prefix)ShopTab"),
 			])),
 		]
+		let screen = members(of: .root, holding: [Member(attribute: "@Instantiated", label: "screen", type: "\(prefix)ShopScreen")])
 		let app = [
 			"import Catalog\nimport Product\nimport SafeDI\nimport Shop\nimport Tabs\n",
 			declaration(of: "\(prefix)SaveButton", macro: filling("FavoriteButton"), conformances: ", \(prefix)FavoriteButton", members: [
 				Member(attribute: draw.receivesOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : "@Received", label: "selection", type: "\(prefix)Selection\(draw.receivesOnlyIfAvailable ? "?" : "")"),
 			]),
-			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: members(of: .root, holding: [Member(attribute: "@Instantiated", label: "screen", type: "\(prefix)ShopScreen")])),
-		]
+		] + (draw.keepsScreenInFeature ? [
+			declaration(of: "\(prefix)ShopFeature", macro: seam, members: screen),
+			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: [Member(attribute: "@Instantiated", label: "feature", type: "\(prefix)ShopFeature")]),
+		] : [
+			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: screen),
+		])
 		return [
 			ModuleFixture(name: "Catalog", packageName: "catalogpackage", swiftFileContentByFilePath: ["Catalog.swift": catalog.joined(separator: "\n")]),
 			ModuleFixture(name: "Tabs", packageName: "tabspackage", swiftFileContentByFilePath: ["Tabs.swift": tabs.joined(separator: "\n")], dependencies: ["Catalog"]),
@@ -191,6 +200,7 @@ enum GraphFuzzerListOpenedAgainDraw {
 	/// The probe of `draw`'s graph: the way to the first `SaveButton` that holds another `Selection` than the nearest one, if there is one.
 	static func probePath(of draw: Draw) -> GraphFuzzerTemplateDraw.ProbePath {
 		let prefix = draw.typePrefix
+		let holder = draw.keepsScreenInFeature ? "root.feature" : "root"
 		func selection(of maker: Maker, _ name: String) -> String {
 			draw.makers.contains(maker) ? "\(name).selection" : "selection"
 		}
@@ -200,7 +210,7 @@ enum GraphFuzzerListOpenedAgainDraw {
 			{ (root: \(prefix)Root) -> String in \
 			func page(_ filled: any \(prefix)ProductPage, _ selection: \(prefix)Selection?, _ way: String, _ steps: Int) -> String? { let page = filled as! \(prefix)ProductDetail; let nearest: \(prefix)Selection? = \(selection(of: .productDetail, "page")); guard let button = page.favorite\(draw.holdsFavoriteInBuilder ? ".instantiate()" : "") as? \(prefix)SaveButton else { return way + " holds no button" }; let held: \(prefix)Selection? = button.selection; guard held === nearest else { return way + (held == nil ? " holds none" : " holds another") }; return steps > 0 ? list(page.similar.instantiate(), nearest, way + ".similar", steps - 1) : nil }; \
 			func list(_ list: \(prefix)ProductList, _ selection: \(prefix)Selection?, _ way: String, _ steps: Int) -> String? { page(list.page.instantiate(), \(selection(of: .productList, "list")), way + ".page", steps) }; \
-			let selection: \(prefix)Selection? = \(draw.makers.contains(.root) ? "root.selection" : "nil"); let ofScreen: \(prefix)Selection? = \(selection(of: .shopScreen, "root.screen")); let tab = root.screen.shopTab\(draw.holdsShopTabInBuilder ? ".instantiate()" : ""); let ofTab: \(prefix)Selection? = \(draw.makers.contains(.shopTab) ? "tab.selection" : "ofScreen"); \
+			let selection: \(prefix)Selection? = \(draw.makers.contains(.root) ? "\(holder).selection" : "nil"); let ofScreen: \(prefix)Selection? = \(selection(of: .shopScreen, "\(holder).screen")); let tab = \(holder).screen.shopTab\(draw.holdsShopTabInBuilder ? ".instantiate()" : ""); let ofTab: \(prefix)Selection? = \(draw.makers.contains(.shopTab) ? "tab.selection" : "ofScreen"); \
 			return page(tab.page.instantiate(), ofTab, "page", \(stepsOfProbe)) ?? list(tab.list.instantiate(), ofTab, "list", \(stepsOfProbe)) ?? "the nearest everywhere" }(\(prefix)Root())
 			""",
 			expected: "the nearest everywhere",

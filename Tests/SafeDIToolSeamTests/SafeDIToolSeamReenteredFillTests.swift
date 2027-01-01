@@ -3496,7 +3496,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3517,7 +3517,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			gadgetDeclarations: ["@Instantiated let dial: Dial"],
 			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultKnob", fulfilling: "Knob", declarations: [])],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: The call by which `DefaultGadget` instantiates `Dial` (`dial`) passes on `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, the call would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so the call would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3537,7 +3537,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			subBDeclarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. SafeDI hands the builder for `Panel`’s `second: any Second` (`second` of `secondSendableBuilder`) only what a `@Sendable` function binds, so no value `SubB` receives reaches it: move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3546,7 +3546,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFieldOfReenteringPlace_whenCallerAlsoFillsPlaceOnWayWithoutThePlaceThatCarriesLabel() async throws {
+	mutating func generate_handsFillTheValueOfReenteringPlace_whenCallerAlsoFillsPlaceOnWayWithoutThePlaceThatCarriesLabel() async throws {
 		// `Host` builds `SubB` beside `Top`, so its library presents `second` on a way that passes no fill too.
 		let fixture = Fixture(
 			xIsFinalClass: true,
@@ -3554,11 +3554,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			hostDeclarations: ["@Instantiated let top: Top", "@Instantiated let subB: SubB"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
-			"""
-			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			"""
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 
 	@Test
@@ -3572,7 +3569,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received let x: X"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get another value. Declare `@Received let x: X` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3589,7 +3586,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3606,7 +3603,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			defaultFirstDeclarations: ["@Instantiated let subBBuilder: Instantiator<SubB>"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subBBuilder`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3624,7 +3621,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let subBBuilder: Instantiator<SubB>"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB` and `subBBuilder`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but those calls pass the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3643,7 +3640,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			topDeclarations: ["@Instantiated let subA: SubA", "@Instantiated let subC: SubC", "@Instantiated let subB: SubB"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builders for `SubA`’s `first: any First` (`first` of `firstBuilder_SubA`) and `SubC`’s `first: any First` (`first` of `firstBuilder_SubC`) carry from `SubA` and `SubC`, and each of their fills instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s or `SubC`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3679,7 +3676,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			defaultSecondDeclarations: ["@Instantiated let inner: Inner"],
 			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: ["@Received(onlyIfAvailable: true) let x: X?"])],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture, readerFile: "DefaultGizmo.swift") { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture, readerFile: "DefaultGizmo.swift") { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGizmo` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGizmo` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGizmo` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3693,7 +3690,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		let fixture = Fixture(
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
-		)
+		).withRingEnteredAtTwoTypes
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: fixture.feature),
 			ModuleFixture(name: "Middle", packageName: "Mid", swiftFileContent: fixture.middle.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
@@ -3730,7 +3727,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 				: ["@Instantiated let holder: Holder", "@Instantiated let left: Left"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3751,7 +3748,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			defaultFirstDeclarations: ["@Instantiated let mid: Mid"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `Relay` (`relayBuilder`), which instantiates `SubB` again. Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -3770,7 +3767,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			defaultFirstDeclarations: ["@Instantiated let mid: Mid"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
-		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+		try await expectBuildsUnlessOrderOfPropertiesMayDecide(fixture) { readerLocation, _ in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subBBuilder`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or move the type that fulfills `Second`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			"""
@@ -7023,12 +7020,23 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			root = seamFixtureType(named: "Root", isRoot: true, declarations: rootDeclarations)
 		}
 
-		let feature: [String]
+		private(set) var feature: [String]
 		let middle: [String]
 		/// The types of `Upper` (package `Up`), between `Middle` and `App`, or none, where the fixture has no such module.
 		let upper: [String]
 		let app: [String]
 		let root: String
+
+		/// The same graph, whose library also holds a `Wheel` that nothing builds, which opens both types of a ring.
+		var withRingEnteredAtTwoTypes: Fixture {
+			var fixture = self
+			fixture.feature += [
+				seamFixtureType(named: "Hoop", declarations: ["@Instantiated let bandBuilder: Instantiator<Band>"]),
+				seamFixtureType(named: "Band", declarations: ["@Instantiated let hoopBuilder: Instantiator<Hoop>"]),
+				seamFixtureType(named: "Wheel", isSeam: true, declarations: ["@Instantiated let hoopBuilder: Instantiator<Hoop>", "@Instantiated let bandBuilder: Instantiator<Band>"]),
+			]
+			return fixture
+		}
 
 		var modules: [ModuleFixture] {
 			modules(upperFillsEveryPlace: false)
@@ -7119,6 +7127,21 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}, sourceLocation: sourceLocation) {
 			try await executeSafeDIToolMultiModuleTest(modules: fixture.hostFillsEveryPlaceModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// Expects `fixture` to build the values that it builds in one module, and the same graph to throw what `diagnostics` gives where the
+	/// library holds a ring of types that it enters at two of them: what a library’s code hands on may then depend on the order of its
+	/// properties, so SafeDI doesn’t take the error back.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectBuildsUnlessOrderOfPropertiesMayDecide(
+		_ fixture: Fixture,
+		readerFile: String = "DefaultGadget.swift",
+		diagnostics: (_ readerLocation: String, _ fixtures: [String: FixturePaths]) -> String,
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, fixture, sourceLocation: sourceLocation)
+		try await expectThrowsUnlessHostFillsEveryPlace(fixture.withRingEnteredAtTwoTypes, readerFile: readerFile, diagnostics: diagnostics, sourceLocation: sourceLocation)
 	}
 
 	/// Expects the run of `fixture` to throw what `diagnostics` gives at the reader in `readerFile`, in `App`, which fills a
