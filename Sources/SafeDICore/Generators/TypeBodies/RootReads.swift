@@ -1194,10 +1194,11 @@ struct RootReads {
 	/// 6.2 lets an actor’s initializer take nothing that reads a level which a function captures (“sending 'midBuilder' risks
 	/// causing data races”).
 	///
-	/// It visits each use of the root's once, with the members it goes through.
+	/// It visits each use of the root's once, with the members it goes through, and none where the root is forwarded nothing
+	/// or declares no function that could capture a level.
 	private mutating func findLevelsOfRoot() {
 		let root = bodies[functions[0].body]
-		guard !root.levelUses.isEmpty, root.scope.instantiable.declarationType != .actorType,
+		guard functions.count > 1, !root.forwarded.isEmpty, !root.levelUses.isEmpty, root.scope.instantiable.declarationType != .actorType,
 		      !functions.contains(where: { bodies[$0.body].constructsActor || bodies[$0.body].isBeneathActor })
 		else { return }
 		// Each begins with the name of what the initializer takes, `__safeDI_…`, as no label does, so nothing that a function binds
