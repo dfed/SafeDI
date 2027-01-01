@@ -162,6 +162,17 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 
 	/// A canonical representation of this type that can be used in source code.
 	public var asSource: String {
+		source(namingModules: true)
+	}
+
+	/// The type as source, where `namesModules` says whether a name that is marked as another module’s (`hidden`) is spelled with
+	/// its module.
+	///
+	/// An optional never spells one, whatever asks: what it holds may be missing. SafeDI matches types by their spelling, so a
+	/// value that the app makes as `any Kit.Vent` meets no `any Vent` of a library, and a `nil` in its place would compile once
+	/// the generated code names the module. As declared, the name means the app’s own type or is ambiguous, and Swift stops the
+	/// app.
+	private func source(namingModules namesModules: Bool) -> String {
 		switch self {
 		case let .void(representation):
 			return representation.description
@@ -169,26 +180,26 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			return if generics.isEmpty {
 				name
 			} else {
-				"\(name)<\(generics.map(\.asSource).joined(separator: ", "))>"
+				"\(name)<\(generics.map { $0.source(namingModules: namesModules) }.joined(separator: ", "))>"
 			}
 		case let .composition(types):
-			return types.map(\.asSource).joined(separator: " & ")
+			return types.map { $0.source(namingModules: namesModules) }.joined(separator: " & ")
 		case let .optional(type):
-			return "\(type.wrappedIfAmbiguous.asSource)?"
+			return "\(type.wrappedIfAmbiguous.source(namingModules: false))?"
 		case let .implicitlyUnwrappedOptional(type):
-			return "\(type.wrappedIfAmbiguous.asSource)!"
+			return "\(type.wrappedIfAmbiguous.source(namingModules: false))!"
 		case let .nested(name, parentType, generics):
 			return if generics.isEmpty {
-				"\(parentType.asSource).\(name)"
+				"\(parentType.source(namingModules: namesModules)).\(name)"
 			} else {
-				"\(parentType.asSource).\(name)<\(generics.map(\.asSource).joined(separator: ", "))>"
+				"\(parentType.source(namingModules: namesModules)).\(name)<\(generics.map { $0.source(namingModules: namesModules) }.joined(separator: ", "))>"
 			}
 		case let .metatype(type, isType):
-			return "\(type.wrappedIfAmbiguous.asSource).\(isType ? "Type" : "Protocol")"
+			return "\(type.wrappedIfAmbiguous.source(namingModules: namesModules)).\(isType ? "Type" : "Protocol")"
 		case let .some(type):
-			return "some \(type.wrappedIfAmbiguous.asSource)"
+			return "some \(type.wrappedIfAmbiguous.source(namingModules: namesModules))"
 		case let .any(type):
-			return "any \(type.wrappedIfAmbiguous.asSource)"
+			return "any \(type.wrappedIfAmbiguous.source(namingModules: namesModules))"
 		case let .attributed(type, specifiers, attributes):
 			// Specifiers come before attributes per the Swift reference manual:
 			// https://docs.swift.org/swift-book/ReferenceManual/Types.html#grammar_type
@@ -196,32 +207,37 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 				specifiers.isEmpty ? nil : specifiers.joined(separator: " "),
 				attributes.isEmpty ? nil : attributes.map { "@\($0)" }.joined(separator: " "),
 			].compactMap(\.self).joined(separator: " ")
-			return "\(prefix) \(type.asSource)"
+			return "\(prefix) \(type.source(namingModules: namesModules))"
 		case let .array(element):
-			return "[\(element.asSource)]"
+			return "[\(element.source(namingModules: namesModules))]"
 		case let .dictionary(key, value):
-			return "[\(key.asSource): \(value.asSource)]"
+			return "[\(key.source(namingModules: namesModules)): \(value.source(namingModules: namesModules))]"
 		case let .tuple(types):
 			return """
 			(\(types.map {
 				if let label = $0.label {
-					"\(label): \($0.typeDescription.asSource)"
+					"\(label): \($0.typeDescription.source(namingModules: namesModules))"
 				} else {
-					$0.typeDescription.asSource
+					$0.typeDescription.source(namingModules: namesModules)
 				}
 			}.joined(separator: ", ")))
 			"""
 		case let .closure(arguments, isAsync, doesThrow, thrownType, returnType):
 			let throwsClause = if doesThrow {
-				thrownType.map { " throws(\($0.asSource))" } ?? " throws"
+				thrownType.map { " throws(\($0.source(namingModules: namesModules)))" } ?? " throws"
 			} else {
 				""
 			}
-			return "(\(arguments.map(\.asSource).joined(separator: ", ")))\([isAsync ? " async" : "", throwsClause].removingEmpty().joined()) -> \(returnType.asSource)"
+			return "(\(arguments.map { $0.source(namingModules: namesModules) }.joined(separator: ", ")))\([isAsync ? " async" : "", throwsClause].removingEmpty().joined()) -> \(returnType.source(namingModules: namesModules))"
 		case let .variadic(type):
-			return "\(type.wrappedIfAmbiguous.asSource)..."
+			return "\(type.wrappedIfAmbiguous.source(namingModules: namesModules))..."
 		case let .hidden(type, moduleName):
-			return moduleName.map { "\($0).\(type.asSource)" } ?? type.asSource
+			let source = type.source(namingModules: namesModules)
+			return if namesModules, let moduleName {
+				"\(moduleName).\(source)"
+			} else {
+				source
+			}
 		case let .unknown(text):
 			return text
 		}
@@ -1220,6 +1236,16 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 		guard case let .simple(name, _) = outermostType.withoutHiddenAtTop else { return nil }
 		return name
+	}
+
+	/// This type with the module that declares it, where its outermost name is marked as one that the module generated code is
+	/// written for declares too and one module alone can have declared it (`TypeDescription.hidden`), or `nil`.
+	var hiddenNameWithItsModule: TypeDescription? {
+		if case let .hidden(type, moduleName) = self {
+			moduleName.flatMap(type.qualified)
+		} else {
+			nil
+		}
 	}
 
 	/// The generic arguments spelled on this type and on the types enclosing it, the outermost type's first.

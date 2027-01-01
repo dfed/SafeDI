@@ -1047,7 +1047,7 @@ public struct Generate: AsyncParsableCommand {
 					// The code of a module whose type hides another module’s spells that one with its module, as the module’s code has
 					// to. An error advises on declarations, where SafeDI matches a type by its spelling, so the run that throws is one
 					// that spells every type as declared. A failing build of such a module pays for both.
-					if generator.respellsHiddenNames, let errorSpelledAsDeclared = await generatingTreesAndMocks(with: makeGenerator(seams: seamResolution, spellsNamesAsDeclared: true), spellsNamesAsDeclared: true).error {
+					if generator.canSpellHiddenNamesAsDeclared, let errorSpelledAsDeclared = await generatingTreesAndMocks(with: makeGenerator(seams: seamResolution, spellsNamesAsDeclared: true), spellsNamesAsDeclared: true).error {
 						throw errorSpelledAsDeclared
 					} else {
 						throw error

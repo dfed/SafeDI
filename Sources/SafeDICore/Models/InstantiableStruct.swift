@@ -102,6 +102,13 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		instantiableTypes[0]
 	}
 
+	/// Whether the type lists one of its own name that it spells with a module (`any Kit.Badge`, for a class `Badge`).
+	var listsTypeOfItsNameWithModule: Bool {
+		instantiableTypes.dropFirst().contains { type in
+			type.outermostTypeName.flatMap(concreteInstantiable.qualified) == type
+		}
+	}
+
 	/// Whether the instantiable type is a root of a dependency graph.
 	public var isRoot: Bool {
 		storage.fields.isRoot
