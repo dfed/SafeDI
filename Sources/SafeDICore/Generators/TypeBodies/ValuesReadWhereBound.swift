@@ -160,10 +160,8 @@ private struct SearchForValuesReadWhereBound {
 
 	/// The names of the values of the root’s that `function` captures (`RootReads.Row.capturedValue`).
 	private func names(ofRootValuesReadBy function: Int) -> [String] {
-		let (first, root) = (reads.functions[function], reads.body(of: 0))
-		return reads.body(of: function).rows.indices.compactMap { reads.rows[first.firstRow + $0].capturedValue }.map { value in
-			value >= root.items.count ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.name(of: root.items[value].property)
-		}
+		let firstRow = reads.functions[function].firstRow
+		return reads.body(of: function).rows.indices.compactMap { reads.rows[firstRow + $0].capturedValue }.map { reads.name(ofRootValue: $0) }
 	}
 
 	/// The names that `function` takes values under, or captures those that a type binds.

@@ -166,6 +166,28 @@ struct RootReads {
 		let item: Int
 	}
 
+	/// A level that the root reads of what it is forwarded, through members that only store what they return. Each read finds
+	/// the one level, and making the read makes nothing.
+	struct LevelOfRoot {
+		/// The first of the root's uses of levels that reads it.
+		let use: Int32
+		/// The name the root binds it under, before all it declares, where some function captures it.
+		let name: String
+		/// Whether the level is of the `Sendable` family, so that a `@Sendable` function can capture it.
+		let isSendable: Bool
+	}
+
+	/// The stored members that lead to a level from what the root is forwarded.
+	private struct WayOfRoot: Hashable {
+		struct Step: Hashable {
+			let level: SeamSignature.ScopeEnum.Key
+			let position: Int
+		}
+
+		let forwarded: Int32
+		let steps: [Step]
+	}
+
 	/// Where a function is declared that can't stand among the root's own: in the function `function`, before its item `item`.
 	struct Place: Equatable {
 		let function: Int
@@ -178,6 +200,12 @@ struct RootReads {
 	/// The positions of the values the root forwards that some function captures (`Row.capturedValue`), noted as each is found,
 	/// so that asking for them visits no row again.
 	private(set) var forwardedPositionsCaptured = Set<Int>()
+	/// The levels that the root reads of what it is forwarded alone (`findLevelsOfRoot()`).
+	private(set) var levelsOfRoot = [LevelOfRoot]()
+	/// By the index of the root's use of a level: which of `levelsOfRoot` the use reads.
+	private var levelsOfRootByUse = [Int32: Int]()
+	/// Those of `levelsOfRoot` that some function captures.
+	private(set) var levelsOfRootCaptured = Set<Int>()
 	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
 	private(set) var places = [Place?]()
 	/// The functions that capture a value where a type binds it, and where each is declared (`readWhereBound(valuesWhere:)`): none
@@ -322,6 +350,7 @@ struct RootReads {
 			findFunctionsRunByActors()
 			findRowsKeptOutsideActors()
 			findRowsWhoseWrapperIsKept()
+			findLevelsOfRoot()
 			findRootValues()
 			findWrappersMadeForEachReader()
 			findValuesMadeByParameters()
@@ -406,6 +435,7 @@ struct RootReads {
 		}
 		returnsWrappersByClosure = false
 		forwardedPositionsCaptured.removeAll()
+		levelsOfRootCaptured.removeAll()
 		answerRows()
 		findRootValues()
 		findWrappersMadeForEachReader()
@@ -423,7 +453,10 @@ struct RootReads {
 			}
 		}
 		let firstForwarded = bodies[functions[0].body].items.count
-		forwardedPositionsCaptured = Set(rows.lazy.compactMap(\.capturedValue).filter { $0 >= firstForwarded }.map { $0 - firstForwarded })
+		let firstLevel = firstForwarded + bodies[functions[0].body].forwarded.count
+		let captured = Set(rows.lazy.compactMap(\.capturedValue))
+		forwardedPositionsCaptured = Set(captured.lazy.filter { (firstForwarded..<firstLevel).contains($0) }.map { $0 - firstForwarded })
+		levelsOfRootCaptured = Set(captured.lazy.filter { $0 >= firstLevel }.map { $0 - firstLevel })
 		GenerationWork.record(rows.count, by: .settlingReadsOfRoot)
 	}
 
@@ -854,6 +887,60 @@ struct RootReads {
 		return false
 	}
 
+	/// Finds the levels that the root reads of what it is forwarded, and which of its uses of levels read one and the same: those
+	/// that go through the same stored members from the same value. None of a root that an `actor` has a part in, since Swift
+	/// 6.2 lets an actor’s initializer take nothing that reads a level which a function captures (“sending 'midBuilder' risks
+	/// causing data races”).
+	///
+	/// It visits each use of the root's once, with the members it goes through.
+	private mutating func findLevelsOfRoot() {
+		let root = bodies[functions[0].body]
+		guard !root.levelUses.isEmpty, root.scope.instantiable.declarationType != .actorType,
+		      !functions.contains(where: { bodies[$0.body].constructsActor || bodies[$0.body].isBeneathActor })
+		else { return }
+		// Each begins with the name of what the initializer takes, `__safeDI_…`, as no label does, so nothing that a function binds
+		// hides it. Another parameter may be spelled so.
+		var namesTaken = root.ownNames
+		var levelsByWay = [WayOfRoot: Int]()
+		for (index, use) in root.levelUses.enumerated() {
+			rowSteps += 1 + use.way.count
+			guard let steps = use.storedMembersRead, let last = steps.last, case let .forwarded(position) = use.answer, root.name(ofForwarded: Int(position)) == root.boundName(ofForwarded: Int(position)) else { continue }
+			let way = WayOfRoot(forwarded: position, steps: steps.map { WayOfRoot.Step(level: $0.scopeEnum.key, position: $0.position) })
+			if let level = levelsByWay[way] {
+				levelsOfRootByUse[Int32(index)] = level
+			} else {
+				let label = ([root.boundName(ofForwarded: Int(position))] + steps.map { $0.scopeEnum.cases[$0.position].name }).joined(separator: "_")
+				let name = InventedName(.level, of: label).free(where: namesTaken.contains)
+				namesTaken.insert(name)
+				levelsByWay[way] = levelsOfRoot.count
+				levelsOfRootByUse[Int32(index)] = levelsOfRoot.count
+				levelsOfRoot.append(LevelOfRoot(use: Int32(index), name: name, isSendable: last.scopeEnum.key.isSendable))
+			}
+		}
+	}
+
+	/// The names that the root binds the levels under that some function captures.
+	var namesOfLevelsCaptured: Set<String> {
+		Set(levelsOfRootCaptured.map { levelsOfRoot[$0].name })
+	}
+
+	/// The level that the root's use `use` of a level reads under the name the root binds it under, where some function captures it.
+	func levelCaptured(readBy use: Int32) -> LevelOfRoot? {
+		levelsOfRootByUse[use].flatMap { levelsOfRootCaptured.contains($0) ? levelsOfRoot[$0] : nil }
+	}
+
+	/// The name that a function captures the root's value `value` under, counted as `Row.capturedValue` is.
+	func name(ofRootValue value: Int) -> String {
+		let root = bodies[functions[0].body]
+		return if value < root.items.count {
+			root.name(of: root.items[value].property)
+		} else if value < root.items.count + root.forwarded.count {
+			root.name(ofForwarded: value - root.items.count, isHandedOn: true)
+		} else {
+			levelsOfRoot[value - root.items.count - root.forwarded.count].name
+		}
+	}
+
 	/// Finds the rows whose value every call takes from one value of the root's, which the function captures in place of
 	/// taking. Which value it is follows from what answers each call, never from a label. The function is declared after the
 	/// value, so each of its calls is too, and no name of its own hides the value's: the root declares every function itself,
@@ -879,13 +966,17 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`. What a shared function takes is no value it makes.
 				value = above.exists && caller > 0 ? above.rootValue : Row.severalValues
-			case .made, .nothing, .field, .handed, .level, .notBoundYet:
+			case let .level(use):
+				value = caller == 0 && call.forms[row].isDisjoint(with: [.isOnlyWhereSet, .isBehindOverride]) ? reads.levelsOfRootByUse[use].map { Int32(root.items.count + root.forwarded.count + $0) } ?? Row.severalValues : Row.severalValues
+			case .made, .nothing, .field, .handed, .notBoundYet:
 				value = Row.severalValues
 			}
 			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
 			reads.rows[called].rootValue = reads.rows[called].rootValue == Row.noValue ? value : Row.severalValues
 			return true
 		}
+		let firstLevel = root.items.count + root.forwarded.count
+		var rowsByLevel = [[Int]](repeating: [], count: levelsOfRoot.count)
 		let namesOfItems = root.forwarded.isEmpty ? [] : Set(root.items.map { root.name(of: $0.property) })
 		for function in functions.dropFirst() where function.sharedName == nil {
 			let body = bodies[function.body]
@@ -895,6 +986,13 @@ struct RootReads {
 			}
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootValue >= 0 {
 				let value = Int(rows[row].rootValue)
+				if value >= firstLevel {
+					let level = levelsOfRoot[value - firstLevel]
+					if level.isSendable || !rows[row].isCaptured && !body.isSendable {
+						rowsByLevel[value - firstLevel].append(row)
+					}
+					continue
+				}
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
 				let name = isForwarded ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.name(of: property)
@@ -907,6 +1005,13 @@ struct RootReads {
 					forwardedPositionsCaptured.insert(value - root.items.count)
 				}
 			}
+		}
+		// A level that one function alone takes stays its parameter: the constant would only add a line.
+		for (level, rowsOfLevel) in rowsByLevel.enumerated() where rowsOfLevel.count > 1 {
+			for row in rowsOfLevel {
+				rows[row].capturedValue = firstLevel + level
+			}
+			levelsOfRootCaptured.insert(level)
 		}
 		takeWrappersCapturedFromRoot()
 	}

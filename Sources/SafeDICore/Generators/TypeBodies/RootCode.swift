@@ -36,6 +36,7 @@ struct RootCode {
 		var allocator = GeneratedNameAllocator(reserving: NamesConsultedInTurn(form.namesAroundFunctions + [form.namesRead]))
 		allocator.reserve(library?.parameterNames ?? [])
 		allocator.reserve(root.map { root in root.forwarded.indices.map(root.boundName(ofForwarded:)) } ?? [])
+		allocator.reserve(reads.namesOfLevelsCaptured)
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -133,7 +134,7 @@ struct RootCode {
 		}
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
-		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined())
+		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined()).union(reads.namesOfLevelsCaptured)
 		levelNames = reads.functions.indices.map { namesOfLevelsReadFirst(in: $0, apartFrom: namesAround) }
 		for (function, names) in levelNames.enumerated() {
 			let body = module.bodies[reads.functions[function].body]
@@ -144,7 +145,7 @@ struct RootCode {
 					firstUseByName[name] = use
 				}
 			}
-			for (use, name) in names.enumerated() where !name.isEmpty && firstUseByName[name] == use {
+			for (use, name) in names.enumerated() where !name.isEmpty && firstUseByName[name] == use && (function > 0 || reads.levelCaptured(readBy: Int32(use)) == nil) {
 				levelsReadFirst[NumberPair(function, body.levelUses[use].spot), default: []].append(Int32(use))
 				givesLevelsToActors = givesLevelsToActors || Self.isGivenAsNew(body.levelUses[use])
 			}
@@ -329,6 +330,9 @@ struct RootCode {
 		}
 		let usesInPlaceOrder = Set(body.levelUsesInPlaceOrder.values.joined())
 		return body.levelUses.enumerated().map { index, use in
+			if function == 0, let level = reads.levelCaptured(readBy: Int32(index)) {
+				return level.name
+			}
 			if let key = Self.levelMadeForEveryUse(by: use, in: body), let count = usesByLevelMade[key], count > 1 {
 				let name = nameByLevelMade[key] ?? InventedName(.level, of: "\(source(of: use.answer, given: [.exists], in: function).expression)_plain").free { taken.contains($0) || namesAround.contains($0) }
 				nameByLevelMade[key] = name
@@ -802,6 +806,7 @@ struct RootCode {
 		let namesOfRootValues = reads.functions.first.map { root in
 			module.bodies[root.body].items.map(\.property).map(module.bodies[root.body].name(of:))
 				+ module.bodies[root.body].forwarded.indices.map { module.bodies[root.body].name(ofForwarded: $0, isHandedOn: true) }
+				+ reads.levelsOfRoot.map(\.name)
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
@@ -893,7 +898,10 @@ struct RootCode {
 		guard let root = reads.functions.first else { return "" }
 		let body = module.bodies[root.body]
 		let functionsByRootItem = functionsInOrderDeclared()
-		var lines = [String]()
+		// What the functions capture of the levels the root is handed stands before the first function.
+		var lines = reads.levelsOfRootCaptured.sorted().map { level in
+			"let \(reads.levelsOfRoot[level].name) = \(levelRead(reads.levelsOfRoot[level].use, in: 0))"
+		}
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByRootItem[spot] where !functionsDeclaredByAnother.contains(function) {
 				lines += try linesWritten[function] ?? functionLines(function, in: 0)

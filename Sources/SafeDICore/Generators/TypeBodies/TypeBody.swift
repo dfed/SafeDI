@@ -271,6 +271,16 @@ struct TypeBody: Sendable {
 			return row
 		}
 
+		/// The members that the use reads one after another, where each stores what it returns and the use makes nothing of it, so that
+		/// reading them again finds the same.
+		var storedMembersRead: [LevelStep]? {
+			guard made == nil, levelMadeAround == nil, levelMadeAroundMember == nil, memberOfFillersLevel == nil, valuesOfFunction == 0, !callsWithForwarded, !callsClosure, !isMadeInClosure, !isSentToActor else { return nil }
+			let steps = way + (member.map { [LevelStep(scopeEnum: $0.scopeEnum, position: $0.position)] } ?? [])
+			return steps.allSatisfy { step in
+				ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
+			} ? steps : nil
+		}
+
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
