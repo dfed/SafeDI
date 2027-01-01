@@ -168,14 +168,14 @@ struct SeamPlacesValuesTaken {
 		let required = Set(world.receives.requiredIncludingFills.columns(inRow: row))
 		let instantiable = world.graph.nodes[row].scope.instantiable
 		let labelsHeldByCalledLibrary = labelsHeldByCalledLibraryByType[instantiable.concreteInstantiable] ?? []
+		let formsHandedNil = formsHandedNil(atVariant: variant)
 		var valueByLabel = [String: Value]()
 		for column in columns {
 			let property = world.propertyTable[Int(column)]
 			guard let declarationAbove = declarationAboveByLabel[property.label], required.contains(column) || !labelsHeldByCalledLibrary.contains(property.label), let declaration = declarationByProperty[property] ?? declarationByProperty[property.asUnwrappedProperty] else { continue }
 			let value = Value(
-				// Nothing may declare a value that no type requires, so its parameter is optional (`CycleParameter.property(passing:requiredForms:)`).
 				// A receive under another name spells the type without its `?`.
-				property: required.contains(column) || property.typeDescription.isOptional ? property : property.asOptionalProperty,
+				property: !property.typeDescription.isOptional && !required.contains(column) && formsHandedNil.contains(world.propertyFacts.unwrapped[Int(column)]) ? property.asOptionalProperty : property,
 				isOnlyIfAvailable: !required.contains(column),
 				declaration: instantiable.dependencies.first { $0.source.isReceived && $0.property.label == property.label }.map { ownReceive in
 					Declaration(type: instantiable.concreteInstantiable, location: ownReceive.declarationLocation)
@@ -190,6 +190,17 @@ struct SeamPlacesValuesTaken {
 		return valueByLabel.values.filter { value in
 			!value.isOnlyIfAvailable || labelsReceivedOnlyIfAvailable?.contains(value.property.label) != false
 		}.sorted { $0.property.label < $1.property.label }
+	}
+
+	/// The forms that `variant` reads only if available and that some call of it hands `nil`, as the calls’ own code has it
+	/// (`TypeFactsOutcomes.callAnswers(of:at:)`): nothing declares the value on that way, so the level holds an optional. Reads each
+	/// read of the variant once.
+	private func formsHandedNil(atVariant variant: VariantID) -> Set<Int32> {
+		let reads = world.reads(of: world.declaration(of: variant))
+		GenerationWork.record(reads.count, by: .collectingValuesDeclaredInLibrary)
+		return Set(reads.enumerated().filter { position, _ in
+			world.callAnswers(of: variant, at: position).contains(.nilValue)
+		}.map { world.readTable[Int($0.element)].form })
 	}
 
 	/// The labels of the values that the functions of each type take only if available, for the types that have any.

@@ -283,22 +283,22 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 	@Test(arguments: [
 		"@Received(fulfilledByDependencyNamed: \"page\", ofType: Page.self, onlyIfAvailable: true) let screen: Page?",
 		"@Received(onlyIfAvailable: true) let page: Page?",
-	], ["Page", "LazilyInstantiated<Page>"], [false, true])
+	], [(pageOfDetail: "Page", reversed: false), ("Page", true), ("LazilyInstantiated<Page>", false), ("LazilyInstantiated<Page>", true)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsPlaceNoPage_whenTypeBuiltInSendableFunctionWouldLikeTheTypeThatBuildsIt(titleReceives: String, pageOfDetail: String, reversed: Bool) async throws {
+	mutating func generate_handsPlaceNoPage_whenTypeBuiltInSendableFunctionWouldLikeTheTypeThatBuildsIt(titleReceives: String, form: (pageOfDetail: String, reversed: Bool)) async throws {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		try await compareWithOneModule(Self.app(name: "page-with-a-title", text: """
 		// module: Screens package: shop
 		public protocol Banner: AnyObject, Sendable {}
 		\(type.type("Title", [titleReceives]))
 		\(type.type("Page", ["@Instantiated let detail: SendableInstantiator<Detail>", "@Instantiated let title: Title", "@Instantiated let banner: any Banner"]))
-		\(type.type("Detail", ["@Instantiated let page: \(pageOfDetail)"]))
+		\(type.type("Detail", ["@Instantiated let page: \(form.pageOfDetail)"]))
 		\(type.type("Shell", isLibraryType: true, ["@Instantiated let page: Page"]))
 		// module: App package: shop
 		import Screens
 		\(type.type("Ribbon", conformance: "Banner", fulfilling: "(any Banner)", ["@Received(onlyIfAvailable: true) let page: Page?"]))
 		\(type.type("Root", isRoot: true, ["@Instantiated let shell: Shell"]))
-		"""), reversed: reversed)
+		"""), reversed: form.reversed)
 	}
 
 	/// `Cellar` receives the key under another name and only if available. `Hall` makes one in every round, so `Pane` gets it, also where it
