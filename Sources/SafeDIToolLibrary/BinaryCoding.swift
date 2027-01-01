@@ -1527,14 +1527,15 @@ struct BinaryReader {
 
 	/// Reads a type description, marked as a whole: whether a name can be written bare depends on what stands around it.
 	mutating func readTypeDescription(_ read: (inout BinaryReader) throws(BinaryDecodingError) -> TypeDescription) throws(BinaryDecodingError) -> TypeDescription {
-		// The descriptions inside this one are read without the marker.
-		guard var marker = hiddenNameMarker else {
+		// The marker refers to what every module’s reader shares, so it stays where it is: a copy for each description would have the
+		// threads that read modules wait for each other.
+		guard hiddenNameMarker != nil, !isReadingMarkedTypeDescription else {
 			return try read(&self)
 		}
-		hiddenNameMarker = nil
-		let typeDescription = try marker.marked(read(&self))
-		hiddenNameMarker = marker
-		return typeDescription
+		isReadingMarkedTypeDescription = true
+		let typeDescription = try read(&self)
+		isReadingMarkedTypeDescription = false
+		return hiddenNameMarker?.marked(typeDescription) ?? typeDescription
 	}
 
 	/// Reads a value that may contain itself, such as a type description, throwing rather than recursing
@@ -1565,6 +1566,8 @@ struct BinaryReader {
 	/// The lengths of the values in `repeatableValues` of eight bytes or more, by their first eight bytes.
 	private var lengthsOfRepeatableValuesByLeadingBytes = TableByWords<RepeatableValueKey, [Int]>()
 	private var hiddenNameMarker: NamesHiddenByModule.Marker?
+	/// Whether a type description is being read that is marked as a whole once it is read, so that none inside it is.
+	private var isReadingMarkedTypeDescription = false
 	private var nestingDepth = 0
 
 	private mutating func readByte() throws(BinaryDecodingError) -> UInt8 {
