@@ -60,6 +60,22 @@ struct GraphFuzzerOfferedParameters: Equatable {
 		}
 	}
 
+	/// What these entries take that a caller of `older` couldn’t write, one line each, in the entries’ order, named as what
+	/// `older` lacks of them. A further declaration of an entry whose older declarations all stand unchanged is none: every
+	/// call of `older` still compiles. Swift can prefer the further one for a call that leaves parameters out. The values of
+	/// such calls are for the probes, which write them.
+	func additions(since older: Self) -> [String] {
+		let changed = parametersByEntry.filter { entry, declarations in
+			guard let olderDeclarations = older.parametersByEntry[entry] else { return true }
+			return !olderDeclarations.allSatisfy(declarations.contains)
+		}
+		return older.losses(since: Self(parametersByEntry: changed))
+	}
+
+	private init(parametersByEntry: [String: [[Parameter]]]) {
+		self.parametersByEntry = parametersByEntry
+	}
+
 	private static func losses(from older: [Parameter], to current: [Parameter]) -> [String] {
 		var losses = [String]()
 		for parameter in older {

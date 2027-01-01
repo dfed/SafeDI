@@ -70,9 +70,10 @@ struct GraphFuzzerFixture: Equatable {
 
 	/// The conditions the tool is told the build compiles a graph in one module under: `DEBUG`, the mock condition, for a
 	/// graph that draws a mock parameter an inactive `#if` clause declares (`addingGuardedMockParameterShapes`), whose
-	/// error only a build that compiles the generated mocks reports; none for every other graph, as before the draw.
+	/// error only a build that compiles the generated mocks reports, and for one whose files say so
+	/// (`GraphFuzzerModule.reportsDebugMarker`); none for every other graph, as before the draw.
 	var activeCompilationConditions: [String] {
-		swiftFileContent.contains { $0.contains(Self.guardedMockParameterCondition) } ? ["DEBUG"] : []
+		swiftFileContent.contains { $0.contains(Self.guardedMockParameterCondition) } ? ["DEBUG"] : GraphFuzzerModule.activeCompilationConditions(declaredIn: swiftFileContent)
 	}
 
 	/// The condition of the clause that declares the dependency of `addingGuardedMockParameterShapes`, which no build of
