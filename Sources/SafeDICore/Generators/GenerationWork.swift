@@ -573,7 +573,14 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.handNothingToPlacesFilledInSendableFunctions()`).
 		/// And where a mock makes a lazy wrapper that may be `nil` for the types beneath, what its root hands and what every
 		/// call hands on, to find which types get the wrapper’s instance (`TypeBodies.instancesThatTestsSet()`).
+		/// And where another module’s declaration spells a value with a name that this module hides, each answer of a call and each
+		/// call that hands such a row on (`TypeBodies.rowsGivenHiddenNames()`).
 		case answeringReadsFromAbove
+		/// Marking the names that the module’s own types hide in other modules’ declarations (`NamesHiddenByModule`): each
+		/// declaration that spells such a name once, and each name in the lists read of what the modules that write it depend on,
+		/// to find which declares it. The others are seen to spell none where a pass that lists every declaration reads them
+		/// anyway, and aren’t counted.
+		case markingHiddenNames
 		/// Finding the places that a library builds while it makes the `actor` that keeps them: each level beneath the `actor` with
 		/// its cases, and each property between two such levels once for each site of the first places beneath it
 		/// (`TypeBodies.findPlacesBuiltWithActors(from:)`).

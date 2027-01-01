@@ -2424,6 +2424,150 @@ struct TypeDescriptionTests {
 		#expect(plainType < anyType)
 		#expect(!(anyType < plainType))
 	}
+
+	// MARK: - hidden
+
+	/// `source` with each `Den`, `Space` and `Box` marked as `NamesHiddenByModule` marks a name that `Plans` writes.
+	private static func hiding(_ source: String) -> TypeDescription {
+		let type = parsedType(source)
+		return type.replacingOutermostNamesIfAny { name, generics, isAfterAnyOrBeforeMember in
+			["Den", "Space", "Box"].contains(name) ? .hidden(.simple(name: name, generics: generics), moduleName: isAfterAnyOrBeforeMember ? "Plans" : nil) : nil
+		} ?? type
+	}
+
+	@Test(arguments: [
+		("any Den", "any Plans.Den"),
+		("Den", "Den"),
+		("[Space.Pin]", "[Plans.Space.Pin]"),
+		("Lamp", "Lamp"),
+		("(any Den)?", "(any Plans.Den)?"),
+		("(any Den)!", "(any Plans.Den)!"),
+		("some Den", "some Den"),
+		("(any Den).Type", "(any Plans.Den).Type"),
+		("@Sendable (any Den) throws(Den) -> any Den", "@Sendable (any Plans.Den) throws(Den) -> any Plans.Den"),
+		("[String: any Den]", "[String: any Plans.Den]"),
+		("(pin: any Den, Int)", "(pin: any Plans.Den, Int)"),
+		("any Den & Other", "any (Plans.Den & Other)"),
+		("Den & Other", "Den & Other"),
+		("Box<any Den>", "Box<any Plans.Den>"),
+		("Space.Pin<any Den>", "Plans.Space.Pin<any Plans.Den>"),
+		("(any Den...) -> Void", "((any Plans.Den)...) -> Void"),
+		("(inout Den) -> Void", "(inout Den) -> Void"),
+	])
+	func asSource_spellsModule_whenHiddenNameStandsAfterAnyOrBeforeMember(source: String, expected: String) {
+		#expect(Self.hiding(source).asSource == expected)
+	}
+
+	@Test(arguments: ["any Den", "Den", "[Space.Pin]", "(any Den)?", "Box<any Den>", "Space.Pin<Den>", "(any Den) -> Den", "any Den & Other", "Den.Type"])
+	func equals_returnsTrueAndHashesAlike_whenOneTypeHoldsHiddenNames(source: String) {
+		let type = Self.parsedType(source)
+		let hiding = Self.hiding(source)
+
+		#expect(hiding == type)
+		#expect(type == hiding)
+		#expect(hiding == hiding)
+		#expect(hiding.hashValue == type.hashValue)
+		#expect(hiding.asIdentifier == type.asIdentifier)
+		#expect(hiding.withoutAny.asSource == type.withoutAny.asSource)
+		#expect(hiding.strippingGenerics == type.strippingGenerics)
+		#expect(hiding.namePath == type.namePath)
+		#expect(hiding.simpleNameAndGenerics?.name == type.simpleNameAndGenerics?.name)
+		#expect(hiding.withoutSpellingDifferences(qualifiedByModulesNamed: [], declaredTypeNames: DeclaredTypeNames()) == type.withoutSpellingDifferences(qualifiedByModulesNamed: [], declaredTypeNames: DeclaredTypeNames()))
+	}
+
+	@Test(arguments: [
+		("any Den", true),
+		("Box<Lamp>", true),
+		("Lamp.Den", false),
+		("Lamp<Den>.Pin", true),
+		("Lamp.Pin<Den>", true),
+		("Void", false),
+		("[String: Den]", true),
+		("[Den: String]", true),
+		("(Int, Den)", true),
+		("(Int, Lamp)", false),
+		("(Lamp) -> Void", false),
+		("() throws(Den) -> Void", true),
+		("() -> Den", true),
+		("any Lamp & Den", true),
+	])
+	func holdsHiddenName_isTrue_whenNameAtAnyDepthIsHidden(source: String, expected: Bool) {
+		#expect(Self.hiding(source).holdsHiddenName == expected)
+	}
+
+	@Test(arguments: [
+		"any Den",
+		"[Space.Pin]",
+		"(any Den)?",
+		"(any Den)!",
+		"some Box<any Den>",
+		"(any Den).Type",
+		"@Sendable (any Den) throws(Space.Pin) -> any Den",
+		"[String: any Den]",
+		"(pin: any Den, Int)",
+		"any Den & Other",
+		"Space.Pin<any Den>",
+		"(any Den...) -> Void",
+	])
+	func asDeclared_spellsNoModule_whenTypeHoldsHiddenNames(source: String) {
+		let type = Self.parsedType(source)
+		let declared = Self.hiding(source).asDeclared
+
+		#expect(Self.hiding(source).holdsHiddenName)
+		#expect(declared.asSource == type.asSource)
+		#expect(!declared.holdsHiddenName)
+	}
+
+	/// Beside a value that this module’s own type reads, the hidden name would mean the module’s type.
+	@Test
+	func isMoreExplicitSpelling_prefersTheSpellingWithoutHiddenName_whicheverIsAsked() {
+		let own = Self.parsedType("Den")
+		let hiding = Self.hiding("any Den")
+
+		#expect(own.isMoreExplicitSpelling(than: hiding))
+		#expect(!hiding.isMoreExplicitSpelling(than: own))
+	}
+
+	@Test
+	func qualified_namesTheModuleOnce_whenOutermostNameIsHidden() {
+		#expect(Self.hiding("Space.Pin").qualified(byModuleNamed: "Plans")?.asSource == "Plans.Space.Pin")
+	}
+
+	@Test
+	func outermostTypeName_isTheNameAlone_whenOutermostNameIsHidden() {
+		#expect(Self.hiding("Space.Pin").outermostTypeName == "Space")
+	}
+
+	@Test
+	func withoutGenericArguments_keepsTheNameHidden_whenGenericNameIsHidden() {
+		let type = Self.hiding("Box<Lamp>").withoutGenericArguments
+
+		#expect(type?.asSource == "Box")
+		#expect(type?.holdsHiddenName == true)
+	}
+
+	@Test
+	func replacingTypes_keepsTheNameHidden_whenItReplacesGenericArgumentOfHiddenName() {
+		let type = Self.hiding("Box<Lamp>").replacingTypes([.simple(name: "Lamp"): .simple(name: "Bulb")])
+
+		#expect(type?.asSource == "Box<Bulb>")
+		#expect(type?.holdsHiddenName == true)
+	}
+
+	@Test
+	func withNamesErased_erasesHiddenNameLikeAnyOther() {
+		#expect(Self.hiding("any Den").withNamesErased.asSource == Self.parsedType("any Den").withNamesErased.asSource)
+	}
+
+	@Test
+	func replacingOutermostNamesIfAny_replacesOnlyGenericArguments_whenNameIsHidden() {
+		let nested = Self.hiding("Box<Lamp>").nestingOutermostNamesIfAny { name in
+			name == "Lamp" || name == "Box" ? .simple(name: "Rooms") : nil
+		}
+
+		#expect(nested?.asSource == "Box<Rooms.Lamp>")
+		#expect(Self.hiding("Space.Pin").nestingOutermostNamesIfAny { _ in .simple(name: "Rooms") } == nil)
+	}
 }
 
 extension TypeDescription {
@@ -2435,6 +2579,7 @@ extension TypeDescription {
 		     .closure,
 		     .composition,
 		     .dictionary,
+		     .hidden,
 		     .implicitlyUnwrappedOptional,
 		     .metatype,
 		     .nested,
