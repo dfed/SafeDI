@@ -259,6 +259,7 @@ extension GraphFuzzerValueOraclePlan {
 				name: "\(mockedTypeName).mock(safeDIOverrides: .init(\(candidate.label): sentinel))",
 				featureExpression: "{ \(sentinel).value = nil; let value = \(mockedTypeName).mock(\((mockArguments + ["safeDIOverrides: .init(\(candidate.label): \(argument))"]).joined(separator: ", "))); return (value, \(sentinel).value) }()",
 				knownRightExpression: "{ let known = \(knownRightConstruction); return (known\(knownRightValuePath), known.\(candidate.label) as Any?) }()",
+				ignoresWhetherInstancesWereRead: true,
 			),
 		)
 	}
@@ -424,6 +425,8 @@ extension GraphFuzzerValueOraclePlan {
 					: "\(mockedTypeName).mock(safeDIOverrides: every field at every depth)",
 				featureExpression: "{ \(sentinel).records = []; let value = \(mockedTypeName).mock(\((mockArguments + ["safeDIOverrides: .init(\(arguments.joined(separator: ", ")))"]).joined(separator: ", "))); \(featureCalls)return (value, [\(builtRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
 				knownRightExpression: "{ let known = \(knownRightConstruction); \(knownCalls)return (known\(knownRightValuePath), [\(knownRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
+				// Production's builders share one reading of a lazy value that is handed on, the mock's read the wrapper itself.
+				ignoresWhetherInstancesWereRead: true,
 			),
 		)
 	}

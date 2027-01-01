@@ -265,10 +265,23 @@ struct DifferentialValueSample: Equatable {
 /// generated `mock()` and the production build of the same tree: the feature's expression and the known-right one,
 /// described under one name, `name`. The two must build disjoint objects, so that no `(seen in probe …)` mark crosses
 /// them.
+///
+/// Where the two read lazily instantiated values at other times before they are described, as a mock with overrides and a
+/// production build whose builders share one reading do, `ignoresWhetherInstancesWereRead` leaves out of the comparison
+/// whether a wrapper’s instance was read already: which instance it is, and whether it was built before the probe's value,
+/// are compared all the same.
 struct DifferentialValueProbePair: Equatable {
+	init(name: String, featureExpression: String, knownRightExpression: String, ignoresWhetherInstancesWereRead: Bool = false) {
+		self.name = name
+		self.featureExpression = featureExpression
+		self.knownRightExpression = knownRightExpression
+		self.ignoresWhetherInstancesWereRead = ignoresWhetherInstancesWereRead
+	}
+
 	let name: String
 	let featureExpression: String
 	let knownRightExpression: String
+	let ignoresWhetherInstancesWereRead: Bool
 }
 
 /// The instances whose creation order a graph's comparison judges, where it judges only what the mocked type's own
@@ -348,6 +361,7 @@ struct DifferentialValueGraph {
 		self.knownRight = knownRight
 		self.probes = probes
 		knownRightProbes = nil
+		probesIgnoringWhetherInstancesWereRead = []
 		self.samples = samples
 		self.exemptions = exemptions
 		self.judgesRetention = judgesRetention
@@ -369,6 +383,7 @@ struct DifferentialValueGraph {
 		knownRight = path
 		probes = probePairs.map { DifferentialValueProbe(name: $0.name, expression: $0.featureExpression) }
 		knownRightProbes = probePairs.map { DifferentialValueProbe(name: $0.name, expression: $0.knownRightExpression) }
+		probesIgnoringWhetherInstancesWereRead = Set(probePairs.filter(\.ignoresWhetherInstancesWereRead).map(\.name))
 		self.samples = samples
 		self.exemptions = exemptions
 		judgesRetention = false
@@ -383,6 +398,9 @@ struct DifferentialValueGraph {
 	let probes: [DifferentialValueProbe]
 	/// The known-right expression of each of `probes`, in a graph of probe pairs, or `nil` in a graph of two paths.
 	let knownRightProbes: [DifferentialValueProbe]?
+	/// The names of the probes that don’t compare whether an instance was read already
+	/// (`DifferentialValueProbePair.ignoresWhetherInstancesWereRead`).
+	let probesIgnoringWhetherInstancesWereRead: Set<String>
 	/// The sample values each path's describer calls an instantiator with forwarded properties with.
 	let samples: [DifferentialValueSample]
 	let exemptions: [DifferentialValueDifference]
@@ -1105,7 +1123,10 @@ enum DifferentialValueOracle {
 		knownRight knownRightSections: ArraySlice<DescribedProbeSection>,
 		limits: DifferentialValueLimits,
 	) -> Result<DifferentialValueComparison, DifferentialValueOracleError> {
-		let probes = zip(featureSections, knownRightSections).map { ComparedProbe(feature: $0, knownRight: $1, of: graph, judgingInstancesNotMet: limits.countsInstancesNotMet) }
+		let probes = zip(featureSections, knownRightSections).map { feature, knownRight in
+			let ignoresReads = graph.probesIgnoringWhetherInstancesWereRead.contains(knownRight.name)
+			return ComparedProbe(feature: ignoresReads ? feature.withoutWhetherInstancesWereRead : feature, knownRight: ignoresReads ? knownRight.withoutWhetherInstancesWereRead : knownRight, of: graph, judgingInstancesNotMet: limits.countsInstancesNotMet)
+		}
 		let retentionJudgments = graph.judgesRetention ? probes.map { probe in
 			(probe: probe.name, judgment: DifferentialValueRetention.judgment(probe: probe.name, feature: probe.featureRetentionLines, knownRight: probe.knownRightRetentionLines))
 		} : []
@@ -2652,9 +2673,13 @@ private struct DescribedLine {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	var restWithoutWhenBuilt: String {
 		String(rest)
-			.replacing(" (already instantiated, instance ", with: " (instance ")
+			.replacing(Self.alreadyInstantiatedNote, with: " (instance ")
 			.replacing(Self.builtBeforeProbesValueNote, with: "")
 	}
+
+	/// What the describer writes on the line of a wrapper whose instance was read before it was met, up to what it says of
+	/// every wrapper.
+	static let alreadyInstantiatedNote = " (already instantiated, instance "
 
 	/// What the describer adds to the line of an instance read last that was built before the probe's value, before
 	/// any `(seen)`.
@@ -2714,6 +2739,14 @@ private struct DescribedProbeSection {
 				line == otherLine || (!judgingInstancesNotMet && [line, otherLine].allSatisfy { $0.hasPrefix(DescribedProbe.instancesNotMetPrefix) })
 			}
 			&& !lines.contains { $0.hasSuffix(DescribedLine.spentTraversalsSuffix) }
+	}
+
+	/// The section without the describer’s note on each wrapper whose instance was read before the wrapper was met.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	var withoutWhetherInstancesWereRead: DescribedProbeSection {
+		DescribedProbeSection(name: name, heading: heading, lines: lines.map { line in
+			line.contains(DescribedLine.alreadyInstantiatedNote) ? Substring(line.replacing(DescribedLine.alreadyInstantiatedNote, with: " (instance ")) : line
+		})
 	}
 
 	/// The line of each retention experiment, which is read apart from the description of the probe's value.
