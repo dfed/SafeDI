@@ -57,7 +57,9 @@ struct MockTypeBodies: Sendable {
 				holeTypesOfBuilders.formUnion(node.scope.publicMockCall?.calledBuilders.builders.lazy.map(\.enumKey.holeType) ?? [])
 			}
 		}
-		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, placesOfInlineMocks: foreignPublicMocks.isEmpty ? [] : holeTypesOfBuilders, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations)
+		var module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, placesOfInlineMocks: foreignPublicMocks.isEmpty ? [] : holeTypesOfBuilders, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations)
+		module.sendableConfigurationTypeNames = sendableConfigurationTypeNames
+		self.module = module
 		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)

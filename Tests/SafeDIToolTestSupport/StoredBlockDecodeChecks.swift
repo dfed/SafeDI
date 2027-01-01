@@ -36,11 +36,8 @@ enum StoredBlockDecodeChecks {
 	/// through a task-local value of this harness's own: one more `TaskLocal.withValue` around `generate()` in the
 	/// harness made the release build of the tests abort on Linux with Swift 6.2 ("freed pointer was not the last
 	/// allocation", in `swift_task_dealloc_specific`).
-	///
-	/// - Parameter listLacksModuleBeneath: Whether the run was given no file of some module beneath its own. A library’s file holds what that
-	///   library’s types alone do, so a run that follows a value into the module left out computes everything again (`MissingBodySteps`).
-	static func expectNoDiscardedRun(throwing discardedRunError: (any Error)?, inRunOfModuleNamed moduleName: String?, listLacksModuleBeneath: Bool = false, sourceLocation: SourceLocation) {
-		if let error = discardedRunError, StoredBlockDecodeObservation.failureObserver == nil, !(listLacksModuleBeneath && "\(type(of: error))" == "MissingBodySteps") {
+	static func expectNoDiscardedRun(throwing discardedRunError: (any Error)?, inRunOfModuleNamed moduleName: String?, sourceLocation: SourceLocation) {
+		if let error = discardedRunError, StoredBlockDecodeObservation.failureObserver == nil {
 			Issue.record("With the stored blocks it read, \(run(ofModuleNamed: moduleName)) threw, and computing everything again did not: \(error)", sourceLocation: sourceLocation)
 		}
 	}

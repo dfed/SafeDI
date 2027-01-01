@@ -573,6 +573,21 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
+	/// The apps of three errors above, with a root in the place of the library type that would ask its callers for the `Lamp`. The
+	/// builder that fills the place hands on the `Lamp` of the `House` around it, so there is nothing to report.
+	@Test(arguments: PlaceFilledByApp.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsHouse_whenRootFillsPlaceNeverAskedForBefore(place: PlaceFilledByApp, reversed: Bool) async throws {
+		let app = switch place {
+		case .innermostInsideRequired: Self.app(.innermostFilledByApp, askedForBefore: [false, false], isOutermostRequired: true).withRootForLibraryType
+		case .onlyRequired: Self.app(lampMadeBy: .house, isWindowRequired: true).withRootForLibraryType
+		case .requiredInnermost: Self.app(.requiredPlaceNeverAskedForBeforeFilledByApp).withRootForLibraryType
+		}
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// The comment names the place left `nil` and the error inside its fill.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1641,6 +1656,20 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			type("Stop\(index)", isLibraryType: true, ["@Received public let mark\(index): Mark\(index)", index == count - 1 ? "@Instantiated public let firstBuilder: Instantiator<Stop0>" : "@Instantiated public let next: Stop\(index + 1)"]) + "\n" + type("Mark\(index)", [])
 		}
 		return LibraryOwnTreeApp(name: "ring-of-library-types-\(count)", text: "// module: Town package: Town\n" + types.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// Where the place that only the app's `Pane` fills is.
+	enum PlaceFilledByApp: String, CaseIterable, CustomTestStringConvertible {
+		/// An optional place inside the fill of a required one.
+		case innermostInsideRequired
+		/// The one place, which is required.
+		case onlyRequired
+		/// A required place inside the fill of an optional one.
+		case requiredInnermost
+
+		var testDescription: String {
+			rawValue
+		}
 	}
 
 	/// Places inside the fills of places. The fill of each but the innermost builds the library type that leads to the next one,

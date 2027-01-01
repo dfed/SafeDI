@@ -73,28 +73,73 @@ struct SafeDIToolPublicMockUnreachableBuilderTests: ~Copyable {
 		try await executeSafeDIToolMultiModuleTest(modules: Self.modules(generateMock: "true"), integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
-	/// The plain place of `Gateway`’s `quartz` lies in the function that builds a `Cache` thread-safely again. SafeDI 2.4.6
-	/// writes a mock there that Swift refuses.
-	@Test(arguments: [false, true])
-	mutating func generate_namesTheTypeBuiltAgainAndTheBuilder_whenLibrarysMockCallHoldsThePlaceInsideSendableFunction(reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Planner.swift"]):3:1: error: SafeDI cannot hand every `Planner` in `Planner`’s public mock the builder that `mock()` takes for `QuartzDetecting`: the mock builds `Planner` again inside a `@Sendable` function, which cannot read it. To fix this, use `generateMock: true` on `Planner`, whose mock then takes no builder, or declare an @Instantiable type that fulfills `QuartzDetecting` in this module or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfLibrarysMockCall(generateMock: ".public", reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	/// `Gateway`’s `quartz` has a plain place, and one in the function that builds a `Cache` thread-safely again, so the mock takes a
+	/// builder for each. Every `Gateway` holds what the builder of its own place makes. A digit of a path says how many times
+	/// a `Cache` opened the next one before a `Planner` opened a `Gateway` again.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachGatewayTheBuilderOfItsPlace_whenLibrarysMockCallHoldsThePlaceInsideSendableFunction(reversed: Bool) async throws {
+		try await expectReleasedValues(
+			of: Self.modulesOfLibrarysMockCall(generateMock: ".public", reversed: reversed),
+			showing: """
+			final class PlainDetector: QuartzDetecting {}
+			final class SendableDetector: QuartzDetecting {}
+			@MainActor func show(_ title: String, _ planner: Planner, openedAt path: String) {
+				let gateway = planner.gatewayBuilder.instantiate()
+				walk.show("\\(title), opened at \\(path.isEmpty ? "the root" : path)", gateway.quartz as Any)
+				guard path.count < 2 else { return }
+				for steps in 0...2 {
+					var cache = gateway.cacheBuilder.instantiate()
+					for _ in 0..<steps {
+						cache = cache.nextCacheBuilder.instantiate()
+					}
+					show(title, cache.panel.uplanding as! Planner, openedAt: "\\(path)\\(steps)")
+				}
+			}
+			show("both passed", Planner.mock(quartzDetectingOptionalBuilder: { PlainDetector() }, quartzDetectingOptionalSendableBuilder: { SendableDetector() }), openedAt: "")
+			show("plain passed", Planner.mock(quartzDetectingOptionalBuilder: { PlainDetector() }), openedAt: "")
+			""",
+			printed: """
+			both passed, opened at the root = PlainDetector#1
+			both passed, opened at 0 = PlainDetector#2
+			both passed, opened at 00 = PlainDetector#3
+			both passed, opened at 01 = SendableDetector#1
+			both passed, opened at 02 = SendableDetector#2
+			both passed, opened at 1 = SendableDetector#3
+			both passed, opened at 10 = SendableDetector#4
+			both passed, opened at 11 = SendableDetector#5
+			both passed, opened at 12 = SendableDetector#6
+			both passed, opened at 2 = SendableDetector#7
+			both passed, opened at 20 = SendableDetector#8
+			both passed, opened at 21 = SendableDetector#9
+			both passed, opened at 22 = SendableDetector#10
+			plain passed, opened at the root = PlainDetector#4
+			plain passed, opened at 0 = PlainDetector#5
+			plain passed, opened at 00 = PlainDetector#6
+			plain passed, opened at 01 = nil
+			plain passed, opened at 02 = nil
+			plain passed, opened at 1 = nil
+			plain passed, opened at 10 = nil
+			plain passed, opened at 11 = nil
+			plain passed, opened at 12 = nil
+			plain passed, opened at 2 = nil
+			plain passed, opened at 20 = nil
+			plain passed, opened at 21 = nil
+			plain passed, opened at 22 = nil
+			""",
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_compiles_whenLibrarysMockCallHoldsThePlaceAndTheMockIsInternalAsTheErrorAdvises(reversed: Bool) async throws {
+	mutating func generate_compiles_whenLibrarysMockCallHoldsThePlaceAndTheMockIsInternal(reversed: Bool) async throws {
 		try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfLibrarysMockCall(generateMock: "true", reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_compiles_whenLibrarysMockCallHoldsThePlaceAndATypeFulfillsItAsTheErrorAdvises(reversed: Bool) async throws {
+	mutating func generate_compiles_whenLibrarysMockCallHoldsThePlaceAndATypeFulfillsIt(reversed: Bool) async throws {
 		try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfLibrarysMockCall(generateMock: ".public", reversed: reversed, detector: """
 		@Instantiable(fulfillingAdditionalTypes: [(any QuartzDetecting).self])
 		public final class Detector: Instantiable, QuartzDetecting {
