@@ -1435,25 +1435,6 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		static let leavingTitleOutside: [(ring: RingApp, refusal: Refusal)] = [
 			(
 				ring: RingApp(
-					name: "the ring comes back through a fill to the type that made the title",
-					board: [receivesTitle],
-					rings: [
-						["@Instantiated public let next: SendableInstantiator<Ring1>", "@Instantiated public let board: SendableInstantiator<Board>"],
-						["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>", "@Instantiated public let open: LazilyInstantiated<Ring0>"],
-						[makesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
-					],
-					page: [receivesTitle, "@Instantiated public let back: LazilyInstantiated<Ring2>"],
-					homesRing: "Ring2",
-					mark: [receivesTitle],
-				),
-				refusal: Refusal(
-					readerAndLine: ("RealMark", 6),
-					error: "`title: Title`, which `Ring0`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring0`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or move `RealMark` to module `Home` or a module that `Home` lists among its SafeDI dependencies.",
-					makerAndLine: ("Ring2", 19),
-				),
-			),
-			(
-				ring: RingApp(
 					name: "a type beneath the mark reads the title",
 					board: [receivesTitle],
 					rings: [
@@ -1495,6 +1476,18 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		]
 
 		static let handingEveryRoundItsTitle = [
+			RingApp(
+				name: "the ring comes back through a fill to the type that made the title",
+				board: [receivesTitle],
+				rings: [
+					["@Instantiated public let next: SendableInstantiator<Ring1>", "@Instantiated public let board: SendableInstantiator<Board>"],
+					["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>", "@Instantiated public let open: LazilyInstantiated<Ring0>"],
+					[makesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
+				],
+				page: [receivesTitle, "@Instantiated public let back: LazilyInstantiated<Ring2>"],
+				homesRing: "Ring2",
+				mark: [receivesTitle],
+			),
 			RingApp(
 				name: "the mark is built only if available",
 				board: [],

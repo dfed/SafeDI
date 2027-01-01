@@ -58,7 +58,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	}
 
 	/// The same apps, except that the app's module keeps its tree in a library type of its own, which its root builds.
-	@Test(arguments: [filesThatSyncLinkedLibraries, filesBesideScreensThatOpenEachOther].map(keepingTreeInLibraryType), [false, true])
+	@Test(arguments: [filesThatSyncLinkedLibraries, filesBesideScreensThatOpenEachOther, shopWithSimilarProducts(onlyIfAvailable: false), shopWithSimilarProducts(onlyIfAvailable: true)].map(keepingTreeInLibraryType), [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryRoundNearestValue_whenLibraryTypeOfAppsModuleHoldsTheLoop(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
