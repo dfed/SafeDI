@@ -140,6 +140,68 @@ struct SafeDIToolLibraryLevelsCapturedFromRootTests: ~Copyable {
 		""")
 	}
 
+	/// Every function here is `@Sendable`, and so is the level of the shelf, which both of them read. A level is no value that the
+	/// initializer declares, so what asks whether such a function captures a plain lazy wrapper must find none there.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_capturesLevelInSendableFunctions_whenEveryWayOfALoopOpensThroughASendableInstantiator() async throws {
+		try await expectLibraryCode(of: Self.shelfOfSendableBuilders, """
+		extension Library {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Cover1Carrier_Page1<__safeDI_Built> {
+		        public let cover1: (SendableInstantiator<Shelf>) -> __safeDI_Built
+
+		        public init(cover1: @escaping (SendableInstantiator<Shelf>) -> __safeDI_Built) {
+		            self.cover1 = cover1
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Cover1SendableCarrier<__safeDI_Built>: Sendable {
+		        public let shelfBuilder_Sendable: __safeDI_Cover1SendableCarrier_Shelf<__safeDI_Built>
+
+		        public init(shelfBuilder_Sendable: __safeDI_Cover1SendableCarrier_Shelf<__safeDI_Built>) {
+		            self.shelfBuilder_Sendable = shelfBuilder_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Cover1SendableCarrier_Shelf<__safeDI_Built>: Sendable {
+		        public let page1Builder: @Sendable () -> __safeDI_Cover1Carrier_Page1<__safeDI_Built>
+
+		        public init(page1Builder: @escaping @Sendable () -> __safeDI_Cover1Carrier_Page1<__safeDI_Built>) {
+		            self.page1Builder = page1Builder
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_cover1SendableBuilder: __safeDI_Cover1SendableCarrier<any Cover1>) {
+		        let __safeDI_cover1SendableBuilder_shelfBuilder_Sendable = __safeDI_cover1SendableBuilder.shelfBuilder_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf {
+		            let page1Builder = SendableInstantiator<Page1> {
+		                __safeDI_page1Builder(up: __safeDI_cover1SendableBuilder_shelfBuilder_Sendable.page1Builder())
+		            }
+		            return Shelf(page1Builder: page1Builder)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_page1Builder(up: __safeDI_Cover1Carrier_Page1<any Cover1>) -> Page1 {
+		            let shelfBuilder = SendableInstantiator<Shelf>(__safeDI_shelfBuilder)
+		            let cover1: any Cover1 = up.cover1(shelfBuilder)
+		            return Page1(cover1: cover1, shelfBuilder: shelfBuilder)
+		        }
+		        let shelfBuilder = SendableInstantiator<Shelf>(__safeDI_shelfBuilder)
+		        self.init(shelfBuilder: shelfBuilder)
+		    }
+		}
+
+		public typealias __safeDI_Lib_Library = Library
+
+		extension Library {
+		    public enum __safeDI_Library_E6D0645E8AF9AB61 {}
+		}
+		""")
+	}
+
 	/// `Shelf` hands its places the key that `Library` makes, so `Library` asks for each level with that key before it opens the
 	/// shelf. Such a level is made by a call, and the functions around the loop go on taking it.
 	@Test
@@ -334,6 +396,13 @@ struct SafeDIToolLibraryLevelsCapturedFromRootTests: ~Copyable {
 	private static func page(number: Int) -> String {
 		seamFixtureType(named: "Page\(number)", isFinalClass: true, declarations: ["@Instantiated let cover\(number): any Cover\(number)", "@Instantiated let shelfBuilder: Instantiator<Shelf>"])
 	}
+
+	private static let shelfOfSendableBuilders = [
+		"public protocol Cover1: AnyObject {}",
+		seamFixtureType(named: "Library", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shelfBuilder: SendableInstantiator<Shelf>"]),
+		seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let page1Builder: SendableInstantiator<Page1>"], conformances: ", @unchecked Sendable"),
+		seamFixtureType(named: "Page1", isFinalClass: true, declarations: ["@Instantiated let cover1: any Cover1", "@Instantiated let shelfBuilder: SendableInstantiator<Shelf>"], conformances: ", @unchecked Sendable"),
+	]
 
 	private static let shelvesBehindKey = [
 		"public protocol Cover1: AnyObject {}",
