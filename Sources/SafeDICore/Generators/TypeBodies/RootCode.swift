@@ -77,6 +77,7 @@ struct RootCode {
 				}
 			}
 		}
+		itemsCarriedByLevels = Self.itemsCarriedByLevels(of: reads, in: module)
 		giverName = reads.typesHandingValuesToActors.isEmpty ? "" : allocator.claim(InventedName(.giver))
 		sharesObjectsWithActors = reads.functions.indices.contains { function in
 			let body = module.bodies[reads.functions[function].body]
@@ -199,6 +200,9 @@ struct RootCode {
 	private let makerParameterNames: [String: String]
 	/// The name of what creates each lazy value that a `Sendable` builder reads too, by the item that declares the value.
 	private let namesOfSharedLazyValues: [RootReads.LoopMember: String]
+	/// The lazy values that a function hands to a level whose values say that the wrapper carries what creates the value for every
+	/// thread (`SeamSignature.ScopeEnum.Case.labelsOfSharedLazyValues`).
+	private let itemsCarriedByLevels: Set<RootReads.LoopMember>
 	/// The name of the functions that give a builder to a child of an actor (`linesGivingValuesToChildrenOfActors()`), or empty
 	/// where the root has none.
 	private let giverName: String
@@ -1017,6 +1021,7 @@ struct RootCode {
 	/// in, then its own, and last the one only that item calls.
 	private func functionsInOrderDeclared() -> [[Int]] {
 		var callCount = [Int](repeating: 0, count: reads.functions.count)
+		var functionsOfValuesCreatedInPlace = Set<Int>()
 		var isCalledByItemItIsDeclaredBefore = [Bool](repeating: false, count: reads.functions.count)
 		var firstOfLoop = [Int32: Int]()
 		for (caller, function) in reads.functions.enumerated() where function.sharedName == nil {
@@ -1024,6 +1029,10 @@ struct RootCode {
 			firstOfLoop[loop] = firstOfLoop[loop] ?? caller
 			for call in module.bodies[function.body].calls where !call.isInPlace {
 				let called = reads.function(ofBody: call.body)
+				guard !createsValueInPlace(at: Int(call.spot), in: caller) else {
+					functionsOfValuesCreatedInPlace.insert(called)
+					continue
+				}
 				callCount[called] += 1
 				isCalledByItemItIsDeclaredBefore[called] = caller == 0 && Int(call.spot) == reads.functions[called].firstRootItem
 			}
@@ -1032,7 +1041,7 @@ struct RootCode {
 			(loop: firstOfLoop[module.bodies[function.body].loopOfCalls] ?? index, own: index)
 		}
 		var functionsByRootItem = [[Int]](repeating: [], count: reads.functions.first.map { module.bodies[$0.body].items.count } ?? 0)
-		for function in reads.functions.indices.dropFirst().filter({ isLocal($0) && reads.places[$0] == nil && !reads.readsWhereBound($0) }).sorted(by: { positions[$0] < positions[$1] }) {
+		for function in reads.functions.indices.dropFirst().filter({ isLocal($0) && reads.places[$0] == nil && !reads.readsWhereBound($0) && (callCount[$0] > 0 || !functionsOfValuesCreatedInPlace.contains($0)) }).sorted(by: { positions[$0] < positions[$1] }) {
 			functionsByRootItem[reads.functions[function].firstRootItem].append(function)
 		}
 		for item in functionsByRootItem.indices {
@@ -1904,7 +1913,7 @@ struct RootCode {
 	/// which what reads the value there captures, and the item's own wrapper takes the value from it.
 	private func binding(at spot: Int, in function: Int) -> String {
 		guard let name = namesOfSharedLazyValues[RootReads.LoopMember(function: function, item: spot)] else {
-			return isCarriedByLevel(at: spot, in: function) ? bindingOfCarried(at: spot, in: function) : bindingOfOwn(at: spot, in: function)
+			return createsValueInPlace(at: spot, in: function) ? bindingOfCarried(at: spot, in: function) : bindingOfOwn(at: spot, in: function)
 		}
 		let body = module.bodies[reads.functions[function].body]
 		let item = body.items[spot]
@@ -1913,21 +1922,35 @@ struct RootCode {
 		let wrapper = property.typeDescription.unwrapped.spelledForConstruction
 		return """
 		let \(name) = \(value(at: spot, in: function, wrappedIn: type))
-		\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(isCarriedByLevel(at: spot, in: function) ? "\(wrapper)(\(Dependency.sharedLazyValueLabel): \(name))" : "\(wrapper) { \(name).\(Dependency.lazilyInstantiatedInstancePropertyName) }")
+		\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(itemsCarriedByLevels.contains(RootReads.LoopMember(function: function, item: spot)) ? "\(wrapper)(\(Dependency.sharedLazyValueLabel): \(name))" : "\(wrapper) { \(name).\(Dependency.lazilyInstantiatedInstancePropertyName) }")
 		"""
 	}
 
-	/// Whether the function hands the lazy value at `spot` to a level whose values say that the wrapper carries what creates it
-	/// for every thread (`SeamSignature.ScopeEnum.Case.labelsOfSharedLazyValues`).
-	private func isCarriedByLevel(at spot: Int, in function: Int) -> Bool {
-		let body = module.bodies[reads.functions[function].body]
-		guard body.items[spot].property.propertyType == .lazilyInstantiated else { return false }
-		return body.levelUses.contains { use in
-			guard let (scopeEnum, position) = use.member, !scopeEnum.cases[position].labelsOfSharedLazyValues.isEmpty else { return false }
-			return zip(scopeEnum.cases[position].values?.fields ?? [], use.fields).contains { field, read in
-				scopeEnum.cases[position].labelsOfSharedLazyValues.contains(field.property.label) && body.reads[Int(read)].answer == .item(Int32(spot))
+	/// The lazy values that each function of `reads` hands to a level whose wrapper carries what creates them (`itemsCarriedByLevels`).
+	/// The work grows with what the functions hand to such levels.
+	private static func itemsCarriedByLevels(of reads: RootReads, in module: TypeBodies) -> Set<RootReads.LoopMember> {
+		var items = Set<RootReads.LoopMember>()
+		for (index, function) in reads.functions.enumerated() {
+			let body = module.bodies[function.body]
+			for use in body.levelUses {
+				guard let (scopeEnum, position) = use.member else { continue }
+				let enumCase = scopeEnum.cases[position]
+				guard !enumCase.labelsOfSharedLazyValues.isEmpty else { continue }
+				for (field, read) in zip(enumCase.values?.fields ?? [], use.fields) where enumCase.labelsOfSharedLazyValues.contains(field.property.label) {
+					guard case let .item(spot) = body.reads[Int(read)].answer, body.items[Int(spot)].property.propertyType == .lazilyInstantiated else { continue }
+					items.insert(RootReads.LoopMember(function: index, item: Int(spot)))
+				}
 			}
 		}
+		return items
+	}
+
+	/// Whether the constant at `spot` creates a lazy value by its type’s initializer alone, which takes nothing, in a closure that
+	/// every thread may run (`bindingOfCarried(at:in:)`). It calls no function of the root’s.
+	private func createsValueInPlace(at spot: Int, in function: Int) -> Bool {
+		let member = RootReads.LoopMember(function: function, item: spot)
+		guard itemsCarriedByLevels.contains(member), namesOfSharedLazyValues[member] == nil else { return false }
+		return if case .built = module.bodies[reads.functions[function].body].items[spot].kind { true } else { false }
 	}
 
 	/// What binds the lazy value at `spot` in a wrapper that carries what creates it for every thread.
