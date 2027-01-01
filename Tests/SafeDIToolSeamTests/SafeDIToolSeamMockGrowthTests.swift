@@ -121,8 +121,9 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					// which only the lists it found were counted, read 812, 11,540 and 79,652.
 					.listingPlacesInTrees: [432, 2_286, 9_882],
 					// Each layer’s levels tell their caller the values of the layers above. The mock’s plan is read back once before it is
-					// stored, and its record compares what each place binds with the layers on its way.
-					.readingLevelsRecords: [480, 1_140, 2_748],
+					// stored, and its record compares what each place binds with the layers on its way. It falls once each
+					// layer’s places are stored once, by number, in a small release after 2.4.7.
+					.readingLevelsRecords: [662, 1_588, 3_872],
 				]
 			}
 		}
