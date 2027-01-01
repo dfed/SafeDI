@@ -1866,6 +1866,7 @@ public struct Generate: AsyncParsableCommand {
 						throw ModuleProjectionInsufficiency(moduleName: projectedModuleName)
 					}
 				},
+				moduleNamesToList: transitiveModuleInfoFilePath == nil ? moduleInfoView.viewOnlyDeclarations.filter { !$0.instantiables.isEmpty }.map(\.moduleName).sorted() : [],
 			),
 		)
 	}

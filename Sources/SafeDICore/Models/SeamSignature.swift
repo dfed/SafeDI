@@ -4121,8 +4121,9 @@ public struct SeamResolution: Sendable {
 	/// The declarations of every module beneath the run's own, for a run whose list leaves some of them out: Bazel lists the modules that a
 	/// target depends on directly, and hands the run what the others declare without listing them.
 	public struct ModulesNotListed: Sendable {
-		public init(declarations: @escaping @Sendable () -> VisibleDeclarations, requireEveryDeclaration: @escaping @Sendable () throws -> Void) {
+		public init(declarations: @escaping @Sendable () -> VisibleDeclarations, requireEveryDeclaration: @escaping @Sendable () throws -> Void, moduleNamesToList: [String]) {
 			self.declarations = declarations
+			self.moduleNamesToList = moduleNamesToList
 			self.requireEveryDeclaration = requireEveryDeclaration
 		}
 
@@ -4130,6 +4131,9 @@ public struct SeamResolution: Sendable {
 		let declarations: @Sendable () -> VisibleDeclarations
 		/// Throws where this run read only what other modules can name of a module, so that `generate` runs again and reads the module's whole file.
 		let requireEveryDeclaration: @Sendable () throws -> Void
+		/// The modules that the list lacks and that declare a type, in order, where a module with a root has to list every module beneath it. Empty
+		/// where the run is told of each one's file, as under Bazel, since it reads those that its trees need.
+		let moduleNamesToList: [String]
 	}
 
 	/// A type another module declares with `generateMock: .public`, whose `mock()` that module's run of `generate`
