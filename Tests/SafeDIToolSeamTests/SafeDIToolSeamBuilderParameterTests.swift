@@ -2987,38 +2987,26 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenFillOfPassedUpBuilderReadsValueBoundInsideCalledSeamsTree() async {
-		// G2, H8: `Shell` passes up `Inner2`'s builder from inside its fill of `Service`'s; inline, `DefaultLogger`'s `cache`
-		// would be `Profile`'s, bound inside `Service`'s tree on the path, which `Shell`'s caller does not hold.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultLogger.swift"]):10:5: error: `DefaultLogger` receives `cache: Cache`, which `Profile` builds above `Shell`’s call of `Inner2`, but `Shell` passes the builder for `Inner2`’s `logger: any Logger` (`logger` of `loggerBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let cache: Cache` on `Inner2`, so SafeDI hands it to the builder, or move `DefaultLogger` to module `Mid` or a module that `Mid` lists among its SafeDI dependencies, so `Shell` fills the builder itself.
-			\(fixtures["Feature"]!["Profile.swift"]):8:5: note: `Profile` declares `cache: Cache` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.threeModules(
-					feature: [
-						"public protocol UserService {}\npublic protocol Logger {}",
-						seamFixtureType(named: "Analytics", isFinalClass: true, declarations: []),
-						seamFixtureType(named: "Cache", isFinalClass: true, declarations: []),
-						seamFixtureType(named: "Inner2", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let logger: any Logger"]),
-						seamFixtureType(named: "Profile", isFinalClass: true, declarations: ["@Instantiated let cache: Cache", "@Instantiated let userService: any UserService"]),
-						seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let profile: Profile"]),
-					],
-					mid: [
-						Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Instantiated let inner2: Inner2"]),
-						seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let service: Service"]),
-					],
-					app: [
-						Self.fulfillingType(named: "DefaultLogger", fulfilling: "Logger", declarations: ["@Received let cache: Cache"]),
-						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+	mutating func generate_handsFillTheValueBoundInsideCalledSeamsTree_whenFillOfPassedUpBuilderReadsIt() async throws {
+		// G2, H8: `Shell` passes up `Inner2`'s builder from inside its fill of `Service`'s. `Profile`, in `Service`'s tree on the path,
+		// binds the `cache` that `DefaultLogger` reads, and the builder that fills `Inner2`'s place hands it on.
+		let feature = [
+			"public protocol UserService {}\npublic protocol Logger {}",
+			seamFixtureType(named: "Analytics", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Cache", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Inner2", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let logger: any Logger"]),
+			seamFixtureType(named: "Profile", isFinalClass: true, declarations: ["@Instantiated let cache: Cache", "@Instantiated let userService: any UserService"]),
+			seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let profile: Profile"]),
+		]
+		let mid = [
+			Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Instantiated let inner2: Inner2"]),
+			seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let service: Service"]),
+		]
+		let logger = Self.fulfillingType(named: "DefaultLogger", fulfilling: "Logger", declarations: ["@Received let cache: Cache"])
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"])
+		let modules = Self.threeModules(feature: feature, mid: mid, app: [logger, root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + mid + [logger], app: [root]))
 	}
 
 	@Test
