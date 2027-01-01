@@ -1428,6 +1428,8 @@ extension SeamSignature.ScopeEnum.ValuesRun: BinarySchemaMember {
 }
 
 extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
+	static let writesFieldFlags = true
+
 	static var binaryLayout: BinaryLayout<Self> {
 		.structure(
 			fields: [
@@ -1439,36 +1441,41 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
 				BinaryLayoutField("isLevelInPlaceTakenByActor", \.isLevelInPlaceTakenByActor),
 				BinaryLayoutField("labelBeingMade", \.labelBeingMade),
-				BinaryLayoutField("labelsOfSharedLazyValues", \.labelsOfSharedLazyValues),
+				BinaryLayoutField("labelsOfSharedLazyValues", absentWhenEmpty: \.labelsOfSharedLazyValues),
 			],
 			unwrittenProperties: ["isLevelOfLoopTakenByActor", "property"],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		var fieldFlags = try reader.readFieldFlags()
 		try self.init(
 			storing: reader.read(),
 			kind: reader.read(),
-			values: reader.read() as SeamSignature.ScopeEnum.Values?,
-			memberValuesTypeName: reader.read() as String?,
-			fillsPlaceNeverAskedForBefore: reader.read(),
+			values: reader.readOptional(flaggedIn: &fieldFlags) as SeamSignature.ScopeEnum.Values?,
+			memberValuesTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			fillsPlaceNeverAskedForBefore: fieldFlags.next(),
 		)
-		isLevelSentToActor = try reader.read()
-		isLevelInPlaceTakenByActor = try reader.read()
-		labelBeingMade = try reader.read()
-		labelsOfSharedLazyValues = try reader.read() as [String]
+		isLevelSentToActor = try fieldFlags.next()
+		isLevelInPlaceTakenByActor = try fieldFlags.next()
+		labelBeingMade = try reader.readOptional(flaggedIn: &fieldFlags) as String?
+		labelsOfSharedLazyValues = try reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags)
+		try fieldFlags.finish()
 	}
 
 	func write(to writer: inout BinaryWriter) {
+		var fieldFlags = BinaryFieldFlags()
+		let fieldsStart = writer.startFields()
 		writer.write(name)
 		writer.write(kind)
-		writer.write(values)
-		writer.write(memberValuesTypeName)
-		writer.write(fillsPlaceNeverAskedForBefore)
-		writer.write(isLevelSentToActor)
-		writer.write(isLevelInPlaceTakenByActor)
-		writer.write(labelBeingMade)
-		writer.write(labelsOfSharedLazyValues)
+		writer.writeOptional(values, flaggedIn: &fieldFlags)
+		writer.writeOptional(memberValuesTypeName, flaggedIn: &fieldFlags)
+		fieldFlags.append(fillsPlaceNeverAskedForBefore)
+		fieldFlags.append(isLevelSentToActor)
+		fieldFlags.append(isLevelInPlaceTakenByActor)
+		writer.writeOptional(labelBeingMade, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(labelsOfSharedLazyValues, flaggedIn: &fieldFlags)
+		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
 
