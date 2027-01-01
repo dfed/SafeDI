@@ -51,9 +51,10 @@ actor ScopeGenerator: Sendable {
 		var labels = [String]()
 		var heldByLabel = [String: Held]()
 		var wholeWaysCount = 0
+		var wholeWaysCountNotHandingByLabel = [String: Int]()
 		var labelsSomeWayLacks = Set<String>()
 		for (way, labelsTold) in places.flatMap(\.waysToldAnew) {
-			GenerationWork.record(way.fields.count, by: .joiningFieldsOfACase)
+			GenerationWork.record(way.fields.count + way.uncarriedDeclarations.count, by: .joiningFieldsOfACase)
 			var labelsHeldByLevels = Set<String>()
 			var labelsOfWay = Set<String>()
 			for field in way.fields where labelsOfWay.insert(field.property.label).inserted {
@@ -71,10 +72,16 @@ actor ScopeGenerator: Sendable {
 					heldByLabel[label]?.wholeWaysCount += 1
 				}
 			}
+			// A level of a way that binds a label and doesn’t hand it hides the caller’s all the same: a fill whose tree reads it there is
+			// an error, or `LoopValueWalk` proves that no run takes the way. So the fill reads nothing of the caller’s scope there.
+			let labelsBoundNotHanded = Set(way.uncarriedDeclarations.lazy.filter { !$0.isBoundFromCallersArgument }.map(\.property.label)).subtracting(labelsOfWay)
 			if let labelsTold {
-				labelsSomeWayLacks.formUnion(labelsTold.subtracting(labelsHeldByLevels))
+				labelsSomeWayLacks.formUnion(labelsTold.subtracting(labelsHeldByLevels).subtracting(labelsBoundNotHanded))
 			} else {
 				wholeWaysCount += 1
+				for label in labelsBoundNotHanded {
+					wholeWaysCountNotHandingByLabel[label, default: 0] += 1
+				}
 			}
 		}
 		for label in labels {
@@ -88,7 +95,7 @@ actor ScopeGenerator: Sendable {
 			if field.isSeamParameter {
 				caseFields.fieldsMadeBeneathByLabel[label] = held.byLevels.first { !$0.isSeamParameter && ValueSpellings.instanceProperty(of: $0.property) == ValueSpellings.instanceProperty(of: field.property) }
 			}
-			if held.wholeWaysCount < wholeWaysCount || labelsSomeWayLacks.contains(label) {
+			if held.wholeWaysCount + wholeWaysCountNotHandingByLabel[label, default: 0] < wholeWaysCount || labelsSomeWayLacks.contains(label) {
 				caseFields.callerReadLabels.insert(label)
 			}
 		}

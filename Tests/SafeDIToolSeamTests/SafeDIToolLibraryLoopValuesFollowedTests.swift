@@ -186,7 +186,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_followsValuesToTheEnd_whenTheyStandInFewerWays() async throws {
 		let stepCount = try await stepsFollowed(in: Self.filesBesideTable(holding: ["ace", "king", "queen"]))
-		#expect(stepCount == 2_992)
+		#expect(stepCount == 3_222)
 	}
 
 	/// Each module that `Root` opens holds a loop of its own.
@@ -558,6 +558,32 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		}.joined(separator: "\n"))
 		"""
 	}
+
+	/// Every type above `CartPriceTag` that leads round the shop makes a cart, but the search makes its own outside the `@Sendable` function that
+	/// opens the offers, and that function makes another before the price tag reads one.
+	private static let shopWhoseOffersLeadRound = app("the shop’s offers and its search both make a cart on the way round", """
+	// module: Catalog package: shop
+	public protocol ProductTile: Sendable {}
+	public protocol OfferTile: Sendable {}
+	\(type("Cart", []))
+	\(type("ProductPage", ["@Instantiated let tile: any ProductTile"]))
+	\(type("ProductSearch", ["@Instantiated let tile: any ProductTile", "@Instantiated let cart: Cart"]))
+	\(type("ProductScreens", isLibraryType: true, ["@Instantiated let productPage: ProductPage", "@Instantiated let productSearchBuilder: SendableInstantiator<ProductSearch>"]))
+	\(type("OfferList", ["@Instantiated let cart: Cart", "@Instantiated let tile: any OfferTile"]))
+	\(type("OfferScreens", isLibraryType: true, ["@Instantiated let offerList: OfferList"]))
+	// module: Shop package: shop
+	import Catalog
+	public protocol PriceTag: Sendable {}
+	\(type("ShopTile", conformance: "ProductTile", fulfilling: "(any ProductTile)", ["@Instantiated let offersBuilder: SendableInstantiator<Offers>", "@Instantiated let priceTag: any PriceTag"]))
+	\(type("Offers", ["@Instantiated let offerScreens: OfferScreens"]))
+	\(type("OfferPreview", conformance: "OfferTile", fulfilling: "(any OfferTile)", ["@Instantiated let productScreens: ProductScreens"]))
+	\(type("ShopScreens", isLibraryType: true, ["@Instantiated let offers: Offers"]))
+	// module: App package: shop
+	import Catalog
+	import Shop
+	\(type("CartPriceTag", conformance: "PriceTag", fulfilling: "(any PriceTag)", ["@Received let cart: Cart"]))
+	\(type("Root", isRoot: true, ["@Instantiated let shopScreens: ShopScreens"]))
+	""")
 
 	/// `app`, where what its root builds is in the tree of a library type of the same module, which the root builds instead.
 	private static func keepingTreeInLibraryType(_ app: LibraryOwnTreeApp) -> LibraryOwnTreeApp {

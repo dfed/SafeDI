@@ -385,7 +385,7 @@ public struct GenerationWork: Sendable {
 		/// `@Sendable` with what it takes from above, once for the tree's levels and once for the nodes its builders are shaped from.
 		case collectingValuesDeclaredInLibrary
 		/// Joining what the places of one case hand its one fill (`ScopeGenerator.caseFields(of:)`): each field of each way that
-		/// tells it anew, never each field of the place once for every way.
+		/// tells it anew, never each field of the place once for every way, and each declaration that such a way leaves uncarried.
 		case joiningFieldsOfACase
 		/// Finding what the calls inside a public mock call's fills hide from each fill, where the fills close a cycle
 		/// (`TypeFactsGraph.hidingsWhereEachCallMakesItsFills(ofFillsOf:enclosingKeys:)`): each declaration beneath the call's
