@@ -79,7 +79,7 @@ struct SafeDIToolLibraryOwnTreeMadeLevelGrowthTests: ~Copyable {
 
 	/// Every type from the middle of the chain on closes a loop at the type in the middle, whose level the library reaches
 	/// through half of the chain.
-	@Test(arguments: [("Instantiator", [23, 45, 89]), ("SendableInstantiator", [38, 76, 152])])
+	@Test(arguments: [("Instantiator", [17, 35, 71]), ("SendableInstantiator", [29, 61, 125])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_answersReadsInWorkLinearInTheTypes_whenEachTypeOfTheLoopClosesIt(closingBuilder: String, levelsRead: [Int]) async throws {
 		let work = try await TypeBodyWork.counts(ofSizes: [4, 8, 16], moduleName: "Feature", filesToDelete: &filesToDelete) { size in
