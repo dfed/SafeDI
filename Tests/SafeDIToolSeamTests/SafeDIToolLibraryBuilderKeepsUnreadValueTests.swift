@@ -182,7 +182,7 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 	}
 
 	/// Each library type that the app can’t build as its own module does, or that a library type of the app builds, is called as before,
-	/// so the error stands.
+	/// so the error stands. It gives no reason where the tree built inline has an error of its own.
 	@Test(arguments: [
 		.typeThatOnlyTheLibrarySees,
 		LibraryTypeNotToBuildInline(name: "a type that only the library sees, beside one of the app for the same protocol", libraryModule: "", libraryType: LibraryTypeNotToBuildInline.typeThatOnlyTheLibrarySees.libraryType, shelf: "HiddenShelf", appType: """
@@ -224,6 +224,32 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		    @Instantiated public let caller: Caller
 		}
 		""", line: 6, reason: LibraryTypeNotToBuildInline.typeThatOnlyTheLibrarySees.reason),
+		LibraryTypeNotToBuildInline(name: "a place that two libraries each fill with a type of their own", libraryModule: LibraryTypeNotToBuildInline.librariesThatEachFillOnePlace, libraryType: """
+		import Doors
+		import Left
+		import Right
+		@Instantiable(fulfillingAdditionalTypes: [(any Shelf).self])
+		public final class Gates: Instantiable, Shelf {
+		    public init(leftGate: LeftGate, rightGate: RightGate) { self.leftGate = leftGate; self.rightGate = rightGate }
+		    @Instantiated public let leftGate: LeftGate
+		    @Instantiated public let rightGate: RightGate
+		}
+		""", shelf: "Gates", appType: """
+		import Doors
+		import Left
+		import Right
+		""", line: 9, reason: ""),
+		LibraryTypeNotToBuildInline(name: "a library type of the app that builds it through one of those libraries", libraryModule: LibraryTypeNotToBuildInline.librariesThatEachFillOnePlace, libraryType: "", shelf: nil, appType: """
+		import Doors
+		import Left
+		import Right
+		@Instantiable(generateDependencyTree: true)
+		public final class Gates: Instantiable {
+		    public init(leftGate: LeftGate, rightGate: RightGate) { self.leftGate = leftGate; self.rightGate = rightGate }
+		    @Instantiated public let leftGate: LeftGate
+		    @Instantiated public let rightGate: RightGate
+		}
+		""", line: 9, reason: " This module can’t build these types itself, which would keep nothing, because `Gates` builds `Outer`, and its `generateDependencyTree: true` lets other modules build `Gates`.", lastWayOut: ", or, if no other module builds `Gates`, remove `generateDependencyTree: true` from it"),
 	], [false, true])
 	mutating func generate_throwsValueKeptUnread_whenTheAppCannotBuildTheLibraryTypeAboveAnEmptyPlace(kept: LibraryTypeNotToBuildInline, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -384,6 +410,45 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 			name
 		}
 
+		/// `Left` and `Right` each fill the place of `Hall` with a type of their own, and the one of `Left` builds `Outer`.
+		static let librariesThatEachFillOnePlace = """
+		// module: Doors package: shop
+		import SafeDI
+		public protocol Door: AnyObject {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Hall: Instantiable {
+		    public init(door: any Door) { self.door = door }
+		    @Instantiated public let door: any Door
+		}
+		// module: Left package: shop
+		import Base
+		import Doors
+		import FirstModule
+		import SecondModule
+		import SafeDI
+		@Instantiable(fulfillingAdditionalTypes: [(any Door).self])
+		final class LeftDoor: Instantiable, Door {
+		    init(outer: Outer) { self.outer = outer }
+		    @Instantiated let outer: Outer
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class LeftGate: Instantiable {
+		    public init(hall: Hall) { self.hall = hall }
+		    @Instantiated public let hall: Hall
+		}
+		// module: Right package: shop
+		import Doors
+		import SafeDI
+		@Instantiable(fulfillingAdditionalTypes: [(any Door).self])
+		final class RightDoor: Instantiable, Door {
+		    init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class RightGate: Instantiable {
+		    public init(hall: Hall) { self.hall = hall }
+		    @Instantiated public let hall: Hall
+		}
+		"""
 		static let typeThatOnlyTheLibrarySees = LibraryTypeNotToBuildInline(name: "a type that only the library sees", libraryModule: "", libraryType: "@Instantiable(fulfillingAdditionalTypes: [(any Shelf).self]) final class HiddenShelf: Instantiable, Shelf { init() {} }", shelf: "HiddenShelf", appType: "", line: 7, reason: " This module can’t build these types itself, which would keep nothing, because it doesn’t see `HiddenShelf` of `Upper`.")
 	}
 

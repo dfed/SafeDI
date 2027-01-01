@@ -66,7 +66,7 @@ struct SafeDIToolModulesBetweenFillsTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Den_5FCC983D5A78D8CD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Doors_Den.__safeDI_HatCarrier<__safeDI_Built> {
-		    .init(shelf: __safeDI_level_Shelf_46B4C406F5BDDC3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(shelf: __safeDI_level_Shelf_46B4C406F5BDDC3C(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Shelf_46B4C406F5BDDC3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Shelves_Shelf.__safeDI_HatCarrier<__safeDI_Built> {
@@ -109,7 +109,7 @@ struct SafeDIToolModulesBetweenFillsTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Den_5FCC983D5A78D8CD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Doors_Den.__safeDI_HatCarrier<__safeDI_Built> {
-		    .init(shelf: __safeDI_level_Shelf_46B4C406F5BDDC3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(shelf: __safeDI_level_Shelf_46B4C406F5BDDC3C(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Shelf_46B4C406F5BDDC3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Shelves_Shelf.__safeDI_HatCarrier<__safeDI_Built> {
@@ -159,7 +159,7 @@ struct SafeDIToolModulesBetweenFillsTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Den_5FCC983D5A78D8CD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Doors_Den.__safeDI_HatCarrier<__safeDI_Built> {
-		    .init(shelf: __safeDI_level_Shelf_46B4C406F5BDDC3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(shelf: __safeDI_level_Shelf_46B4C406F5BDDC3C(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Shelf_46B4C406F5BDDC3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Shelves_Shelf.__safeDI_HatCarrier<__safeDI_Built> {
@@ -202,7 +202,7 @@ struct SafeDIToolModulesBetweenFillsTests: ~Copyable {
 		#endif
 
 		nonisolated func __safeDI_level_Den_5FCC983D5A78D8CD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Doors_Den.__safeDI_HatCarrier<__safeDI_Built> {
-		    .init(shelf: __safeDI_level_Shelf_46B4C406F5BDDC3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		    .init(shelf: __safeDI_level_Shelf_46B4C406F5BDDC3C(__safeDI_placeBuilder: __safeDI_placeBuilder))
 		}
 
 		nonisolated func __safeDI_level_Shelf_46B4C406F5BDDC3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Shelves_Shelf.__safeDI_HatCarrier<__safeDI_Built> {
