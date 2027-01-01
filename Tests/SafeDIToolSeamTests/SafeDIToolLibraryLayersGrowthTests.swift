@@ -82,7 +82,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			withKnownIssue("A library’s `.safedi` lists each place with the whole way to it.") {
 				#expect(growsByAsMuch)
 			}
-			#expect(zip(sizes, [17_304, 23_810, 31_059]).allSatisfy { $0 <= $1 }, "\(sizes)")
+			#expect(zip(sizes, [15_804, 22_010, 28_959]).allSatisfy { $0 <= $1 }, "\(sizes)")
 		case .leadingBackToTheFirstLayer:
 			withKnownIssue("A library’s `.safedi` lists each place with the whole way to it.") {
 				#expect(growsByAsMuch)
@@ -805,14 +805,23 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
 	}
 
-	/// The bytes of the module's `.safedi` and of its generated code.
+	/// The bytes of the module's `.safedi`, without the path of the test's temporary directory, and of its generated code.
+	/// The `.safedi` names each source file by its path, so its whole size depends on where the tests run.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func outputSize(of module: ModuleFixture) async throws -> (moduleInfoBytes: Int, codeBytes: Int) {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: [module], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let generated = try #require(output.modules[module.name])
 		let moduleInfoPath = try #require(generated.moduleInfoOutputPath)
 		let moduleInfo = try #require(FileManager.default.contents(atPath: moduleInfoPath))
-		return (moduleInfoBytes: moduleInfo.count, codeBytes: generated.generatedFiles.values.map(\.utf8.count).reduce(0, +))
+		let directory = Data(TestTemporaryDirectory.root.path.utf8)
+		var searched = moduleInfo.startIndex..<moduleInfo.endIndex
+		var bytesOfPaths = 0
+		while let path = moduleInfo.range(of: directory, in: searched) {
+			bytesOfPaths += path.count
+			searched = path.upperBound..<moduleInfo.endIndex
+		}
+		try #require(bytesOfPaths > 0, "The `.safedi` holds no path of the temporary directory, so its size may still depend on it.")
+		return (moduleInfoBytes: moduleInfo.count - bytesOfPaths, codeBytes: generated.generatedFiles.values.map(\.utf8.count).reduce(0, +))
 	}
 }
 
