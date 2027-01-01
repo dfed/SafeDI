@@ -773,10 +773,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_EngineCarrier_A<__safeDI_Built> {
-		        public let engine: (SendableInstantiator<Leaf>?, Instantiator<Reader>) -> __safeDI_Built
-		        public let b: (SendableInstantiator<Leaf>?, Instantiator<Reader>, any Engine) -> __safeDI_EngineCarrier_B<__safeDI_Built>
+		        public let engine: (SendableInstantiator<Leaf>?, SendableInstantiator<Leaf>, Instantiator<Reader>) -> __safeDI_Built
+		        public let b: (SendableInstantiator<Leaf>?, SendableInstantiator<Leaf>, Instantiator<Reader>, any Engine) -> __safeDI_EngineCarrier_B<__safeDI_Built>
 
-		        public init(engine: @escaping (SendableInstantiator<Leaf>?, Instantiator<Reader>) -> __safeDI_Built, b: @escaping (SendableInstantiator<Leaf>?, Instantiator<Reader>, any Engine) -> __safeDI_EngineCarrier_B<__safeDI_Built>) {
+		        public init(engine: @escaping (SendableInstantiator<Leaf>?, SendableInstantiator<Leaf>, Instantiator<Reader>) -> __safeDI_Built, b: @escaping (SendableInstantiator<Leaf>?, SendableInstantiator<Leaf>, Instantiator<Reader>, any Engine) -> __safeDI_EngineCarrier_B<__safeDI_Built>) {
 		            self.engine = engine
 		            self.b = b
 		        }
@@ -784,9 +784,9 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_EngineCarrier_B<__safeDI_Built> {
-		        public let engine: () -> __safeDI_Built
+		        public let engine: (SendableInstantiator<Leaf>) -> __safeDI_Built
 
-		        public init(engine: @escaping () -> __safeDI_Built) {
+		        public init(engine: @escaping (SendableInstantiator<Leaf>) -> __safeDI_Built) {
 		            self.engine = engine
 		        }
 		    }
@@ -853,20 +853,20 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            let up_aBuilder = up.aBuilder(twin, leaf)
 		            let up_above_aBuilder_Sendable = up_above.aBuilder_Sendable
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(leaf: leaf, up: up_aBuilder, twin: twin, up_above: up_above_aBuilder_Sendable())
+		                __safeDI_aBuilder(leaf: leaf, twin: twin, up: up_aBuilder, up_above: up_above_aBuilder_Sendable())
 		            }
 		            return Leaf(aBuilder: aBuilder)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(leaf: SendableInstantiator<Leaf>?, up: __safeDI_EngineCarrier_A<any Engine>, twin: SendableInstantiator<Leaf>, up_above: __safeDI_EngineSendableCarrier_A<any Engine>) -> A {
+		        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(leaf: SendableInstantiator<Leaf>?, twin: SendableInstantiator<Leaf>, up: __safeDI_EngineCarrier_A<any Engine>, up_above: __safeDI_EngineSendableCarrier_A<any Engine>) -> A {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
-		            let engine: any Engine = up.engine(leaf, readerBuilder)
+		            let engine: any Engine = up.engine(leaf, twin, readerBuilder)
 		            let b: B = __safeDI_b(twin: twin, up: up_above.b(), up_above: up_above.b_Sendable())
 		            return A(b: b, readerBuilder: readerBuilder, engine: engine)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_b(twin: SendableInstantiator<Leaf>, up: __safeDI_EngineCarrier_B<any Engine>, up_above: __safeDI_EngineSendableCarrier_B<any Engine>) -> B {
-		            let engine: any Engine = up.engine()
+		            let engine: any Engine = up.engine(twin)
 		            let up_above_leaf = up_above.leaf
 		            let up_above_leaf_Sendable = up_above.leaf_Sendable
 		            @inline(never) @Sendable nonisolated func __safeDI_make_leaf() -> SendableInstantiator<Leaf> {
@@ -891,8 +891,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		        let twin = __safeDI_make_twin()
 		        @inline(never) func __safeDI_otherBuilder(up: __safeDI_EngineCarrier_A<any Engine>, up_above: __safeDI_EngineSendableCarrier_A<any Engine>) -> A {
 		            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder_)
-		            let engine: any Engine = up.engine(leaf, readerBuilder)
-		            let b: B = __safeDI_b_(up: up.b(leaf, readerBuilder, engine), up_above: up_above.b_Sendable())
+		            let engine: any Engine = up.engine(leaf, twin, readerBuilder)
+		            let b: B = __safeDI_b_(up: up.b(leaf, twin, readerBuilder, engine), up_above: up_above.b_Sendable())
 		            return A(b: b, readerBuilder: readerBuilder, engine: engine)
 		        }
 		        @inline(never) func __safeDI_readerBuilder_() -> Reader {
@@ -900,7 +900,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            return Reader(renamed: renamed)
 		        }
 		        @inline(never) func __safeDI_b_(up: __safeDI_EngineCarrier_B<any Engine>, up_above: __safeDI_EngineSendableCarrier_B<any Engine>) -> B {
-		            let engine: any Engine = up.engine()
+		            let engine: any Engine = up.engine(twin)
 		            let up_above_leaf = up_above.leaf
 		            let up_above_leaf_Sendable = up_above.leaf_Sendable
 		            @inline(never) @Sendable nonisolated func __safeDI_make_leaf_() -> SendableInstantiator<Leaf> {
@@ -929,7 +929,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		public typealias __safeDI_Library_Root = Root
 
 		extension Root {
-		    public enum __safeDI_Root_5BA7BDC434C5D427 {}
+		    public enum __safeDI_Root_8D17122F3BDDC702 {}
 		}
 		""", "Unexpected output \(output.modules["Library"]?.generatedFiles["Root+SafeDI.swift"] ?? "")")
 	}
