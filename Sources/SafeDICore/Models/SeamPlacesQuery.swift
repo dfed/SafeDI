@@ -42,24 +42,22 @@ extension SeamSignature.Places {
 
 		public let places: SeamSignature.Places
 
-		/// The uncarried declaration `answer` is for a place, with the graph's declaration it is made from and the level that
-		/// declares it. `answers` is what `answer` is one of.
-		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, among answers: SeamSignature.Places.RouteAnswers) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
-			uncarriedDeclarationAndGraphDeclaration(of: answer) { sendableFunction(at: $0, along: answers.route, levelOfFillOpened: answers.levelOfLastFillOpened) }
+		/// The uncarried declaration `answer` is for a place, with the level that declares it. `answers` is what `answer` is one of.
+		func uncarriedDeclarationAndLevel(of answer: SeamSignature.Places.Answer, among answers: SeamSignature.Places.RouteAnswers) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, level: Int) {
+			uncarriedDeclarationAndLevel(of: answer) { sendableFunction(at: $0, along: answers.route, levelOfFillOpened: answers.levelOfLastFillOpened) }
 		}
 
 		/// The same where `function` says which `@Sendable` function is opened at a level of the route.
-		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, function sendableFunction: (Int) -> SeamSignature.Places.SendableFunctionOpened) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
+		func uncarriedDeclarationAndLevel(of answer: SeamSignature.Places.Answer, function sendableFunction: (Int) -> SeamSignature.Places.SendableFunctionOpened) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, level: Int) {
 			let reason: SeamSignature.Hole.UncarriedDeclaration.Reason
 			let builtAfter: Property?
 			let declaration: SeamSignature.Places.Declaration
 			let declaringLevel: Int
 			switch answer {
 			case let .uncarried(level, index):
-				declaration = places.declaration(level: level, declaration: index)
+				declaration = places.declarationLists[places.levels[level].declarationList][index]
 				declaringLevel = level
-				reason = declaration.reason
-				builtAfter = declaration.builtAfter
+				(_, builtAfter, reason) = declaration.bindingBeforeNextProperty(of: places.levels[level])
 			case let .boundOutsideSendableFunction(level, index, functionLevel):
 				// Bound before the next property, so all that is read of it here is the same before every next property.
 				declaration = places.declarationsBeforeAnyNextProperty(ofLevel: level)[index]
@@ -68,7 +66,8 @@ extension SeamSignature.Places {
 				reason = .boundOutsideSendableFunction(functionProperty: function.property, function: function.function, isForwarded: declaration.isForwarded, cycleParameter: declaration.cycleParameterOrigin, alias: declaration.alias)
 				builtAfter = nil
 			}
-			var uncarried = SeamSignature.Hole.UncarriedDeclaration(
+			// Every value given at once: a write to one of a declaration's values makes its storage anew.
+			let uncarried = SeamSignature.Hole.UncarriedDeclaration(
 				property: declaration.field.property,
 				declaringType: declaration.field.declaringType,
 				declarationLocation: declaration.field.declarationLocation,
@@ -76,12 +75,10 @@ extension SeamSignature.Places {
 				builtAfter: builtAfter,
 				reason: reason,
 				isBoundFromCallersArgument: answer.isBoundOutsideSendableFunction && declaration.isBoundFromCallersArgument,
+				isBuildableAboveSeam: declaration.buildability != nil,
+				labelsHeldAboveSeam: declaration.buildability?.labelsHeldAboveSeam ?? [],
 			)
-			if let buildability = declaration.buildability {
-				uncarried.isBuildableAboveSeam = true
-				uncarried.labelsHeldAboveSeam = buildability.labelsHeldAboveSeam
-			}
-			return (uncarried, declaration, declaringLevel)
+			return (uncarried, declaringLevel)
 		}
 
 		/// The `@Sendable` function opened at `functionLevel` on `route`, by a closing call where the route enters a fill at

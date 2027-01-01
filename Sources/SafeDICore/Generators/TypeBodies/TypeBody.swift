@@ -271,6 +271,16 @@ struct TypeBody: Sendable {
 			return row
 		}
 
+		/// The members that the use reads one after another, where each stores what it returns and the use makes nothing of it, so that
+		/// reading them again finds the same.
+		var storedMembersRead: [LevelStep]? {
+			guard made == nil, levelMadeAround == nil, levelMadeAroundMember == nil, memberOfFillersLevel == nil, valuesOfFunction == 0, !callsWithForwarded, !callsClosure, !isMadeInClosure, !isSentToActor else { return nil }
+			let steps = way + (member.map { [LevelStep(scopeEnum: $0.scopeEnum, position: $0.position)] } ?? [])
+			return steps.allSatisfy { step in
+				ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
+			} ? steps : nil
+		}
+
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
@@ -1211,8 +1221,21 @@ struct TypeBody: Sendable {
 
 	/// One member of a level's function: what the library hands its case, which the case's fill or held level reads first.
 	struct Member: Sendable {
+		init(fields: [Property], handedWrappers: [HandedWrapper?], boundByPublicMockRoot: [Bool], carriesSharedLazyValue: [Bool], labelsPassingWrappers: Set<String>, labelBeingMade: String?, place: SeamSignature.Hole?) {
+			self.fields = fields
+			self.handedWrappers = handedWrappers
+			self.boundByPublicMockRoot = boundByPublicMockRoot
+			self.carriesSharedLazyValue = carriesSharedLazyValue
+			self.labelsPassingWrappers = labelsPassingWrappers
+			self.labelBeingMade = labelBeingMade
+			self.place = place
+			positionsByLabel = Dictionary(grouping: fields.indices, by: { fields[$0].label })
+		}
+
 		/// The values the library hands at the case, as the case's struct holds them, in its order.
 		let fields: [Property]
+		/// The indices of the fields of each label, in order: a fill can read as many labels as the case has fields.
+		let positionsByLabel: [String: [Int]]
 		/// The value each field wraps, where the field is a lazy wrapper a library makes around a value its caller hands it, by
 		/// the field's index: no type declares the wrapper.
 		let handedWrappers: [HandedWrapper?]
