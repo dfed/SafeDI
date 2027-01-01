@@ -34,8 +34,7 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What makes the lamp: drawn (`LampMaker`).
-/// - Whether `Room` opens its `Nook` and its `Shelf` through a plain or a `Sendable` builder: drawn, more often alike than not, since
-///   SafeDI refuses every app where they differ.
+/// - Whether `Room` opens its `Nook` and its `Shelf` through a plain or a `Sendable` builder: drawn, more often alike than not.
 /// - Whether `House` holds its `Den`, or a plain or a `Sendable` builder of it: drawn (`DenOfHouse`).
 /// - Whether `HatFill` opens its `Den` through a plain or a `Sendable` builder: drawn.
 /// - Whether `Den` holds its `Room`, or a plain or a `Sendable` builder of it: drawn (`RoomOfDen`),
@@ -100,11 +99,12 @@ enum GraphFuzzerPlaceOnTwoWaysInLoopDraw {
 		let shelfReceivesLampOnlyIfAvailable: Bool
 
 		/// Whether SafeDI refuses the graph, in either order of `Room`’s properties, or `nil` where only a run tells. It builds each
-		/// round’s lamp into its `vent` only where both ways to the shelf are of one kind, `HatFill` opens its `Den` through a plain
-		/// builder, and `House` doesn’t. With any of the further kinds of place and builder it can refuse more.
+		/// round’s lamp into its `vent` only where `HatFill` opens its `Den` through a plain builder, `House` doesn’t, and no
+		/// plain builder opens a nook that makes the lamp beside a shelf in a `Sendable` one. With any of the further kinds of
+		/// place and builder it can refuse more.
 		var isRefused: Bool? {
 			guard roomOfDen != .sendableBuilder, !placeIsHatFills, !hatIsSendableBuilder, !ventIsSendableBuilder, !shelfReceivesLampOnlyIfAvailable else { return nil }
-			return nookIsSendable != shelfIsSendable || denOfHatFillIsSendable || denOfHouse == .builder
+			return denOfHatFillIsSendable || denOfHouse == .builder || (lampMaker == .nook && shelfIsSendable && !nookIsSendable)
 		}
 
 		/// The draw with the two ways to the shelf declared the other way round.
