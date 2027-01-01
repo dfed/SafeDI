@@ -625,9 +625,10 @@ struct MergedModuleInfoView {
 
 	/// The declarations the views carry of modules whose files the run was not given, sorted by module name.
 	var viewOnlyDeclarations: [ViewedModule] {
-		declarationsByModuleName.values
-			.filter { !directModuleNames.contains($0.moduleName) }
-			.sorted { Array($0.moduleName.utf8).lexicographicallyPrecedes(Array($1.moduleName.utf8)) }
+		declarationsByModuleName.keys
+			.filter { !directModuleNames.contains($0) }
+			.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+			.compactMap { declarationsByModuleName[$0] }
 	}
 
 	/// Of the modules `copiedModuleNames`, those with a library type of the name of a library type of another of `entries`.
