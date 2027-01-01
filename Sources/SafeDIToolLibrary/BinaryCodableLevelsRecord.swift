@@ -136,7 +136,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
 				BinaryLayoutField("fillsPlaceNeverAskedForBefore", \.fillsPlaceNeverAskedForBefore),
 				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
-				BinaryLayoutField("labelsOfSharedLazyValues", \.labelsOfSharedLazyValues),
+				BinaryLayoutField("labelsOfSharedLazyValues", absentWhenEmpty: \.labelsOfSharedLazyValues),
 			],
 			unwrittenProperties: [],
 		)

@@ -1441,7 +1441,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
 				BinaryLayoutField("isLevelInPlaceTakenByActor", \.isLevelInPlaceTakenByActor),
 				BinaryLayoutField("labelBeingMade", \.labelBeingMade),
-				BinaryLayoutField("labelsOfSharedLazyValues", \.labelsOfSharedLazyValues),
+				BinaryLayoutField("labelsOfSharedLazyValues", absentWhenEmpty: \.labelsOfSharedLazyValues),
 			],
 			unwrittenProperties: ["isLevelOfLoopTakenByActor", "property"],
 		)
