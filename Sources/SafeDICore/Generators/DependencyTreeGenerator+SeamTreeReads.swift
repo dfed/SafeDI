@@ -504,8 +504,10 @@ extension DependencyTreeGenerator.ParameterReads {
 			}
 			var structBoundColumns = [[Int32]]()
 			structBoundColumns.reserveCapacity(graph.graph.edgeCount)
+			let labelsReadOfCallerByEdge = Self.labelsFillsReadOfCallerOnSomeOtherWay(in: graph)
 			for edge in 0..<graph.graph.edgeCount {
-				structBoundColumns.append(graph.propertiesBoundFromScopeStruct(atEdge: edge).map { column(of: $0.label) })
+				let labelsReadOfCaller = labelsReadOfCallerByEdge[edge, default: []]
+				structBoundColumns.append(graph.propertiesBoundFromScopeStruct(atEdge: edge).filter { !labelsReadOfCaller.contains($0.label) }.map { column(of: $0.label) })
 			}
 			let columnCount = texts.count
 			let own = BitRows(rowCount: nodes.count, columnCount: columnCount) { index, insert in
@@ -558,6 +560,26 @@ extension DependencyTreeGenerator.ParameterReads {
 		/// site's struct.
 		func edge(_ edge: Int, bindsFromScopeStruct column: Int32) -> Bool {
 			hiddenAtEdge.contains(column, inRow: edge)
+		}
+
+		/// The labels that a fill of a seam's call reads of the caller's scope on a way to its place other than the one that the
+		/// place's own fields tell, by the fill's edge (`SeamSignature.Hole.labelsSomeOtherWayDefers`). The place's own fields
+		/// are those of the way that the library's type declares first, so without these the order of its properties would
+		/// decide whether the tree reads the label.
+		private static func labelsFillsReadOfCallerOnSomeOtherWay(in graph: TypeFactsGraph) -> [Int: Set<String>] {
+			var labelsByEdge = [Int: Set<String>]()
+			for call in graph.graph.nodes.indices where !graph.graph.nodes[call].scope.holeArguments.isEmpty {
+				let holeArguments = graph.graph.nodes[call].scope.holeArguments
+				for index in graph.fillIndices(ofEdgesIn: graph.graph.edgeIndices(from: call)) {
+					let fill = graph.fills[index]
+					// A public mock takes no deferred parameter: its fill binds every field (`ScopeGenerator.structBindings`).
+					guard !fill.isPublicMock, case let .fill(hole, _, _) = holeArguments[Int(fill.holeIndex)] else { continue }
+					let labels = hole.labelsSomeOtherWayDefers
+					guard !labels.isEmpty else { continue }
+					labelsByEdge[Int(fill.edge)] = labels
+				}
+			}
+			return labelsByEdge
 		}
 
 		/// The labels a node's own declaration reads, as `TypeFactsGraph`'s own reads of it name them.

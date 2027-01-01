@@ -465,6 +465,15 @@ extension SeamSignature.Hole {
 		}
 	}
 
+	/// The labels that some way to the place other than the one its own fields tell hands as a deferred parameter of its seam,
+	/// which a fill reads of the caller's scope there. None for a place that a seam passes up from one it calls, whose fill
+	/// binds such a field from the scope struct (`ScopeGenerator.structBindings`).
+	var labelsSomeOtherWayDefers: Set<String> {
+		guard innerSeamType == nil, !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [] }
+		let fields = GenerationWork.taking(factsOfOtherWays.flatMap(\.fields), by: .listingFieldsOfEveryWay) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
+		return Set(fields.lazy.filter(\.isDeferredParameter).map(\.property.label))
+	}
+
 	/// The fields the place carries on any way to it: the hole's own, then those its other ways tell differently.
 	/// It makes the list anew each time, so a reader that asks more than one thing of it keeps it.
 	var fieldsOfEveryWay: [Field] {

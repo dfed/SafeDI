@@ -113,6 +113,16 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(Self.passageInAndBesideTheLoop, reversed: reversed)
 	}
 
+	/// `House` leads to the place through an `Attic`, which makes a lamp, and past it, where `Room` reads the one of the `House`’s
+	/// caller, and `Pane` opens the `House` again in a `@Sendable` function. Whichever way `House` declares first, `Street` takes
+	/// that lamp for a `@Sendable` function. Otherwise Swift 6.2 reports "cannot convert value of type
+	/// 'LazilyInstantiated<Lamp?>' to expected argument type 'SendableLazilyInstantiated<Lamp?>'".
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_handsPaneTheLampOfItsOwnWay_whenOneWayMakesItAndTheOtherReadsTheCallers(paneReadsLamp: Bool, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.wayWithLampBesideWayWithout(paneReadsLamp: paneReadsLamp), reversed: reversed)
+	}
+
 	/// `Ring1` stands beneath the `Page` that fills `Board`’s place and beside it. On either way `RealMark` gets the title of the
 	/// `Ring2` around it, whether it needs the title or not.
 	@Test(arguments: [false, true], [false, true])
@@ -688,6 +698,25 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 		"""
 		return LibraryOwnTreeApp(name: "foyer-beside-loop-\(window)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static func wayWithLampBesideWayWithout(paneReadsLamp: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "way-with-lamp-beside-way-without-\(paneReadsLamp ? "read" : "unread")", text: """
+		// module: Houses package: Port
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Lamp", "", []))
+		\(type("Room", "", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?", "@Instantiated public let window: any Window"]))
+		\(type("Attic", "", ["@Instantiated public let lamp: Lamp", "@Instantiated public let roomBuilder: Instantiator<Room>"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let atticBuilder: Instantiator<Attic>", "@Instantiated public let roomBuilder: Instantiator<Room>"]))
+		// module: Streets package: Port
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Instantiated public let houseBuilder: SendableInstantiator<House>"] + (paneReadsLamp ? ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"] : [])))
+		\(type("Street", "generateDependencyTree: true", ["@Instantiated public let houseBuilder: Instantiator<House>"]))
+		// module: App package: Port
+		import Houses
+		import Streets
+		\(type("Root", "isRoot: true", ["@Instantiated public let lamp: Lamp", "@Instantiated public let streetBuilder: Instantiator<Street>"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static let passageInAndBesideTheLoop = LibraryOwnTreeApp(name: "passage-in-and-beside-the-loop", text: """
