@@ -169,9 +169,9 @@ struct SafeDIToolGraphFuzzerSideBySideModulesDrawTests {
 	/// The floor's seeds that SafeDI does not build right in `layout`.
 	private static func openFaults(in layout: GraphFuzzerSideBySideModulesDraw.Layout) -> [UInt64: Fault] {
 		switch layout {
-		case .sideBySide: [14: .refused, 35: .holdsNil, 39: .refused, 43: .refused, 51: .refused, 53: .refused]
-		case .stacked: [14: .refused, 27: .refused, 35: .holdsNil, 39: .refused, 43: .refused, 51: .refused, 53: .refused]
-		case .mixed: [1: .refused, 7: .doesNotCompile, 14: .refused, 35: .holdsNil, 39: .refused, 43: .refused, 51: .refused, 53: .refused]
+		case .sideBySide: [14: .refused, 35: .refused, 43: .refused, 51: .refused, 53: .refused]
+		case .stacked: [14: .refused, 27: .refused, 35: .refused, 39: .refused, 43: .refused, 51: .refused, 53: .refused]
+		case .mixed: [1: .refused, 7: .doesNotCompile, 14: .refused, 35: .refused, 39: .refused, 43: .refused, 51: .refused, 53: .refused]
 		}
 	}
 }
