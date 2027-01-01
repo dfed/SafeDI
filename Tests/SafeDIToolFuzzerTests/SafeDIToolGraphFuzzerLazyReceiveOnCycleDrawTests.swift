@@ -214,6 +214,44 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		#expect(outcomes == [.noProbes] + Self.reFindingSeeds.dropFirst().map { _ in .passed })
 	}
 
+	@Test
+	func drawBeneathLazyRoot_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
+		for seed in UInt64(0)..<Self.lazyRootFloorSeedCount {
+			let first = GraphFuzzerLazyReceiveOnCycleDraw.drawBeneathLazyRoot(seed: seed)
+			let second = GraphFuzzerLazyReceiveOnCycleDraw.drawBeneathLazyRoot(seed: seed)
+			#expect(first == second, "Seed \(seed)")
+			#expect(GraphFuzzerLazyReceiveOnCycleDraw.probePaths(of: first) == GraphFuzzerLazyReceiveOnCycleDraw.probePaths(of: second), "Seed \(seed)")
+		}
+	}
+
+	@Test
+	func drawBeneathLazyRoot_drawsEachShapeOfTheCell_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.lazyRootFloorSeedCount).map(GraphFuzzerLazyReceiveOnCycleDraw.drawBeneathLazyRoot(seed:))
+		#expect(draws.allSatisfy { $0.rootLeafIsLazy && $0.generatesMock && !$0.hubIsSeam && !$0.openerFillsAHole && !$0.holdsBothWrapperKinds })
+		for leafWrapper in [GraphFuzzerLazyReceiveOnCycleDraw.Wrapper.lazy, .sendableLazy] {
+			for hubReaderWrapper in GraphFuzzerLazyReceiveOnCycleDraw.Wrapper.allCases where hubReaderWrapper.isSendable == (leafWrapper == .sendableLazy) || hubReaderWrapper == .sendableInstantiator || hubReaderWrapper == .sendableErasedInstantiator {
+				#expect(draws.contains { $0.leafWrapper == leafWrapper && $0.hubReaderWrapper == hubReaderWrapper }, "leaf \(leafWrapper) reader \(hubReaderWrapper)")
+			}
+			for receiveKind in GraphFuzzerLazyReceiveOnCycleDraw.ReceiveKind.allCases {
+				#expect(draws.contains { $0.leafWrapper == leafWrapper && $0.receiveKind == receiveKind }, "leaf \(leafWrapper) receive \(receiveKind)")
+			}
+			for isReversed in [false, true] {
+				#expect(draws.contains { $0.leafWrapper == leafWrapper && $0.reversedTypes.contains("Root") == isReversed }, "leaf \(leafWrapper) reversed \(isReversed)")
+			}
+		}
+	}
+
+	/// Every graph that the tool accepts beneath a mocked root that declares its `leaf` lazily compiles in Swift 6, and every
+	/// `Reader` of its tree and its mock holds the nearest `leaf`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_inTheFloorsSeedsBeneathALazyRoot() async throws {
+		let outcomes = try await GraphFuzzerLazyReceiveOnCycleOracle.outcomes(of: (UInt64(0)..<Self.lazyRootFloorSeedCount).map(GraphFuzzerLazyReceiveOnCycleDraw.drawBeneathLazyRoot(seed:)))
+		for (seed, outcome) in zip(UInt64(0)..<Self.lazyRootFloorSeedCount, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
 	/// A graph with no probe does not count toward the judged floor.
 	@Test
 	func isJudged_isFalse_forAGraphWithNoProbes() {
@@ -661,6 +699,9 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	private static let floorSeedCount: UInt64 = 100
 	/// Half of the 68 of the 100 the tool accepted when the floor was set.
 	private static let acceptedSeedFloor = 34
+	/// The seeds of `drawBeneathLazyRoot(seed:)` judged. Without `RootReads.takeInstancesInMock`, nineteen of them, 10 to 76,
+	/// don’t compile in Swift 6.
+	private static let lazyRootFloorSeedCount: UInt64 = 80
 	/// The seeds of `drawBeneathSeam(seed:)` judged.
 	private static let seamFloorSeedCount: UInt64 = 75
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins").
