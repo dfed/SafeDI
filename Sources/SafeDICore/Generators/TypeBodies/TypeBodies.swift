@@ -452,6 +452,9 @@ struct TypeBodies: Sendable {
 	/// The body of each root of the declarations, in their order.
 	private(set) var roots = [Int]()
 	var bodies = [TypeBody]()
+	/// The types whose configurations hold `@Sendable` closures alone (`MockTypeBodies.sendableConfigurationTypeNames`). Empty but
+	/// for the bodies of mocks.
+	var sendableConfigurationTypeNames = Set<String>()
 	/// The `@Sendable` body of the same type or level as each body that builds an `actor` or what an `actor`’s initializer takes, and
 	/// each that such a one calls, by that body’s index (`findCopiesForActors()`).
 	private(set) var copiesForActors = [Int: CopyForActor]()

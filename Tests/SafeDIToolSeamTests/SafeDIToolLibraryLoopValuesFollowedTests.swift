@@ -170,6 +170,33 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		#expect(code == intact)
 	}
 
+	/// Each page's menu leads back to the start page of a tour that the app opens through two more libraries. The app's module may list its top
+	/// library alone, as a Tuist project does, whose file then holds a copy of what the code of the libraries beneath it does. The run follows
+	/// the app's values through all of them either way. Without the steps in the copies it read every file twice, and computed the code of all
+	/// the libraries again.
+	@Test(arguments: [["Shop"], ["Frames", "Tours", "Shop"]])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsValuesThroughEveryLibraryAndReadsEachFileOnce_whenAppListsSomeLibraries(librariesListed: [String]) async throws {
+		let libraries = try await executeSafeDIToolMultiModuleTest(modules: Self.librariesOfTourWhoseMenuLeadsBack, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let app = ModuleFixture(name: "App", packageName: "shop", swiftFileContent: ["""
+		import Frames
+		import SafeDI
+		import Shop
+		\(seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let shop: Shop"]))
+		@Instantiable(fulfillingAdditionalTypes: [(any Banner).self])
+		public final class SaleBanner: Instantiable, Banner {
+		    public init() {}
+		}
+		"""], dependencies: librariesListed)
+		let work = GenerationWorkTotals()
+		let code = try await GenerationWork.$observer.withValue(work.observer) {
+			try await Self.generatedCode(of: app, readingLibrariesAt: librariesListed.map { try #require(libraries.modules[$0]?.moduleInfoOutputPath) }, filesToDelete: &filesToDelete)
+		}
+		#expect(code?.isEmpty == false)
+		#expect(!work.recorded.contains { $0.step == .generatingAgainWithoutStoredBlocks })
+		#expect(work.recorded.filter { $0.step == .followingValuesThroughLoops }.map(\.elementCount) == [157])
+	}
+
 	/// `GuestTab` makes a profile for `PostList`, and the badge of the comments finds none once `FriendsScreen` opens the feed through its
 	/// `Sendable` builder.
 	@Test
@@ -755,6 +782,27 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private static let librariesOfTourWhoseMenuLeadsBack = [
+		ModuleFixture(name: "Frames", packageName: "shop", swiftFileContent: ["""
+		import SafeDI
+		public protocol Banner: AnyObject {}
+		\(seamFixtureType(named: "Frame", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let banner: any Banner"]))
+		"""]),
+		ModuleFixture(name: "Tours", packageName: "shop", swiftFileContent: ["""
+		import Frames
+		import SafeDI
+		\(seamFixtureType(named: "Tour", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let startBuilder: Instantiator<Start>"]))
+		\(seamFixtureType(named: "Start", isFinalClass: true, declarations: ["@Instantiated public let banner: any Banner", "@Instantiated public let pageBuilder: Instantiator<Page>"]))
+		\(seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated public let frame: Frame", "@Instantiated public let startBuilder: Instantiator<Start>"]))
+		"""], dependencies: ["Frames"]),
+		ModuleFixture(name: "Shop", packageName: "shop", swiftFileContent: ["""
+		import Frames
+		import SafeDI
+		import Tours
+		\(seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let banner: any Banner", "@Instantiated public let tour: Tour"]))
+		"""], dependencies: ["Frames", "Tours"]),
+	]
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func generatedCode(of app: ModuleFixture, readingLibrariesAt paths: [String], filesToDelete: inout [URL]) async throws -> [String: String]? {
