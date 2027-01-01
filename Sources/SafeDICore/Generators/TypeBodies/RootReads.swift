@@ -232,6 +232,15 @@ struct RootReads {
 		let field: Int32
 	}
 
+	/// What a library whose level a function makes is handed under a label by what calls the function.
+	private struct ParameterOfLibrary: Hashable {
+		let level: Int
+		let label: String
+		/// Whether the library is one that hands the label on to a library its own tree calls, where the label counts only if no
+		/// type on the way declares it (`TypeBody.labelsDeclaredAboveInnerLibraries`).
+		let isOfInnerLibrary: Bool
+	}
+
 	/// The builders that a place an `actor` keeps the object of reads from the code around it, which may keep them too
 	/// (`findBuildersSharedWithActors()`).
 	private(set) var buildersSharedWithActors = Set<LoopMember>()
@@ -249,8 +258,11 @@ struct RootReads {
 	/// The fields whose value is a parameter of the library that every call of the root hands `nil`, as far as the answers found
 	/// so far say. Empty until `leaveOutParametersThatEveryCallHandsNil()`.
 	private var parametersHandedNil = Set<FieldOfLevel>()
-	/// The parameters that each of the root's rows is handed to, by the row's index, and what each parameter answers.
-	private var parametersByRow = [Int: [FieldOfLevel]]()
+	/// The parameters that each of the root's rows is handed to, by the row's index; those that take each parameter of a library
+	/// further out; the fields that hold each one; and what each field answers.
+	private var parametersByRow = [Int: [ParameterOfLibrary]]()
+	private var parametersOfInnerLibraries = [ParameterOfLibrary: [ParameterOfLibrary]]()
+	private var fieldsByParameter = [ParameterOfLibrary: [FieldOfLevel]]()
 	private var usesByParameter = [FieldOfLevel: [(caller: Int, call: TypeBody.Call, row: Int)]]()
 
 	/// By function and row: the function's other rows of the label (`findRowsUnlikeOthersOfTheirLabel()`).
@@ -261,6 +273,7 @@ struct RootReads {
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
+	private let labelsReceivedByInnerLibraries: Set<String>
 	private let functionByBody: [Int: Int]
 	private let sendableConfigurationTypeNames: Set<String>
 	/// Whether the `@Sendable` functions of the root are handed what nothing provides, but for `overridesReceived`.
@@ -308,6 +321,7 @@ struct RootReads {
 		bodies = module.bodies
 		values = module.values
 		sendableConfigurationTypeNames = module.sendableConfigurationTypeNames
+		labelsReceivedByInnerLibraries = module.labelsReceivedByInnerLibraries
 		self.step = step
 		self.handsUnprovidedValues = handsUnprovidedValues
 		overridesReceived = handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : []
@@ -400,41 +414,43 @@ struct RootReads {
 	/// takes it or captures it. Asked only where a `@Sendable` function would capture a wrapper that is not `Sendable`.
 	///
 	/// A library whose own tree builds it again under a declaration of the label hands its places other values too, which is an
-	/// error before any root is written (`boundByPassingUpSeam`). What a library hands that another library calls is read as a
-	/// value that is always there. It visits each answer of the root's levels once, and for each parameter that a level reads
-	/// the calls that hand the level on, as many as the root writes.
+	/// error before any root is written (`boundByPassingUpSeam`). A library that another library calls gets what the root hands
+	/// that one, unless a type of the other one's tree declares the label on the way. It visits each answer of the root's levels
+	/// once, and for each parameter that a level reads, or that a library hands on to one it calls, the calls that hand the level
+	/// on, as many as the root writes.
 	mutating func leaveOutParametersThatEveryCallHandsNil() {
 		let stepsBefore = rowSteps
-		var callersByLevel = [Int: [Int]]()
+		var callersByLevel = [Int: [(function: Int, spot: Int32)]]()
 		for (caller, function) in functions.enumerated() {
 			for call in bodies[function.body].calls {
-				callersByLevel[Int(call.body), default: []].append(caller)
+				callersByLevel[Int(call.body), default: []].append((caller, call.spot))
 			}
 		}
-		var parametersByCaller = [Int: [String: TypeBody.Answer]]()
-		var parametersVisited = Set<FieldOfLevel>()
+		var parameters = [ParameterOfLibrary]()
 		for (caller, function) in functions.enumerated() {
 			let level = bodies[function.body]
-			guard case let .level(key) = level.kind, !level.isDeclaredOncePerModule else { continue }
+			guard case .level = level.kind, !level.isDeclaredOncePerModule else { continue }
 			for call in level.calls {
 				for (row, answer) in call.answers.enumerated() {
 					guard case let .field(member, field) = answer else { continue }
 					let handed = level.members[Int(member)]
 					guard handed.fieldsAreParameters[Int(field)] else { continue }
 					let parameter = FieldOfLevel(body: function.body, member: member, field: field)
-					if parametersVisited.insert(parameter).inserted,
-					   let rows = rowsHanded(for: handed.fields[Int(field)].label, byCalls: callersByLevel[function.body] ?? [], of: key.seamType, parametersByCaller: &parametersByCaller)
-					{
-						parametersHandedNil.insert(parameter)
-						for row in rows {
-							parametersByRow[row, default: []].append(parameter)
+					if parametersHandedNil.insert(parameter).inserted {
+						let taken = ParameterOfLibrary(level: caller, label: handed.fields[Int(field)].label, isOfInnerLibrary: false)
+						if fieldsByParameter[taken] == nil {
+							parameters.append(taken)
 						}
+						fieldsByParameter[taken, default: []].append(parameter)
 					}
-					if !call.isInPlace, parametersHandedNil.contains(parameter) {
+					if !call.isInPlace {
 						usesByParameter[parameter, default: []].append((caller, call, row))
 					}
 				}
 			}
+		}
+		for parameter in parametersAlwaysHandedValues(among: parameters, callersByLevel: callersByLevel) {
+			_ = handValue(to: parameter)
 		}
 		guard !parametersHandedNil.isEmpty else { return }
 		itemsSharingCreation.removeAll()
@@ -479,22 +495,56 @@ struct RootReads {
 		GenerationWork.record(rows.count, by: .settlingReadsOfRoot)
 	}
 
-	/// Where the root's answers to what the functions `callers` hand the parameter `label` of `library`'s initializer are;
-	/// `nil` where one of them is no call of that library, or always hands a value.
-	private mutating func rowsHanded(for label: String, byCalls callers: [Int], of library: TypeDescription, parametersByCaller: inout [Int: [String: TypeBody.Answer]]) -> [Int]? {
-		var rows = [Int]()
-		for caller in callers {
-			rowSteps += 1
-			let body = bodies[functions[caller].body]
-			guard case .libraryCall = body.kind, body.scope.instantiable.concreteInstantiable == library else { return nil }
-			if parametersByCaller[caller] == nil {
-				rowSteps += body.reads.count
-				parametersByCaller[caller] = Dictionary(body.reads.map { (values[Int($0.value)].property.label, $0.answer) }, uniquingKeysWith: { first, _ in first })
+	/// Finds, for each of `parameters`, the rows of the root's calls that it is handed, from the library whose
+	/// level hands it out to the one that the root calls, and returns those that some caller may always hand a value.
+	private mutating func parametersAlwaysHandedValues(among parameters: [ParameterOfLibrary], callersByLevel: [Int: [(function: Int, spot: Int32)]]) -> [ParameterOfLibrary] {
+		var answersByCaller = [Int: [String: TypeBody.Answer]]()
+		var alwaysHandedValues = [ParameterOfLibrary]()
+		var toVisit = parameters
+		var visited = Set(toVisit)
+		while let parameter = toVisit.popLast() {
+			guard case let .level(key) = bodies[functions[parameter.level].body].kind else { continue }
+			for caller in callersByLevel[functions[parameter.level].body] ?? [] {
+				rowSteps += 1
+				let body = bodies[functions[caller.function].body]
+				switch body.kind {
+				case .libraryCall where body.scope.instantiable.concreteInstantiable == key.seamType && (!parameter.isOfInnerLibrary || labelsReceivedByInnerLibraries.contains(parameter.label) && !body.labelsDeclaredAboveInnerLibraries.contains(parameter.label)):
+					if answersByCaller[caller.function] == nil {
+						rowSteps += body.reads.count
+						answersByCaller[caller.function] = Dictionary(body.reads.map { (values[Int($0.value)].property.label, $0.answer) }, uniquingKeysWith: { first, _ in first })
+					}
+					if case let .row(row) = answersByCaller[caller.function]?[parameter.label] {
+						parametersByRow[index(ofRow: row, in: caller.function), default: []].append(parameter)
+					} else {
+						alwaysHandedValues.append(parameter)
+					}
+				case .level where !body.isDeclaredOncePerModule && body.members[Int(caller.spot)].handsOnlyParameter(named: parameter.label):
+					let parameterFurtherOut = ParameterOfLibrary(level: caller.function, label: parameter.label, isOfInnerLibrary: true)
+					parametersOfInnerLibraries[parameterFurtherOut, default: []].append(parameter)
+					if visited.insert(parameterFurtherOut).inserted {
+						toVisit.append(parameterFurtherOut)
+					}
+				case .libraryCall, .level, .type, .placeBuilder:
+					alwaysHandedValues.append(parameter)
+				}
 			}
-			guard case let .row(row) = parametersByCaller[caller]?[label] else { return nil }
-			rows.append(index(ofRow: row, in: caller))
 		}
-		return rows
+		return alwaysHandedValues
+	}
+
+	/// Notes that some call of the root hands `parameter` a value, and so each library beneath that is handed it too. Returns
+	/// the fields that hold the value and were taken for `nil` so far.
+	private mutating func handValue(to parameter: ParameterOfLibrary) -> [FieldOfLevel] {
+		var fields = [FieldOfLevel]()
+		var toVisit = [parameter]
+		while let parameter = toVisit.popLast() {
+			rowSteps += 1
+			for field in fieldsByParameter.removeValue(forKey: parameter) ?? [] where parametersHandedNil.remove(field) != nil {
+				fields.append(field)
+			}
+			toVisit += parametersOfInnerLibraries.removeValue(forKey: parameter) ?? []
+		}
+		return fields
 	}
 
 	/// Whether some call of the root hands what `answer` finds in the function `function`, for a parameter that a library hands
@@ -673,8 +723,9 @@ struct RootReads {
 		while let (caller, row) = changed.popLast() {
 			// Read in place, since a copy of the body for each row takes longer than what is read.
 			let body = functions[caller].body
-			for parameter in parametersByRow[functions[caller].firstRow + row] ?? [] where parametersHandedNil.remove(parameter) != nil {
-				for use in usesByParameter[parameter] ?? [] {
+			let fieldsHanded = (parametersByRow[functions[caller].firstRow + row] ?? []).flatMap { handValue(to: $0) }
+			for field in fieldsHanded {
+				for use in usesByParameter[field] ?? [] {
 					rowSteps += 1
 					let called = function(ofBody: use.call.body)
 					if merge(&self, use.caller, use.call, use.row, functions[called].firstRow + use.row) {

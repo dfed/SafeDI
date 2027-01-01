@@ -1383,7 +1383,7 @@ jobs:
       # Tuist Integration on this commit. The Tuist steps above build against the release that
       # `Tuist/Package.swift` pins: its library, its macros and its SafeDITool. So they say nothing about this
       # commit's, nor about `TuistPlugins/SafeDITuist`'s script with this commit's SafeDITool. This group builds
-      # a copy of the example that depends on this checkout by path, and runs the SafeDITool the Bazel group
+      # a copy of the example that depends on this commit, and runs the SafeDITool the Bazel group
       # built, so it stands after that group. It needs only Tuist itself from the group above.
       #
       # The first step is a no-op when the Bazel group built SafeDITool. It is here for a commit whose library
@@ -1401,14 +1401,38 @@ jobs:
       - name: Prepare Tuist Integration on This Commit
         id: tuist-commit-2
         if: ${{ !cancelled() && steps.tuist-commit-1.outcome == 'success' }}
+        env:
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           copy=Examples/ExampleTuistIntegrationOnThisCommit
           mkdir "$copy"
           git archive --format=tar HEAD:Examples/ExampleTuistIntegration | tar -x -C "$copy"
-          sed -i '' -E "s|\.package\(url: \"https://github\.com/dfed/SafeDI\.git\", [^)]*\)|.package(path: \"$GITHUB_WORKSPACE\")|" "$copy/Tuist/Package.swift"
-          grep -F ".package(path: \"$GITHUB_WORKSPACE\")" "$copy/Tuist/Package.swift"
-          if grep -F '.package(url:' "$copy/Tuist/Package.swift"; then
-            echo "::error::The copy's Tuist/Package.swift still depends on a published package."
+          # By this repository's URL and a commit, as a project that adopts an unreleased commit names it. Not
+          # by path or a `file://` URL: Tuist 4.183.0 ended `tuist generate` with "Couldn't find target
+          # 'SafeDICore'" for either, on this package and on the published one alike.
+          #
+          # The commit is the one checked out when GitHub serves it. A pull request's run checks out a merge
+          # commit that GitHub keeps under `refs/pull` only while it is the newest, so a run whose merge commit
+          # is no longer served names the pull request's head instead and says so. The verify step compares
+          # what Tuist fetched with the commit named here.
+          repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          commit=$(git rev-parse HEAD)
+          served=$(git ls-remote "$repository" || { sleep 10; git ls-remote "$repository"; })
+          if ! grep -q "^$commit" <<< "$served"; then
+            if [ -n "$PULL_REQUEST_HEAD" ]; then
+              echo "::notice::GitHub no longer serves the checked out merge commit $commit; Tuist builds the pull request's head $PULL_REQUEST_HEAD."
+              commit="$PULL_REQUEST_HEAD"
+            elif ! { git init --quiet "$RUNNER_TEMP/tuist-on-this-commit-probe" && git -C "$RUNNER_TEMP/tuist-on-this-commit-probe" fetch --quiet --depth 1 "$repository" "$commit"; }; then
+              echo "::error::GitHub does not serve the checked out commit $commit, so Tuist cannot fetch it."
+              exit 1
+            fi
+          fi
+          echo "$commit" > "$RUNNER_TEMP/tuist-on-this-commit.sha"
+          dependency=".package(url: \"$repository\", revision: \"$commit\")"
+          sed -i '' -E "s|\.package\(url: \"https://github\.com/dfed/SafeDI\.git\", [^)]*\)|$dependency|" "$copy/Tuist/Package.swift"
+          grep -F "$dependency" "$copy/Tuist/Package.swift"
+          if grep -E '^[[:space:]]*\.package\(.*(exact:|from:|branch:)' "$copy/Tuist/Package.swift"; then
+            echo "::error::The copy's Tuist/Package.swift still depends on a published version."
             exit 1
           fi
       - name: Tuist Install on This Commit
@@ -1455,8 +1479,9 @@ jobs:
           grep -q "ConsoleEventLogger()" "$(find "$derived_data/Build/Intermediates.noindex" -path "*/Debug/ExampleTuistIntegration.build/DerivedSources/SafeDIGenerated.swift")"
       # The script warns when the SafeDITool it runs is not among its phase's inputs, and the only ones among
       # them are the two paths compared here. So with no warning in the log, and a line there for each target's
-      # generated file, both targets ran this commit's SafeDITool. A package fetched from a URL is under
-      # `Tuist/.build/checkouts`, so a SafeDI there would mean that the library was not this commit's.
+      # generated file, both targets ran this commit's SafeDITool. Tuist fetches the package into
+      # `Tuist/.build/checkouts`, so the library is this commit's when the commit checked out there is the
+      # one "Prepare Tuist Integration on This Commit" named.
       - name: Verify Tuist Integration ran the SafeDITool and built the library of this commit
         id: tuist-commit-6
         if: ${{ !cancelled() && steps.tuist-commit-5.outcome == 'success' }}
@@ -1486,8 +1511,10 @@ jobs:
               exit 1
             fi
           done
-          if find "$copy/Tuist/.build/checkouts" -maxdepth 1 -iname safedi | grep .; then
-            echo "::error::Tuist fetched SafeDI from a URL, so the example's library was not built from this checkout."
+          commit=$(cat "$RUNNER_TEMP/tuist-on-this-commit.sha")
+          fetched=$(find "$copy/Tuist/.build/checkouts" -maxdepth 1 -iname "${GITHUB_REPOSITORY##*/}")
+          if [ -z "$fetched" ] || [ "$(git -C "$fetched" rev-parse --show-toplevel)" != "$(cd "$fetched" && pwd -P)" ] || [ "$(git -C "$fetched" rev-parse HEAD)" != "$commit" ]; then
+            echo "::error::The SafeDI that Tuist fetched is not commit $commit, so the example's library was not built from it."
             exit 1
           fi
       # For main's run after the merge, which skips this job when it finds the record ("Find Builds a Pull Request
