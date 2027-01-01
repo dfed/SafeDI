@@ -850,7 +850,7 @@ public actor DependencyTreeGenerator {
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
 		var storedBodySteps: StoredBodySteps?
-		var wrongValues = [LoopValueWalk.WrongValue]()
+		var errorsOfWrongValues = [DependencyTreeGeneratorError]()
 		var rootsNotFollowed = [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)]()
 		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
@@ -956,7 +956,7 @@ public actor DependencyTreeGenerator {
 			} else {
 				let seamWorldRoots = try await seamWorldRootScopeGenerators(validationPassed: ValidationPassed(), foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, drawsTrees: drawsTrees, storesBodySteps: storesBodySteps, typeFacts: &typeFacts)
 				storedBodySteps = seamWorldRoots.storedBodySteps
-				wrongValues = seamWorldRoots.wrongValues
+				errorsOfWrongValues = seamWorldRoots.errorsOfWrongValues
 				rootsNotFollowed = seamWorldRoots.rootsNotFollowed
 				rootsOfOtherModules = seamWorldRoots.rootsOfOtherModules
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
@@ -982,7 +982,7 @@ public actor DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: unreachableOpenPlaces.map(DependencyTreeGeneratorError.unreachableOpenPlace) + valuesKeptUnread.map(DependencyTreeGeneratorError.valueKeptUnread)) {
 			throw error
 		}
-		if let error = DependencyTreeGeneratorError.reportingAll(of: errors(ofWrongValues: wrongValues)) {
+		if let error = DependencyTreeGeneratorError.reportingAll(of: errorsOfWrongValues) {
 			throw error
 		}
 		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: (generateWarnings(validatedScopes: validatedScopes) + warnings(ofRootsNotFollowed: rootsNotFollowed)).sorted(by: SourceDiagnostic.precedesInSourceOrder), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder)
