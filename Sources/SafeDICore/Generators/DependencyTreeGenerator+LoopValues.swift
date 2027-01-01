@@ -126,13 +126,14 @@ extension DependencyTreeGenerator {
 	///
 	/// Each error about a library type's places judges one signature or one fill at a time. This judges the code of the whole app instead: it
 	/// shows that an error is false, and it finds what no such error sees. It asks nothing of an app in which no value could go wrong.
-	/// - Parameter refusedRoots: The roots whose fills have a finding that the walk can prove false.
+	/// - Parameter refusedRoots: The roots whose fills have a finding that the walk can prove false, and the library types of the app's module that
+	///   need nothing of their callers and have one. Only an error is taken from those: a wrong value in them is reported where a root leads to it.
 	/// - Parameter hasOtherErrors: Whether another root has a finding that it can't.
 	/// - Throws: `MissingBodySteps` where this run read stored signatures and a library's steps aren't stored beside them. `generate` runs again then,
 	///   computing both.
 	func followValues(ofRoots rootCount: Int, refusedRoots: Set<Int>, hasOtherErrors: Bool, in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> FollowedValues {
 		var followed = FollowedValues()
-		guard rootCount > 0, !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || !hasOtherErrors && isAnyValueMadeOnTwoWays() else { return followed }
+		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && isAnyValueMadeOnTwoWays() else { return followed }
 		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
 		let typesToldApart = typesToldApartByModule()
 		let walk = LoopValueWalk(
@@ -148,9 +149,10 @@ extension DependencyTreeGenerator {
 			GenerationWork.record(stepCount, by: .followingValuesThroughLoops)
 			return outcome
 		}
-		let outcomeOfEveryRoot = hasOtherErrors ? nil : await outcome(ofRoots: Array(0..<rootCount))
-		var provesRefusedRootsRight = outcomeOfEveryRoot?.provesEveryValueRight == true
-		if !provesRefusedRootsRight, !refusedRoots.isEmpty, hasOtherErrors || refusedRoots.count < rootCount {
+		let outcomeOfEveryRoot = hasOtherErrors || rootCount == 0 ? nil : await outcome(ofRoots: Array(0..<rootCount))
+		let areRefusedRootsOfApp = refusedRoots.allSatisfy { $0 < rootCount }
+		var provesRefusedRootsRight = areRefusedRootsOfApp && outcomeOfEveryRoot?.provesEveryValueRight == true
+		if !provesRefusedRootsRight, !refusedRoots.isEmpty, outcomeOfEveryRoot == nil || !areRefusedRootsOfApp || refusedRoots.count < rootCount {
 			// What isn't right may be beneath another root alone.
 			provesRefusedRootsRight = await outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight
 		}
