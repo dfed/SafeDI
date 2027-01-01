@@ -1211,7 +1211,7 @@ struct TypeBody: Sendable {
 
 	/// The value a library's own lazy wrapper is made around, by who hands it to the library.
 	enum HandedWrapper: Sendable {
-		/// The call whose level this is hands it, in the only round there is, so the call's own callers declare it.
+		/// The call whose level this is hands it, in the only round there is or in every one, so the call's own callers declare it.
 		case ofCallersValue
 		/// A library beneath the one the call calls is handed it, by the call another library makes, or a type of the called
 		/// library hands it on where a loop opens the called type again, so no declaration the call's own callers bind need be
@@ -1237,7 +1237,7 @@ struct TypeBody: Sendable {
 		/// The indices of the fields of each label, in order: a fill can read as many labels as the case has fields.
 		let positionsByLabel: [String: [Int]]
 		/// The value each field wraps, where the field is a lazy wrapper a library makes around a value its caller hands it, by
-		/// the field's index: no type declares the wrapper.
+		/// the field's index: no type declares the wrapper. So is a field without a wrapper that holds the caller's value in every round.
 		let handedWrappers: [HandedWrapper?]
 		/// Whether a public mock's root binds each field before its tree, by the field's index: no type above the place need
 		/// declare the label then (`SeamSignature.Hole.Field.isBoundByPublicMockRoot`).
@@ -1262,6 +1262,12 @@ struct TypeBody: Sendable {
 		var loopParameters = Set<LoopParameter>()
 		/// The place the member fills, for a member that calls a fill: the case's first place.
 		let place: SeamSignature.Hole?
+
+		/// Whether what the library hands at the case under `label`, if anything, is what the library's caller hands it.
+		func handsOnlyParameter(named label: String) -> Bool {
+			!loopParameters.contains { $0.property.label == label }
+				&& fields.indices.allSatisfy { fields[$0].label != label || fieldsAreParameters.indices.contains($0) && fieldsAreParameters[$0] }
+		}
 	}
 
 	/// A label that the function of `takingType`, which a loop of a library's tree closes on, takes as `property`.
@@ -1371,6 +1377,9 @@ struct TypeBody: Sendable {
 		given.positionByBuilder
 	}
 
+	/// For a library's call, those of `TypeBodies.labelsReceivedByInnerLibraries` that the called library's tree declares on some
+	/// way to a place. Under any other of them, a library that the called one calls gets what this call hands the called one.
+	var labelsDeclaredAboveInnerLibraries = Set<String>()
 	/// The levels of the library's tree the body reads.
 	var levelUses = [LevelUse]()
 	/// The members of a level's body, by item; empty for any other body.

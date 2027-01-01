@@ -243,8 +243,9 @@ extension DependencyTreeGenerator {
 	/// decides, and what the declarations spell: a type that may be on a global actor by a superclass, a protocol or an attribute
 	/// that SafeDI doesn’t know is left out until its initializer is spelled `nonisolated`.
 	///
-	/// It reads each case of the levels once, and the values that a case hands on only where its type declares such a lazy value and
-	/// the case holds a level that leads to an actor’s.
+	/// Only a seam is asked whose plain levels are of a type that instantiates a lazy value. It reads each case of the levels once,
+	/// and the values that a case hands on only where its type declares such a lazy value and the case holds a level that leads to
+	/// an actor’s.
 	private static func markLazyValuesSharedWithActors(in enums: inout [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable], proof: TypeAccessProof) {
 		var steps = 0
 		var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
@@ -710,6 +711,8 @@ extension DependencyTreeGenerator {
 		// The enums: the plain family's, its root declared where a case of either family leads to a plain enum, then the
 		// `@Sendable` family's.
 		var result = ScopeEnumsByType()
+		// Whether a type whose plain level is declared creates a lazy value, which alone an actor may share.
+		var createsLazyValue = false
 		var casesByProperty = TableByKey<CaseOfProperty, SeamSignature.ScopeEnum.Case>()
 		var caseIndexByProperty = TableByKey<CaseOfProperty, (enumIndex: Int, caseIndex: Int)>()
 		let plainRoot = Described(type: seamType, isSendable: false)
@@ -722,6 +725,8 @@ extension DependencyTreeGenerator {
 		orderedDescribed += described.filter(\.isSendable)
 		for current in orderedDescribed {
 			guard let typeName = enumTypeNameByDescribed[current] else { continue }
+			let declaringType = current.type == seamType ? seam : instantiables[current.type]
+			createsLazyValue = createsLazyValue || !current.isSendable && declaringType?.dependencies.contains { $0.source.isInstantiated && $0.property.propertyType == .lazilyInstantiated } == true
 			var cases = [SeamSignature.ScopeEnum.Case]()
 			let caseNames = caseNamesByDescribed[current, default: []]
 			let valuesTypeNames = valuesTypeNamesByDescribed[current, default: []]
@@ -774,13 +779,15 @@ extension DependencyTreeGenerator {
 				rootTypeName: current.type == seamType ? nil : rootTypeName(isSendable: current.isSendable),
 				builderLabel: current.isSendable ? builderLabels.sendable : builderLabels.plain,
 				cases: cases,
-				describesActor: (current.type == seamType ? seam : instantiables[current.type])?.declarationType == .actorType,
+				describesActor: declaringType?.declarationType == .actorType,
 			))
 		}
 
 		if !bindsReceivesAgain {
 			markLevelsKeptByActors(in: &result.enums, instantiables: instantiables)
-			markLazyValuesSharedWithActors(in: &result.enums, instantiables: instantiables, proof: proof)
+			if createsLazyValue {
+				markLazyValuesSharedWithActors(in: &result.enums, instantiables: instantiables, proof: proof)
+			}
 		}
 
 		// Each place and call, by the cases on its path. A path's steps are cases of the `@Sendable` family down to the
