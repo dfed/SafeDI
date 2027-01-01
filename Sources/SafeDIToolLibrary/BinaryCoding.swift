@@ -1526,6 +1526,25 @@ struct BinaryReader {
 		}
 	}
 
+	/// Has every type description read from here on hold the names of `hiddenNames` marked. A table of strings that holds
+	/// none of them leaves nothing to mark.
+	mutating func mark(_ hiddenNames: NamesHiddenByModule?) {
+		guard let hiddenNames, hiddenNames.hidesName(among: strings) else { return }
+		hiddenNamesToMark = hiddenNames
+	}
+
+	/// Reads a type description and marks the names in it once, as a whole.
+	mutating func readTypeDescription(_ read: (inout BinaryReader) throws(BinaryDecodingError) -> TypeDescription) throws(BinaryDecodingError) -> TypeDescription {
+		// The descriptions inside this one are read without marks.
+		guard let hiddenNames = hiddenNamesToMark else {
+			return try read(&self)
+		}
+		hiddenNamesToMark = nil
+		let typeDescription = try hiddenNames.marked(read(&self))
+		hiddenNamesToMark = hiddenNames
+		return typeDescription
+	}
+
 	/// Reads a value that may contain itself, such as a type description, throwing rather than recursing
 	/// without bound when the bytes nest more deeply than ``maximumNestingDepth``, which no SafeDITool writes.
 	mutating func readNested<Value>(_ read: (inout BinaryReader) throws(BinaryDecodingError) -> Value) throws(BinaryDecodingError) -> Value {
@@ -1553,6 +1572,7 @@ struct BinaryReader {
 	private var repeatableValues = TableByWords<RepeatableValueKey, (start: Int, box: AnyObject)>()
 	/// The lengths of the values in `repeatableValues` of eight bytes or more, by their first eight bytes.
 	private var lengthsOfRepeatableValuesByLeadingBytes = TableByWords<RepeatableValueKey, [Int]>()
+	private var hiddenNamesToMark: NamesHiddenByModule?
 	private var nestingDepth = 0
 
 	private mutating func readByte() throws(BinaryDecodingError) -> UInt8 {
