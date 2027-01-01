@@ -51,10 +51,12 @@ actor ScopeGenerator: Sendable {
 		var labels = [String]()
 		var heldByLabel = [String: Held]()
 		var wholeWaysCount = 0
-		var wholeWaysCountNotHandingByLabel = [String: Int]()
-		var labelsSomeWayLacks = Set<String>()
-		for (way, labelsTold) in places.flatMap(\.waysToldAnew) {
-			GenerationWork.record(way.fields.count + way.uncarriedDeclarations.count, by: .joiningFieldsOfACase)
+		/// How many of the ways that tell of only some labels tell of a label and hold it from no level.
+		var partialWaysCountLackingByLabel = [String: Int]()
+		let ways = places.flatMap(\.waysToldAnew)
+		var labelsByWay = [Set<String>]()
+		for (way, labelsTold) in ways {
+			GenerationWork.record(way.fields.count, by: .joiningFieldsOfACase)
 			var labelsHeldByLevels = Set<String>()
 			var labelsOfWay = Set<String>()
 			for field in way.fields where labelsOfWay.insert(field.property.label).inserted {
@@ -72,15 +74,30 @@ actor ScopeGenerator: Sendable {
 					heldByLabel[label]?.wholeWaysCount += 1
 				}
 			}
-			// A level of a way that binds a label and doesn’t hand it hides the caller’s all the same: a fill whose tree reads it there is
-			// an error, or `LoopValueWalk` proves that no run takes the way. So the fill reads nothing of the caller’s scope there.
-			let labelsBoundNotHanded = Set(way.uncarriedDeclarations.lazy.filter { !$0.isBoundFromCallersArgument }.map(\.property.label)).subtracting(labelsOfWay)
 			if let labelsTold {
-				labelsSomeWayLacks.formUnion(labelsTold.subtracting(labelsHeldByLevels).subtracting(labelsBoundNotHanded))
+				for label in labelsTold where !labelsHeldByLevels.contains(label) {
+					partialWaysCountLackingByLabel[label, default: 0] += 1
+				}
 			} else {
 				wholeWaysCount += 1
-				for label in labelsBoundNotHanded {
-					wholeWaysCountNotHandingByLabel[label, default: 0] += 1
+			}
+			labelsByWay.append(labelsOfWay)
+		}
+		var waysCountLackingByLabel = [String: Int]()
+		for (label, held) in heldByLabel where !held.byLevels.isEmpty {
+			let count = wholeWaysCount - held.wholeWaysCount + partialWaysCountLackingByLabel[label, default: 0]
+			if count > 0 {
+				waysCountLackingByLabel[label] = count
+			}
+		}
+		if !waysCountLackingByLabel.isEmpty {
+			// A level of a way that binds a label and doesn’t hand it hides the caller’s all the same: a fill whose tree reads it there
+			// is an error, or `LoopValueWalk` proves that no run takes the way. So the fill reads nothing of the caller’s scope there.
+			for ((way, labelsTold), labelsOfWay) in zip(ways, labelsByWay) {
+				GenerationWork.record(way.uncarriedDeclarations.count, by: .joiningFieldsOfACase)
+				let labelsBound = Set(way.uncarriedDeclarations.lazy.filter { !$0.isBoundFromCallersArgument }.map(\.property.label))
+				for label in labelsBound where !labelsOfWay.contains(label) && labelsTold?.contains(label) != false {
+					waysCountLackingByLabel[label]? -= 1
 				}
 			}
 		}
@@ -95,7 +112,7 @@ actor ScopeGenerator: Sendable {
 			if field.isSeamParameter {
 				caseFields.fieldsMadeBeneathByLabel[label] = held.byLevels.first { !$0.isSeamParameter && ValueSpellings.instanceProperty(of: $0.property) == ValueSpellings.instanceProperty(of: field.property) }
 			}
-			if held.wholeWaysCount + wholeWaysCountNotHandingByLabel[label, default: 0] < wholeWaysCount || labelsSomeWayLacks.contains(label) {
+			if waysCountLackingByLabel[label, default: 0] > 0 {
 				caseFields.callerReadLabels.insert(label)
 			}
 		}
