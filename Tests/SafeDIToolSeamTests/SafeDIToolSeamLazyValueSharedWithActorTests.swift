@@ -115,7 +115,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		#expect(try #require(output.compilation).failure == nil)
 	}
 
-	/// What the comment tells an app to do that supports systems without `SendableLazilyInstantiated`: hold the ledger itself.
+	/// The comment doesn’t name this, but it builds too: the `Panel` holds the ledger itself, which is `Sendable`.
 	@Test(arguments: [
 		App(isLedgerLazy: false),
 		App(reader: .childInBuilder, isLedgerLazy: false),
@@ -159,7 +159,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { __safeDI_badge(ledger: ledger) }; return object })",
 		]),
 		(app: App(reader: .wrapper, isLedgerSendable: false), lines: [
-			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable` and declare a lazy value as a `SendableLazilyInstantiated`, or as the value itself where the app supports systems before iOS 18 or macOS 15.",
+			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable` and declare a lazy value as a `SendableLazilyInstantiated`.",
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: ledger) }; return object })",
 		]),
 		(app: App(reader: .wrapper, wrapper: "SendableLazilyInstantiated"), lines: [

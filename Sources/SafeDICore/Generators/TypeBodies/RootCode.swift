@@ -1604,7 +1604,7 @@ struct RootCode {
 					|| source.form.isSuperset(of: [.isLazy, .isDeclaredLazy, .isNotSendableWrapper])
 					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function))
 			}
-			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`\(keepsDeclaredWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`, or as the value itself where the app supports systems before iOS 18 or macOS 15" : "")."
+			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`\(keepsDeclaredWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : "")."
 		}
 	}
 
