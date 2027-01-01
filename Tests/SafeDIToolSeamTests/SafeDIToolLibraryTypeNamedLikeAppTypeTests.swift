@@ -328,18 +328,22 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach(isModuleForEach: Bool, steps expectedSteps: [Int]) async throws {
 		var steps = [Int]()
 		for doorCount in [4, 8, 16] {
-			var app = Self.app(text: Self.textOfDoors(count: doorCount, isModuleForEach: isModuleForEach))
-			app.dependsOnlyOnImports = true
-			let modules = app.modules(reversed: false)
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-			}
-			steps.append(work.recorded.reduce(0) { $1.step == .markingHiddenNames ? $0 + $1.elementCount : $0 })
+			try await steps.append(stepsOfMarking(inTextOfApp: Self.textOfDoors(count: doorCount, isModuleForEach: isModuleForEach), dependsOnlyOnImports: true))
 		}
 		#expect(steps == expectedSteps)
+	}
+
+	/// A chain of libraries, each of which hands on what those beneath it receive, lists for each library all that are beneath
+	/// it and itself. The names read are those in the lists, once for each library that writes the name of another’s type, and not
+	/// once more for each library that is listed: 4 marked, and lists of 2, 3 and 4 names, for 4 libraries.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWhatEachLibraryDependsOnOnce_whenChainOfLibrariesHandsOnHiddenNames() async throws {
+		var steps = [Int]()
+		for libraryCount in [4, 8, 16] {
+			try await steps.append(stepsOfMarking(inTextOfApp: Self.textOfChain(count: libraryCount), dependsOnlyOnImports: false))
+		}
+		#expect(steps == [13, 43, 151])
 	}
 
 	// MARK: Private
@@ -373,6 +377,21 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 				)
 			}
 		}
+	}
+
+	/// The steps that marking the hidden names takes while the modules of `text` are generated.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsOfMarking(inTextOfApp text: String, dependsOnlyOnImports: Bool) async throws -> Int {
+		var app = Self.app(text: text)
+		app.dependsOnlyOnImports = dependsOnlyOnImports
+		let modules = app.modules(reversed: false)
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(0) { $1.step == .markingHiddenNames ? $0 + $1.elementCount : $0 }
 	}
 
 	private static func app(text: String) -> LibraryOwnTreeApp {
@@ -502,6 +521,52 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			@Instantiated public let den: Den
 			\((0..<count).map { "@Instantiated public let door\($0): Door\($0)" }.joined(separator: "\n\t"))
+		}
+		"""
+	}
+
+	/// A chain of `count` libraries, each with a tree of its own that holds the one beneath it and receives a protocol of its
+	/// own, all of which the app’s types of the same names fill.
+	private static func textOfChain(count: Int) -> String {
+		"""
+		\((0..<count).map { index in
+			"""
+			// module: Plans\(index) package: shop
+			\(index > 0 ? "import Plans\(index - 1)" : "")
+			public protocol Den\(index) {}
+			@Instantiable(generateDependencyTree: true)
+			public final class House\(index): Instantiable {
+				public init(den\(index): any Den\(index)\(index > 0 ? ", house\(index - 1): House\(index - 1)" : "")) {
+					self.den\(index) = den\(index)
+					\(index > 0 ? "self.house\(index - 1) = house\(index - 1)" : "")
+				}
+				@Received public let den\(index): any Den\(index)
+				\(index > 0 ? "@Instantiated public let house\(index - 1): House\(index - 1)" : "")
+			}
+			"""
+		}.joined(separator: "\n"))
+		// module: App package: shop
+		\((0..<count).map { index in
+			"""
+			import Plans\(index)
+			"""
+		}.joined(separator: "\n"))
+		\((0..<count).map { index in
+			"""
+			@Instantiable
+			public final class Den\(index): Instantiable, Plans\(index).Den\(index) {
+				public init() {}
+			}
+			"""
+		}.joined(separator: "\n"))
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(\((0..<count).map { "den\($0): Den\($0), " }.joined())house\(count - 1): House\(count - 1)) {
+				\((0..<count).map { "self.den\($0) = den\($0)" }.joined(separator: "\n\t\t"))
+				self.house\(count - 1) = house\(count - 1)
+			}
+			\((0..<count).map { "@Instantiated public let den\($0): Den\($0)" }.joined(separator: "\n\t"))
+			@Instantiated public let house\(count - 1): House\(count - 1)
 		}
 		"""
 	}

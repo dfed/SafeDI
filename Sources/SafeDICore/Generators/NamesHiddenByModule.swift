@@ -95,9 +95,9 @@ public struct NamesHiddenByModule: Sendable {
 			guard isConcrete, isAfterAnyOrBeforeMember else {
 				return .hidden(.simple(name: name, generics: generics), moduleName: nil)
 			}
-			let stepCountBefore = modulesBeneath.stepCount
-			let declaringModuleName = declaredTypeNames.moduleName(declaring: name, writtenInModuleNamed: writingModuleName, reading: &modulesBeneath)
-			GenerationWork.record(modulesBeneath.stepCount - stepCountBefore, by: .markingHiddenNames)
+			let listedNameCountBefore = modulesBeneath.listedNameCount
+			let declaringModuleName = declaredTypeNames.moduleName(declaring: name, writtenInModuleNamed: writingModuleName, beneathModuleNamed: moduleName, reading: &modulesBeneath)
+			GenerationWork.record(modulesBeneath.listedNameCount - listedNameCountBefore, by: .markingHiddenNames)
 			return .hidden(.simple(name: name, generics: generics), moduleName: declaringModuleName)
 		}
 	}

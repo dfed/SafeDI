@@ -71,12 +71,35 @@ struct DeclaredTypeNames: Sendable {
 
 	/// The module that declares the type that the module named `moduleName` writes as `name`, or `nil` where SafeDI reads no
 	/// declaration of it or can’t tell which of several it means, and where a type has that module’s own name, so that
-	/// `Module.Type` would name a member of that type.
-	func moduleName(declaring name: String, writtenInModuleNamed moduleName: String, reading modulesBeneath: inout ModulesBeneath) -> String? {
-		let moduleNamesPossiblyMeant = moduleNamesPossiblyDeclaring(name, writtenInModuleNamed: moduleName, reading: &modulesBeneath) ?? [moduleName]
-		let declaringModuleNames = moduleNamesByTypeName[name, default: []].compactMap(\.self).filter(moduleNamesPossiblyMeant.contains)
+	/// `Module.Type` would name a member of that type. The module named `emittingModuleName`, which is above the one that
+	/// writes, declares a type of the name too, and isn’t meant.
+	///
+	/// The modules listed for the one that writes are nearly always all that are beneath it, and then no other module’s list
+	/// is read, so a chain of modules costs what its lists hold. Only where a module that declares the name isn’t listed are
+	/// the lists of all the modules beneath read, to see whether it is beneath one of those.
+	func moduleName(declaring name: String, writtenInModuleNamed moduleName: String, beneathModuleNamed emittingModuleName: String, reading modulesBeneath: inout ModulesBeneath) -> String? {
+		let moduleNames = moduleNamesByTypeName[name, default: []].compactMap(\.self).filter { $0 != emittingModuleName }
+		let declaringModuleNames = if moduleNames.contains(moduleName) {
+			[moduleName]
+		} else if let listedModuleNames = moduleNamesListed(forModuleNamed: moduleName, reading: &modulesBeneath), moduleNames.allSatisfy(listedModuleNames.contains) {
+			moduleNames
+		} else {
+			moduleNames.filter((moduleNamesPossiblyDeclaring(name, writtenInModuleNamed: moduleName, reading: &modulesBeneath) ?? [moduleName]).contains)
+		}
 		guard declaringModuleNames.count == 1, let declaringModuleName = declaringModuleNames.first, !contains(declaringModuleName) else { return nil }
 		return declaringModuleName
+	}
+
+	/// The modules that SafeDITool is told the module named `moduleName` depends on, or `nil` where it is told of none.
+	private func moduleNamesListed(forModuleNamed moduleName: String, reading modulesBeneath: inout ModulesBeneath) -> Set<String>? {
+		if let moduleNames = modulesBeneath.listedModuleNamesByModuleName[moduleName] {
+			return moduleNames
+		} else {
+			guard let moduleNames = dependencyModuleNames?(moduleName) else { return nil }
+			modulesBeneath.listedModuleNamesByModuleName[moduleName] = moduleNames
+			modulesBeneath.listedNameCount += moduleNames.count
+			return moduleNames
+		}
 	}
 
 	/// What the modules asked about depend on, each found once (`moduleNamesPossiblyDeclaring(_:writtenInModuleNamed:reading:)`),
@@ -88,6 +111,10 @@ struct DeclaredTypeNames: Sendable {
 			moduleNamesByModuleName.values.reduce(0) { $0 + $1.count } + importedModulesByModuleName.values.reduce(0) { $0 + $1.importCount }
 		}
 
+		/// How many names the lists read of what modules depend on held.
+		fileprivate(set) var listedNameCount = 0
+
+		fileprivate var listedModuleNamesByModuleName = [String: Set<String>]()
 		fileprivate var moduleNamesByModuleName = [String: Set<String>]()
 		fileprivate var importedModulesByModuleName = [String: ImportedModules]()
 	}
@@ -115,7 +142,9 @@ struct DeclaredTypeNames: Sendable {
 			var moduleNames: Set<String> = [moduleName]
 			var moduleNamesToVisit = [moduleName]
 			while let visitedModuleName = moduleNamesToVisit.popLast() {
-				for dependencyModuleName in dependencyModuleNames(visitedModuleName) where moduleNames.insert(dependencyModuleName).inserted {
+				let listedModuleNames = dependencyModuleNames(visitedModuleName)
+				modulesBeneath.listedNameCount += listedModuleNames.count
+				for dependencyModuleName in listedModuleNames where moduleNames.insert(dependencyModuleName).inserted {
 					moduleNamesToVisit.append(dependencyModuleName)
 				}
 			}
