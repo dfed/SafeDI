@@ -637,6 +637,9 @@ jobs:
           restore-keys: |
             spm-debug-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
             spm-debug-${{ runner.os }}-xcode-26.0-
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Build DocC
         id: docc
         if: ${{ needs.stack-position.outputs.stacked-under == '' }}
@@ -957,6 +960,9 @@ jobs:
             ${{ runner.temp }}/xcodebuild-debug
             ${{ runner.temp }}/xcodebuild-release
           key: example-xcodebuild-derived-data-v1-macOS-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved', 'Examples/Example Package Integration/Package.resolved', 'Examples/Example Package Integration/Package.swift') }}
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh "$RUNNER_TEMP/native-debug" "$RUNNER_TEMP/native-release" "$RUNNER_TEMP/native-without-define" "$RUNNER_TEMP/xcodebuild-debug" "$RUNNER_TEMP/xcodebuild-release"
       - name: Report swift build Backends
         id: backends
         run: |
@@ -1546,6 +1552,14 @@ jobs:
             spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-
             spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
             spm-release-v2-${{ runner.os }}-xcode-26.0-
+      # What the restored build holds of SafeDI's library and macros is an
+      # earlier commit's, and the build below replaces only the copies its
+      # command makes: the compile checks once read a module main had built
+      # days before (.github/scripts/remove-restored-library.sh says how). It
+      # costs the compile of those two targets and what depends on them, under
+      # a minute, and leaves swift-syntax and SafeDICore as restored.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -2387,6 +2401,9 @@ jobs:
             spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
             spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
             spm-release-v2-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -4001,6 +4018,9 @@ jobs:
           restore-keys: |
             compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
             compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -4785,6 +4805,11 @@ jobs:
       # tests did not run to their end.
       - name: Check the Value Comparison Outputs Script Against Its Fixtures
         run: .github/scripts/keep-value-outputs-used-in-run.sh --self-test "$RUNNER_TEMP/keep-value-outputs-self-test"
+      # .github/scripts/remove-restored-library.sh decides what of a restored
+      # build a job may not use, so it proves on fixtures that it leaves no
+      # copy of the library or macros and removes nothing else.
+      - name: Check the Restored Library Script Against Its Fixtures
+        run: .github/scripts/remove-restored-library.sh --self-test "$RUNNER_TEMP/remove-restored-library-self-test"
       # .github/scripts/join-value-outputs.sh joins the outputs the parts or
       # groups of a split test job used, so it proves on fixtures that an
       # output two groups hold is kept once and that one they disagree on is
@@ -5034,6 +5059,9 @@ jobs:
           restore-keys: |
             spm-debug-v2-${{ runner.os }}-swift-${{ steps.swift.outputs.version }}-${{ hashFiles('Package.resolved') }}-
             spm-debug-v2-${{ runner.os }}-swift-${{ steps.swift.outputs.version }}-
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:

@@ -35,6 +35,25 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 		try! FileManager.default.removeItem(at: directory)
 	}
 
+	// MARK: Tests – Build locator
+
+	/// Where a build left the SafeDI module: SwiftPM’s two directories, and the configuration directory itself, as Xcode does.
+	static let moduleDirectoryNames = ["Modules", "Modules-tool", ""]
+
+	@Test(arguments: moduleDirectoryNames, moduleDirectoryNames)
+	func moduleSearchPath_isWhereTheNewestModuleIs_whenAnEarlierBuildLeftOne(newest: String, older: String) throws {
+		guard newest != older else { return }
+		try writeModule(in: newest, builtAt: Date(timeIntervalSince1970: 2_000))
+		try writeModule(in: older, builtAt: Date(timeIntervalSince1970: 1_000))
+
+		#expect(SafeDIBuildArtifactLocator.moduleSearchPath(in: directory)?.standardizedFileURL.path == directory.appendingPathComponent(newest).standardizedFileURL.path)
+	}
+
+	@Test
+	func moduleSearchPath_isNil_whenNoBuildWroteAModule() {
+		#expect(SafeDIBuildArtifactLocator.moduleSearchPath(in: directory) == nil)
+	}
+
 	// MARK: Tests – Generated files
 
 	@Test
@@ -384,6 +403,14 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	private func writeModule(in directoryName: String, builtAt date: Date) throws {
+		let moduleDirectory = directory.appendingPathComponent(directoryName)
+		try FileManager.default.createDirectory(at: moduleDirectory, withIntermediateDirectories: true)
+		let module = moduleDirectory.appendingPathComponent("SafeDI.swiftmodule")
+		try Data().write(to: module)
+		try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: module.path)
+	}
 
 	private let directory: URL
 
