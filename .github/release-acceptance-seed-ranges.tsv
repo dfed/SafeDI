@@ -2,3 +2,4 @@
 # separated by tabs, one row a run, never edited afterwards. A cut's run draws seeds no run
 # judged before; .github/scripts/release-acceptance-inputs.sh appends the next row
 # (`next-seeds LABEL`) and checks a run against it.
+100000000	5000	2.4.7-trial
