@@ -282,7 +282,7 @@ struct SeamPlacesValuesTaken {
 			let property = world.propertyTable[Int(column)]
 			guard let declarationAbove = declarationAboveByLabel[property.label], required.contains(column) || !labelsHeldByCalledLibrary.contains(property.label), let declaration = declarationByProperty[property] ?? declarationByProperty[property.asUnwrappedProperty] else { continue }
 			let value = Value(
-				property: columnsNotAlwaysHandedByVariant[variant]?.contains(column) == true ? property.asOptionalProperty : property,
+				property: columnsNotAlwaysHandedByVariant[variant]?.contains(column) == true && !property.typeDescription.isOptional ? property.asOptionalProperty : property,
 				isOnlyIfAvailable: !required.contains(column),
 				declaration: instantiable.dependencies.first { $0.source.isReceived && $0.property.label == property.label }.map { ownReceive in
 					Declaration(type: instantiable.concreteInstantiable, location: ownReceive.declarationLocation)
