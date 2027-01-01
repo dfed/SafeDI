@@ -420,6 +420,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_settlesReadsInLinearWork_whenLoopWhoseTypesCaptureALazyValueDoubles() async throws {
+		let sizes = [10, 20, 40]
+		let work = try await TypeBodyWork.counts(ofSizes: sizes, filesToDelete: &filesToDelete) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let level0Builder: Instantiator<Level0>"])
+					.replacingOccurrences(of: "isRoot: true", with: "generateMock: true"),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+			] + (0..<size).map { level in
+				seamFixtureType(named: "Level\(level)", isFinalClass: true, declarations: ["@Received let value: Value", "@Instantiated let nextBuilder: SendableInstantiator<Level\((level + 1) % size)>"])
+			}
+		}
+		let steps = sizes.map { work[$0][.settlingReadsOfRoot] }
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_findsCapturesInLinearWork_whenNestedLoopsBeneathTheWrapperDouble() async throws {
 		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
 			Self.pages(count: 2, building: "Level0") + (0..<size).map { level in
