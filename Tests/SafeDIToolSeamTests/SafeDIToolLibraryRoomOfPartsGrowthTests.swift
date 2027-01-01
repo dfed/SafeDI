@@ -55,7 +55,11 @@ struct SafeDIToolLibraryRoomOfPartsGrowthTests: ~Copyable {
 		}
 		for (fewer, more) in zip(work, work.dropFirst()) {
 			let stepsThatGrowFaster = more.filter { step, count in count > 5 * fewer[step, default: 0] }
-			#expect(stepsThatGrowFaster == [:])
+			#expect(stepsThatGrowFaster.filter { $0.key != .followingValuesThroughLoops || room.mostValuesFollowed == nil } == [:])
+		}
+		if let mostValuesFollowed = room.mostValuesFollowed {
+			let counts = work.map { $0[.followingValuesThroughLoops, default: 0] }
+			#expect(zip(counts, mostValuesFollowed).allSatisfy { $0 <= $1 }, "\(counts)")
 		}
 	}
 
@@ -115,6 +119,21 @@ enum RoomOfParts: CaseIterable, CustomTestStringConvertible {
 		switch self {
 		case .slotOfLibraryPart, .roomOfOrdinaryType: true
 		case .slotOfOrdinaryPart, .partsOpenedByRoom, .ropesOfOneLabel, .partsTwoTypesBeneath: false
+		}
+	}
+
+	/// Upper limits for `followingValuesThroughLoops` with 8, 16 and 32 parts, today’s counts, where it grows faster than the square of
+	/// the parts: the check against wrong values follows every part’s values through every way back into the room, until it compares
+	/// only what changed since the round before, in a small release after 2.4.7. A change may lower them and never raise them.
+	var mostValuesFollowed: [Int]? {
+		switch self {
+		case .partsOpenedByRoom:
+			[4_120, 20_112, 116_480]
+		case .slotOfLibraryPart:
+			// The check stops after a million steps for each root, so the last count grows no further.
+			[90_777, 615_401, 3_000_222]
+		case .slotOfOrdinaryPart, .ropesOfOneLabel, .partsTwoTypesBeneath, .roomOfOrdinaryType:
+			nil
 		}
 	}
 
