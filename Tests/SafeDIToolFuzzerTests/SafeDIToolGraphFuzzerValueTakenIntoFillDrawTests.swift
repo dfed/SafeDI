@@ -67,7 +67,7 @@ struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 				for cellarBuilder in GraphFuzzerValueTakenIntoFillDraw.Builder.allCases {
 					let draws = draws.filter { $0.atticBuilder == atticBuilder && $0.cellarBuilder == cellarBuilder }
 					#expect(draws.contains { !$0.isRefused }, "\(atticBuilder) attic, \(cellarBuilder) cellar, cellar first \(opensCellarFirst)")
-					#expect(draws.contains(where: \.isRefused) == (atticBuilder == .plain || cellarBuilder == .plain), "refused, \(atticBuilder) attic, \(cellarBuilder) cellar, cellar first \(opensCellarFirst)")
+					#expect(draws.contains(where: \.isRefused) == (atticBuilder == .plain), "refused, \(atticBuilder) attic, \(cellarBuilder) cellar, cellar first \(opensCellarFirst)")
 				}
 			}
 			for integration in MultiModuleIntegration.allCases {

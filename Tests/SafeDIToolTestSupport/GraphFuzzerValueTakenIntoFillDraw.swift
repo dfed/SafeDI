@@ -34,9 +34,9 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Whether `House` opens its attic and its cellar with a plain or a `Sendable` builder each: drawn, all four. One function fills
-///   the places of both, so where the kinds differ it is `@Sendable` for one of them alone. It can hand the cellar’s shade no lock
-///   that the attic made then, and SafeDI refuses the app in both orders (`Draw.isRefused`). It once built those with a plain
-///   cellar, and left out the lock.
+///   the places of both, so where the kinds differ it is `@Sendable` for one of them alone. Where that is the cellar and a `Shelf` holds the
+///   place, it can hand the shade no lock that the attic made, and SafeDI refuses the app in both orders (`Draw.isRefused`).
+///   SafeDI once refused the same with a plain cellar too, and before that built those and left out the lock.
 /// - Which builder `House` declares first, and whether `Attic` and `Hall` declare their lock and `Lamp` its place first: drawn.
 /// - Whether a `Shelf` holds the place: drawn.
 /// - Whether `Hall` makes a lock, and how the lamp opens the hall: drawn. A hall without a lock is opened by a plain builder, since
@@ -100,13 +100,16 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
-		/// Whether SafeDI refuses the graph. Builders of both kinds are served where each of them has a place of its own and every
-		/// round makes its lock. Plain ones alone hand the lock on through a plain builder of the hall, which has to come after it.
+		/// Whether SafeDI refuses the graph. A plain attic beside a `Sendable` cellar is served where each of them has a place of its
+		/// own. Plain ones alone hand the lock on through a plain builder of the hall, which has to come after it.
 		var isRefused: Bool {
-			if atticBuilder != cellarBuilder {
-				!hallMakesLock || hasShelf
-			} else {
-				atticBuilder == .plain && hallMakesLock && !declaresHallsLockFirst && !opensHallWithSendableBuilder
+			switch (atticBuilder, cellarBuilder) {
+			case (.sendable, .plain), (.sendable, .sendable):
+				false
+			case (.plain, .sendable):
+				hasShelf
+			case (.plain, .plain):
+				hallMakesLock && !declaresHallsLockFirst && !opensHallWithSendableBuilder
 			}
 		}
 	}

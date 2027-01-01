@@ -72,25 +72,19 @@ struct SafeDIToolLibraryLoopBuilderReadByFillTests: ~Copyable {
 		)
 	}
 
-	/// `Loader` doesn’t receive the builder, so `Mixer`, which passes `detecting` on from its own caller, can’t hand the app’s
-	/// type at that place the builder of a round: an error, whichever order the properties stand in.
+	/// `Loader` doesn’t receive the builder, and `Mixer` passes `detecting` on from its own caller. Each round’s level hands the
+	/// app’s type at that place the builder of its round all the same. SafeDI once refused these apps.
 	@Test(arguments: LoaderDeclaration.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueDeclaredAfterSite_whenOnlyTheSecondPlacesFillAndNotItsLibraryTypeReceivesTheBuilder(loader: LoaderDeclaration, reversed: Bool) async throws {
-		let modules = Self.app(loader: loader, secondFillReadsBuilder: true, loaderReadsBuilder: false).modules(reversed: reversed)
-		var messages = [String]()
-		do {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		} catch let error as SafeDIToolMultiModuleTestError {
-			// Each message without the place it points at, which holds the fixture’s directory.
-			messages = "\(error.underlyingError)".split(separator: "\n").map { line in
-				["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
-			}
-		}
-		#expect(messages == [
-			"error: `Detector` receives `courierBuilder: Instantiator<Courier>?`, which `Cache` builds above `Mixer`’s call of `Loader`, but `Mixer` passes the builder for `Loader`’s `detecting: any Detecting` (`detecting` of `detectingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let courierBuilder: Instantiator<Courier>?` on `Loader`, so SafeDI hands it to the builder, or move `Detector` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Mixer` fills the builder itself.",
-			"note: `Cache` declares `courierBuilder: Instantiator<Courier>` here.",
-		])
+	mutating func generate_handsTheSecondPlacesFillTheBuilderFromTheSecondRoundOn_whenTheLibraryTypeOfBothPlacesDoesNotReceiveIt(loader: LoaderDeclaration, reversed: Bool) async throws {
+		let app = Self.app(loader: loader, secondFillReadsBuilder: true, loaderReadsBuilder: false)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// Every level of `Mixer`’s builder for the open place takes the builder as an optional, the first round’s too.
