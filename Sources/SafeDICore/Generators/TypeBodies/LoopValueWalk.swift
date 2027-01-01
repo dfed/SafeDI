@@ -133,8 +133,9 @@ struct LoopValueWalk {
 		case around(key: Int, Value)
 		/// One of the levels that the code makes from another (`BodySteps.LevelUse.made`).
 		case made(BodyIndex, use: Int, part: Int, from: Value)
-		/// A function of a library's forwarded values, which returns what the use finds.
-		case function(Context, use: Int, from: Value)
+		/// A function of a library's forwarded values, which returns what the use finds. Where a library fills a place of that library too, a
+		/// first call hands the values of the one that fills it (`given`), and returns the function of the other's values.
+		case function(Context, use: Int, from: Value, given: [Value]?)
 	}
 
 	private struct BodyIndex: Hashable {
@@ -963,11 +964,11 @@ struct LoopValueWalk {
 			}
 			// The code that builds a library type has called a function that takes only what that type is forwarded. One that a caller of
 			// that type has to call with values of its own goes on as it is, unless the text reads a level of it here.
-			let isCalled = if body.kind == .libraryCall, case let .level(.function(owner, use, _)) = value {
+			let isCalled = if body.kind == .libraryCall, case let .level(.function(owner, use, _, given)) = value {
 				if case .level = answer {
 					true
 				} else {
-					self.body(of: owner).uses[use].isFunction
+					given == nil && self.body(of: owner).uses[use].isFunction
 				}
 			} else {
 				false
@@ -983,10 +984,13 @@ struct LoopValueWalk {
 
 	/// What `value` returns where it is a function of a level that the type of `context` calls with what it is forwarded, or else `value`.
 	nonisolated(nonsending) private mutating func levelReturned(by value: Value, calledIn context: Context) async throws -> Value {
-		if case let .level(.function(owner, use, from)) = value {
-			try await found(byUse: use, in: owner, of: from, calledWith: Array(context.forwarded.prefix(body(of: context).forwardedDependencies.count))).asValue()
+		guard case let .level(.function(owner, use, from, given)) = value else { return value }
+		let forwarded = Array(context.forwarded.prefix(body(of: context).forwardedDependencies.count))
+		let levelUse = body(of: owner).uses[use]
+		return if given == nil, levelUse.isFunction, levelUse.valuesOfFunction > 0 {
+			.level(.function(owner, use: use, from: from, given: forwarded))
 		} else {
-			value
+			try await found(byUse: use, in: owner, of: from, calledWith: (given ?? []) + forwarded).asValue()
 		}
 	}
 
@@ -1137,7 +1141,7 @@ struct LoopValueWalk {
 			try await value(use.answer, in: context)
 		}
 		if use.valuesOfFunction > 0 || use.isFunction, valuesOfCall == nil {
-			return levelRead.isNone && use.madeAround == nil && use.madeAroundMember == nil ? .value(.none) : .value(.level(.function(context, use: index, from: levelRead)))
+			return levelRead.isNone && use.madeAround == nil && use.madeAroundMember == nil ? .value(.none) : .value(.level(.function(context, use: index, from: levelRead, given: nil)))
 		}
 		if use.callsWithForwarded || body(of: context).kind == .libraryCall {
 			levelRead = try await levelReturned(by: levelRead, calledIn: context)
@@ -1434,8 +1438,11 @@ struct LoopValueWalk {
 		case let .level(.made(index, use, part, from)):
 			state.structure += [-5, index.record, index.body, use, part]
 			try await add(from, to: &state)
-		case let .level(.function(owner, use, from)):
-			state.structure += [-13, owner.index.record, owner.index.body, use]
+		case let .level(.function(owner, use, from, given)):
+			state.structure += [-13, owner.index.record, owner.index.body, use, given?.count ?? -1]
+			for value in given ?? [] {
+				try await add(value, to: &state)
+			}
 			try await add(from, to: &state)
 			for field in try await fieldsHanded(byUse: body(of: owner).uses[use], in: owner) {
 				try await add(field, to: &state)

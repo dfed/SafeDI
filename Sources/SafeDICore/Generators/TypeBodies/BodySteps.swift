@@ -149,7 +149,7 @@ struct BodySteps: Sendable {
 		let levelsHeldByMember: Int
 		let fields: [Int]
 		let memberOfFillersLevel: Int?
-		/// Whether the walk can't follow the use: it takes a function of the level, or hands a filler's own level values.
+		/// Whether the use is a function of what the library that fills the place is forwarded, which comes before the values of `valuesOfFunction`.
 		let isFunction: Bool
 		let valuesOfFunction: Int
 		let callsWithForwarded: Bool
@@ -441,8 +441,8 @@ extension BodySteps.LevelUse {
 		levelsHeldByMember = (use.member ?? use.memberOfFillersLevel).map { $0.scopeEnum.cases[$0.position].levelsHeld.count } ?? 0
 		fields = use.fields.map(Int.init)
 		memberOfFillersLevel = use.memberOfFillersLevel?.position
-		let takesValuesOfFiller = use.memberOfFillersLevel.map { $0.scopeEnum.cases[$0.position].values?.fields.isEmpty == false } ?? false
-		isFunction = takesValuesOfFiller && use.valuesOfFunction == 0
+		let fieldCountOfFiller = use.memberOfFillersLevel.flatMap { $0.scopeEnum.cases[$0.position].values?.fields.count } ?? 0
+		isFunction = fieldCountOfFiller > use.valuesOfFunction
 		valuesOfFunction = use.valuesOfFunction
 		callsWithForwarded = use.callsWithForwarded || use.structOfForwarded != nil
 	}

@@ -57,6 +57,34 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		)
 	}
 
+	/// `Keypad` is built for a place of `Floor`, a library type that fills a place of `Building`, another one. Its key is the one that `Building`
+	/// is forwarded, which the function for the keypad is handed before the lamp of `Floor`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesValueForwardedToOuterLibraryType_whenPlaceIsInLibraryTypeThatFillsPlaceOfIt(reversed: Bool) async throws {
+		let app = Self.buildingWhoseKeypadsReadKey
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = """
+		{ () -> [Bool] in
+			let street = Root().street
+			return [Key(), Key()].map { key in
+				let building = street.town.homeBuilder.instantiate(key) as! Building
+				let floor = building.levelBuilder.instantiate(Lamp()) as! Floor
+				return (floor.padBuilder.instantiate() as! Keypad).key === key
+			}
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: probe,
+			splitProbe: probe,
+			filesToDelete: &files,
+		)
+	}
+
 	/// The same apps, except that the app's module keeps its tree in a library type of its own, which its root builds.
 	@Test(arguments: [filesThatSyncLinkedLibraries, filesBesideScreensThatOpenEachOther].map(keepingTreeInLibraryType), [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -440,6 +468,36 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	import Sharing
 	\(type("Badge", conformance: "ShareBadge", fulfilling: "(any ShareBadge)", ["@Received(onlyIfAvailable: true) let theme: Theme?"]))
 	\(type("Root", isRoot: true, ["@Instantiated let sharingFeature: SharingFeature"]))
+	""")
+
+	/// Nothing builds the `Shed`, whose place could stay empty: an app that has such a place has its values followed.
+	private static let buildingWhoseKeypadsReadKey = app("a building forwards its key to the keypads of its floors", """
+	// module: Town package: shop
+	public protocol Home: Sendable {}
+	public protocol Level: Sendable {}
+	public protocol Pad: Sendable {}
+	\(type("Key", []))
+	\(type("Lamp", []))
+	\(type("Shed", ["@Instantiated(onlyIfAvailable: true) let pad: (any Pad)?"]))
+	\(type("Town", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Building\") let homeBuilder: ErasedInstantiator<Key, any Home>"]))
+	// module: Buildings package: shop
+	import Town
+	\(type("Building", isLibraryType: true, conformance: "Home", fulfilling: "(any Home)", ["@Forwarded let key: Key", "@Instantiated(fulfilledByType: \"Floor\") let levelBuilder: ErasedInstantiator<Lamp, any Level>"]))
+	// module: Floors package: shop
+	import Town
+	\(type("Floor", isLibraryType: true, conformance: "Level", fulfilling: "(any Level)", ["@Forwarded let lamp: Lamp", "@Instantiated(fulfilledByType: \"Keypad\") let padBuilder: SendableErasedInstantiator<(), any Pad>"]))
+	// module: Streets package: shop
+	import Town
+	import Buildings
+	import Floors
+	\(type("Street", isLibraryType: true, ["@Instantiated let town: Town"]))
+	// module: App package: shop
+	import Town
+	import Buildings
+	import Floors
+	import Streets
+	\(type("Keypad", conformance: "Pad", fulfilling: "(any Pad)", ["@Received let key: Key"]))
+	\(type("Root", isRoot: true, ["@Instantiated let street: Street"]))
 	""")
 
 	private static func houseWithYardBesideFoyer(inCellar: Bool) -> LibraryOwnTreeApp {
