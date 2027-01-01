@@ -149,7 +149,7 @@ struct BodySteps: Sendable {
 		let levelsHeldByMember: Int
 		let fields: [Int]
 		let memberOfFillersLevel: Int?
-		/// Whether the walk can't follow the use: it takes a function of the level, or hands a filler's own level values.
+		/// Whether the use is a function of what the library that fills the place is forwarded, which comes before the values of `valuesOfFunction`.
 		let isFunction: Bool
 		let valuesOfFunction: Int
 		let callsWithForwarded: Bool
@@ -369,7 +369,7 @@ extension BodySteps {
 		}
 	}
 
-	/// Whether one of the module's types leads into a loop of `bodies` at two types of the loop.
+	/// Whether one of the module's types outside a loop of `bodies` leads into it at two types of the loop.
 	private static func enterLoopAtTwoTypes(_ bodies: [Body]) -> Bool {
 		let bodiesBuilt = bodies.map { body in
 			Set(body.items.compactMap { item in
@@ -382,10 +382,10 @@ extension BodySteps {
 		}
 		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodiesBuilt)
 		let sizes = loops.reduce(into: [Int: Int]()) { $0[$1, default: 0] += 1 }
-		return zip(bodies, bodiesBuilt).contains { body, built in
-			guard body.kind == .type else { return false }
+		return zip(bodies.indices, bodiesBuilt).contains { position, built in
+			guard bodies[position].kind == .type else { return false }
 			var typesByLoop = [Int: Set<Int>]()
-			for index in built where sizes[loops[index], default: 0] > 1 {
+			for index in built where sizes[loops[index], default: 0] > 1 && loops[index] != loops[position] {
 				typesByLoop[loops[index], default: []].insert(bodies[index].type)
 			}
 			return typesByLoop.values.contains { $0.count > 1 }
@@ -403,6 +403,16 @@ extension BodySteps.Dependency {
 		}
 	}
 
+	/// Whether `property` may hold no value: a wrapper of an optional hands on `nil` just as an optional wrapper does.
+	static func isOptional(_ property: Property) -> Bool {
+		property.typeDescription.isOptional || isWrapperOfOptional(property.typeDescription.unwrapped)
+	}
+
+	/// The number of the wrapper that `property` has (`wrapper`).
+	static func wrapper(of property: Property) -> Int {
+		2 * (Property.PropertyType.allCases.firstIndex(of: property.propertyType) ?? 0) + (isWrapperOfOptional(property.typeDescription.unwrapped) ? 1 : 0)
+	}
+
 	fileprivate init(_ dependency: Dependency, names: inout BodySteps.Names) {
 		let source: Source = switch dependency.source {
 		case let .instantiated(fulfillingType, _): .instantiated(by: fulfillingType.map { names.position(of: Self.typeBuilt(of: $0)) })
@@ -410,12 +420,10 @@ extension BodySteps.Dependency {
 		case let .aliased(fulfillingProperty, _, _): .renamed(from: names.key(of: fulfillingProperty))
 		case .forwarded: .forwarded
 		}
-		let wrapsOptional = Self.isWrapperOfOptional(dependency.property.typeDescription.unwrapped)
 		self.init(
 			key: names.key(of: dependency.property),
-			// A wrapper of an optional hands on `nil` just as an optional wrapper does.
-			isOptional: dependency.property.typeDescription.isOptional || wrapsOptional,
-			wrapper: 2 * (Property.PropertyType.allCases.firstIndex(of: dependency.property.propertyType) ?? 0) + (wrapsOptional ? 1 : 0),
+			isOptional: Self.isOptional(dependency.property),
+			wrapper: Self.wrapper(of: dependency.property),
 			source: source,
 		)
 	}
@@ -441,8 +449,8 @@ extension BodySteps.LevelUse {
 		levelsHeldByMember = (use.member ?? use.memberOfFillersLevel).map { $0.scopeEnum.cases[$0.position].levelsHeld.count } ?? 0
 		fields = use.fields.map(Int.init)
 		memberOfFillersLevel = use.memberOfFillersLevel?.position
-		let takesValuesOfFiller = use.memberOfFillersLevel.map { $0.scopeEnum.cases[$0.position].values?.fields.isEmpty == false } ?? false
-		isFunction = takesValuesOfFiller && use.valuesOfFunction == 0
+		let fieldCountOfFiller = use.memberOfFillersLevel.flatMap { $0.scopeEnum.cases[$0.position].values?.fields.count } ?? 0
+		isFunction = fieldCountOfFiller > use.valuesOfFunction
 		valuesOfFunction = use.valuesOfFunction
 		callsWithForwarded = use.callsWithForwarded || use.structOfForwarded != nil
 	}

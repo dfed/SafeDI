@@ -534,7 +534,8 @@ struct RootReads {
 		// The row is a lazy wrapper that the body's type declares, and the read takes its instance.
 		guard !form.contains(.isLazy) else { return form }
 		var form = above.form
-		if above.isCapturedAsSendable {
+		// A function that captures the plain wrapper of a library's initializer has no `Sendable` one to hand on.
+		if above.isCapturedAsSendable, !capturesPlainWrapper(above) {
 			form.remove(.isNotSendableWrapper)
 		}
 		if above.sharesCreation {
@@ -544,6 +545,12 @@ struct RootReads {
 			form.remove(.isGeneratedWrapper)
 		}
 		return form
+	}
+
+	/// Whether the function captures a plain `LazilyInstantiated` of the root's for `row`, in place of taking a parameter.
+	private func capturesPlainWrapper(_ row: Row) -> Bool {
+		guard let value = row.capturedValue, let root = functions.first.map({ bodies[$0.body] }) else { return false }
+		return (value < root.items.count ? root.items[value].property : root.forwarded[value - root.items.count]).propertyType.isNonSendableWrapper
 	}
 
 	/// What answers the row `row` of the body that `call`, of the function `caller`, calls, under this root.

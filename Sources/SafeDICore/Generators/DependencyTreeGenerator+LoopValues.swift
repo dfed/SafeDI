@@ -127,7 +127,7 @@ extension DependencyTreeGenerator {
 	/// Each error about a library type's places judges one signature or one fill at a time. This judges the code of the whole app instead: it
 	/// shows that an error is false, and it finds what no such error sees. It asks nothing of an app in which no value could go wrong.
 	/// - Parameter refusedRoots: The roots whose fills have a finding that the walk can prove false, and the library types of the app's module that
-	///   need nothing of their callers and have one. Only an error is taken from those: a wrong value in them is reported where a root leads to it.
+	///   leave no place to their callers and have one. Only an error is taken from those: a wrong value in them is reported where a root leads to it.
 	/// - Parameter hasOtherErrors: Whether another root has a finding that it can't.
 	/// - Throws: `MissingBodySteps` where this run read stored signatures and a library's steps aren't stored beside them. `generate` runs again then,
 	///   computing both.
@@ -142,6 +142,7 @@ extension DependencyTreeGenerator {
 			typesToldApart: libraries.moduleNames.enumerated().map { index, moduleName in index == 0 ? [] : Set((typesToldApart[moduleName] ?? []).map(\.asSource)) },
 			librariesWithoutPlaces: libraries.typesWithoutPlaces,
 			notesOrder: !refusedRoots.isEmpty,
+			valuesOfCallers: Dictionary(refusedRoots.lazy.filter { $0 >= rootCount }.map { (bodies.roots[$0], bodies.bodies[bodies.roots[$0]].forwarded) }) { first, _ in first },
 			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
 		)
 		nonisolated(nonsending) func outcome(ofRoots roots: [Int]) async -> LoopValueWalk.Outcome {

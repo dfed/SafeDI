@@ -149,29 +149,16 @@ struct SafeDIToolLibraryMakesValueInsideLoopTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachRoundTheLockOneModuleDoes_whenLibraryMakesItInFormThatTheShadesFunctionCaptures(forms: (lock: String, builderOfHouse: String), reversed: Bool) async throws {
 		let app = Self.app(lockInPorch: forms.lock, builderOfHouse: forms.builderOfHouse, hasWayWithoutLock: false)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let lockOfPorch = forms.lock == "Lock" ? "lock" : "lock.instance"
-		let probe = """
-		{ () -> [Bool] in
-			func light(of house: House) -> Lamp { house.cellarBuilder.instantiate().shelf.light as! Lamp }
-			func lock(of light: Lamp) -> Lock? { (light.shade as! Shade).lock }
-			let first = light(of: Root().shop.house)
-			let secondPorch = first.hallBuilder.instantiate().barnBuilder.instantiate().porchBuilder.instantiate()
-			let second = light(of: (secondPorch.nook.glow as! Glower).houseBuilder.instantiate())
-			let thirdPorch = second.hallBuilder.instantiate().barnBuilder.instantiate().porchBuilder.instantiate()
-			let third = light(of: (thirdPorch.nook.glow as! Glower).houseBuilder.instantiate())
-			return [lock(of: first) == nil, lock(of: second) === secondPorch.\(lockOfPorch), lock(of: third) === thirdPorch.\(lockOfPorch)]
-		}()
-		"""
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: app.name,
-			modules: app.modules(reversed: reversed),
-			oneModule: app.oneModule(reversed: reversed),
-			probe: probe,
-			splitProbe: probe,
-			filesToDelete: &files,
-		)
+		try await compareLocksOfPorches(in: app, lockOfPorch: forms.lock == "Lock" ? "lock" : "lock.instance", reversed: reversed)
+	}
+
+	/// Where Swift 5 builds the app, the `@Sendable` function captures a `LazilyInstantiated` too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundTheLockOneModuleDoes_whenSwift5LetsTheShadesFunctionCaptureLazyLock(reversed: Bool) async throws {
+		var app = Self.app(lockInPorch: "LazilyInstantiated<Lock>", hasWayWithoutLock: false)
+		app.swiftLanguageMode = "5"
+		try await compareLocksOfPorches(in: app, lockOfPorch: "lock.instance", reversed: reversed)
 	}
 
 	/// What each way of `Barn` binds is found once for the fills, so twice the nooks are twice the work.
@@ -400,4 +387,33 @@ struct SafeDIToolLibraryMakesValueInsideLoopTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Expects the locks that a `Shade` in a cellar reads in the first three rounds to be those of one module: none, then its round’s `Porch`’s.
+	///
+	/// - Parameter lockOfPorch: How the probe reads the lock of a `Porch`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func compareLocksOfPorches(in app: LibraryOwnTreeApp, lockOfPorch: String, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = """
+		{ () -> [Bool] in
+			func light(of house: House) -> Lamp { house.cellarBuilder.instantiate().shelf.light as! Lamp }
+			func lock(of light: Lamp) -> Lock? { (light.shade as! Shade).lock }
+			let first = light(of: Root().shop.house)
+			let secondPorch = first.hallBuilder.instantiate().barnBuilder.instantiate().porchBuilder.instantiate()
+			let second = light(of: (secondPorch.nook.glow as! Glower).houseBuilder.instantiate())
+			let thirdPorch = second.hallBuilder.instantiate().barnBuilder.instantiate().porchBuilder.instantiate()
+			let third = light(of: (thirdPorch.nook.glow as! Glower).houseBuilder.instantiate())
+			return [lock(of: first) == nil, lock(of: second) === secondPorch.\(lockOfPorch), lock(of: third) === thirdPorch.\(lockOfPorch)]
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: probe,
+			splitProbe: probe,
+			filesToDelete: &files,
+		)
+	}
 }

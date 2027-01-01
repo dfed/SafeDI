@@ -708,7 +708,12 @@ private func executeSafeDIToolMultiModuleTestRun(
 
 		if let generateOutput {
 			// With the stored blocks it read, the run must not throw where computing everything does not (`StoredBlockDecodeChecks`).
-			StoredBlockDecodeChecks.expectNoDiscardedRun(throwing: generateOutput.errorOfDiscardedRunThatReadStoredBlocks, inRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
+			StoredBlockDecodeChecks.expectNoDiscardedRun(
+				throwing: generateOutput.errorOfDiscardedRunThatReadStoredBlocks,
+				inRunOfModuleNamed: moduleName,
+				listLacksModuleBeneath: integration == .moduleInfo && modulesBeneath == nil && !Set(module.transitiveDependencies).isSubset(of: module.fixture.dependencies),
+				sourceLocation: sourceLocation,
+			)
 		}
 		var unobservedGenerateOutput: Generate.Output?
 		if comparesUnobservedRun, let generateArguments, let generateOutput {
