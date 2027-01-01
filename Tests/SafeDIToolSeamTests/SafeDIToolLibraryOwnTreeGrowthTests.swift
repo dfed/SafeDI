@@ -249,7 +249,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheTypes_whenFillsBuildLibraryAgainThatBuildsItselfBehindSendableBuilder() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let typeCounts = [6, 12, 24]
+		let typeCounts = [12, 24, 48]
 		for count in typeCounts {
 			try await work.append(countedWork(of: Self.fillsBuildingLibraryAgain(typeCount: count)))
 		}

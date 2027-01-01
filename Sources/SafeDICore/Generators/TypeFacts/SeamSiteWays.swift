@@ -229,7 +229,9 @@ struct SeamSiteWays {
 
 		/// The forms of as many labels as stand in a row.
 		struct Block: Hashable {
-			static let size = 32
+			/// A route that gives one label another form copies the block of the label, so a small block leaves the more of them shared.
+			/// With 32 labels, what a route keeps grew until a library declared 32 labels.
+			static let size = 4
 
 			var positions: Range<Int> {
 				forms.indices
