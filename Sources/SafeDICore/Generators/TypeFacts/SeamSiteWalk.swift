@@ -1611,7 +1611,7 @@ struct SeamSiteWalk {
 			}
 			presentedBySitePath[call.hole.site.path] = added
 		}
-		GenerationWork.record(presentedBySitePath.values.reduce(0) { $0 + $1.properties.comparedCount }, by: .comparingDeclarationsOfPresentingCalls)
+		GenerationWork.record(presentedBySitePath.values.reduce(0) { $0 + $1.properties.lookCount }, by: .comparingDeclarationsOfPresentingCalls)
 		var copiesInsideFillsByScope = [Int: [SeamSignature.Hole.UncarriedDeclaration]]()
 		for (fill, label, child) in buildableTreesOutsideReenteredFills {
 			outsideReenteredFills[fill]?[label]?.placesInTree = placesInTree(of: child)

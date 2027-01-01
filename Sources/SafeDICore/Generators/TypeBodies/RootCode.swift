@@ -2193,8 +2193,7 @@ struct RootCode {
 
 	/// The name of the item of the index `item` in the body of `function`.
 	private func name(ofItem item: Int, in function: Int) -> String {
-		let body = module.bodies[reads.functions[function].body]
-		return body.name(of: body.items[item].property)
+		module.bodies[reads.functions[function].body].name(ofItem: item)
 	}
 
 	/// The row of the index `row`, whose parameter has the name `name`: nothing where no call hands it a value. Where the
