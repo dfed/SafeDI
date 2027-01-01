@@ -115,7 +115,22 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		#expect(try #require(output.compilation).failure == nil)
 	}
 
-	/// The other thing that the comment tells an app to do. It needs nothing of the ledger’s type.
+	/// What the comment tells an app to do that supports systems without `SendableLazilyInstantiated`: hold the ledger itself.
+	@Test(arguments: [
+		App(isLedgerLazy: false),
+		App(reader: .childInBuilder, isLedgerLazy: false),
+		App(place: .ofTypeInBuilder, isLedgerLazy: false),
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftCompiles_whenPanelHoldsSendableLedgerItself(app: App, reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.libraryApp.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		guard compileVerificationIsEnabled else { return }
+		#expect(try #require(output.compilation).failure == nil)
+	}
+
+	/// The comment doesn’t suggest this, since the `Pin` then no longer reads the ledger of the `Panel`. It needs nothing of the
+	/// ledger’s type.
 	@Test(arguments: [App(reader: .own, isLedgerSendable: false), App(place: .ofTypeInBuilder, reader: .own, isLedgerSendable: false)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesCodeSwiftCompiles_whenPinInstantiatesItsOwnLedger(app: App, reversed: Bool) async throws {
@@ -128,27 +143,27 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 	/// The lines that Swift checks, each under a comment on what to do about its error.
 	@Test(arguments: [
 		(app: App(), lines: [
-			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.",
+			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.",
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger.instance }) { Pin(ledger: ledger.instance) }; return object })",
 		]),
 		(app: App(reader: .childInBuilder), lines: [
-			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.",
+			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.",
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { __safeDI_badge(ledger: ledger) }; return object })",
 		]),
 		(app: App(reader: .wrapper), lines: [
-			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.",
+			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.",
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: LazilyInstantiated<Ledger>(__safeDI_sharedValue: ledger)) }; return object })",
 		]),
 		(app: App(reader: .childWithWrapper), lines: [
-			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.",
+			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.",
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { __safeDI_badge(ledger: ledger) }; return object })",
 		]),
 		(app: App(reader: .wrapper, isLedgerSendable: false), lines: [
-			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable` and declare a lazy value as a `SendableLazilyInstantiated`.",
+			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable` and declare a lazy value as a `SendableLazilyInstantiated`, or as the value itself where the app supports systems before iOS 18 or macOS 15.",
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: ledger) }; return object })",
 		]),
 		(app: App(reader: .wrapper, wrapper: "SendableLazilyInstantiated"), lines: [
-			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.",
+			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.",
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: ledger) }; return object })",
 		]),
 	])
@@ -257,6 +272,8 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		/// How many lazy values the library’s `Panel` holds besides the ledger.
 		var otherLazyValueCount = 0
 		var isLedgerSendable = true
+		/// Whether the library’s `Panel` holds the ledger in a `wrapper`.
+		var isLedgerLazy = true
 		var wrapper = "LazilyInstantiated"
 
 		var withLedgerThatIsNotSendable: Self {
@@ -266,7 +283,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		}
 
 		var testDescription: String {
-			"\(place), \(reader), \(isLedgerSendable ? "Sendable" : "not Sendable"), \(wrapper)"
+			"\(place), \(reader), \(isLedgerSendable ? "Sendable" : "not Sendable"), \(isLedgerLazy ? wrapper : "not lazy")"
 		}
 
 		var libraryApp: LibraryOwnTreeApp {
@@ -325,7 +342,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 			modules += (0..<otherLazyValueCount).map { type("Note\($0)", [], conformances: ", Sendable") }
 			let otherLazyValues = (0..<otherLazyValueCount).map { "@Instantiated public let note\($0): LazilyInstantiated<Note\($0)>" }
 			modules += [
-				type("Panel", ["@Instantiated public let shelf: Shelf", "@Instantiated public let ledger: \(wrapper)<Ledger>"] + otherLazyValues),
+				type("Panel", ["@Instantiated public let shelf: Shelf", "@Instantiated public let ledger: \(isLedgerLazy ? "\(wrapper)<Ledger>" : "Ledger")"] + otherLazyValues),
 				type("Shelf", ["@Instantiated public let frame: Frame"]),
 				type("Page", ["@Instantiated public let panelBuilder: Instantiator<Panel>"], attribute: library),
 				type("Sheet", [heldByActor.declaration], attribute: "@Instantiable(fulfillingAdditionalTypes: [(any Content).self])", kind: "public actor", conformances: ", Content"),

@@ -81,12 +81,12 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		        #endif
 		        #if swift(>=6)
 		        nonisolated func __safeDI_sheet() -> __safeDI_Pages_Page.__safeDI_BadgeCarrier_Sheet<any Badge> {
-		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.
+		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.
 		            .init(badge: { values_frameBuilder, values_tabBuilder in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: ledger) }; return object }, tabBuilder: { values_frameBuilder in __safeDI_tabBuilder() })
 		        }
 		        #else
 		        func __safeDI_sheet() -> __safeDI_Pages_Page.__safeDI_BadgeCarrier_Sheet<any Badge> {
-		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.
+		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.
 		            .init(badge: { values_frameBuilder, values_tabBuilder in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: ledger) }; return object }, tabBuilder: { values_frameBuilder in __safeDI_tabBuilder() })
 		        }
 		        #endif

@@ -146,8 +146,8 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 
 		let code = try #require(output.modules["Houses"]?.generatedFiles["Houses.swift"])
 		#expect(code.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains(" keeps this ") } == [
-			"// The actor `Loft` keeps this `Attic`. If Swift reports that a value read here risks causing data races, have `Attic` instantiate its own, or make the value’s type `Sendable`.",
-			"// The actor `Loft` keeps this `Attic`. If Swift reports that a value read here risks causing data races, have `Attic` instantiate its own, or make the value’s type `Sendable`.",
+			"// The actor `Loft` keeps this `Attic`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.",
+			"// The actor `Loft` keeps this `Attic`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`.",
 		])
 	}
 

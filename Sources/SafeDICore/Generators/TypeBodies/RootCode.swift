@@ -1582,9 +1582,9 @@ struct RootCode {
 
 	/// Names each object that `function`, a level's, gives to an actor and that reads a value of the code around it, and
 	/// says what Swift asks of that value: its error on the line after names the value and not the actor.
-	/// A value of its own comes first, since that asks nothing of the value’s type, but Swift may then name a value that the type
-	/// itself receives, and a type that the app only forwards can’t be instantiated. A plain lazy wrapper isn’t `Sendable`,
-	/// whatever it holds.
+	/// It doesn’t suggest that the object instantiate a value of its own: the object would no longer read the value its caller
+	/// shares, Swift may then name a value that this value itself receives, and a type that the app only forwards can’t be
+	/// instantiated. A plain lazy wrapper isn’t `Sendable`, whatever it holds.
 	private func commentsOnObjectsShared(by function: Int) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		guard body.isBeneathActor, case let .level(key) = body.kind else { return [] }
@@ -1604,7 +1604,7 @@ struct RootCode {
 					|| source.form.isSuperset(of: [.isLazy, .isDeclaredLazy, .isNotSendableWrapper])
 					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function))
 			}
-			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, have `\(object)` instantiate its own, or make the value’s type `Sendable`\(keepsDeclaredWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : "")."
+			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`\(keepsDeclaredWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`, or as the value itself where the app supports systems before iOS 18 or macOS 15" : "")."
 		}
 	}
 
