@@ -35,6 +35,7 @@ struct InstantiableCodingTests {
 		#expect(decoded.map(\.customMockName) == ["fake", nil, nil])
 		#expect(decoded.map(\.conformanceListNamesUncheckedSendable) == [false, true, false])
 		#expect(decoded.map(\.attributesNameMainActor) == [false, true, false])
+		#expect(decoded.map(\.mayTakeIsolationFromElsewhere) == [true, false, false])
 		#expect(decoded.map { $0.mockGenerationArgumentRange != nil } == [true, false, false])
 		#expect(decoded.map { $0.enclosingExtensionAccess?.level } == [nil, nil, .public])
 	}

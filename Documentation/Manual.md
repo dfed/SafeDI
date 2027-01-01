@@ -709,6 +709,8 @@ private let userService: LazilyInstantiated<AnyUserService>
 
 Reads of a `LazilyInstantiated`’s `instance` are not synchronized. To share one across concurrency domains, use its [`Sendable` twin](#sendable-wrappers).
 
+One case needs no twin. Where a library type with [`generateDependencyTree: true`](#generating-a-dependency-tree-per-module) holds a `LazilyInstantiated` and opens an `actor`, what your app fills the actor’s place with may read that value, at once or later: everyone gets the same instance, and it stays lazy. The value’s type must be declared `Sendable` in its own declaration, and its initializer must take nothing. If that type also has a superclass, another protocol, or an attribute SafeDI doesn’t know, any of which may put it on a global actor, spell its initializer `nonisolated`. Otherwise the compiler reports a value read later in the Swift 6 language mode, and a `SendableLazilyInstantiated` of a `Sendable` type repairs it.
+
 A thread that reads the instance of a `SendableLazilyInstantiated` which another thread is creating waits for it. So an initializer must not wait for the main thread, as `DispatchQueue.main.sync` does, when the main thread may read that instance too: each would wait for the other.
 
 SafeDI checks the dependency tree, not what your initializers do. Do not read `instance` from the initializer of the type that declares the `LazilyInstantiated` or `SendableLazilyInstantiated` property, or from any initializer that runs while that instance is being created, directly or through a callback. Doing so is undefined behavior:

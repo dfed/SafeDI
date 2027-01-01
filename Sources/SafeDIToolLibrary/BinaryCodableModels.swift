@@ -500,6 +500,7 @@ extension Instantiable: BinarySchemaMember {
 				BinaryLayoutField("conformanceListNamesSendable", \.conformanceListNamesSendable),
 				BinaryLayoutField("conformanceListNamesUncheckedSendable", \.conformanceListNamesUncheckedSendable),
 				BinaryLayoutField("attributesNameMainActor", \.attributesNameMainActor),
+				BinaryLayoutField("mayTakeIsolationFromElsewhere", \.mayTakeIsolationFromElsewhere),
 				BinaryLayoutField("conformanceListNamesOtherTypes", \.conformanceListNamesOtherTypes),
 				BinaryLayoutField("dependencyLabelsInUnselectedClauses", \.dependencyLabelsInUnselectedClauses),
 				BinaryLayoutField("dependencyLabelsInsideConditionalBlocks", \.dependencyLabelsInsideConditionalBlocks),
@@ -573,6 +574,7 @@ extension Instantiable: BinarySchemaMember {
 		conformanceListNamesSendable = fieldFlags.next()
 		conformanceListNamesUncheckedSendable = fieldFlags.next()
 		attributesNameMainActor = fieldFlags.next()
+		mayTakeIsolationFromElsewhere = fieldFlags.next()
 		conformanceListNamesOtherTypes = fieldFlags.next()
 		dependencyLabelsInUnselectedClauses = try reader.read()
 		dependencyLabelsInsideConditionalBlocks = try reader.read()
@@ -616,6 +618,7 @@ extension Instantiable: BinarySchemaMember {
 			fieldFlags.append(conformanceListNamesSendable)
 			fieldFlags.append(conformanceListNamesUncheckedSendable)
 			fieldFlags.append(attributesNameMainActor)
+			fieldFlags.append(mayTakeIsolationFromElsewhere)
 			fieldFlags.append(conformanceListNamesOtherTypes)
 			writer.write(dependencyLabelsInUnselectedClauses)
 			writer.write(dependencyLabelsInsideConditionalBlocks)

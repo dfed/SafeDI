@@ -379,6 +379,16 @@ public struct TypeAccessProof: Sendable {
 		case mockMethod(name: String)
 	}
 
+	/// Whether what a declaration of `mentioningModule` means by the name of `instantiable`’s type is that declaration for
+	/// certain: SafeDI records no other that the name may mean, and knows that the module can name this one.
+	func isCertain(thatMentionedFrom mentioningModule: MentioningModule, names instantiable: Instantiable) -> Bool {
+		guard entries[instantiable.concreteInstantiable] == instantiable,
+		      plainTypeDeclarations.candidates(named: instantiable.concreteInstantiable, mentionedFrom: mentioningModule).isEmpty
+		else { return false }
+		guard let moduleName = instantiable.moduleName, moduleName != mentioningModule.moduleName else { return instantiable.moduleName == mentioningModule.moduleName }
+		return reach.reach(ofDeclarationsIn: moduleName, at: AccessLevel.effective(ofTypeDeclaredBy: instantiable), from: mentioningModule.moduleName) == .nameable
+	}
+
 	/// The access of a seam parameter of type `type`: the narrowest proof among the types it names, a type with no entry
 	/// proven by its plain declaration as `seam`'s module names it, and otherwise only by the members of declarations
 	/// whose module is among `admittedModules` – the seam's own and those of the declarations that receive the

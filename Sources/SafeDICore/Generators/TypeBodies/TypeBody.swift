@@ -1201,6 +1201,9 @@ struct TypeBody: Sendable {
 		/// Whether a public mock's root binds each field before its tree, by the field's index: no type above the place need
 		/// declare the label then (`SeamSignature.Hole.Field.isBoundByPublicMockRoot`).
 		let boundByPublicMockRoot: [Bool]
+		/// Whether each field is a lazy value whose wrapper carries what creates it for every thread, by the field's index
+		/// (`SeamSignature.ScopeEnum.Case.labelsOfSharedLazyValues`).
+		let carriesSharedLazyValue: [Bool]
 		/// Where each field is declared: above the case's first place, then above each other place of the case that declares
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.

@@ -2962,4 +2962,49 @@ struct FileVisitorTests {
 		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule", "OnActorOfThatName", "OnOtherGlobalActor", "InClause", "Inherited"])
 		#expect(fileVisitor.instantiables.filter(\.attributesNameMainActor).map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule"])
 	}
+
+	@Test
+	func walk_recordsMayTakeIsolationFromElsewhere_whenDeclarationNamesWhatItsIsolationCannotBeReadFrom() {
+		let syntaxTree = Parser.parse(source: """
+		@Instantiable
+		public final class Plain: Instantiable, Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class Unchecked: Instantiable, @unchecked Sendable {
+		    public init() {}
+		}
+		@preconcurrency
+		@MainActor
+		@Instantiable
+		public final class OnMainActor: Instantiable {
+		    public init() {}
+		}
+		@available(iOS 17, *)
+		@Instantiable
+		public final class AttributeWithArguments: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class WithSuperclassOrProtocol: ViewController, Instantiable {
+		    public init() {}
+		}
+		@ImageActor
+		@Instantiable
+		public final class OnOtherGlobalActor: Instantiable {
+		    public init() {}
+		}
+		#if os(iOS)
+		@MainActor
+		#endif
+		@Instantiable
+		public final class InClause: Instantiable {
+		    public init() {}
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "Unchecked", "OnMainActor", "AttributeWithArguments", "WithSuperclassOrProtocol", "OnOtherGlobalActor", "InClause"])
+		#expect(fileVisitor.instantiables.filter(\.mayTakeIsolationFromElsewhere).map(\.concreteInstantiable.asSource) == ["WithSuperclassOrProtocol", "OnOtherGlobalActor", "InClause"])
+	}
 }

@@ -1629,9 +1629,13 @@ enum DifferentialValueOracle {
 
 	extension LazilyInstantiated: DescribedWrapper {
 		func wrapperTraversal(samples _: SampleBuilders) -> WrapperTraversal {
-			// `Mirror` shows the wrapper's private `state`, whose case is `instantiated` once the instance was read.
-			let state = Mirror(reflecting: self).descendant("state")
-			let isInstantiated = state.map { Mirror(reflecting: $0).children.first?.label == "instantiated" } ?? false
+			// `Mirror` shows the wrapper's private `state`, whose case is `instantiated` once the instance was read, and the
+			// state of what creates the instance for every thread, where the wrapper carries that: `created` once anyone read it.
+			let wrapper = Mirror(reflecting: self)
+			let states = [wrapper.descendant("state"), wrapper.descendant("sharedValue", "some", "state")]
+			let isInstantiated = states.contains { state in
+				state.map { ["instantiated", "created"].contains(Mirror(reflecting: $0).children.first?.label) } ?? false
+			}
 			return .readInstanceLast({ self.instance }, isInstantiated: isInstantiated)
 		}
 	}

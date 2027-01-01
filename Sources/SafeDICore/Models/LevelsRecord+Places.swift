@@ -215,6 +215,7 @@ private struct LevelsRecordReader {
 					var enumCase = SeamSignature.ScopeEnum.Case(storing: member.name, kind: kind, values: member.values, memberValuesTypeName: member.memberValuesTypeName, fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore)
 					enumCase.property = member.property
 					enumCase.isLevelSentToActor = member.isLevelSentToActor
+					enumCase.labelsOfSharedLazyValues = member.labelsOfSharedLazyValues
 					return enumCase
 				},
 				describesActor: level.describesActor,
