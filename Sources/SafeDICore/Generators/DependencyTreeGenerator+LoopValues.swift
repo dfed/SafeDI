@@ -21,7 +21,8 @@
 extension DependencyTreeGenerator {
 	/// Whether two types make a value that a third receives, a type receives a value that its app needn't have, a place may stay empty, or a
 	/// type leads back to itself: without any of these, every type gets the one value there is.
-	private func isAnyValueMadeOnTwoWays() -> Bool {
+	/// - Parameter instantiables: What builds each type.
+	private static func isAnyValueMadeOnTwoWays(among instantiables: [TypeDescription: Instantiable]) -> Bool {
 		struct Made: Hashable {
 			let label: String
 			let type: Int
@@ -31,7 +32,7 @@ extension DependencyTreeGenerator {
 		func number(of type: TypeDescription) -> Int {
 			let built = type.unwrapped.asInstantiatedType.unwrapped.asInstantiatedType.withoutAny
 			let next = numberByType.count
-			let concrete = typeDescriptionToFulfillingInstantiableMap[built]?.concreteInstantiable ?? built
+			let concrete = instantiables[built]?.concreteInstantiable ?? built
 			if let number = numberByType[concrete] {
 				return number
 			} else {
@@ -49,7 +50,7 @@ extension DependencyTreeGenerator {
 		var typesOfOptionalPlaces = Set<TypeDescription>()
 		var typesSeen = Set<Int>()
 		var edges = [(from: Int, to: Int)]()
-		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
+		for instantiable in instantiables.values {
 			let type = number(of: instantiable.concreteInstantiable)
 			guard typesSeen.insert(type).inserted else { continue }
 			for dependency in instantiable.dependencies {
@@ -60,7 +61,7 @@ extension DependencyTreeGenerator {
 					let built = fulfillingType.map { number(of: $0) } ?? value.type
 					if isOptional {
 						let typeOfPlace = BodySteps.Dependency.typeBuilt(of: dependency.property.typeDescription)
-						guard typeDescriptionToFulfillingInstantiableMap[typeOfPlace] == nil else { return true }
+						guard instantiables[typeOfPlace] == nil else { return true }
 						typesOfOptionalPlaces.insert(typeOfPlace)
 					}
 					edges.append((type, built))
@@ -86,7 +87,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		if !madeTwice.isDisjoint(with: received) || receivedOptionally.contains(where: { makerByValue[$0] != nil })
-			|| !typesOfOptionalPlaces.isEmpty && Self.typesToldApartByModule(among: typeDescriptionToFulfillingInstantiableMap).values.contains(where: { !$0.isDisjoint(with: typesOfOptionalPlaces) })
+			|| !typesOfOptionalPlaces.isEmpty && typesToldApartByModule(among: instantiables).values.contains(where: { !$0.isDisjoint(with: typesOfOptionalPlaces) })
 		{
 			return true
 		}
@@ -141,8 +142,22 @@ extension DependencyTreeGenerator {
 		var followed = FollowedValues(declarations: SeamResolution.VisibleDeclarations(instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations))
 		// A value taken from outside a loop is followed whatever this module sees: what makes another one may be in a module that this
 		// run is told nothing of, as where Bazel lists only the modules that this one imports.
-		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && (bodies.takesSomeValueFromOutsideLoop || seams.modulesNotListed != nil || isAnyValueMadeOnTwoWays()) else { return followed }
-		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
+		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && (bodies.takesSomeValueFromOutsideLoop || seams.modulesNotListed != nil || Self.isAnyValueMadeOnTwoWays(among: typeDescriptionToFulfillingInstantiableMap)) else { return followed }
+		let libraries: (records: [BodySteps], moduleNames: [String], typesWithoutPlaces: Set<String>)
+		do {
+			libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
+		} catch let error as MissingBodySteps {
+			// What a module lists holds copies of what the modules beneath it declare, without their steps. Where those declarations show that
+			// no value could go wrong, the app needs none of the steps, and no second run to compute them.
+			if refusedRoots.isEmpty, !bodies.takesSomeValueFromOutsideLoop, let modulesNotListed = seams.modulesNotListed {
+				try modulesNotListed.requireEveryDeclaration()
+				let declarations = modulesNotListed.declarations()
+				if declarations.typesOfSeveralDeclarations.isEmpty, !Self.isAnyValueMadeOnTwoWays(among: declarations.instantiables) {
+					return followed
+				}
+			}
+			throw error
+		}
 		// Nothing a library does leads back to what the app fills, and nothing is taken from outside a loop.
 		guard !refusedRoots.isEmpty || bodies.takesSomeValueFromOutsideLoop || libraries.records.count > 1 || seams.modulesNotListed == nil else { return followed }
 		nonisolated(nonsending) func follow(among declarationsOfApp: SeamResolution.VisibleDeclarations) async -> (followed: FollowedValues, leavesPlaceEmpty: Bool) {
