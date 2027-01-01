@@ -496,7 +496,7 @@ extension TypeFactsGraph {
 			} else {
 				let call = Self.source(ofEdge: edge, in: graph)
 				let scope = graph.nodes[call].scope
-				let hole = scope.seamCall == nil ? nil : scope.hole(ofFillBeforeLast: lastEdge - edge)
+				let hole = scope.hole(ofFillBeforeLast: lastEdge - edge)
 				let forms = hole.map { ScopeGenerator.fieldForms(of: $0.fields, boundLabels: $0.labelsOfOwnValuesOnEveryWay).intersection(receivedForms) } ?? []
 				GenerationWork.record(1 + (hole?.fields.count ?? 0), by: .walkingCycleFunctionBodies)
 				formsHandedToFills[edge] = forms
