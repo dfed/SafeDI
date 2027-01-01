@@ -389,6 +389,8 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		case homeBesideOther
 		/// `Home` and `Side`, which makes its account at once.
 		case homeAndSide
+		/// The same two, with `Side` first in the file, so that the ways to `Detail` are followed from the account it makes at once.
+		case sideAndHome
 		/// `Home` and `Side`, which makes none.
 		case homeAndSideWithoutAccount
 
@@ -398,9 +400,13 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 			let (other, side): ([String], [String]?) = switch self {
 			case .home: ([], nil)
 			case .homeBesideOther: (["@Instantiated let other: Other"], nil)
-			case .homeAndSide: ([], [detail, "@Instantiated let account: Account"])
+			case .homeAndSide, .sideAndHome: ([], [detail, "@Instantiated let account: Account"])
 			case .homeAndSideWithoutAccount: ([], [detail])
 			}
+			let makers = [
+				type.type("Home", [detail, "@Instantiated let account: SendableLazilyInstantiated<Account>"] + other),
+				type.type("Side", side ?? []),
+			]
 			return LibraryOwnTreeApp(
 				name: "lazy-account-\(self)",
 				text: """
@@ -410,8 +416,7 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 				\(type.type("Other", ["@Instantiated let account: Account"]))
 				\(type.type("Settings", ["@Instantiated let detail: SendableInstantiator<Detail>", "@Received(onlyIfAvailable: true) let account: Account?"]))
 				\(type.type("Detail", ["@Instantiated let settings: SendableInstantiator<Settings>", "@Instantiated let clock: any Clock"]))
-				\(type.type("Home", [detail, "@Instantiated let account: SendableLazilyInstantiated<Account>"] + other))
-				\(type.type("Side", side ?? []))
+				\((self == .sideAndHome ? makers.reversed() : makers).joined(separator: "\n"))
 				\(type.type("Top", isLibraryType: true, ["@Instantiated let home: Home"] + (side == nil ? [] : ["@Instantiated let side: Side"])))
 				// module: App package: shop
 				import Screens
