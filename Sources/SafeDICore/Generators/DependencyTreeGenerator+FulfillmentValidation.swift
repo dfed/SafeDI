@@ -746,6 +746,8 @@ extension DependencyTreeGenerator {
 		var usesByLabel = [String: CleanSubtreeLabelUses]()
 		/// The properties the scopes forward or receive under each label.
 		var forwardedOrReceivedPropertiesByLabel = [String: Set<Property>]()
+		/// The properties the scopes declare, in any way but a receive, under each label of a rename under its own label.
+		var propertiesDeclaredByLabelOfRename = [String: Set<Property>]()
 		/// Every label a scope declares, or makes receivable where it was not: all but a required receive's.
 		var declaredLabels = Set<String>()
 		/// The labels `validateTreeBuiltAgainByCycle` can judge in the tree of a scope built for an instantiator.
@@ -756,10 +758,13 @@ extension DependencyTreeGenerator {
 		/// fulfilled by (`Dependency.formsAskedOfReceivableProperties`).
 		var propertiesAskedOfReceivableProperties = Set<Property>()
 
-		mutating func record(_ scope: Scope, labelsJudgedInTree: (Scope) -> Set<String>) {
+		mutating func record(_ scope: Scope, labelsOfRenamesUnderTheirOwnLabel: Set<String>, labelsJudgedInTree: (Scope) -> Set<String>) {
 			builtTypes.insert(scope.instantiable.concreteInstantiable)
 			for dependency in scope.instantiable.dependencies {
 				let label = dependency.property.label
+				if labelsOfRenamesUnderTheirOwnLabel.contains(label), scope.createdProperties.contains(dependency.property) {
+					propertiesDeclaredByLabelOfRename[label, default: []].insert(dependency.property)
+				}
 				propertiesAskedOfReceivableProperties.formUnion(dependency.formsAskedOfReceivableProperties)
 				switch dependency.source {
 				case let .received(onlyIfAvailable):
@@ -804,6 +809,7 @@ extension DependencyTreeGenerator {
 		mutating func formUnion(_ other: Self) {
 			usesByLabel.merge(other.usesByLabel) { $0.union($1) }
 			forwardedOrReceivedPropertiesByLabel.merge(other.forwardedOrReceivedPropertiesByLabel) { $0.union($1) }
+			propertiesDeclaredByLabelOfRename.merge(other.propertiesDeclaredByLabelOfRename) { $0.union($1) }
 			declaredLabels.formUnion(other.declaredLabels)
 			labelsJudgedInTreesBuiltByInstantiators.formUnion(other.labelsJudgedInTreesBuiltByInstantiators)
 			builtTypes.formUnion(other.builtTypes)
@@ -842,7 +848,8 @@ extension DependencyTreeGenerator {
 		let property: Property?
 		let rootContextIndex: Int
 		let receivableProperties: Set<Property>
-		/// Those of `receivableProperties` that are in `ScopeToValidate.renamesPassedNil`.
+		/// Those of `receivableProperties` that are in `ScopeToValidate.renamesPassedNil`, and that a judgement beneath can ask
+		/// about: see `cleanSubtreeKey(of:rootContextIndex:)`.
 		let renamesPassedNil: Set<Property>
 		let closestDeclarations: [String: CleanSubtreeDeclaration]
 		let stack: [CleanSubtreeStackToken]
@@ -1558,6 +1565,8 @@ extension DependencyTreeGenerator {
 		var leastLabelsReadFromAboveByScope = [Scope: (byComponent: Set<String>, byPasses: Set<String>)]()
 		/// See `reachesInstantiationCycle(from:)`.
 		var reachesInstantiationCycleByScope = [Scope: Bool]()
+		/// The labels that some type of the module renames a property to under its own label: nearly always none.
+		let labelsOfRenamesUnderTheirOwnLabel = Set(typeDescriptionToFulfillingInstantiableMap.values.lazy.flatMap(\.dependencies).filter(\.isRenameUnderItsOwnLabel).map(\.property.label))
 		/// See `cleanSubtreeLabelFacts(of:)`.
 		var cleanSubtreeLabelFactsByScope = [Scope: CleanSubtreeLabelFacts]()
 		/// See `cleanSubtreeKeyLabels(of:)`.
@@ -1906,7 +1915,7 @@ extension DependencyTreeGenerator {
 				componentValue: { component, _ in
 					var facts = CleanSubtreeLabelFacts()
 					for member in component {
-						facts.record(member, labelsJudgedInTree: labelsJudged(inTreeOf:))
+						facts.record(member, labelsOfRenamesUnderTheirOwnLabel: labelsOfRenamesUnderTheirOwnLabel, labelsJudgedInTree: labelsJudged(inTreeOf:))
 					}
 					return facts
 				},
@@ -2111,12 +2120,22 @@ extension DependencyTreeGenerator {
 			let receivableProperties = receivablePropertiesOfLabels.filter {
 				keyLabels.propertiesAskedOfReceivableProperties.contains($0) || cycleKeyLabels?.labelsJudgedInTheirTrees.contains($0.label) == true
 			}
+			// Whether a rename above read nothing decides only whether a rename beneath that a nearer declaration hides is
+			// judged. Where the closest declaration of the label and every one beneath are the rename's own property, none
+			// hides one that reads that property, so layers that each rename a label of their own, which one way to them
+			// provides and another does not, give their paths one key.
+			let renamesPassedNil: Set<Property> = scopeToValidate.renamesPassedNil.isEmpty ? [] : scopeToValidate.renamesPassedNil.intersection(receivableProperties).filter { property in
+				let forms: Set<Property> = [property, property.asUnwrappedProperty]
+				let closestProperty = scopeToValidate.closestDeclarationByLabel[property.label]?.property
+				return closestProperty.map(forms.contains) != true
+					|| !cleanSubtreeLabelFacts(of: scope).propertiesDeclaredByLabelOfRename[property.label, default: []].isSubset(of: forms)
+			}
 			return CleanSubtreeKey(
 				scope: scope,
 				property: scopeToValidate.property,
 				rootContextIndex: rootContextIndex,
 				receivableProperties: receivableProperties,
-				renamesPassedNil: scopeToValidate.renamesPassedNil.intersection(receivableProperties),
+				renamesPassedNil: renamesPassedNil,
 				closestDeclarations: closestDeclarations,
 				stack: stack,
 				receivableAliases: receivableAliases,
