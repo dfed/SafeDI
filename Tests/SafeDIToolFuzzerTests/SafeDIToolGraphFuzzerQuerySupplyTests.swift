@@ -117,6 +117,35 @@ struct SafeDIToolGraphFuzzerQuerySupplyTests {
 	}
 
 	@Test
+	func generatedCodeSupplies_readTheDeclaration_whenAFunctionTakesWhatCreatesTheLazyValueForEveryThread() {
+		let supplies = GraphFuzzerQuerySupplies(generatedFiles: ["App+SafeDI.swift": """
+		extension App {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_profile() -> Profile {
+		            Profile()
+		        }
+		        let __safeDI_shared_profile = __safeDI_SharedLazyValue<Profile>(__safeDI_profile)
+		        let profile = LazilyInstantiated<Profile> { __safeDI_shared_profile.instance }
+		        @Sendable nonisolated func __safeDI_badgeBuilder(profile: __safeDI_SharedLazyValue<Profile>) -> Badge {
+		            Badge(profile: profile.instance)
+		        }
+		        let badgeBuilder = SendableInstantiator<Badge> {
+		            __safeDI_badgeBuilder(profile: __safeDI_shared_profile)
+		        }
+		        self.init(badgeBuilder: badgeBuilder, profile: profile)
+		    }
+		}
+		"""], kindsByLabelByType: [
+			"App": ["badgeBuilder": "builder", "profile": "lazy"],
+			"Badge": ["profile": "received"],
+			"Profile": [:],
+		])
+
+		#expect(supplies.unreadable.isEmpty)
+		#expect(supplies.valuesByReceive == ["Badge.profile": ["App.profile"]])
+	}
+
+	@Test
 	func differences_listReceive_whenExportNamesAnotherSupplier() throws {
 		let generated = GraphFuzzerQuerySupplies(generatedFiles: ["App+SafeDI.swift": Self.lazyCycleCode], kindsByLabelByType: Self.lazyCycleKinds)
 		let exported = try #require(try GraphFuzzerQuerySupplies(exportedJSON: """
