@@ -555,6 +555,10 @@ struct TypeBodies: Sendable {
 	private var groups = [(facts: LibraryLevelGroup, calls: CallsOfLibraryLevelGroup)]()
 	private var indexByGroup = [LibraryLevelGroup: Int]()
 
+	/// The labels of the wrappers that are not `Sendable` which a library beneath a called one receives only if available and hands
+	/// its places.
+	private(set) var labelsReceivedByInnerLibraries = Set<String>()
+
 	/// The labels some type the module builds receives.
 	private let labelsRead: Set<String>
 	/// Whether the bodies are of libraries and roots, whose places can be refused for a value they lose
@@ -1812,10 +1816,45 @@ struct TypeBodies: Sendable {
 					labelsHandedByLoops: bodies[index].members[member].loopParameters.map(\.property.label),
 					steps: &steps,
 				)
+				if key.seamType != calls.widest.calledType {
+					for (field, isParameter) in zip(fields, bodies[index].members[member].fieldsAreParameters) where isParameter && field.property.typeDescription.isOptional && field.property.propertyType.isNonSendableWrapper {
+						labelsReceivedByInnerLibraries.insert(field.property.label)
+					}
+				}
 			}
 			for (member, loopParameters) in (calls.loopParametersByLevel[LibraryLevel(key: key, takesPlaceBuilder: bodies[index].placeBuilder >= 0, levelsHeldAtPlaces: levelsHeldAtPlaces)] ?? []).enumerated() where member < bodies[index].members.count {
 				steps += loopParameters.count
 				bodies[index].members[member].loopParameters = loopParameters
+			}
+		}
+		GenerationWork.record(steps, by: .bindingTypeBodies)
+		findLabelsDeclaredAboveInnerLibraries()
+	}
+
+	/// Notes, for each call of a library, which of `labelsReceivedByInnerLibraries` the called library's tree declares on some way
+	/// to a place (`TypeBody.labelsDeclaredAboveInnerLibraries`). A library tells of each declaration there, whether the place is
+	/// handed it or not and whether a loop makes it again, so a label that no way tells of is the caller's on every way.
+	///
+	/// Calls of one library tell the same, so its places are read once, and only in a module whose calls lead to a library that
+	/// hands its places such a wrapper: one step for each label that the ways to each place tell of.
+	private mutating func findLabelsDeclaredAboveInnerLibraries() {
+		guard !labelsReceivedByInnerLibraries.isEmpty else { return }
+		var steps = 0
+		var labelsByLibrary = [TypeDescription: Set<String>]()
+		for index in bodies.indices {
+			guard case .libraryCall = bodies[index].kind, let calledBuilders = bodies[index].scope.calledBuilders else { continue }
+			let library = bodies[index].scope.instantiable.concreteInstantiable
+			if let labels = labelsByLibrary[library] {
+				bodies[index].labelsDeclaredAboveInnerLibraries = labels
+			} else {
+				var labels = Set<String>()
+				for hole in calledBuilders.holes {
+					let labelsDeclared = hole.labelsDeclaredOnSomeWay
+					steps += 1 + labelsDeclared.count
+					labels.formUnion(labelsDeclared.intersection(labelsReceivedByInnerLibraries))
+				}
+				labelsByLibrary[library] = labels
+				bodies[index].labelsDeclaredAboveInnerLibraries = labels
 			}
 		}
 		GenerationWork.record(steps, by: .bindingTypeBodies)

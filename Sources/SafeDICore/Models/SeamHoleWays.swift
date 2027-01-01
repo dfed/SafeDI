@@ -558,6 +558,20 @@ extension SeamSignature.Hole {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
 	}
 
+	/// The labels that something on some way to the place declares beyond the parameters of the libraries there, whether the place
+	/// is handed the value or not, and also where only a loop or a call that opens a library again makes it. On every way, any
+	/// other label is the caller’s.
+	var labelsDeclaredOnSomeWay: Set<String> {
+		var labels = labelsReboundByCyclesOfEveryWay
+		labels.formUnion(uncarriedDeclarationsOfEveryWay.lazy.map(\.property.label))
+		labels.formUnion(fieldsOfEveryWay.lazy.filter { $0.seamParameterOrigin == nil }.map(\.property.label))
+		for way in [self] + waysFromOtherRoot {
+			labels.formUnion(way.reenteringCallDeclarationsBeneathFill.lazy.map(\.property.label))
+			labels.formUnion(way.reenteringPlaceFieldsBeneathFill.lazy.map(\.carried.field.property.label))
+		}
+		return labels
+	}
+
 	/// The declarations that parameters of the libraries on any way to the place hide, as `fieldsOfEveryWay`.
 	var declarationsHiddenByFieldsOnEveryWay: [DeclarationHiddenByField] {
 		declarationsHiddenByFields + factsOfOtherWays.flatMap(\.declarationsHiddenByFields) + waysFromOtherRoot.flatMap(\.declarationsHiddenByFieldsOnEveryWay)
