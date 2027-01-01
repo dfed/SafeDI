@@ -122,7 +122,48 @@ struct SafeDIToolReleaseTruthTests {
 		#expect(Self.kind(of: truth) == fault.kind, "\(truth.name)")
 	}
 
+	/// The older release hands each row of a loop the token of the first screen, where this tree and an app hand it its own
+	/// screen’s. The mock’s caller makes the tokens.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isRight_whenAMockHoldsWhatItsFinishedAppHoldsInEveryRoundOfALoop() async throws {
+		let truth = try await Self.truth(ofMockOfLoopWithFault: nil).name
+		#expect(truth == "only-this-tree-is-right")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: LoopFault.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenAMockDiffersFromItsFinishedAppInALaterRoundOfALoop(fault: LoopFault) async throws {
+		let truth = try await Self.truth(ofMockOfLoopWithFault: fault)
+		#expect(Self.kind(of: truth) == (fault == .keepsTheLampWithTheBuilder ? .somethingElseChanges : .unclear), "\(truth.name)")
+	}
+
 	// MARK: Planted faults
+
+	/// What this tree’s mock does otherwise in each round of a loop after the first.
+	enum LoopFault: CaseIterable {
+		/// It makes a token that nothing holds.
+		case makesATokenMore
+		/// The row gets a token of its own, not its screen’s.
+		case makesTheRowsOwnToken
+		/// The screen gets the first screen’s.
+		case handsOnTheFirstToken
+		case keepsTheLampWithTheBuilder
+
+		/// The fault as a `sed` program.
+		var program: String {
+			switch self {
+			case .makesATokenMore:
+				"s/^( +)let token = __safeDI_token_S1_Token\\(\\)$/&; _ = __safeDI_token_S1_Token()/"
+			case .makesTheRowsOwnToken:
+				"s/__safeDI_rowBuilder\\(token: token,/__safeDI_rowBuilder(token: __safeDI_token_S1_Token(),/"
+			case .handsOnTheFirstToken:
+				"s/^( +)let token = __safeDI_token_S1_Token\\(\\)$/\\1let token = token_S1_Token/"
+			case .keepsTheLampWithTheBuilder:
+				"s/(__safeDI_rowBuilder\\(token: token_S1_Token, .*\\))$/withExtendedLifetime(lamp) { \\1 }/"
+			}
+		}
+	}
 
 	/// A change that a script makes to the file that the tool writes for the app.
 	enum Edit {
@@ -519,6 +560,86 @@ struct SafeDIToolReleaseTruthTests {
 			current: GraphFuzzerRelease(name: "current", tool: .executable(current), runtimeSource: nil),
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	/// What the truth says of the mock of a screen in a loop, whose later rows the older release hands the first screen’s token.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func truth(ofMockOfLoopWithFault fault: LoopFault?) async throws -> GraphFuzzerReleaseTruth {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		/// This tree’s tool with `program` in the screen’s mock, whose caller makes the tokens. An app makes them itself.
+		func release(_ name: String, program: String) throws -> GraphFuzzerRelease {
+			try GraphFuzzerRelease(name: name, tool: .executable(SafeDIToolBaseComparisonTests.script("""
+			"\(GraphFuzzerBaseComparison.builtTool().path)" "$@" || exit $?
+			[ "$1" = generate ] || exit 0
+			for file in "$(dirname "$2")"/Output/*.swift; do
+			sed -E -e '/let token_S1_Token = __safeDI_token_S1_Token/,/^    \\}$/{' -e '\(program)' -e '}' "$file" > "$file.edited" && mv "$file.edited" "$file"
+			done
+			""", filesToDelete: &filesToDelete)), runtimeSource: nil)
+		}
+		return try await GraphFuzzerReleaseAcceptance.truth(
+			of: loopFixture(holdsALamp: fault == .keepsTheLampWithTheBuilder),
+			corpus: .base,
+			older: release("older", program: "s/S1_Row\\(screenBuilder: screenBuilder, token: token\\)/S1_Row(screenBuilder: screenBuilder, token: token_S1_Token)/"),
+			current: release("current", program: fault?.program ?? ""),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// A screen and a row that open each other. SafeDI can’t build the token that each screen makes.
+	/// - Parameter holdsALamp: Whether a screen also makes a lamp, which its row doesn’t get. A mock takes the token before it makes one, so it
+	///   builds what an app does only where the lamp comes second.
+	private static func loopFixture(holdsALamp: Bool) -> GraphFuzzerFixture {
+		GraphFuzzerFixture(seed: 1, swiftFileContent: ["""
+		import SafeDI
+
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "S1_CreationCounter"))
+
+		public final class S1_Token: Sendable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+		}
+
+		@Instantiable(generateMock: true)
+		public final class S1_Screen: Instantiable, Sendable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init(token: S1_Token, \(holdsALamp ? "lamp: S1_Lamp, " : "")rowBuilder: SendableInstantiator<S1_Row>) {
+				self.token = token
+				self.rowBuilder = rowBuilder\(holdsALamp ? "\n\t\tself.lamp = lamp" : "")
+			}
+
+			@Instantiated let token: S1_Token\(holdsALamp ? "\n\t@Instantiated let lamp: S1_Lamp" : "")
+			@Instantiated let rowBuilder: SendableInstantiator<S1_Row>
+		}
+		""", """
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public final class S1_Row: Instantiable, Sendable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init(screenBuilder: SendableInstantiator<S1_Screen>, token: S1_Token?) {
+				self.screenBuilder = screenBuilder
+				self.token = token
+			}
+
+			@Instantiated let screenBuilder: SendableInstantiator<S1_Screen>
+			@Received(onlyIfAvailable: true) let token: S1_Token?
+		}
+		"""] + (holdsALamp ? ["""
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public final class S1_Lamp: Instantiable, Sendable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init() {}
+		}
+		"""] : []))
 	}
 
 	private static let libraryFixture = GraphFuzzerFixture.seamCorpusFixture(seed: 1, swiftFileContent: ["""

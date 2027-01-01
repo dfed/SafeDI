@@ -64,6 +64,27 @@ struct GraphFuzzerFinishedApp {
 		}
 	}
 
+	/// A probe of a mock whose samples are plain objects, and the library whose types are `@Instantiable` where they stand for
+	/// one, so that the app around the mock’s type makes them itself.
+	struct MockOfBuiltValues {
+		/// `nil` where `probe` hands the mock anything but objects of classes that take nothing.
+		init?(of probe: String, in library: GraphFuzzerFixture) {
+			expression = probe.replacing(#/differentialValueSample\((\w+\(\)), named: "\w+"\)/#) { $0.output.1 }
+			guard expression != probe, !expression.contains("differentialValueSample") else { return nil }
+			var contents = library.swiftFileContent
+			for typeName in Set(probe.matches(of: #/differentialValueSample\((\w+)\(\)/#).map { String($0.output.1) }).sorted() {
+				guard !contents.contains(where: { $0.contains("public final class \(typeName): Instantiable") }) else { continue }
+				let declaration = "public final class \(typeName): Sendable {"
+				guard let index = contents.firstIndex(where: { $0.contains(declaration) }) else { return nil }
+				contents[index] = contents[index].replacing(declaration, with: "@Instantiable\npublic final class \(typeName): Instantiable, Sendable {\n\tpublic init() {}\n")
+			}
+			self.library = GraphFuzzerFixture(seed: library.seed, swiftFileContent: contents)
+		}
+
+		let expression: String
+		let library: GraphFuzzerFixture
+	}
+
 	/// The app around `typeName`, or `nil` where no module is left above the library’s, or where nothing in the library says which type
 	/// builds a value that the root makes.
 	/// - Parameters:
@@ -170,12 +191,15 @@ struct GraphFuzzerFinishedApp {
 		let libraryContent = declarations.openingClasses(in: library.swiftFileContent)
 		fixture = GraphFuzzerFixture(seed: library.seed, swiftFileContent: libraryContent + [root(isBuilt: !(generatesMock && libraryHasInternalInitializer))] + fillFiles)
 		inOneModule = GraphFuzzerFixture(seed: library.seed, swiftFileContent: libraryContent + [root(isBuilt: true)] + fillFiles).inOneModule
+		inOneModuleWithUnstampedRoot = GraphFuzzerFixture(seed: library.seed, swiftFileContent: libraryContent + [stamp.isEmpty ? root(isBuilt: true) : root(isBuilt: true).replacing(stamp, with: "")] + fillFiles).inOneModule
 	}
 
 	/// The app in the library’s modules and one above them.
 	let fixture: GraphFuzzerFixture
 	/// The app in one module.
 	let inOneModule: GraphFuzzerFixture
+	/// The same where the root is no object that a probe counts: one of `finishedEntry` alone never meets it.
+	let inOneModuleWithUnstampedRoot: GraphFuzzerFixture
 	let rootTypeName: String
 
 	/// The part of `graph` that `typeName` can see: the files of its module and of the modules beneath it. What a module above

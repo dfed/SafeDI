@@ -57,6 +57,7 @@ struct GraphFuzzerSampleValues {
 		var aliasedTypeByName = [String: String]()
 		var plainClassNameByProtocolName = [String: String]()
 		var namesOfProtocolsWithoutRequirements = Set<String>()
+		var argumentLabelsByTypeName = [String: [String]]()
 		for content in fixture.swiftFileContent {
 			let lines = content.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
 			for (index, line) in lines.enumerated() {
@@ -105,6 +106,7 @@ struct GraphFuzzerSampleValues {
 						erasedTypeByErasingTypeName[name] = String(initializerDeclaration[initializerDeclaration.index(initializerDeclaration.startIndex, offsetBy: "init(_ value: ".count)..<end.lowerBound])
 					} else if indentation == 0 {
 						constructibleTypeNames.insert(name)
+						argumentLabelsByTypeName[name] = Self.argumentLabels(of: initializerDeclaration)
 					}
 				} else if indentation == 0, declaration.hasPrefix("protocol "), declaration.hasSuffix(" {}"), Self.isVisibleToTheProbes(modifier) {
 					namesOfProtocolsWithoutRequirements.insert(String(declaration.dropFirst("protocol ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }))
@@ -114,6 +116,7 @@ struct GraphFuzzerSampleValues {
 				{
 					if !extendedType.contains(".") {
 						constructibleTypeNames.insert(extendedType)
+						argumentLabelsByTypeName[extendedType] = Self.argumentLabels(of: declaration)
 						instantiateMethodCountByTypeName[extendedType, default: 0] += 1
 					}
 				} else if indentation == 0, declaration.hasPrefix("typealias "), Self.isVisibleToTheProbes(modifier), let equalSign = declaration.range(of: " = ") {
@@ -121,6 +124,7 @@ struct GraphFuzzerSampleValues {
 				}
 			}
 		}
+		self.argumentLabelsByTypeName = argumentLabelsByTypeName
 		self.constructibleTypeNames = constructibleTypeNames
 		self.plainTypeNames = plainTypeNames
 		self.classTypeNames = classTypeNames
@@ -191,6 +195,8 @@ struct GraphFuzzerSampleValues {
 	/// The graph's types the probes can build through an initializer or an extension's `instantiate(…)` that takes a
 	/// sample of each property.
 	private let constructibleTypeNames: Set<String>
+	/// What the initializer or `instantiate(…)` of each of these types takes its arguments under.
+	private let argumentLabelsByTypeName: [String: [String]]
 	/// The fixture's types with an `init()`: a class without stored properties, or a helper type that declares one.
 	private let plainTypeNames: Set<String>
 	/// The fixture's classes the probes can name, whose instances a sample marks.
@@ -349,7 +355,9 @@ struct GraphFuzzerSampleValues {
 				return plainTypeNames.contains(type) ? "\(type)()" : nil
 			}
 			var arguments = [String]()
-			for dependency in declaration.dependencies {
+			// Release acceptance reverses the properties and leaves the initializer as it is.
+			let dependenciesInOrder = argumentLabelsByTypeName[type, default: []].compactMap { label in declaration.dependencies.first { $0.property.label == label } }
+			for dependency in dependenciesInOrder.count == declaration.dependencies.count ? dependenciesInOrder : declaration.dependencies {
 				guard let value = expression(ofType: dependency.property.type, isMarked: false, visiting: visiting.union([type])) else { return nil }
 				arguments.append("\(dependency.property.label): \(value)")
 			}
@@ -362,6 +370,30 @@ struct GraphFuzzerSampleValues {
 		} else {
 			return nil
 		}
+	}
+
+	/// The labels that `declaration`, an initializer or a function written on one line, takes its arguments under, in order.
+	private static func argumentLabels(of declaration: String) -> [String] {
+		var labels = [String]()
+		var depth = 0
+		var label = ""
+		for character in declaration.replacingOccurrences(of: "->", with: "") {
+			switch character {
+			case "(", "[", "<":
+				depth += 1
+				label = ""
+			case ")", "]", ">":
+				depth -= 1
+				guard depth > 0 else { return labels }
+			case "," where depth == 1:
+				label = ""
+			case ":" where depth == 1:
+				labels.append(String(label.split(separator: " ").first ?? ""))
+			default:
+				label.append(character)
+			}
+		}
+		return labels
 	}
 
 	/// `built`, marked as a sample, with `name` if it has one.
