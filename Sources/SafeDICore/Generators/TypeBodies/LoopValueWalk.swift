@@ -136,6 +136,8 @@ struct LoopValueWalk {
 		/// A function of a library's forwarded values, which returns what the use finds. Where a library fills a place of that library too, a
 		/// first call hands the values of the one that fills it (`given`), and returns the function of the other's values.
 		case function(Context, use: Int, from: Value, given: [Value]?)
+		/// What the callers of a library type that is followed by itself fill its places with, and each member of that.
+		case ofCallers
 	}
 
 	private struct BodyIndex: Hashable {
@@ -186,6 +188,8 @@ struct LoopValueWalk {
 		var isBeingRead: [Bool]
 		/// What opens an item that fills a place: a member of a level that a caller made.
 		var fills = [Int: Context]()
+		/// The items that fill a place with what the callers of the library type that is followed hand it.
+		var itemsOfCallers = Set<Int>()
 	}
 
 	private enum Found {
@@ -666,11 +670,15 @@ struct LoopValueWalk {
 	}
 
 	/// What the callers of the library type whose body is at `index` hand it: for each label a value of its own, which is the nearest one for all
-	/// that the type builds until a type beneath makes another. `nil` and nothing for a root.
+	/// that the type builds until a type beneath makes another. What they fill its places with has a value of its own too. `nil` and nothing for a
+	/// root.
 	private mutating func handedByCallers(to index: BodyIndex) -> (forwarded: [Value]?, declaredAbove: Declared) {
 		var declaredAbove = Declared()
 		guard let valuesOfCallers = valuesOfCallersByBody[index.body] else { return (nil, declaredAbove) }
 		var forwarded = body(at: index).forwardedLabels.map { _ in newCell(ofProperty: nil) }
+		for (_, position) in body(at: index).positionByBuilder {
+			forwarded[position] = .level(.ofCallers)
+		}
 		for value in valuesOfCallers {
 			let cell = newCell(ofProperty: value.key)
 			forwarded[value.position] = cell
@@ -719,6 +727,8 @@ struct LoopValueWalk {
 			let values = try await valuesOfDependencies(in: context)
 			let declared = declarationsBeneath(context, values: values, declaredAbove: declaredAbove)
 			for (item, dependency) in body.items.map(\.dependency).enumerated() where body.dependency(at: dependency)?.isMadeByItsType == true && !values[dependency].isNone {
+				// What a caller of the library type fills a place with is followed in the caller’s module, which hands it the nearest values.
+				guard !frame.itemsOfCallers.contains(item) else { continue }
 				// A type without properties has no value to compare, and nothing beneath it.
 				if case let .built(called, _) = body.items[item].kind, case let made = self.body(at: BodyIndex(record: context.index.record, body: called)), made.kind == .type, made.dependencies.isEmpty {
 					continue
@@ -1100,6 +1110,9 @@ struct LoopValueWalk {
 
 	nonisolated(nonsending) private mutating func cell(ofItem item: Int, filledBy found: Found, in context: Context) async throws -> Value {
 		switch found {
+		case .value(.level(.ofCallers)):
+			context.frame?.itemsOfCallers.insert(item)
+			return newCell(ofProperty: key(ofDependency: body(of: context).items[item].dependency, in: context.index))
 		case let .value(value):
 			guard value.isNone else { throw Untold() }
 			return .none
@@ -1258,6 +1271,7 @@ struct LoopValueWalk {
 			case let .made(part, outer): return .value(self.level(ofKeys: outer[...], in: index, around: .level(.made(index, use: use, part: part, from: from))))
 			}
 		case .function: throw Untold()
+		case .ofCallers: return .value(value)
 		}
 	}
 
@@ -1477,6 +1491,7 @@ struct LoopValueWalk {
 		case let .level(.made(index, use, part, from)):
 			state.structure += [-5, index.record, index.body, use, part]
 			try await add(from, to: &state)
+		case .level(.ofCallers): state.structure.append(-14)
 		case let .level(.function(owner, use, from, given)):
 			state.structure += [-13, owner.index.record, owner.index.body, use, given?.count ?? -1]
 			for value in given ?? [] {

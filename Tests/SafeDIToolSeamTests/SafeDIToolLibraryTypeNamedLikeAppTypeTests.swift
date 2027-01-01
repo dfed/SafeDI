@@ -215,7 +215,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	}
 
 	/// A module that declares a library type of its own takes its own `Den` beneath the loop too: that type opens the loop beside the
-	/// app’s root, with a value of its caller, or is all that a library between declares for others.
+	/// app’s root, with a value of its caller, or is all that a library between declares for others, which may leave places to the app.
 	@Test(arguments: LibraryTypeOfOwn.allCases, [HandsValueOn.insideItsOwnLoop, .insideLoopThroughAnotherType])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryTypeOfModuleThatHasTheNameOpensLoop(openedBy libraryType: LibraryTypeOfOwn, handsOn: HandsValueOn) async throws {
@@ -300,6 +300,8 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	enum LibraryTypeOfOwn: CaseIterable {
 		case besideTheRoot
 		case betweenTheLibraryAndTheApp
+		/// As the one between, where the library type leaves two places to the app: one of its own, and the one of the `Screen` that it opens.
+		case betweenThemWithPlacesForTheApp
 	}
 
 	/// How the app declares `Den`.
@@ -514,6 +516,11 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		case .receivedFromTheApp:
 			((attribute: "@Received", label: "den", type: libraryDen), "")
 		}
+		let (isBetween, leavesPlaces) = switch openedByLibraryType {
+		case nil, .besideTheRoot: (false, false)
+		case .betweenTheLibraryAndTheApp: (true, false)
+		case .betweenThemWithPlacesForTheApp: (true, true)
+		}
 		let pit = handsOn == .insideLoopThatMakesItsOwn ? "@Instantiable\npublic final class Pit: Instantiable, \(protocolName) {\n\tpublic init() {}\n}" : ""
 		let opened = isOpenedByFurtherLibrary ? (label: "lobby", type: "Lobby") : (label: "screenBuilder", type: "Instantiator<Screen>")
 		// Each room opens the next one, and the screen the first.
@@ -524,6 +531,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		// module: \(areProtocolsInModuleOfTheirOwn ? "Names" : "Plans") package: shop
 		public protocol \(protocolName) {}
 		public protocol Badge {}
+		\(leavesPlaces ? "public protocol Rug {}\npublic protocol Hook {}" : "")
 		\(areProtocolsInModuleOfTheirOwn ? "// module: Pits package: shop\nimport Names" : "")
 		\(pit)
 		\(areProtocolsInModuleOfTheirOwn ? "// module: Plans package: shop\nimport Names\nimport Pits" : "")
@@ -548,14 +556,16 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		}.joined(separator: "\n"))
 		@Instantiable(generateDependencyTree: true)
 		public final class Screen: Instantiable {
-			public init(door: Door, badge: any Badge, \(property.label): \(property.type)\(room(0).parameter)) {
+			public init(door: Door, badge: any Badge, \(property.label): \(property.type)\(room(0).parameter)\(leavesPlaces ? ", rug: any Rug" : "")) {
 				self.door = door
+				\(leavesPlaces ? "self.rug = rug" : "")
 				self.badge = badge
 				\(room(0).assignment)
 				self.\(property.label) = \(property.label)
 			}
 			@Instantiated public let door: Door
 			@Instantiated public let badge: any Badge
+			\(leavesPlaces ? "@Instantiated public let rug: any Rug" : "")
 			\(room(0).declaration)
 			\(property.attribute) public let \(property.label): \(property.type)
 		}
@@ -569,7 +579,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			@Instantiated public let screenBuilder: Instantiator<Screen>
 		}
 		""" : "")
-		// module: \(openedByLibraryType == .betweenTheLibraryAndTheApp ? "Shops" : "App") package: shop
+		// module: \(isBetween ? "Shops" : "App") package: shop
 		import Plans
 		\(areProtocolsInModuleOfTheirOwn ? "import Names" : "")
 		\(isOpenedByFurtherLibrary ? "import Lobbies" : "")
@@ -592,19 +602,31 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			"""
 		}.joined(separator: "\n") : "")
-		@Instantiable(\(openedByLibraryType == .betweenTheLibraryAndTheApp ? "generateDependencyTree" : "isRoot"): true)
-		public final class \(openedByLibraryType == .betweenTheLibraryAndTheApp ? "Shop" : "Root"): Instantiable {
-			public init(den: \(den), \(opened.label): \(opened.type)) {
+		@Instantiable(\(isBetween ? "generateDependencyTree" : "isRoot"): true)
+		public final class \(isBetween ? "Shop" : "Root"): Instantiable {
+			public init(den: \(den), \(opened.label): \(opened.type)\(leavesPlaces ? ", hook: any Hook" : "")) {
 				self.den = den
 				self.\(opened.label) = \(opened.label)
+				\(leavesPlaces ? "self.hook = hook" : "")
 			}
 			@Instantiated public let den: \(den)
 			@Instantiated public let \(opened.label): \(opened.type)
+			\(leavesPlaces ? "@Instantiated public let hook: any Hook" : "")
 		}
-		\(openedByLibraryType == .betweenTheLibraryAndTheApp ? """
+		\(isBetween ? """
 		// module: App package: shop
 		import Plans
 		import Shops
+		\(leavesPlaces ? """
+		@Instantiable(fulfillingAdditionalTypes: [(any Hook).self])
+		public final class Coat: Instantiable, Hook {
+			public init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Rug).self])
+		public final class Mat: Instantiable, Rug {
+			public init() {}
+		}
+		""" : "")
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
 			public init(shop: Shop) { self.shop = shop }
