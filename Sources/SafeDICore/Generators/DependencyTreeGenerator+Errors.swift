@@ -2246,8 +2246,8 @@ extension DependencyTreeGenerator {
 			let isBuilderReadPast: Bool
 			/// The `Sendable` wrappers from what `builder` builds to the place, on account of which a `@Sendable` function fills it.
 			let sendableProperties: [Property]
-			/// Where no type fills the place: the library types on the way to `builder`, sorted, whose generated initializers hand it on.
-			let libraryTypesAboveEmptyPlace: [TypeDescription]?
+			/// The library types on the way to `builder`, sorted, whose generated initializers hand it on.
+			let libraryTypesAbove: [TypeDescription]
 			/// Where the type that fills the place is declared, or the module’s first root where nothing fills it.
 			let location: Dependency.DeclarationLocation?
 

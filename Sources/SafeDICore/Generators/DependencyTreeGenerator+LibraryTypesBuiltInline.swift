@@ -23,13 +23,12 @@ extension DependencyTreeGenerator {
 	/// thrown, or `nil` where that is no way round the error.
 	///
 	/// A generated initializer of a library type can hand on a builder that keeps a value which nothing reads
-	/// (`TypeBodies.valuesKeptUnread()`). Where no type fills the place beneath that builder, no declaration of the app is at
-	/// fault, and code that builds the library type itself hands the place `nil` without such a builder. This module can do so
+	/// (`TypeBodies.valuesKeptUnread()`). Code that builds the library type itself holds only what it reads. This module can do so
 	/// where it sees the same declaration of every type that the library type’s own module builds, and where no library type of
 	/// its own builds one of them: the modules that call that type work out its signature from the library types it calls.
 	/// The caller builds the trees again, once, and reports `error` where those have an error of their own.
 	public func seamsBuildingLibraryTypesInline(insteadOf error: any Error) throws -> SeamResolution? {
-		guard let error = error as? DependencyTreeGeneratorError, let libraryTypes = error.libraryTypesAboveEmptyPlaces,
+		guard let error = error as? DependencyTreeGeneratorError, let libraryTypes = error.libraryTypesAboveKeptValues,
 		      libraryTypes.isDisjoint(with: Self.typesReachable(fromRoots: generatedSeamTypes, in: typeDescriptionToFulfillingInstantiableMap))
 		else { return nil }
 		for (libraryType, foreignSeam) in seams.foreignSeams where libraryTypes.contains(libraryType) {
@@ -54,14 +53,14 @@ extension DependencyTreeGenerator {
 }
 
 extension DependencyTreeGenerator.DependencyTreeGeneratorError {
-	/// The library types to build inline where each error joined here is a value that a builder above an empty place would keep.
-	fileprivate var libraryTypesAboveEmptyPlaces: Set<TypeDescription>? {
+	/// The library types to build inline where each error joined here is a value that a builder would keep.
+	fileprivate var libraryTypesAboveKeptValues: Set<TypeDescription>? {
 		if case let .independentErrors(errors) = self {
 			errors.reduce(Set()) { types, error in
-				types.flatMap { types in error.libraryTypesAboveEmptyPlaces.map(types.union) }
+				types.flatMap { types in error.libraryTypesAboveKeptValues.map(types.union) }
 			}
 		} else if case let .valueKeptUnread(value) = self {
-			value.libraryTypesAboveEmptyPlace.map(Set.init)
+			Set(value.libraryTypesAbove)
 		} else {
 			nil
 		}

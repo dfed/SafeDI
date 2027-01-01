@@ -27,7 +27,8 @@ extension TypeBodies {
 	/// values in one struct, once the inner builder is called. So that builder holds the outer value until then, read or not
 	/// (`handing` in `RootCode.source(readingMember:of:namedFirst:asFunctionOf:takingStruct:handing:writtenIn:)`): an object that is
 	/// the value and stores the builder would never be freed. Only the module that fills the place knows what reads the value,
-	/// so that module is told. SafeDI 2.4.6 wrote code for such a library that doesn’t compile.
+	/// so that module builds the library types itself (`DependencyTreeGenerator.seamsBuildingLibraryTypesInline(insteadOf:)`) or,
+	/// where it can’t, is told. SafeDI 2.4.6 wrote code for such a library that doesn’t compile.
 	///
 	/// One step for each case of a `Sendable` level, each value that such a case hands, and each answer of a call that it makes.
 	/// Where a value is found, the places that the library passes up are listed once, one step for each step of the way there.
@@ -73,13 +74,9 @@ extension TypeBodies {
 					.compactMap { hole in hole.wayThroughBuilder(of: builderKey.holeType.builtType, heldBy: builderKey.seamType).map { (hole: hole, way: $0) } }
 					.first
 				guard let place else { continue }
-				let locationOfFill = instantiables[place.hole.instantiatedType]?.declarationLocation
-				var libraryTypesAboveEmptyPlace: [TypeDescription]?
-				if instantiables[place.hole.instantiatedType] == nil {
-					steps += place.way.stepsToHolder.count
-					let typesAbove = place.way.stepsToHolder.compactMap(\.declaringType) + place.way.stepsToHolder.dropLast().map(\.property.typeDescription.asInstantiatedType)
-					libraryTypesAboveEmptyPlace = Set((typesAbove.compactMap { instantiables[$0] } + [body.scope.instantiable]).filter(\.generatesDependencyTree).map(\.concreteInstantiable)).sorted()
-				}
+				steps += place.way.stepsToHolder.count
+				let typesAbove = place.way.stepsToHolder.compactMap(\.declaringType) + place.way.stepsToHolder.dropLast().map(\.property.typeDescription.asInstantiatedType)
+				let libraryTypesAbove = Set((typesAbove.compactMap { instantiables[$0] } + [body.scope.instantiable]).filter(\.generatesDependencyTree).map(\.concreteInstantiable)).sorted()
 				values += unreadFields.map { field in
 					DependencyTreeGenerator.DependencyTreeGeneratorError.ValueKeptUnread(
 						value: field.property,
@@ -91,8 +88,8 @@ extension TypeBodies {
 						placeOwnerType: place.hole.ownerType,
 						isBuilderReadPast: outerFields.indices.contains { fieldsRead.contains(Int32($0)) },
 						sendableProperties: place.way.propertiesBeneath.filter(\.propertyType.isSendable),
-						libraryTypesAboveEmptyPlace: libraryTypesAboveEmptyPlace,
-						location: locationOfFill ?? locationOfFirstRoot,
+						libraryTypesAbove: libraryTypesAbove,
+						location: instantiables[place.hole.instantiatedType]?.declarationLocation ?? locationOfFirstRoot,
 					)
 				}
 			}
