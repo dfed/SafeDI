@@ -99,7 +99,7 @@ public struct SeamSignature: Sendable {
 	/// A parameter of the generated initializer.
 	public struct Parameter: Codable, Equatable, Sendable {
 		/// A value holding each stored property as given, which a module info file reads back.
-		public init(storing property: Property, isPassThrough: Bool, access: AccessLevel, accessCause: TypeAccessProof.Cause?, tierAccess: AccessLevel, isOnlyIfAvailable: Bool, requiredThroughAlias: Bool, receivers: [Receiver], nestedSeamCall: NestedSeamCall?, deferral: Deferral, internalName: String, otherInitializerArgumentsAccess: AccessLevel) {
+		public init(storing property: Property, isPassThrough: Bool, access: AccessLevel, accessCause: TypeAccessProof.Cause?, tierAccess: AccessLevel, isOnlyIfAvailable: Bool, requiredThroughAlias: Bool, receivers: [Receiver], nestedSeamCall: NestedSeamCall?, deferral: Deferral, internalName: String, otherInitializerArgumentsAccess: AccessLevel, isSameInLaterRounds: Bool) {
 			self.property = property
 			self.isPassThrough = isPassThrough
 			self.access = access
@@ -112,9 +112,10 @@ public struct SeamSignature: Sendable {
 			self.deferral = deferral
 			self.internalName = internalName
 			self.otherInitializerArgumentsAccess = otherInitializerArgumentsAccess
+			self.isSameInLaterRounds = isSameInLaterRounds
 		}
 
-		public init(property: Property, isPassThrough: Bool, access: AccessLevel, tierAccess: AccessLevel? = nil, isOnlyIfAvailable: Bool, requiredThroughAlias: Bool = false, deferral: Deferral = .none, internalName: String? = nil, receivers: [Receiver] = [], accessCause: TypeAccessProof.Cause? = nil, nestedSeamCall: NestedSeamCall? = nil, otherInitializerArgumentsAccess: AccessLevel = .public) {
+		public init(property: Property, isPassThrough: Bool, access: AccessLevel, tierAccess: AccessLevel? = nil, isOnlyIfAvailable: Bool, requiredThroughAlias: Bool = false, deferral: Deferral = .none, internalName: String? = nil, receivers: [Receiver] = [], accessCause: TypeAccessProof.Cause? = nil, nestedSeamCall: NestedSeamCall? = nil, otherInitializerArgumentsAccess: AccessLevel = .public, isSameInLaterRounds: Bool = false) {
 			self.property = property
 			self.isPassThrough = isPassThrough
 			self.access = access
@@ -127,6 +128,7 @@ public struct SeamSignature: Sendable {
 			self.accessCause = accessCause
 			self.nestedSeamCall = nestedSeamCall
 			self.otherInitializerArgumentsAccess = otherInitializerArgumentsAccess
+			self.isSameInLaterRounds = isSameInLaterRounds
 		}
 
 		/// The parameter's label and type. A pass-through that some receiver in the tree requires has the type the
@@ -225,6 +227,11 @@ public struct SeamSignature: Sendable {
 		/// own initializer's other arguments: widening that initializer makes it more visible only up to that access, so a
 		/// remedy offers it only for a level no wider. `public` for a pass-through.
 		public let otherInitializerArgumentsAccess: AccessLevel
+		/// Whether every later round of a loop in the seam's tree that builds the seam again hands it the value that the caller
+		/// handed the first: no type of the tree declares the parameter's label anew (`TypeFactsGraph.labelsDeclaredAnew(in:)`).
+		/// Known for a deferred parameter alone, and `false` wherever it isn't known. Neither the call shape nor the guard covers
+		/// it, since a call passes the same arguments either way.
+		public let isSameInLaterRounds: Bool
 	}
 
 	/// A build site in the seam's tree of an `@Instantiated` property whose type no production `@Instantiable`
@@ -3231,6 +3238,8 @@ public struct SeamSignature: Sendable {
 			public let isOnlyIfAvailable: Bool
 			public let requiredThroughAlias: Bool
 			public let deferral: SeamSignature.Parameter.Deferral
+			/// A seam that calls another reads whether that one's loops hand the value on, and a loop can lead through both.
+			public let isSameInLaterRounds: Bool
 			public let receivers: Set<Receiver>
 		}
 
@@ -3309,6 +3318,7 @@ public struct SeamSignature: Sendable {
 					isOnlyIfAvailable: parameter.isOnlyIfAvailable,
 					requiredThroughAlias: parameter.requiredThroughAlias,
 					deferral: parameter.deferral,
+					isSameInLaterRounds: parameter.isSameInLaterRounds,
 					receivers: Set(parameter.receivers.map { receiver in
 						SettledContent.Receiver(property: receiver.property, declaringType: receiver.declaringType, access: receiver.access)
 					}),

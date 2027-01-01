@@ -910,6 +910,9 @@ public struct GenerationWork: Sendable {
 		/// Finding which levels a library reaches more than once (`TypeBodies.levelsReachedAgain(of:in:)`), once for each library
 		/// a module calls: each arrow from a level to one it leads to, to find the loops and once more behind them.
 		case findingLibraryLevelsReachedAgain
+		/// Finding the labels that the types of a library type's tree declare a value for (`TypeFactsGraph.labelsDeclaredAnew(in:)`), once for
+		/// each library type: each dependency of each type, and each value that a place of a library type it calls takes.
+		case findingLabelsDeclaredAnew
 		/// Following the values of an app through the bodies of its modules (`LoopValueWalk`): each value read, each body opened, and what
 		/// tells a state from those met before, at most `LoopValueWalk.stepLimitPerRoot` for a root; and each body read from another module’s
 		/// file for it. 0 for an app that calls no library type or in which no value can go wrong.
