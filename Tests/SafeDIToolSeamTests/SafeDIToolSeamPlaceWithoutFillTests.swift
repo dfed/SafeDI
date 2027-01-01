@@ -104,6 +104,20 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		}
 	}
 
+	/// `Top` can't name the `Tower` of `Yard`, so it may declare one of its own. What the copies in `Top`'s file say of the libraries beneath it
+	/// can't be followed through two library types of one name, so the run computes the code of those libraries again, and finds the lost place.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesEveryModuleToList_whenTwoLibrariesDeclareLibraryTypeOfOneName() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `banner: any Banner` of `Loft` of module `Yard` everywhere: on some way to `Loft` through a library type of another module, it would be `nil`, although `SaleBanner` fulfills it. This module doesn’t list modules `Feature` and `Yard`. First list every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.librariesThatEachDeclareTower, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// A module that the app leaves out costs it nothing where no type of the app would fill the place.
 	@Test(arguments: UnlistedModule.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -262,6 +276,39 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		"public protocol Detail: AnyObject {}",
 		seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) let detail: (any Detail)?"]),
 	])
+
+	/// The app's `Tower` opens a shop, whose own `Tower` opens lofts with a banner that `Top` makes. The app lists `Top` alone.
+	private static var librariesThatEachDeclareTower: [ModuleFixture] {
+		[
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContent: ["public protocol Banner: AnyObject {}"]),
+			ModuleFixture(name: "Yard", packageName: "shop", swiftFileContent: ["""
+			import Kit
+			import SafeDI
+			\(seamFixtureType(named: "Tower", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let loftBuilder: Instantiator<Loft>"]))
+			\(seamFixtureType(named: "Loft", isFinalClass: true, declarations: ["@Instantiated public let banner: any Banner"]))
+			"""], dependencies: ["Kit"]),
+			ModuleFixture(name: "Feature", packageName: "shop", swiftFileContent: ["""
+			import SafeDI
+			import Yard
+			\(seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let towerBuilder: Instantiator<Tower>"]))
+			"""], dependencies: ["Yard"]),
+			ModuleFixture(name: "Top", packageName: "shop", swiftFileContent: ["""
+			import Feature
+			import Kit
+			import SafeDI
+			\(seamFixtureType(named: "Tower", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let shop: Shop"]))
+			@Instantiable(fulfillingAdditionalTypes: [(any Banner).self])
+			public final class SaleBanner: Instantiable, Banner {
+			    public init() {}
+			}
+			"""], dependencies: ["Feature", "Kit"]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: ["""
+			import SafeDI
+			import Top
+			\(seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let tower: Tower"]))
+			"""], dependencies: ["Top"]),
+		]
+	}
 
 	/// `stored` with every case of a place naming a site that the signature holds no place at.
 	private static func listingPlacesAtAnotherSite(_ stored: StoredSeamSignature) -> StoredSeamSignature {

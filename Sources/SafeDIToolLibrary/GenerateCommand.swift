@@ -1732,7 +1732,7 @@ public struct Generate: AsyncParsableCommand {
 			else { return nil }
 			return signatures.stored
 		}
-		/// Reads the steps of the module named `moduleName`, where the run read its file or its projection.
+		/// Reads the steps of the module named `moduleName`, from its file or projection, or from the copy of it in a file above it.
 		func storedBodySteps(ofModuleNamed moduleName: String) -> (@Sendable () throws -> StoredBodySteps)? {
 			guard let steps = moduleInfoView.bodyStepsByModuleName[moduleName] else { return nil }
 			return { try StoredBlockDecodeObservation.reading(.bodySteps) { () throws(BinaryDecodingError) in try steps.decoded } }

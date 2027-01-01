@@ -130,22 +130,17 @@ struct SafeDIToolLibraryPlaceFilledByTwoLibrariesTests: ~Copyable {
 		var app = Self.app(badge: badge, badgeModule: tabsAreInLibrary ? "Tabs" : "App", tabsAreInLibrary: tabsAreInLibrary, declaresFooters: declaresFooters)
 		app.dependsOnlyOnImports = moduleLists != .everyModuleBeneath
 		let appWithBadgeBeneath = Self.app(badge: badge, badgeModule: "Protocols", tabsAreInLibrary: tabsAreInLibrary, declaresFooters: declaresFooters)
-		// Following an optional value takes what the bodies of every library called do, which a module’s run doesn’t read of a library
-		// that it only has beneath it, so that run computes everything again (`MissingBodySteps`).
-		let failureObserver: TaskLocalFunction<@Sendable (StoredBlockDecodeObservation.Block) -> Void>? = moduleLists == .importsAndTheRestBeneath ? TaskLocalFunction { _ in } : nil
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await StoredBlockDecodeObservation.$failureObserver.withValue(failureObserver) {
-			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-				name: app.name,
-				modules: app.modules(reversed: reversed),
-				integration: moduleLists == .filesBeneath ? .swiftPackagePlugin : .moduleInfo,
-				oneModule: appWithBadgeBeneath.modules(reversed: reversed),
-				probe: app.probe,
-				modulesBeneath: moduleLists == .importsAndTheRestBeneath ? { $0 } : nil,
-				filesToDelete: &files,
-			)
-		}
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			integration: moduleLists == .filesBeneath ? .swiftPackagePlugin : .moduleInfo,
+			oneModule: appWithBadgeBeneath.modules(reversed: reversed),
+			probe: app.probe,
+			modulesBeneath: moduleLists == .importsAndTheRestBeneath ? { $0 } : nil,
+			filesToDelete: &files,
+		)
 	}
 
 	private static func app(badge: String, badgeModule: String, badgeTakesValue: Bool = false, tabsAreInLibrary: Bool, declaresFooters: Bool = false, frameOpensHeader: Bool = false) -> LibraryOwnTreeApp {
