@@ -168,6 +168,64 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
+	/// The app’s root makes a value that it can write only with the module’s name, beside its own `Badge`. `Page` would go without
+	/// it and without a word if the app’s code compiled, and Swift stops the app only because of the value that `Desk` makes.
+	@Test(arguments: ["any Social.Badge", "(any Social.Badge)?"], [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenAppMakesValueForPlaceThatMayStayEmptyBesideLibrarysOwnValueOfTheName(made: String, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(
+			Self.app("value-beside-a-librarys-own", """
+			// module: Social package: Shop
+			public protocol Badge {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(badge: (any Badge)?) { self.badge = badge }
+				@Received(onlyIfAvailable: true) public let badge: (any Badge)?
+			}
+			@Instantiable
+			public final class Stamp: Instantiable {
+				public init(seal: any Badge) { self.seal = seal }
+				@Received public let seal: any Badge
+			}
+			@Instantiable
+			public final class Seal: Instantiable, Badge {
+				public init() {}
+			}
+			@Instantiable
+			public final class Desk: Instantiable {
+				public init(seal: any Badge, stamp: Stamp) {
+					self.seal = seal
+					self.stamp = stamp
+				}
+				@Instantiated(fulfilledByType: "Seal") public let seal: any Badge
+				@Instantiated public let stamp: Stamp
+			}
+			// module: App package: Shop
+			import Social
+			@Instantiable
+			public final class Badge: Instantiable {
+				public init() {}
+			}
+			@Instantiable
+			public final class Medal: Instantiable, Social.Badge {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(badge: \(made), page: Page, desk: Desk) {
+					self.badge = badge
+					self.page = page
+					self.desk = desk
+				}
+				@Instantiated(fulfilledByType: "Medal"\(made.hasSuffix("?") ? ", onlyIfAvailable: true" : "")) public let badge: \(made)
+				@Instantiated public let page: Page
+				@Instantiated public let desk: Desk
+			}
+			"""),
+			message: "'any' has no effect on concrete type 'Badge'",
+			reversed: reversed,
+		)
+	}
+
 	/// The library’s module only imports the protocol of its place. Each build system tells SafeDI by other means which modules
 	/// that import can lead to, and the app stops with each.
 	@Test(arguments: PlacesProtocol.allCases, MultiModuleIntegration.allCases)
