@@ -56,7 +56,7 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		    let first = root.caller.outer.first.instantiate(Session()) as! FirstFill
 		    first.session.keptBuilder = Box(first.second)
 		    let second = first.second.instantiate(Tag(number: 7)) as! SecondFill
-		    weak let session = first.session
+		    weak var session = first.session
 		    return ({ session }, (second.placeBuilder.instantiate() as! Live).tag.number)
 		}
 
@@ -103,7 +103,7 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		    let first = root.caller.outer.first.instantiate(Session()) as! FirstFill
 		    first.session.keptBuilder = Box(first.second)
 		    let second = first.second.instantiate(Tag(number: 7)) as! SecondFill
-		    weak let session = first.session
+		    weak var session = first.session
 		    return ({ session }, second.tag.number, second.placeBuilder.instantiate().place != nil)
 		}
 
@@ -260,7 +260,7 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		    let first = root.caller.outer.first.instantiate(Session()) as! FirstFill
 		    first.session.keptBuilder = Box(first.second)
 		    let second = first.second.instantiate(Tag(number: 7)) as! SecondFill
-		    weak let session = first.session
+		    weak var session = first.session
 		    return ({ session }, (second.placeBuilder.instantiate() as! Live).tag.number)
 		}
 
@@ -303,7 +303,7 @@ struct SafeDIToolLibraryBuilderKeepsUnreadValueTests: ~Copyable {
 		func openedSession(of root: ScreenRoot) -> () -> Session? {
 		    let first = root.screen.caller.outer.first.instantiate(Session()) as! FirstFill
 		    first.session.keptBuilder = Box(first.second)
-		    weak let session = first.session
+		    weak var session = first.session
 		    return { session }
 		}
 
