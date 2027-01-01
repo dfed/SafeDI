@@ -357,6 +357,9 @@ jobs:
           key: verify-debug-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.fast-build-arguments.outputs.hash }}
           restore-keys: |
             verify-debug-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -1060,6 +1063,9 @@ jobs:
           restore-keys: |
             verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}-
             verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -1169,6 +1175,10 @@ jobs:
           key: verify-debug-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.fast-build-arguments.outputs.hash }}
           restore-keys: |
             verify-debug-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
         uses: ./.github/actions/retry

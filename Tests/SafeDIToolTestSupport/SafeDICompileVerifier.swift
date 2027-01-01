@@ -508,24 +508,7 @@ struct SafeDIBuildArtifacts {
 enum SafeDIBuildArtifactLocator {
 	static func locate() -> SafeDIBuildArtifacts? {
 		for configurationDirectory in candidateConfigurationDirectories() {
-			// `swift build` places the swiftmodule in a `Modules/` subdirectory;
-			// Xcode places it directly in the configuration (e.g.,
-			// `Build/Products/Debug/SafeDI.swiftmodule`). Check both layouts and
-			// use the parent of the swiftmodule as the `-I` search path so
-			// swiftc resolves `import SafeDI` either way.
-			let searchPathCandidates = [
-				configurationDirectory.appendingPathComponent("Modules"),
-				configurationDirectory,
-			]
-			var moduleSearchPath: URL?
-			for candidate in searchPathCandidates {
-				let safeDISwiftmodule = candidate.appendingPathComponent("SafeDI.swiftmodule")
-				if FileManager.default.fileExists(atPath: safeDISwiftmodule.path) {
-					moduleSearchPath = candidate
-					break
-				}
-			}
-			guard let moduleSearchPath else { continue }
+			guard let moduleSearchPath = moduleSearchPath(in: configurationDirectory) else { continue }
 
 			// `swift build` names the macro plugin executable `SafeDIMacros-tool`;
 			// Xcode names it `SafeDIMacros`. Match either.
@@ -545,6 +528,33 @@ enum SafeDIBuildArtifactLocator {
 			}
 		}
 		return nil
+	}
+
+	/// The directory of `configurationDirectory` that holds the SafeDI module of its newest build, or `nil` where none does.
+	///
+	/// `swift build` writes the module to `Modules/`, and to `Modules-tool/` where it builds the module for the machine that
+	/// builds, as Xcode 26.0’s SwiftPM does for what a test target with a macro depends on. A build of the tests alone then
+	/// writes only the second, and the first stays as an earlier build left it: CI’s Xcode 26 jobs compiled their checks against
+	/// a module from a cached build of main. Xcode writes the module to the configuration directory itself
+	/// (`Build/Products/Debug/SafeDI.swiftmodule`).
+	static func moduleSearchPath(in configurationDirectory: URL) -> URL? {
+		let candidates = [
+			configurationDirectory.appendingPathComponent("Modules"),
+			configurationDirectory.appendingPathComponent("Modules-tool"),
+			configurationDirectory,
+		].compactMap { directory -> (directory: URL, builtAt: Date)? in
+			let module = directory.appendingPathComponent("SafeDI.swiftmodule")
+			guard let builtAt = try? FileManager.default.attributesOfItem(atPath: module.path)[.modificationDate] as? Date else { return nil }
+			return (directory, builtAt)
+		}
+		// The first one of two built at the same moment.
+		return candidates.reduce(nil as (directory: URL, builtAt: Date)?) { newest, candidate in
+			if let newest, newest.builtAt >= candidate.builtAt {
+				newest
+			} else {
+				candidate
+			}
+		}?.directory
 	}
 
 	private static func candidateConfigurationDirectories() -> [URL] {
