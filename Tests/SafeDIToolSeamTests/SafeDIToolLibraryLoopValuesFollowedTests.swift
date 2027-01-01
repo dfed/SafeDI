@@ -21,6 +21,7 @@
 import Foundation
 import SafeDICore
 import Testing
+@testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
 /// Where a library’s signature says that a value is lost behind a `@Sendable` function on some way round a loop, SafeDI follows every
@@ -57,8 +58,38 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		)
 	}
 
-	/// The same apps, except that the app's module keeps its tree in a library type of its own, which its root builds.
-	@Test(arguments: [filesThatSyncLinkedLibraries, filesBesideScreensThatOpenEachOther, shopWithSimilarProducts(onlyIfAvailable: false), shopWithSimilarProducts(onlyIfAvailable: true)].map(keepingTreeInLibraryType), [false, true])
+	/// `Keypad` is built for a place of `Floor`, a library type that fills a place of `Building`, another one. Its key is the one that `Building`
+	/// is forwarded, which the function for the keypad is handed before the lamp of `Floor`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesValueForwardedToOuterLibraryType_whenPlaceIsInLibraryTypeThatFillsPlaceOfIt(reversed: Bool) async throws {
+		let app = Self.buildingWhoseKeypadsReadKey
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = """
+		{ () -> [Bool] in
+			let street = Root().street
+			return [Key(), Key()].map { key in
+				let building = street.town.homeBuilder.instantiate(key) as! Building
+				let floor = building.levelBuilder.instantiate(Lamp()) as! Floor
+				return (floor.padBuilder.instantiate() as! Keypad).key === key
+			}
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: probe,
+			splitProbe: probe,
+			filesToDelete: &files,
+		)
+	}
+
+	/// The same apps, except that the app's module keeps its tree in a library type of its own, which its root builds. The one after the shops
+	/// takes its folder from the root, as every type does that would otherwise find none. The last one may take a lock from the root, which its
+	/// code hands a `@Sendable` function too.
+	@Test(arguments: [filesThatSyncLinkedLibraries, filesBesideScreensThatOpenEachOther, shopWithSimilarProducts(onlyIfAvailable: false), shopWithSimilarProducts(onlyIfAvailable: true)].map { keepingTreeInLibraryType($0) } + [filesWhoseLibraryTypeTakesFolder, shopWhoseShadeMayTakeLock], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryRoundNearestValue_whenLibraryTypeOfAppsModuleHoldsTheLoop(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -74,18 +105,69 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		)
 	}
 
-	/// `ProfileBadge` would find no profile either where the tree is in a library type of the app's module.
-	@Test
+	/// `ProfileBadge` would find no profile either where the tree is in a library type of the app's module. Where the root makes a profile
+	/// too, the badge would be handed that one, or none, instead of the guest's.
+	@Test(arguments: [nil, "profile: Profile"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenWayRoundLosesValueInLibraryTypeOfAppsModule() async {
+	mutating func generate_throwsError_whenWayRoundLosesValueInLibraryTypeOfAppsModule(valueOfRoot: String?) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):7:2: error: `ProfileBadge` receives `profile: Profile?`, which `GuestTab` declares outside the `@Sendable` function that builds `postActions: any PostActions`, and SafeDI hands the builder for `CommentActions`’s `authorBadge: any AuthorBadge` (`authorBadge` of `authorBadgeSendableBuilder`) only what that function binds. Move `ProfileBadge` to module `Social` or a module that `Social` lists among its SafeDI dependencies.
 			\(fixtures["Feed"]!["Feed.swift"]):15:2: note: `GuestTab` declares `profile: Profile` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.keepingTreeInLibraryType(Self.feedWhoseGuestTabLosesProfile).modules(reversed: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.keepingTreeInLibraryType(Self.feedWhoseGuestTabLosesProfile, besideValueOfRoot: valueOfRoot).modules(reversed: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// The app follows its values through what the files of the three libraries say that their types do. Where one library's file holds that cut
+	/// short, or not at all, the run reads the library's declarations instead.
+	@Test(arguments: ["Sync", "Links", "Files"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSameCodeAsFromIntactFile_whenFileOfCalledLibraryLacksSteps(library: String, isCutShort: Bool) async throws {
+		let modules = Self.filesThatSyncLinkedLibraries.modules(reversed: false)
+		let libraries = try await executeSafeDIToolMultiModuleTest(modules: modules.dropLast(), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let app = try #require(modules.last)
+		let paths = try modules.dropLast().map { try #require(libraries.modules[$0.name]?.moduleInfoOutputPath) }
+		let intact = try await Self.generatedCode(of: app, readingLibrariesAt: paths, filesToDelete: &filesToDelete)
+		#expect(intact?.isEmpty == false)
+
+		let file = try #require(libraries.modules[library]?.moduleInfoFile)
+		let steps = try #require(file.bodySteps)
+		#expect(!steps.encoding.isEmpty)
+		try ModuleInfoFile(
+			moduleName: file.moduleName,
+			ownEntryChecksum: file.ownEntryChecksum,
+			packageName: file.packageName,
+			dependencyModuleNames: file.dependencyModuleNames,
+			imports: file.imports,
+			mockImports: file.mockImports,
+			instantiables: file.instantiables,
+			configurations: file.configurations,
+			filesWithUnexpectedNodes: file.filesWithUnexpectedNodes,
+			conditionalCompilationDecisions: file.conditionalCompilationDecisions,
+			instantiableTypeNamesInAnyClause: file.instantiableTypeNamesInAnyClause,
+			plainTypeDeclarations: file.plainTypeDeclarations,
+			seamSignatures: file.seamSignatures,
+			publicMockPlans: file.publicMockPlans,
+			bodySteps: isCutShort ? ModuleBodySteps(encoding: steps.encoding.dropLast()) : nil,
+			typesOfCalledSeamsTakingABuilder: file.typesOfCalledSeamsTakingABuilder,
+			activeCompilationConditions: file.activeCompilationConditions,
+			view: file.view,
+		).moduleInfoData.write(to: URL(fileURLWithPath: #require(libraries.modules[library]?.moduleInfoOutputPath)))
+
+		// The run tells of the steps that threw, which shows that it read those of this library.
+		let (failedBlocks, failedBlocksContinuation) = AsyncStream<StoredBlockDecodeObservation.Block>.makeStream()
+		let code = try await StoredBlockDecodeObservation.$failureObserver.withValue(TaskLocalFunction { failedBlocksContinuation.yield($0) }) {
+			try await Self.generatedCode(of: app, readingLibrariesAt: paths, filesToDelete: &filesToDelete)
+		}
+		failedBlocksContinuation.finish()
+		var blocksThatThrew = [StoredBlockDecodeObservation.Block]()
+		for await block in failedBlocks {
+			blocksThatThrew.append(block)
+		}
+		#expect(blocksThatThrew == (isCutShort ? [.bodySteps] : []))
+		#expect(code == intact)
 	}
 
 	/// `GuestTab` makes a profile for `PostList`, and the badge of the comments finds none once `FriendsScreen` opens the feed through its
@@ -252,6 +334,14 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("FolderSyncLog", conformance: "SyncLog", fulfilling: "(any SyncLog)", ["@Received let folder: Folder"]))
 	\(type("Root", isRoot: true, ["@Instantiated let folder: Folder", "@Instantiated let files: FilesService"]))
 	""")
+
+	/// The library type of the app's module makes no folder, so it needs one of its caller.
+	private static var filesWhoseLibraryTypeTakesFolder: LibraryOwnTreeApp {
+		let text = filesThatSyncLinkedLibraries.text.components(separatedBy: "@Instantiable(isRoot: true)")[0]
+		return keepingTreeInLibraryType(app(filesThatSyncLinkedLibraries.name, """
+		\(text)\(type("Root", isRoot: true, ["@Instantiated let files: FilesService"]))
+		"""), besideValueOfRoot: "folder: Folder")
+	}
 
 	/// The builder of `Tag` hands `Page`, which it leads to, the builder itself.
 	private static var filesBesideScreensThatOpenEachOther: LibraryOwnTreeApp {
@@ -496,6 +586,64 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	\(type("Root", isRoot: true, ["@Instantiated let sharingFeature: SharingFeature"]))
 	""")
 
+	/// Nothing builds the `Shed`, whose place could stay empty: an app that has such a place has its values followed.
+	private static let buildingWhoseKeypadsReadKey = app("a building forwards its key to the keypads of its floors", """
+	// module: Town package: shop
+	public protocol Home: Sendable {}
+	public protocol Level: Sendable {}
+	public protocol Pad: Sendable {}
+	\(type("Key", []))
+	\(type("Lamp", []))
+	\(type("Shed", ["@Instantiated(onlyIfAvailable: true) let pad: (any Pad)?"]))
+	\(type("Town", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Building\") let homeBuilder: ErasedInstantiator<Key, any Home>"]))
+	// module: Buildings package: shop
+	import Town
+	\(type("Building", isLibraryType: true, conformance: "Home", fulfilling: "(any Home)", ["@Forwarded let key: Key", "@Instantiated(fulfilledByType: \"Floor\") let levelBuilder: ErasedInstantiator<Lamp, any Level>"]))
+	// module: Floors package: shop
+	import Town
+	\(type("Floor", isLibraryType: true, conformance: "Level", fulfilling: "(any Level)", ["@Forwarded let lamp: Lamp", "@Instantiated(fulfilledByType: \"Keypad\") let padBuilder: SendableErasedInstantiator<(), any Pad>"]))
+	// module: Streets package: shop
+	import Town
+	import Buildings
+	import Floors
+	\(type("Street", isLibraryType: true, ["@Instantiated let town: Town"]))
+	// module: App package: shop
+	import Town
+	import Buildings
+	import Floors
+	import Streets
+	\(type("Keypad", conformance: "Pad", fulfilling: "(any Pad)", ["@Received let key: Key"]))
+	\(type("Root", isRoot: true, ["@Instantiated let street: Street"]))
+	""")
+
+	/// `FrontFrame` holds the lock that its callers may hand it in a plain wrapper, and hands it to the `@Sendable` builder of a shade.
+	private static let shopWhoseShadeMayTakeLock = app("a shade in a library type of the app’s module may take a lock of its callers", """
+	// module: Kit package: shop
+	public protocol Light: AnyObject, Sendable {}
+	public protocol Glow: AnyObject, Sendable {}
+	\(type("Lock", []))
+	\(type("Shelf", ["@Instantiated let light: any Light"]))
+	\(type("Attic", ["@Instantiated let lock: Lock", "@Instantiated let shelf: Shelf"]))
+	\(type("Cellar", ["@Instantiated let shelf: Shelf"]))
+	\(type("House", isLibraryType: true, ["@Instantiated let attic: Attic", "@Instantiated let cellarBuilder: Instantiator<Cellar>"]))
+	\(type("Nook", ["@Received(onlyIfAvailable: true) let lock: Lock?", "@Instantiated(fulfilledByType: \"Glower\") let glowBuilder: ErasedInstantiator<(), any Glow>"]))
+	\(type("Porch", ["@Instantiated(fulfilledByType: \"Glower\") let glowBuilder: ErasedInstantiator<(), any Glow>"]))
+	\(type("Barn", isLibraryType: true, ["@Instantiated let nook: Nook", "@Instantiated let porch: Porch"]))
+	// module: Feature package: shop
+	import Kit
+	public protocol Shading: AnyObject, Sendable {}
+	\(type("Lamp", conformance: "Light", fulfilling: "(any Light)", ["@Instantiated let hallBuilder: Instantiator<Hall>", "@Instantiated(fulfilledByType: \"Shade\") let shadeBuilder: ErasedInstantiator<(), any Shading>"]))
+	\(type("Hall", ["@Instantiated let lock: Lock", "@Instantiated let barnBuilder: SendableInstantiator<Barn>"]))
+	\(type("Glower", conformance: "Glow", fulfilling: "(any Glow)", ["@Instantiated let houseBuilder: Instantiator<House>"]))
+	\(type("Shop", isLibraryType: true, ["@Instantiated let house: House", "@Received(onlyIfAvailable: true) let lock: Lock?"]))
+	// module: App package: shop
+	import Kit
+	import Feature
+	\(type("Shade", conformance: "Shading", fulfilling: "(any Shading)", ["@Received(onlyIfAvailable: true) let lock: Lock?"]))
+	\(type("FrontFrame", isLibraryType: true, ["@Instantiated let shop: Shop"]))
+	\(type("Root", isRoot: true, ["@Instantiated let frontFrame: FrontFrame"]))
+	""")
+
 	private static func houseWithYardBesideFoyer(inCellar: Bool) -> LibraryOwnTreeApp {
 		app("a door of the yard leads back to the foyer", """
 		// module: Doors package: shop
@@ -560,13 +708,13 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	}
 
 	/// `app`, where what its root builds is in the tree of a library type of the same module, which the root builds instead.
-	private static func keepingTreeInLibraryType(_ app: LibraryOwnTreeApp) -> LibraryOwnTreeApp {
+	private static func keepingTreeInLibraryType(_ app: LibraryOwnTreeApp, besideValueOfRoot valueOfRoot: String? = nil) -> LibraryOwnTreeApp {
 		let text = app.text
 			.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(generateDependencyTree: true)")
 			.replacingOccurrences(of: "class Root:", with: "class RootFeature:")
-		return self.app("\(app.name), in a library type of the app’s module", """
+		return self.app("\(app.name), in a library type of the app’s module\(valueOfRoot.map { ", beside `\($0)` of the root" } ?? "")", """
 		\(text)
-		\(type("Root", isRoot: true, ["@Instantiated let rootFeature: RootFeature"]))
+		\(type("Root", isRoot: true, (valueOfRoot.map { ["@Instantiated let \($0)"] } ?? []) + ["@Instantiated let rootFeature: RootFeature"]))
 		""")
 	}
 
@@ -581,6 +729,19 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func generatedCode(of app: ModuleFixture, readingLibrariesAt paths: [String], filesToDelete: inout [URL]) async throws -> [String: String]? {
+		try await executeSafeDIToolTest(
+			swiftFileContent: app.swiftFileContent,
+			swiftFileContentByFilePath: app.swiftFileContentByFilePath,
+			dependentModuleInfoPaths: paths,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			skipCompileVerification: true,
+			moduleMembershipArguments: ["--module-name", app.name, "--package-name", app.packageName],
+		).dependencyTreeFiles
+	}
 
 	/// How many steps the generator takes to follow the values of `app`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
