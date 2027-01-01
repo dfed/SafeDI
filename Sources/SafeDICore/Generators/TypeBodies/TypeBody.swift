@@ -1239,6 +1239,12 @@ struct TypeBody: Sendable {
 		var loopParameters = Set<LoopParameter>()
 		/// The place the member fills, for a member that calls a fill: the case's first place.
 		let place: SeamSignature.Hole?
+
+		/// Whether what the library hands at the case under `label`, if anything, is what the library's caller hands it.
+		func handsOnlyParameter(named label: String) -> Bool {
+			!loopParameters.contains { $0.property.label == label }
+				&& fields.indices.allSatisfy { fields[$0].label != label || fieldsAreParameters.indices.contains($0) && fieldsAreParameters[$0] }
+		}
 	}
 
 	/// A label that the function of `takingType`, which a loop of a library's tree closes on, takes as `property`.
@@ -1348,6 +1354,9 @@ struct TypeBody: Sendable {
 		given.positionByBuilder
 	}
 
+	/// For a library's call, those of `TypeBodies.labelsReceivedByInnerLibraries` that the called library's tree declares on some
+	/// way to a place. Under any other of them, a library that the called one calls gets what this call hands the called one.
+	var labelsDeclaredAboveInnerLibraries = Set<String>()
 	/// The levels of the library's tree the body reads.
 	var levelUses = [LevelUse]()
 	/// The members of a level's body, by item; empty for any other body.

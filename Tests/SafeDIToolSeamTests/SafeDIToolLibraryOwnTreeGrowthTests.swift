@@ -489,6 +489,24 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(work.map { $0[.findingLabelsReadOfForwarded, default: 0] } == [10, 18, 34])
 	}
 
+	/// Where a library type opens another that receives a builder nothing makes, a root asks what each call on the way hands on
+	/// (`RootReads`), and the module asks each called library once which labels its tree declares on the way (`TypeBodies`).
+	@Test(arguments: LibraryBeneathLibraryDimension.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesInProportionToTheApp_whenLibrariesBeneathLibrariesReceiveWhatNothingMakes(growing dimension: LibraryBeneathLibraryDimension) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			let modules = Self.librariesBeneathLibraries(
+				count: dimension == .libraries ? size : 2,
+				librariesBetween: dimension == .librariesBetween ? size : 1,
+				callsOfEach: dimension == .calls ? size : 1,
+			)
+			try await work.append(countedWork(of: modules))
+		}
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot || $0 == .bindingTypeBodies } == [])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeThatCompiles_whenLibraryTypesReceiveTheirOwnLazyValue() async throws {
@@ -560,6 +578,34 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			finalClass("Panel", ["@Instantiated let place: any Place"]),
 			home,
 		] + screens)
+	}
+
+	/// `count` library types that receive a builder nothing makes, each opened through `librariesBetween` more library types by
+	/// `callsOfEach` types of the app. What fills the place of each builds its reader again in a `@Sendable` function.
+	private static func librariesBeneathLibraries(count: Int, librariesBetween: Int, callsOfEach: Int) -> [ModuleFixture] {
+		let isSendable = ", @unchecked Sendable"
+		var kit = [String]()
+		var app = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<count).flatMap { index in (0..<callsOfEach).map { "@Instantiated public let street\(index)x\($0): Street\(index)x\($0)" } })]
+		for index in 0..<count {
+			kit.append("public protocol Visiting\(index): AnyObject, Sendable {}")
+			kit.append(seamFixtureType(named: "Pen\(index)", isFinalClass: true, declarations: [], conformances: isSendable))
+			kit.append(seamFixtureType(named: "Desk\(index)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let pen\(index)Builder: Instantiator<Pen\(index)>?"], conformances: isSendable))
+			kit.append(seamFixtureType(named: "House\(index)x0", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let desk\(index): Desk\(index)", "@Instantiated public let visitor\(index): LazilyInstantiated<any Visiting\(index)>"], conformances: isSendable))
+			for between in 1...librariesBetween {
+				kit.append(seamFixtureType(named: "House\(index)x\(between)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let house\(index)x\(between - 1)Builder: Instantiator<House\(index)x\(between - 1)>"], conformances: isSendable))
+			}
+			for call in 0..<callsOfEach {
+				app.append(seamFixtureType(named: "Street\(index)x\(call)", isFinalClass: true, declarations: ["@Instantiated public let house\(index)x\(librariesBetween): House\(index)x\(librariesBetween)"], conformances: isSendable))
+			}
+			app.append(
+				seamFixtureType(named: "Visitor\(index)", isFinalClass: true, declarations: ["@Instantiated public let desk\(index): SendableLazilyInstantiated<Desk\(index)>"], conformances: ", Visiting\(index)\(isSendable)")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Visiting\(index)).self])\n"),
+			)
+		}
+		return [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: kit),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Kit\n\n" + $0 }, dependencies: ["Kit"]),
+		]
 	}
 
 	/// `count` library types of `Core`, each with a place for a `Service` of its own beneath a page that forwards an event, and
@@ -1144,4 +1190,11 @@ enum OwnLazyValueDimension: CaseIterable {
 	case calls
 	case readers
 	case callsAndReaders
+}
+
+/// What grows in an app whose library types open others that receive what nothing makes.
+enum LibraryBeneathLibraryDimension: CaseIterable {
+	case libraries
+	case librariesBetween
+	case calls
 }
