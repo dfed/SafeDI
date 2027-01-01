@@ -58,7 +58,6 @@ extension DependencyTreeGenerator {
 	private func ownLibraryTypesByLibraryTypeBuilt() -> [TypeDescription: TypeDescription] {
 		var ownLibraryTypesByLibraryTypeBuilt = [TypeDescription: TypeDescription]()
 		var typesMet = generatedSeamTypes
-		var modulesTellingFulfillersApart = Set<String?>()
 		for ownLibraryType in generatedSeamTypes.sorted() {
 			var typesToVisit = [ownLibraryType]
 			while let type = typesToVisit.popLast() {
@@ -67,13 +66,8 @@ extension DependencyTreeGenerator {
 				if seams.foreignSeams[type] != nil {
 					ownLibraryTypesByLibraryTypeBuilt[type] = ownLibraryType
 				}
-				var typesBuilt = instantiable.dependencies.filter(\.isInstantiated).map(\.asInstantiatedType)
-				// One library type of a module is enough, since each names the same types.
-				if let fulfillersToldApart = instantiable.fulfillersToldApart, modulesTellingFulfillersApart.insert(instantiable.moduleName).inserted {
-					typesBuilt += fulfillersToldApart
-				}
-				for typeBuilt in typesBuilt {
-					let typeBuilt = typeDescriptionToFulfillingInstantiableMap[typeBuilt]?.concreteInstantiable ?? typeBuilt
+				for dependency in instantiable.dependencies where dependency.isInstantiated {
+					let typeBuilt = typeDescriptionToFulfillingInstantiableMap[dependency.asInstantiatedType]?.concreteInstantiable ?? dependency.asInstantiatedType
 					if typesMet.insert(typeBuilt).inserted {
 						typesToVisit.append(typeBuilt)
 					}
