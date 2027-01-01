@@ -245,7 +245,9 @@ extension GraphFuzzerReleaseAcceptance {
 					guard hidesDifference else { return truthOfValues }
 				}
 				// What an open place’s builder is handed can differ in a builder alone.
-				return try await truth(ofAppsAround: typeName, of: library, wantingBuilders: true, isMock: isMock, showing: differences)
+				let truthOfBuilders = try await truth(ofAppsAround: typeName, of: library, wantingBuilders: true, isMock: isMock, showing: differences)
+				guard isMock, hidesDifference, !appsHoldWhatBuildersAreHanded else { return truthOfBuilders }
+				return try await truth(ofMocksOf: typeName, in: fixture, library: library, showing: differences) ?? truthOfBuilders
 			}
 		}
 
@@ -324,6 +326,50 @@ extension GraphFuzzerReleaseAcceptance {
 					samples: plan.forwardedPropertiesSamples,
 					showing: differences,
 				))
+			}
+			return truth
+		}
+
+		/// What the finished app says of the mocks of `typeName` that `differences` are of, where no app’s own mock shows them: a
+		/// mock takes what SafeDI can’t build from its caller, once a round of a loop, and an app makes it. The app is the one in
+		/// which each of those types can be built. Each mock has to hold what its type holds there, every object made as often and
+		/// in the same order, in every round. `nil` where a mock takes something that no app makes so.
+		private mutating func truth(ofMocksOf typeName: String, in fixture: GraphFuzzerFixture, library: GraphFuzzerFixture, showing differences: [ShownDifference]) async throws -> GraphFuzzerReleaseTruth? {
+			var truth = GraphFuzzerReleaseTruth.right(onlyThisTree: true, onlyAsInOneModule: false)
+			for mock in Set(differences.map(\.difference.probe)).sorted() {
+				guard let builtMock = GraphFuzzerFinishedApp.MockOfBuiltValues(of: mock, in: library) else { return nil }
+				guard let app = try await finishedApp(around: typeName, of: builtMock.library, wantingBuilders: false, otherValues: .none, generatesMock: false),
+				      let files = try await generatedFiles(of: fixture, by: current),
+				      let olderFiles = try await generatedFiles(of: fixture, by: older),
+				      let appFiles = try await generatedFiles(of: app.inOneModuleWithUnstampedRoot, by: current),
+				      let olderAppFiles = try await generatedFiles(of: app.inOneModuleWithUnstampedRoot, by: older)
+				else { return .unclear("a release doesn’t build the finished app of `\(mock)`: \(lastRefusal)") }
+				let (mockPath, olderMockPath) = (path(of: fixture, files, in: current), path(of: fixture, olderFiles, in: older))
+				let (appPath, olderAppPath) = (path(of: app.inOneModuleWithUnstampedRoot, appFiles, in: current), path(of: app.inOneModuleWithUnstampedRoot, olderAppFiles, in: older))
+				let appExpression = "\(app.rootTypeName)().finishedEntry"
+				func graph(_ path: DifferentialValuePath, with otherPath: DifferentialValuePath, expression: String, otherExpression: String, judgesRetention: Bool = false) -> DifferentialValueGraph {
+					DifferentialValueGraph(name: mock, feature: path, knownRight: otherPath, probes: [DifferentialValueProbe(name: mock, expression: expression, knownRightExpression: otherExpression)], samples: [], judgesRetention: judgesRetention)
+				}
+				guard let comparisonOfApps = try await comparisonRepairingOlderCode(of: graph(appPath, with: olderAppPath, expression: appExpression, otherExpression: appExpression)) else {
+					return .unclear("the releases’ finished app of `\(mock)` can’t be compared: \(lastComparisonError)")
+				}
+				guard comparisonOfApps.differencesBeyondLaterLazyInstances.isEmpty else { return .unclear("the releases disagree on the finished app of `\(mock)`") }
+				guard let comparisonWithApp = try await comparison(of: graph(mockPath, with: appPath, expression: builtMock.expression, otherExpression: appExpression), countingInstancesNotMet: true) else {
+					return .unclear("`\(mock)` can’t be compared with its finished app: \(lastComparisonError)")
+				}
+				if let partNotRead = Self.partNotRead(in: comparisonWithApp) {
+					return .unclear("`\(mock)` isn’t read in full beside its finished app: \(partNotRead)")
+				}
+				if let difference = comparisonWithApp.differencesBeyondLaterLazyInstances.first {
+					return .unclear("`\(mock)` differs from its finished app: \(difference)")
+				}
+				guard let comparisonOfMocks = try await comparisonRepairingOlderCode(of: graph(mockPath, with: olderMockPath, expression: builtMock.expression, otherExpression: builtMock.expression, judgesRetention: true)) else {
+					return .unclear("`\(mock)` can’t be compared with the older release’s: \(lastComparisonError)")
+				}
+				if let keptAlive = comparisonOfMocks.retentionDifferences.first {
+					return .somethingElseChanges("`\(mock)` keeps more alive: \(keptAlive)")
+				}
+				truth = truth.and(.right(onlyThisTree: true, onlyAsInOneModule: comparisonOfMocks.differencesBeyondLaterLazyInstances.contains(where: Self.isOfOrderOrNumber)))
 			}
 			return truth
 		}
