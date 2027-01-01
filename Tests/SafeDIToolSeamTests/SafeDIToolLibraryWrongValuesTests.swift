@@ -108,6 +108,47 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
+	/// SafeDI finds an error about a value beneath the app’s other root, and takes it back once following the values shows that every one there is
+	/// right. That says nothing of the feed, whose badges would find no theme.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeWouldGetNothingBesideRootWhoseValuesAreAllRight(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, integration)):8:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedBesideHouse.modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The one value that could be lost is received only if it’s available, and no type of the app leads to a loop.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenNoValueButOneTakenOnlyIfAvailableCouldBeLost(appListsEveryModule: Bool, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):\(appListsEveryModule ? 9 : 8):2: error: SafeDI cannot hand `ReserveCourt` the `club: Club?` that `ClubPage`, the nearest type above it that makes one, makes: on some way to `ReserveCourt` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ReserveCourt` to module `Slots`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.clubWithCourts(appListsEveryModule: appListsEveryModule).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The app lists the module of the lists beside the top library, but not the one of the feed, which only the top library sees. Bazel stores
+	/// the top library’s steps beside what the app’s run reads, and they name the feed by what the top library sees.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeWouldGetNothingInAppThatLeavesOutModuleBetweenTwoItLists(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Top"]!["Top.swift"]):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.beneathTopLibrary(Self.feedWithWelcomeBanner(badgeModule: "App"), besideModule: "Lists").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorThatNamesModule_whenPlaceOfUnlistedLibraryWouldStayEmpty(reversed: Bool) async {
@@ -395,6 +436,64 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(badgeModule == "App" ? badge : "")
 		\(type("Root", isRoot: true, ["@Instantiated let feedFeature: FeedFeature"]))
 		""")
+	}
+
+	/// `feedWithWelcomeBanner` beside a second root, whose lamps each receive the desk that they stand on. Judged by its signature alone, `House`
+	/// can’t hand a lamp its desk, but `Desk` itself does.
+	private static let feedBesideHouse: LibraryOwnTreeApp = {
+		let feed = feedWithWelcomeBanner(badgeModule: "App")
+		let parts = feed.text.components(separatedBy: "// module: App package: shop\n")
+		return app("\(feed.name), beside a house", """
+		\(parts[0])// module: Desks package: shop
+		public protocol Lamp: Sendable {}
+		\(type("Desk", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let lamp: (any Lamp)?"]))
+		\(type("Study", isLibraryType: true, ["@Instantiated let desk: Desk"]))
+		// module: Houses package: shop
+		import Desks
+		\(type("House", isLibraryType: true, ["@Instantiated let desk: Desk", "@Instantiated let studyBuilder: Instantiator<Study>"]))
+		// module: App package: shop
+		import Desks
+		import Houses
+		\(parts[1])
+		\(type("DeskLamp", conformance: "Lamp", fulfilling: "(any Lamp)", ["@Received(onlyIfAvailable: true) let desk: Desk?"]))
+		\(type("HouseRoot", isRoot: true, ["@Instantiated let house: House"]))
+		""")
+	}()
+
+	/// A page makes a club, and the page’s slots offer a button that only the app has. `CourtTabs` opens the page through a `Sendable` builder,
+	/// which can’t hand the club to the button.
+	private static func clubWithCourts(appListsEveryModule: Bool) -> LibraryOwnTreeApp {
+		var app = app("a page makes a club for a button that the app adds\(appListsEveryModule ? "" : ", and the app lists few modules")", """
+		// module: Courts package: shop
+		public protocol SlotPicker: Sendable {}
+		\(type("Club", []))
+		\(type("ClubPage", isLibraryType: true, ["@Instantiated let club: Club", "@Instantiated let slotPicker: any SlotPicker"]))
+		// module: Partners package: shop
+		import Courts
+		\(type("PartnerPage", ["@Instantiated let clubPageBuilder: Instantiator<ClubPage>", "@Instantiated let slotPickerBuilder: SendableErasedInstantiator<(), any SlotPicker>"]))
+		// module: Slots package: shop
+		import Courts
+		public protocol ReserveButton: Sendable {}
+		\(type("SlotTable", conformance: "SlotPicker", fulfilling: "(any SlotPicker)", ["@Instantiated let reserveButton: any ReserveButton"]))
+		// module: Tabs package: shop
+		import Courts
+		import Partners
+		\(type("CourtTabs", isLibraryType: true, ["@Instantiated let partnerPage: PartnerPage", "@Instantiated let clubPageBuilder: SendableInstantiator<ClubPage>"]))
+		// module: Shell package: shop
+		import Courts
+		import Slots
+		import Tabs
+		\(type("CourtMain", isLibraryType: true, ["@Instantiated let courtTabs: CourtTabs"]))
+		// module: App package: shop
+		import Courts
+		import Shell
+		import Slots
+		\(appListsEveryModule ? "import Partners\nimport Tabs" : "")
+		\(type("ReserveCourt", conformance: "ReserveButton", fulfilling: "(any ReserveButton)", ["@Received(onlyIfAvailable: true) let club: Club?"]))
+		\(type("Root", isRoot: true, ["@Instantiated let courtMain: CourtMain"]))
+		""")
+		app.dependsOnlyOnImports = true
+		return app
 	}
 
 	/// `feedWithWelcomeBanner` with `badgeCount` places for a badge, all filled by the app.
@@ -808,8 +907,8 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
-	/// `app` with its root as a library type of a module `module`, which a new app opens that imports nothing else.
-	private static func beneathTopLibrary(_ app: LibraryOwnTreeApp, named module: String = "Top") -> LibraryOwnTreeApp {
+	/// `app` with its root as a library type of a module `module`, which a new app opens that imports nothing else, or only `besideModule`.
+	private static func beneathTopLibrary(_ app: LibraryOwnTreeApp, named module: String = "Top", besideModule: String? = nil) -> LibraryOwnTreeApp {
 		var text = app.text
 		for (old, new) in [("// module: App ", "// module: \(module) "), ("isRoot: true", "generateDependencyTree: true"), (" class Root:", " class \(module)0:")] {
 			text = text.replacingOccurrences(of: old, with: new)
@@ -818,6 +917,7 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(text)
 		// module: App package: shop
 		import \(module)
+		\(besideModule.map { "import \($0)" } ?? "")
 		\(type("Root", isRoot: true, ["@Instantiated let top: \(module)0"]))
 		""")
 		app.dependsOnlyOnImports = true
