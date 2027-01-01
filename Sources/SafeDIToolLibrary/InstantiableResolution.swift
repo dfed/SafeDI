@@ -465,6 +465,22 @@ private struct Mentions {
 /// production declaration for the same type. Throws when two production declarations fulfill one type, or
 /// when a type has more than one hand-written mock.
 func resolveSafeDIFulfilledTypes(instantiables: [Instantiable]) throws -> [TypeDescription: Instantiable] {
+	let (fulfilledTypes, errorByInstantiableType, _) = resolvingSafeDIFulfilledTypes(instantiables: instantiables)
+	guard errorByInstantiableType.isEmpty else {
+		throw CollectInstantiablesError.independentErrors(Array(errorByInstantiableType.values))
+	}
+	return fulfilledTypes
+}
+
+/// The same for declarations of modules that no run lists together, such as two libraries beneath an app that each declare a type of
+/// one name: a type that two production declarations fulfill is left out alone, and named in `typesOfSeveralDeclarations`.
+func resolveSafeDIFulfilledTypesToldApart(instantiables: [Instantiable]) -> (fulfilledTypes: [TypeDescription: Instantiable], typesOfSeveralDeclarations: Set<TypeDescription>) {
+	let resolution = resolvingSafeDIFulfilledTypes(instantiables: instantiables)
+	return (resolution.fulfilledTypes.filter { !resolution.typesOfSeveralDeclarations.contains($0.key) }, resolution.typesOfSeveralDeclarations)
+}
+
+/// What `resolveSafeDIFulfilledTypes(instantiables:)` returns or throws, by type. A type that has an error keeps its first declaration.
+private func resolvingSafeDIFulfilledTypes(instantiables: [Instantiable]) -> (fulfilledTypes: [TypeDescription: Instantiable], errorByInstantiableType: [TypeDescription: CollectInstantiablesError], typesOfSeveralDeclarations: Set<TypeDescription>) {
 	// Errors cite every declaration claiming the type rather than the pair that collided: a merged entry
 	// no longer knows which declaration it came from, and the pair would depend on collection order.
 	func productionDeclarations(fulfilling instantiableType: TypeDescription) -> [Instantiable] {
@@ -482,6 +498,7 @@ func resolveSafeDIFulfilledTypes(instantiables: [Instantiable]) throws -> [TypeD
 	// Every type fulfilled more than once is reported, in source order, so which is reported never depends on the
 	// order of the modules and files. A type is no longer resolved once it has an error.
 	var errorByInstantiableType = [TypeDescription: CollectInstantiablesError]()
+	var typesOfSeveralDeclarations = Set<TypeDescription>()
 	for instantiable in instantiables {
 		for instantiableType in instantiable.instantiableTypes where errorByInstantiableType[instantiableType] == nil {
 			if let existing = typeDescriptionToFulfillingInstantiableMap[instantiableType] {
@@ -534,15 +551,16 @@ func resolveSafeDIFulfilledTypes(instantiables: [Instantiable]) throws -> [TypeD
 						typeDescriptionToFulfillingInstantiableMap[instantiableType] = instantiable
 					}
 				case (false, false):
-					errorByInstantiableType[instantiableType] = .duplicate(of: instantiableType, declaredBy: productionDeclarations(fulfilling: instantiableType))
+					let declarations = productionDeclarations(fulfilling: instantiableType)
+					errorByInstantiableType[instantiableType] = .duplicate(of: instantiableType, declaredBy: declarations)
+					if declarations.count > 1 {
+						typesOfSeveralDeclarations.insert(instantiableType)
+					}
 				}
 			} else {
 				typeDescriptionToFulfillingInstantiableMap[instantiableType] = instantiable
 			}
 		}
-	}
-	guard errorByInstantiableType.isEmpty else {
-		throw CollectInstantiablesError.independentErrors(Array(errorByInstantiableType.values))
 	}
 
 	// Propagate merged mock info to sibling entries: when a mockOnly merged
@@ -568,7 +586,7 @@ func resolveSafeDIFulfilledTypes(instantiables: [Instantiable]) throws -> [TypeD
 		}
 	}
 
-	return typeDescriptionToFulfillingInstantiableMap
+	return (typeDescriptionToFulfillingInstantiableMap, errorByInstantiableType, typesOfSeveralDeclarations)
 }
 
 private enum CollectInstantiablesError: SourceLocatedError {

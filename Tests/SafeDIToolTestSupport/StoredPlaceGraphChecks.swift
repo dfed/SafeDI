@@ -211,12 +211,17 @@ enum StoredPlaceGraphChecks {
 	}
 
 	/// `value` out of every optional that wraps it, or `nil` where an optional holds nothing or `value` is a source
-	/// position.
+	/// position. A type whose name is marked as hidden by a type of the module is the type without the mark, which no file
+	/// holds: each module that reads the file marks the names that it hides itself.
 	private static func withoutPosition(_ value: Any) -> Any? {
 		var value = value
 		while true {
 			guard !(value is Dependency.DeclarationLocation), !(value is Dependency.SourceRange) else {
 				return nil
+			}
+			if case let .hidden(type) = value as? TypeDescription {
+				value = type
+				continue
 			}
 			let mirror = Mirror(reflecting: value)
 			guard mirror.displayStyle == .optional else {

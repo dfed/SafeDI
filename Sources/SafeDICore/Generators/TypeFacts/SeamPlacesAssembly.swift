@@ -235,7 +235,7 @@ extension SeamPlacesDrafts {
 		// stands for that their structs do not carry, each label once, then the fields it binds from the struct, which are
 		// those no such declaration's label hides, and of a deferred parameter only where the place is passed up.
 		// A fill of a case nested by type stands for every place of the case the call fills, the first such fill of the call:
-		// it binds the fields every route to the case hands (`CalledBuilders.caseFields(of:labelsSomeInnerRouteLacksBySite:)`), and
+		// it binds the fields every route to the case hands (`ScopeGenerator.caseFields(of:labelsHiddenOnWholeWays:)`), and
 		// the declarations any of the places leaves uncarried. Every other fill stands for its hole alone. The first declaration
 		// of each label counts, so the ways to a place are read with what each tells anew (`SeamSignature.Hole.waysToldAnew`):
 		// the declarations a further way repeats would be listed once for every way.
@@ -256,7 +256,7 @@ extension SeamPlacesDrafts {
 			// A value the called type only hands on on one way can be one that a type beneath it makes on another. The entry
 			// declares the value made, whichever way the called type declares first, so a fill that can’t be handed it is
 			// reported (`SeamSiteWalk.callsPassingUpPlaces(…)`).
-			let caseFields = CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:])
+			let caseFields = ScopeGenerator.caseFields(of: places, labelsHiddenOnWholeWays: nil)
 			return (places.flatMap(\.waysToldAnew).map(\.hole), caseFields.fields.map { caseFields.fieldsMadeBeneathByLabel[$0.property.label] ?? $0 }, true)
 		}
 		var fieldsBoundAboveLevelsByCall = [VariantID: [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]]()

@@ -27,10 +27,11 @@ import Testing
 ///
 /// The template’s tests this suite does without:
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
-/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
-///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
-/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor’s seeds to pass, and only a judged graph passes. Seeds 2, 4 and 10 fail on
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue;
+///   `outcomes_passOrAreRefusedAsDrawn_inTheFloorsSeeds` expects every seed to pass but those whose window the draw says can’t be
+///   built, which SafeDI has to refuse.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test judges all of the
+///   floor’s seeds, and only a judged graph passes. Seeds 2, 4 and 10 fail on
 ///   the code before the fix, where the window stays `nil`.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
@@ -61,6 +62,7 @@ struct SafeDIToolGraphFuzzerLibraryTypeBesidePaneDrawTests {
 			#expect(draws.count { $0.cabinet == cabinet && $0.windowIsBuilt } >= 5, "\(cabinet)")
 		}
 		for isDrawn in [false, true] {
+			#expect(draws.count { $0.windowIsBuilt == isDrawn } >= 10, "window can be built \(isDrawn)")
 			#expect(draws.count { $0.houseHoldsLampLazily == isDrawn } >= 10, "house holds the lamp lazily \(isDrawn)")
 			#expect(draws.count { $0.hallStandsInLibrary == isDrawn } >= 10, "hall stands in a library \(isDrawn)")
 			#expect(draws.count { $0.paneBuildsHallAgain == isDrawn && $0.windowIsBuilt } >= 5, "pane builds the hall again \(isDrawn)")
@@ -71,14 +73,15 @@ struct SafeDIToolGraphFuzzerLibraryTypeBesidePaneDrawTests {
 		}
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator.
+	/// Judges every seed of the floor, in one batch of the comparator. Those whose window can’t be built have to be refused.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_pass_inTheFloorsSeeds() async throws {
+	func outcomes_passOrAreRefusedAsDrawn_inTheFloorsSeeds() async throws {
 		let seeds = UInt64(0)..<Self.floorSeedCount
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerLibraryTypeBesidePaneDraw.graph(of: GraphFuzzerLibraryTypeBesidePaneDraw.draw(seed: $0)) })
 		for (seed, outcome) in zip(seeds, outcomes) {
-			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+			let rejection = GraphFuzzerLibraryTypeBesidePaneDraw.rejection(of: GraphFuzzerLibraryTypeBesidePaneDraw.draw(seed: seed))
+			#expect(outcome == rejection.map(GraphFuzzerTemplateOracle.Outcome.rejected(causeLine:)) ?? .passed, "Seed \(seed) fails: \(outcome)")
 		}
 	}
 

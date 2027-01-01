@@ -405,6 +405,13 @@ extension Dependency {
 		}
 	}
 
+	/// Whether the dependency renames a property to its own label: it reads `service: AnyService` from above and declares
+	/// `service: AnyService?`. Its type declares nothing else of that label, so the property it reads is never one its own
+	/// type creates, whichever forms the read accepts.
+	var isRenameUnderItsOwnLabel: Bool {
+		source.fulfillingProperty?.label == property.label
+	}
+
 	/// The dependency’s property, followed by `lazilyInstantiatedInstanceProperty` when there is one.
 	var receivableProperties: [Property] {
 		if let lazilyInstantiatedInstanceProperty {

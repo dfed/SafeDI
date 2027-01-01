@@ -48,6 +48,11 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
 			code: "catch let error as any SourceLocatedError",
 		),
+		// Thrown at the same place, for every read of the module at once, so nothing joins it, and `generate` prints it.
+		"LibraryValueReadAsOwnTypeError": ErrorReportingSite(
+			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
+			code: "catch let error as any SourceLocatedError",
+		),
 		// The loop that names a module's mock roots catches it, and what it holds is reported once for all of them.
 		"DependencyTreeGenerator.RefusedForFills": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/MockParameters/DependencyTreeGenerator+MockRootsFromParameterFacts.swift",

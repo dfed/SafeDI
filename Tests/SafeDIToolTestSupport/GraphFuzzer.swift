@@ -2132,15 +2132,14 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// The same read remedied: `ReenteredSubB`, the seam built again, receives `reenteredMark` only if available. Accepted.
 	case reenteredFillReadsValueOfOneRouteRemedied
 	/// `ReenteredSubA` binds `reenteredTag` before `reenteredFirst`, whose fill builds `ReenteredSubB` again, and
-	/// `ReenteredGadgetImpl` receives it only if available: only that place carries it, which the build that fills the
-	/// inner place from the roots' module rejects with `fieldOfReenteringPlace`, through the field `ReenteredHost`'s module
-	/// records on the place. The visible build hands each route its own value.
+	/// `ReenteredGadgetImpl` receives it only if available: only that place carries it. Each route hands the
+	/// reader its own value, in the visible build and in the one that fills the inner place from the roots' module.
 	case reenteredFillReadsPlaceField
 	/// The same read where `ReenteredHost` also binds `reenteredTag` above its call of `ReenteredTop`: a field of the label
-	/// above the seam call, which lifts no rejection.
+	/// above the seam call.
 	case reenteredFillReadsPlaceFieldBoundAboveCall
 	/// The same read required, `ReenteredHost` binding `reenteredTag` above its call of `ReenteredTop`:
-	/// rejected alike where the roots' module fills the place, and handed the value where the seam's own module does.
+	/// handed the same value where the roots' module fills the place and where the seam's own module does.
 	case reenteredFillRequiresPlaceField
 	/// Either read remedied: `ReenteredSubB`, the seam built again, receives `reenteredTag` as the reader does. Accepted.
 	case reenteredFillReadsPlaceFieldRemedied
@@ -2222,8 +2221,8 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// generator defect, whose count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten
 	/// each: every shape but those the tool rejects by design – `passingUpCopiesHideLabel`, which the renamings judge, and
 	/// the unremedied reads of a value one route holds, whose error 2.4.7 no longer gives, which `toolRuns_rejectBuildForOtherReadsAlone_whenRootsModulesFillReadsValueOnlyOneRouteHolds` judges,
-	/// and the unremedied reads of a field only the place whose fill builds the seam again carries, which
-	/// `toolRuns_rejectRootsModulesFillWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
+	/// and the unremedied reads of a field only the place whose fill builds the seam again carries, which SafeDI hands each way
+	/// by value and `toolRuns_acceptBothBuildsWithVisibleBuildsValues_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
 	/// the optional wrapper a carried level's fill reads beside a plain memo, whether `CarriedOuter` declares, receives or
 	/// passes on the wrapper, which
 	/// `toolRuns_rejectBothBuildsWithEachDeferringSeamsTwoForms_whenCarriedLevelsFillReadsOptionalSendableWrapper` judges,
@@ -12122,11 +12121,11 @@ enum GraphFuzzerGenerator {
 		/// holds is always the remedied one: the tool rejects the other two by design, which would throw away the hole graph
 		/// the rest of the draw has it accept. On a generator of its own, `reenteredPlaceFieldRandom`, `ReenteredSubA` binds
 		/// `reenteredTag` before `reenteredFirst`, and `ReenteredGadgetImpl` reads it only if available or required, so only
-		/// the place whose fill builds `ReenteredSubB` again carries it: rejected in the same build with `fieldOfReenteringPlace`,
-		/// also where `ReenteredHost` binds the label above its call of `ReenteredTop` (always, for a required read), and
-		/// accepted where `ReenteredSubB` receives it as the reader does, the error's remedy, or where `ReenteredSecondImpl`
-		/// declares it above the place. In a graph with a hole, the rolls that draw the two rejected reads of `reenteredTag`
-		/// draw the remedy instead, which keeps the hole graph the tool accepts.
+		/// the place whose fill builds `ReenteredSubB` again carries it, and each route hands it its own value,
+		/// also where `ReenteredHost` binds the label above its call of `ReenteredTop` (always, for a required read),
+		/// where `ReenteredSubB` receives it as the reader does, or where `ReenteredSecondImpl`
+		/// declares it above the place. In a graph with a hole, the rolls that draw the first two reads of `reenteredTag`
+		/// draw the one that `ReenteredSubB` receives instead.
 		///
 		/// `reenteredFillRandom` and `reenteredPlaceFieldRandom` draw only for this pass, which runs after `addingPassingUpCopyShapes` and only in a graph
 		/// another pass split, so that every graph in one module, and every other draw of a graph it draws in, draws as
@@ -12327,7 +12326,7 @@ enum GraphFuzzerGenerator {
 			}
 			if placeFieldVariant == .boundAboveCall || placeFieldVariant == .boundByPassingUpSeam || (placeFieldReadIsRequired && placeFieldVariant != nil) {
 				// The value a required read gets on `ReenteredTop`'s own route, and, for any read, a field of the label above
-				// the seam call, which lifts no rejection.
+				// the seam call.
 				host.properties.insert(tagDeclaration, at: 0)
 			}
 			host.additionalDeclarations.append("public protocol \(gadgetName)\(sendableSuffix) {}")

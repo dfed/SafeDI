@@ -625,7 +625,8 @@ enum FillFindingsFromFacts {
 				let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: deferredLabelsBoundByValueByIndex[judgedIndex] ?? [])
 				let reads = judgedFill.reads
 				if placeFieldLabelsBoundByFillKey[fill.key] == nil {
-					placeFieldLabelsBoundByFillKey[fill.key] = boundFields.map(\.property.label).filter { label in boundFill.hole.fields.contains { $0.property.label == label } }
+					let labelsOfPlace = Set(boundFill.hole.fields.lazy.map(\.property.label))
+					placeFieldLabelsBoundByFillKey[fill.key] = boundFields.map(\.property.label).filter(labelsOfPlace.contains)
 				}
 				var declarationsCalledCopiesLeaveOut = hidings[fill.key]?.calledCopyDeclarations ?? [:]
 				if let hidden = hidings[fill.key] {

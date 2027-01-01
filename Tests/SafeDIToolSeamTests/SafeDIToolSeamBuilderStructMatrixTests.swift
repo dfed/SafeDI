@@ -2560,22 +2560,23 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_again(up: __safeDI_ApiCarrier_Screen<any Api>, up_above: __safeDI_ApiSendableCarrier_Screen<any Api>) -> Screen {
+		        let __safeDI_apiSendableBuilder_screenBuilder_Sendable = __safeDI_apiSendableBuilder.screenBuilder_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_again(up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let api: any Api = up.api()
 		            let again = SendableInstantiator<Screen> {
-		                __safeDI_again(up: up_above.again(), up_above: up_above)
+		                __safeDI_again(up: __safeDI_apiSendableBuilder_screenBuilder_Sendable.again())
 		            }
 		            return Screen(api: api, again: again)
 		        }
-		        @inline(never) func __safeDI_screenBuilder(up: __safeDI_ApiCarrier_Screen<any Api>, up_above: __safeDI_ApiSendableCarrier_Screen<any Api>) -> Screen {
+		        @inline(never) func __safeDI_screenBuilder(up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let api: any Api = up.api()
 		            let again = SendableInstantiator<Screen> {
-		                __safeDI_again(up: up_above.again(), up_above: up_above)
+		                __safeDI_again(up: __safeDI_apiSendableBuilder_screenBuilder_Sendable.again())
 		            }
 		            return Screen(api: api, again: again)
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(up: __safeDI_apiBuilder.screenBuilder, up_above: __safeDI_apiSendableBuilder.screenBuilder_Sendable)
+		            __safeDI_screenBuilder(up: __safeDI_apiBuilder.screenBuilder)
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }
@@ -2705,24 +2706,25 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(up: __safeDI_ApiCarrier_B<any Api>, up_above: __safeDI_ApiSendableCarrier_A<any Api>) -> B {
-		            let a: A = __safeDI_a_(up: up_above)
+		        let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(up: __safeDI_ApiCarrier_B<any Api>) -> B {
+		            let a: A = __safeDI_a_()
 		            let api: any Api = up.api(a)
 		            return B(api: api, a: a)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_a_(up: __safeDI_ApiSendableCarrier_A<any Api>) -> A {
+		        @inline(never) @Sendable nonisolated func __safeDI_a_() -> A {
 		            let bBuilder = SendableInstantiator<B> {
-		                __safeDI_bBuilder(up: up.bBuilder(), up_above: up)
+		                __safeDI_bBuilder(up: __safeDI_apiSendableBuilder_a_Sendable.bBuilder())
 		            }
 		            return A(bBuilder: bBuilder)
 		        }
-		        @inline(never) func __safeDI_a(up: __safeDI_ApiSendableCarrier_A<any Api>) -> A {
+		        @inline(never) func __safeDI_a() -> A {
 		            let bBuilder = SendableInstantiator<B> {
-		                __safeDI_bBuilder(up: up.bBuilder(), up_above: up)
+		                __safeDI_bBuilder(up: __safeDI_apiSendableBuilder_a_Sendable.bBuilder())
 		            }
 		            return A(bBuilder: bBuilder)
 		        }
-		        let a: A = __safeDI_a(up: __safeDI_apiSendableBuilder.a_Sendable)
+		        let a: A = __safeDI_a()
 		        self.init(a: a)
 		    }
 		}

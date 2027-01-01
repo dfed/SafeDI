@@ -2,7 +2,7 @@
 paths:
   - "Sources/SafeDICore/Generators/{CLAUDE.md,ConfigurationStorage.swift,Construction*.swift,DependencyTreeGenerator.swift,Scope*.swift,ValidationWalkObservation.swift}"
   - "Sources/SafeDICore/Generators/DependencyTreeGenerator+{Constructions,CycleValidation,DeclarationValidation,Errors,FulfillmentValidation,MockOrchestration,MockRootPromotion,ScopeMapping,SeamDriver}.swift"
-  - "Sources/SafeDICore/Generators/Seam{BuilderFamilies,BuilderParameters,DeclarationGraph,ScopeEnumsByType}.swift"
+  - "Sources/SafeDICore/Generators/Seam{BuilderFamilies,BuilderParameters,DeclarationGraph}.swift"
   - "Sources/SafeDICore/Generators/Emission/{ArgumentSource,BindingDeclaration,ConstructionTarget,Expression}.swift"
   - "Sources/SafeDICore/Models/{Scope,Property,Dependency,CycleParameter}.swift"
   - "Sources/SafeDICore/Utilities/DeferredRelease.swift"

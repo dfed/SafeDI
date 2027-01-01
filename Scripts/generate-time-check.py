@@ -1841,6 +1841,31 @@ def shape_loop_through_libraries(libraries, places=1, wrappers=("Instantiator", 
     ]
 
 
+def shape_rooms_leading_back_to_one_another(rooms):
+    """Module `Porches`: `Shed`, a seam that builds a place, and a seam per room, `Gate0` and so on, each of which builds a
+    `Shed`. Module `Houses`: the rooms, each of which holds a builder of its own gate and `any Window` only if available;
+    `Pole`, which fills the place and holds a builder of every room; and `House`, the seam that holds a builder of every room
+    too. Module `App`: the root and the only `Window`. So beneath each gate every room stands again, and as many ways as there
+    are rooms lead to each room there."""
+    public = "Instantiable, @unchecked Sendable"
+    library = "@Instantiable(generateDependencyTree: true)"
+    opened = [("@Instantiated", f"room{index}", f"Instantiator<Room{index}>") for index in range(rooms)]
+    porches = "import SafeDI\n\npublic protocol Post: Sendable {}\n\n"
+    porches += declaration(library, "Shed", [("@Instantiated", "post", "any Post")], conformances=public)
+    porches += "".join(declaration(library, f"Gate{index}", [("@Instantiated", "shed", "Shed")], conformances=public) for index in range(rooms))
+    houses = "import Porches\nimport SafeDI\n\npublic protocol Window: Sendable {}\n\n"
+    houses += "".join(declaration("@Instantiable", f"Room{index}", [("@Instantiated(onlyIfAvailable: true)", "window", "(any Window)?"), ("@Instantiated", f"gate{index}", f"Instantiator<Gate{index}>")], conformances=public) for index in range(rooms))
+    houses += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Post).self])", "Pole", opened, conformances=f"{public}, Post")
+    houses += declaration(library, "House", opened, conformances=public)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Window).self])", "Pane", [], conformances=f"{public}, Window")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "house", "House")], conformances=public)
+    return [
+        ("Porches", [], porches),
+        ("Houses", ["Porches"], houses),
+        ("App", ["Porches", "Houses"], "import Houses\nimport Porches\nimport SafeDI\n\n" + app),
+    ]
+
+
 def shape_library_places_refused_in_turn(places, in_ring=False):
     """`shape_library_places_left_nil`'s modules with a `Street`, `Block`, `House` and `Room` per place. The library type `Town`
     in module `App` builds every street, and the pane that fills each place builds a `Town` again. Each pane but the last reads
@@ -2537,6 +2562,10 @@ GROWTH_ROWS = {
     # at 2, 3 and 4 places.
     "LTG-loop-through-libraries-held-in-every-way": (lambda libraries: shape_loop_through_libraries(libraries), (4, 8), {}),
     "LTP-loop-through-libraries-with-several-places": (lambda places: shape_loop_through_libraries(4, places=places), (2, 3), {}),
+    # LRR: library screens that each open every screen again, at 20 and 25 screens: each way to a place leads through many
+    # levels, and reading all of them for each way grew past the cube. Judged by instructions alone, which two runs agree
+    # on: a quarter more screens may not double them, and did (2.10 times, 1.93 since each way's shared levels are read once).
+    "LRR-rooms-leading-back-to-one-another": (lambda rooms: shape_rooms_leading_back_to_one_another(rooms), (20, 25), {"listed": {measure: "judged by instructions alone" for measure in ("time", "memory", "size", "code")}}),
     # LOE: a library type that builds each type of a loop itself, at 32 and 64 types: each is met from every other one, so twice as
     # many types make four times as many ways, and each way brings a form of every label above it. The published 2.4.6, which
     # read the whole route again for each way, took 0.27 and 1.24 s of processor time for `Home` (4.6 times); 0.10 and 0.33 s

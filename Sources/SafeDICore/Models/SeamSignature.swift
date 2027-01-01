@@ -459,7 +459,7 @@ public struct SeamSignature: Sendable {
 				))
 			}
 
-			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription? = nil, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool = false) {
+			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription? = nil, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool = false, isBuildableAboveSeam: Bool = false, labelsHeldAboveSeam: Set<String> = []) {
 				storage = Storage(Values(
 					property: property,
 					declaringType: declaringType,
@@ -468,6 +468,8 @@ public struct SeamSignature: Sendable {
 					builtAfter: builtAfter,
 					reason: reason,
 					isBoundFromCallersArgument: isBoundFromCallersArgument,
+					isBuildableAboveSeam: isBuildableAboveSeam,
+					labelsHeldAboveSeam: labelsHeldAboveSeam,
 				))
 			}
 
@@ -2785,7 +2787,11 @@ public struct SeamSignature: Sendable {
 			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
 			var property: Property? {
 				didSet {
-					labelBeingMade = placeSites.isEmpty ? property.flatMap { ScopeGenerator.isBuilder($0) ? nil : $0.label } : nil
+					// Asked of the kind, since the sites of a place are listed after its property is set.
+					labelBeingMade = switch kind {
+					case .place: nil
+					case .nested, .inner, .fill: property.flatMap { ScopeGenerator.isBuilder($0) ? nil : $0.label }
+					}
 				}
 			}
 
@@ -3459,13 +3465,14 @@ extension KeyedEncodingContainer {
 /// The signatures a module info file carries of the seams of one module, read only when a run reaches one of those seams:
 /// a module's file carries those of every seam it declares, and a run reaches the seams of few of the modules it reads.
 public struct StoredSeamSignatures: Sendable {
-	/// - Parameter read: Returns the signatures, as `SafeDITool` decodes them from the module info file.
-	public init(read: @escaping @Sendable () throws -> [StoredSeamSignature]) {
+	/// - Parameter read: Returns the signatures, as `SafeDITool` decodes them from the module info file, with the names that
+	///   the marker’s module hides marked.
+	public init(read: @escaping @Sendable (NamesHiddenByModule?) throws -> [StoredSeamSignature]) {
 		self.read = read
 	}
 
 	/// The signatures, each of one seam, decoded each time this is called.
-	public let read: @Sendable () throws -> [StoredSeamSignature]
+	public let read: @Sendable (NamesHiddenByModule?) throws -> [StoredSeamSignature]
 }
 
 public struct StoredSeamSignature: Codable, Sendable {
@@ -4099,9 +4106,10 @@ public struct SeamResolution: Sendable {
 
 	/// The declarations a module sees.
 	public struct VisibleDeclarations: Sendable {
-		public init(instantiables: [TypeDescription: Instantiable], plainTypeDeclarations: [PlainTypeDeclaration]) {
+		public init(instantiables: [TypeDescription: Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], typesOfSeveralDeclarations: Set<TypeDescription> = []) {
 			self.instantiables = instantiables
 			self.plainTypeDeclarations = plainTypeDeclarations
+			self.typesOfSeveralDeclarations = typesOfSeveralDeclarations
 		}
 
 		/// The declarations, resolved as `generate` resolves them.
@@ -4109,6 +4117,27 @@ public struct SeamResolution: Sendable {
 		/// The plain type declarations of the modules whose declarations `instantiables` holds, which prove the access
 		/// of the types a seam's parameters name as they prove it in the seam's module.
 		public let plainTypeDeclarations: [PlainTypeDeclaration]
+		/// The types that several declarations fulfill, which `instantiables` lacks: only among modules that no run lists together
+		/// (`ModulesNotListed`).
+		public let typesOfSeveralDeclarations: Set<TypeDescription>
+	}
+
+	/// The declarations of every module beneath the run's own, for a run whose list leaves some of them out: Bazel lists the modules that a
+	/// target depends on directly, and hands the run what the others declare without listing them.
+	public struct ModulesNotListed: Sendable {
+		public init(declarations: @escaping @Sendable () -> VisibleDeclarations, requireEveryDeclaration: @escaping @Sendable () throws -> Void, moduleNamesToList: [String]) {
+			self.declarations = declarations
+			self.moduleNamesToList = moduleNamesToList
+			self.requireEveryDeclaration = requireEveryDeclaration
+		}
+
+		/// Resolves what this run would read if its list named every module beneath its own.
+		let declarations: @Sendable () -> VisibleDeclarations
+		/// Throws where this run read only what other modules can name of a module, so that `generate` runs again and reads the module's whole file.
+		let requireEveryDeclaration: @Sendable () throws -> Void
+		/// The modules that the list lacks and that declare a type, in order, where a module with a root has to list every module beneath it. Empty
+		/// where the run is told of each one's file, as under Bazel, since it reads those that its trees need.
+		let moduleNamesToList: [String]
 	}
 
 	/// A type another module declares with `generateMock: .public`, whose `mock()` that module's run of `generate`
@@ -4143,7 +4172,8 @@ public struct SeamResolution: Sendable {
 		public let storedPlans: StoredPublicMockPlans?
 	}
 
-	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, moduleNamesBeneath: @escaping @Sendable (_ moduleName: String) -> Set<String> = { [$0] }, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
+	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, moduleNamesBeneath: @escaping @Sendable (_ moduleName: String) -> Set<String> = { [$0] }, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false, modulesNotListed: ModulesNotListed? = nil) {
+		self.modulesNotListed = modulesNotListed
 		self.carriesUnreadTypeComment = carriesUnreadTypeComment
 		self.generatesPlainDependencyTreeInitializers = generatesPlainDependencyTreeInitializers
 		self.foreignDeclarationsSeenByModule = foreignDeclarationsSeenByModule
@@ -4197,6 +4227,9 @@ public struct SeamResolution: Sendable {
 	/// The names of the modules that a module depends on, directly or not, itself included, under every build system: only an error asks,
 	/// which names a type to move to another module.
 	public let moduleNamesBeneath: @Sendable (_ moduleName: String) -> Set<String>
+
+	/// The declarations of the modules that this run's list leaves out, with those that it names; `nil` where the list names every module.
+	public let modulesNotListed: ModulesNotListed?
 
 	/// Where `moduleNamesSeenByModule` is set, the seams and public mocks of the global maps by the module that declares them, so
 	/// that listing what one module sees doesn’t read those of every other. A type has one entry in each global map, so no two
