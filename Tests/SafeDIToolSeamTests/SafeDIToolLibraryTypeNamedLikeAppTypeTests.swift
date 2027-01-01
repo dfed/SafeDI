@@ -114,6 +114,55 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: { Self.textOfScreen(isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
 	}
 
+	/// The app’s `Den` lists the library’s protocol by its module, since `(any Den).self` would name the app’s own type there,
+	/// and the library makes the value in a place of its own, which may stay empty or not.
+	@Test(arguments: [OwnType.actor, .class, .struct], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsLibrarysPlace_whenAppTypeOfItsProtocolsNameListsTheProtocolWithItsModule(ownType: OwnType, isOptional: Bool) async throws {
+		for inMock in [false, true] {
+			try await expectSameValuesAsOneModule(text: { Self.textOfHouse(ownType: ownType, isOptional: isOptional, isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
+		}
+	}
+
+	/// The same app, whose library has another place that nothing fills: the error names that place alone.
+	@Test
+	mutating func generate_throwsForTheOtherPlaceAlone_whenAppTypeListingLibrarysProtocolOfItsNameFillsOne() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "App.swift")).path):9:2: error: No @Instantiable type or extension that module `App` can see fulfills `Lamp`, which @Instantiated property `lamp: any Lamp` instantiates in chain: Root -> House. `House` generates its dependency tree in module `Plans`, which cannot see one either, so the initializer SafeDI generated for it takes `lampBuilder`, whose member `lamp` builds `lamp`, and the root `Root` must fill it. Decorate `Lamp`, or an extension of it, with @Instantiable; list `Lamp` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
+			\(NormalizedFilePath(fixtures["Plans"]!.compilerPath(of: "Plans.swift")).path):7:2: note: `House` instantiates `lamp: any Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.app(text: """
+				// module: Plans package: shop
+				public protocol Den {}
+				public protocol Lamp {}
+				@Instantiable(generateDependencyTree: true)
+				public final class House: Instantiable {
+					public init(den: any Den, lamp: any Lamp) { self.den = den; self.lamp = lamp }
+					@Instantiated public let den: any Den
+					@Instantiated public let lamp: any Lamp
+				}
+				// module: App package: shop
+				import Plans
+				@Instantiable(fulfillingAdditionalTypes: [(any Plans.Den).self])
+				public final class Den: Instantiable, Plans.Den {
+					public init() {}
+				}
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+					public init(house: House) { self.house = house }
+					@Instantiated public let house: House
+				}
+				""").modules(reversed: false),
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	/// The mock of the app’s root calls the public mock of the library’s `Hall`, which takes a builder of a `Door`.
 	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -510,6 +559,28 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			@Instantiated public let one: One
 			@Instantiated public let two: Two
+		}
+		"""
+	}
+
+	private static func textOfHouse(ownType: OwnType, isOptional: Bool, isMocked: Bool, isOneModule: Bool) -> String {
+		let library = isOneModule ? "Denning" : "Den"
+		let held = isOptional ? "(any \(library))?" : "any \(library)"
+		return """
+		// module: Plans package: shop
+		public protocol \(library) {}
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable {
+			public init(den: \(held)) { self.den = den }
+			@Instantiated\(isOptional ? "(onlyIfAvailable: true)" : "") public let den: \(held)
+		}
+		// module: App package: shop
+		import Plans
+		\(declarationOfDen(ownType, isOneModule: isOneModule).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Plans.Den).self])\n"))
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(house: House) { self.house = house }
+			@Instantiated public let house: House
 		}
 		"""
 	}

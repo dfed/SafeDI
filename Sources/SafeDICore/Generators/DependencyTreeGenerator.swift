@@ -649,9 +649,11 @@ public actor DependencyTreeGenerator {
 	/// doesn’t know the module’s name, or spells every type as declared.
 	let hiddenNames: NamesHiddenByModule?
 	/// Whether a type that another module declares may be spelled here other than as declared, because the module declares a
-	/// type of its name.
-	nonisolated public var respellsHiddenNames: Bool {
-		hiddenNames?.hidesTypeOfAnotherModule ?? false
+	/// type of its name, and a run that spells every type as declared still builds the same tree. It doesn’t where a type
+	/// fills a library’s place of its own name by listing the protocol with its module, which the place doesn’t show as declared.
+	nonisolated public var canSpellHiddenNamesAsDeclared: Bool {
+		hiddenNames?.hidesTypeOfAnotherModule == true
+			&& !typeDescriptionToFulfillingInstantiableMap.values.contains(where: \.listsTypeOfItsNameWithModule)
 	}
 
 	/// The declarations of `instantiables` in the order a generator interns them: the order of their keys, which no arrival

@@ -1222,6 +1222,16 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		return name
 	}
 
+	/// This type with the module that declares it, where its outermost name is marked as one that the module generated code is
+	/// written for declares too and one module alone can have declared it (`TypeDescription.hidden`), or `nil`.
+	var hiddenNameWithItsModule: TypeDescription? {
+		if case let .hidden(type, moduleName) = self {
+			moduleName.flatMap(type.qualified)
+		} else {
+			nil
+		}
+	}
+
 	/// The generic arguments spelled on this type and on the types enclosing it, the outermost type's first.
 	var genericArgumentsOfThisAndEnclosingTypes: [TypeDescription] {
 		var genericArgumentsFromInnermost = [[TypeDescription]]()
@@ -1262,6 +1272,29 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			parentType.droppingOutermostType.map { .nested(name: name, parentType: $0, generics: generics) }
 		case .any, .array, .attributed, .closure, .composition, .dictionary, .hidden, .implicitlyUnwrappedOptional, .metatype, .optional, .simple, .some, .tuple, .unknown, .variadic, .void:
 			nil
+		}
+	}
+
+	/// This type as a module that imports it may write it, where the receiver names the module too: `Vent` for `Kit.Vent`, and
+	/// `Vent & Cap` for `Kit.Vent & Cap`, with the names left out. `nil` where no name is left out.
+	var withoutNamesOfModules: (type: TypeDescription, moduleNames: Set<String>)? {
+		if case let .composition(types) = self {
+			let members = types.map { member in (written: member, withoutModule: member.withoutNamesOfModules) }
+			let moduleNames = Set(members.flatMap { $0.withoutModule?.moduleNames ?? [] })
+			return moduleNames.isEmpty ? nil : (.composition(UnorderedEquatingCollection(members.map { $0.withoutModule?.type ?? $0.written })), moduleNames)
+		} else if let type = droppingOutermostType, let moduleName = outermostTypeName {
+			return (type, [moduleName.spelledWithoutBackticks])
+		} else {
+			return nil
+		}
+	}
+
+	/// The names of the outermost types of this type, or of each member of a composition.
+	var outermostTypeNames: [String] {
+		if case let .composition(types) = self {
+			types.flatMap(\.outermostTypeNames)
+		} else {
+			outermostTypeName.map { [$0] } ?? []
 		}
 	}
 

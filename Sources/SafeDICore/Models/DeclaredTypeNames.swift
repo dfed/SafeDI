@@ -64,6 +64,11 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName[name, default: []].contains { $0 != moduleName }
 	}
 
+	/// Whether the module named `moduleName` declares a type named `name`.
+	func isDeclared(_ name: String, inModuleNamed moduleName: String) -> Bool {
+		moduleNamesByTypeName[name, default: []].contains(moduleName)
+	}
+
 	/// The names that the module generated code is written for declares types by, each with whether SafeDI knows that the type is
 	/// a class, a struct, an actor or an enum, which `any` can’t be written before. It doesn’t know so of a protocol or of a
 	/// typealias.

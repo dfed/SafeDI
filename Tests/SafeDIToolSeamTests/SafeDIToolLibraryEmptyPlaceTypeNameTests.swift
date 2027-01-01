@@ -116,11 +116,75 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 
 	/// The app’s `Medal` is meant for the place, but a list and a place meet only where they are written alike. The place stays
 	/// spelled then, so that the app stops in place of losing its medal without a word.
-	@Test(arguments: [false, true])
-	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForThePlaceUnderItsModulesNameBesideTypeOfTheName(reversed: Bool) async throws {
+	@Test(arguments: [("protocol", "cannot convert value of type"), ("final class", "'any' has no effect on concrete type 'Badge'")], [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForThePlaceUnderItsModulesNameBesideTypeOfTheName(typeOfTheName: (keyword: String, message: String), reversed: Bool) async throws {
 		try await expectSwiftRefusesApp(
-			Self.appWithTypeListedUnderModulesName,
-			message: "cannot convert value of type",
+			Self.appWithTypeListedUnderModulesName(besideTypeDeclaredAs: typeOfTheName.keyword),
+			message: typeOfTheName.message,
+			reversed: reversed,
+		)
+	}
+
+	/// Both modules that the app imports have a type of the name, so the app can list its `Medal` for the library’s composition
+	/// only with the module’s name.
+	@Test(arguments: [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForThePlacesCompositionUnderItsModulesName(reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(
+			Self.app("composition-listed-under-modules-name", """
+			// module: Social package: Shop
+			public protocol Badge {}
+			public protocol Pin {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(badge: (any Badge & Pin)?) { self.badge = badge }
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge & Pin)?
+			}
+			// module: Tabs package: Shop
+			import Social
+			@Instantiable
+			public final class Badge: Instantiable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Tab: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			// module: App package: Shop
+			import Social
+			import Tabs
+			@Instantiable(fulfillingAdditionalTypes: [(any Social.Badge & Pin).self])
+			public final class Medal: Instantiable, Social.Badge, Pin {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(tab: Tab) { self.tab = tab }
+				@Instantiated public let tab: Tab
+			}
+			"""),
+			message: "'Badge' is ambiguous for type lookup in this context",
+			reversed: reversed,
+		)
+	}
+
+	/// Nothing is listed here: the root makes the value that `Page` receives, and can write its type only with the module’s name,
+	/// since `Tabs`, which hands the value on, has a type of the name.
+	@Test(arguments: ["any Social.Badge", "any Social.Badge & Pin"], [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenRootMakesValueUnderItsModulesNameForLibraryWithTypeOfTheName(made: String, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(
+			Self.appWithValueHandedOn(received: made.replacingOccurrences(of: "Social.", with: ""), made: made, namesakeNamed: "Badge"),
+			message: "'Badge' is ambiguous for type lookup in this context",
+			reversed: reversed,
+		)
+	}
+
+	/// The same library, in an app that makes no such value, or one of a protocol of another module, which `Page` can’t mean.
+	@Test(arguments: [nil, "any Signs.Badge"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesValueOut_whenAppMakesNoneForLibraryWithTypeOfTheName(made: String?, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ name in Self.appWithValueHandedOn(received: "any \(name == "Badge" ? "Badge" : "Crest")", made: made.map { name == "Badge" ? $0 : "any Sign" }, namesakeNamed: name) },
 			reversed: reversed,
 		)
 	}
@@ -572,25 +636,74 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		""")
 	}
 
-	private static let appWithTypeListedUnderModulesName = app("type-listed-under-modules-name", """
-	// module: Social package: Shop
-	public protocol Badge {}
-	@Instantiable(generateDependencyTree: true)
-	public final class Page: Instantiable {
-		public init(badge: (any Badge)?) { self.badge = badge }
-		@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+	/// `Page` receives a value that `Tabs` hands on, whose type `Tabs` has a type of the name of.
+	private static func appWithValueHandedOn(received: String, made: String?, namesakeNamed name: String) -> LibraryOwnTreeApp {
+		let protocolName = received.contains("Crest") ? "Crest" : "Badge"
+		let otherProtocolName = received.contains("Crest") ? "Sign" : "Badge"
+		return app("value-handed-on", """
+		// module: Signs package: Shop
+		public protocol \(otherProtocolName) {}
+		@Instantiable
+		public final class Post: Instantiable {
+			public init() {}
+		}
+		// module: Social package: Shop
+		public protocol \(protocolName) {}
+		public protocol Pin {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: (\(received))?) { self.badge = badge }
+			@Received(onlyIfAvailable: true) public let badge: (\(received))?
+		}
+		// module: Tabs package: Shop
+		import Social
+		@Instantiable
+		public final class \(name): Instantiable {
+			public init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Tab: Instantiable {
+			public init(page: Page) { self.page = page }
+			@Instantiated public let page: Page
+		}
+		// module: App package: Shop
+		import Signs
+		import Social
+		import Tabs
+		@Instantiable
+		public final class Medal: Instantiable, \(protocolName == "Crest" ? "Crest, Sign" : "Social.Badge, Signs.Badge"), Pin {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(\(made.map { "badge: \($0), " } ?? "")tab: Tab) { \(made == nil ? "" : "self.badge = badge; ")self.tab = tab }
+			\(made.map { "@Instantiated(fulfilledByType: \"Medal\") public let badge: \($0)" } ?? "")
+			@Instantiated public let tab: Tab
+		}
+		""")
 	}
-	// module: App package: Shop
-	import Social
-	protocol Badge {}
-	@Instantiable(fulfillingAdditionalTypes: [(any Social.Badge).self])
-	public final class Medal: Instantiable, Social.Badge {
-		public init() {}
+
+	private static func appWithTypeListedUnderModulesName(besideTypeDeclaredAs keyword: String) -> LibraryOwnTreeApp {
+		app("type-listed-under-modules-name", """
+		// module: Social package: Shop
+		public protocol Badge {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		// module: App package: Shop
+		import Social
+		\(keyword) Badge {}
+		@Instantiable(fulfillingAdditionalTypes: [(any Social.Badge).self])
+		public final class Medal: Instantiable, Social.Badge {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page) { self.page = page }
+			@Instantiated public let page: Page
+		}
+		""")
 	}
-	@Instantiable(isRoot: true)
-	public final class Root: Instantiable {
-		public init(page: Page) { self.page = page }
-		@Instantiated public let page: Page
-	}
-	""")
 }
