@@ -244,7 +244,7 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		for count in [8, 16, 32] {
 			try await totals.append(stepsFollowed(in: Self.feedWithPagesOpeningPages(count)))
 		}
-		#expect(totals == [1_100, 2_484, 6_788])
+		#expect(totals == [1_058, 2_274, 5_858])
 	}
 
 	/// Each library fills the place of the one beneath with a type that opens that one again and has a place itself. So the levels stand within

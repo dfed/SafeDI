@@ -779,8 +779,8 @@ struct ModuleBodySteps: Sendable {
 			encoding = []
 		} else {
 			var writer = BinaryWriter()
-			writer.write(steps.names)
-			writer.write(steps.numbers)
+			writer.writeNamesByWord(steps.names)
+			writer.writeNumbersByRepetition(steps.numbers)
 			encoding = writer.encoded
 		}
 	}
@@ -800,7 +800,7 @@ struct ModuleBodySteps: Sendable {
 			return try encoding.withUnsafeBytes { bytes in
 				Result { () throws(BinaryDecodingError) in
 					var reader = try BinaryReader(bytes: bytes)
-					let steps = try StoredBodySteps(names: reader.read(), numbers: reader.read())
+					let steps = try StoredBodySteps(names: reader.readNamesByWord(), numbers: reader.readNumbersByRepetition())
 					try reader.finish()
 					return steps
 				}

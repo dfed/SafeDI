@@ -545,9 +545,14 @@ extension DependencyTreeGenerator {
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })
-		// A root whose only errors the bodies prove false is generated.
+		// A root whose only errors the bodies prove false is generated. So is a library type of this module that needs nothing of its callers
+		// and leaves no place to them: its tree makes all that its places’ types need, as a root’s does, and the walk tells an optional value
+		// that a caller may hand it from each of those.
 		let appRoots = rootScopesToGenerate.rootScopes.indices
-		let refusedRoots = Set(appRoots.filter { judgements[$0]?.findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) == true })
+		let refusedRoots = Set(roots.indices.filter { index in
+			guard judgements[index]?.findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) == true else { return false }
+			return roots[index].ownSeamRoot.map { $0.signature.parameters.allSatisfy(\.isOnlyIfAvailable) && $0.signature.holes.isEmpty } ?? true
+		})
 		let followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
 		for (index, root) in roots.enumerated() {
 			guard let recorded = judgements[index], !followedValues.rootsProvenRight.contains(index) else { continue }
