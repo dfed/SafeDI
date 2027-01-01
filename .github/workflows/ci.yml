@@ -2379,22 +2379,28 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           .github/scripts/stamp-source-times.sh
-      # The compiler is hashed with the arguments, since a build is no start
-      # for another compiler's. Assigned first, so that a compiler that
-      # fails to report its version fails this step.
+      # The compiler and the container's image are hashed with the arguments,
+      # since a build is no start for another compiler's, and one from
+      # another image of the same compiler compiles swift-syntax again
+      # (.github/scripts/linux-image-identity.sh). Assigned first, so that a
+      # compiler that fails to report its version fails this step. Keep the
+      # hash in step with verify.yml's and graph-fuzzer.yml's, which restore
+      # this job's build when the Verify build they look for first is gone.
       - name: Hash Build Arguments
         id: build-arguments
         run: |
           compiler=$(swift --version 2>&1)
-          arguments=$(printf '%s\n%s' "$SWIFT_TEST_ARGUMENTS" "$compiler" | sha256sum | cut -c1-16)
+          image=$(.github/scripts/linux-image-identity.sh)
+          echo "Container image: $image"
+          arguments=$(printf '%s\n%s\n%s' "$SWIFT_TEST_ARGUMENTS" "$compiler" "$image" | sha256sum | cut -c1-16)
           test "${#arguments}" -eq 16
           echo "hash=$arguments" >> "$GITHUB_OUTPUT"
       # Same idea as the macOS test job: reuse dependency build products
       # between runs. Keyed on the container's Swift version, the compiler
-      # the `swift:6.2` tag names today, and the build's arguments, for the
-      # macOS job's reason, and on the commit, so that each push to main
-      # saves the build a later run starts from. Only a run on main
-      # saves ("Save Build Directory" below), for the macOS job's reason
+      # and the image the `swift:6.2` tag names today, and the build's
+      # arguments, for the macOS job's reason, and on the commit, so that
+      # each push to main saves the build a later run starts from. Only a run
+      # on main saves ("Save Build Directory" below), for the macOS job's reason
       # too: two pull requests each held a 546 MB copy of this build.
       - name: Restore Build Directory
         id: build-cache
@@ -3682,6 +3688,14 @@ jobs:
         with:
           # Main's history, for the merge base.
           fetch-depth: 0
+      # Before a step installs a package. For the reason "Build Tests on
+      # Linux" gives.
+      - name: Identify the Container Image
+        id: image
+        run: |
+          image=$(.github/scripts/linux-image-identity.sh)
+          echo "Container image: $image"
+          echo "identity=$image" >> "$GITHUB_OUTPUT"
       # Retried for the reason "Install curl for Codecov" gives.
       - name: Install Python
         uses: ./.github/actions/retry
@@ -3717,8 +3731,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .build
-          key: generate-time-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          key: generate-time-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-${{ github.sha }}
           restore-keys: |
+            generate-time-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-
             generate-time-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
             generate-time-build-v1-${{ runner.os }}-swift-6.2-
       - name: Resolve Package Dependencies
@@ -4007,6 +4022,14 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before a step installs a package. For the reason "Build Tests on
+      # Linux" gives.
+      - name: Identify the Container Image
+        id: image
+        run: |
+          image=$(.github/scripts/linux-image-identity.sh)
+          echo "Container image: $image"
+          echo "identity=$image" >> "$GITHUB_OUTPUT"
       # Retried for the reason "Install curl for Codecov" gives.
       - name: Install Python
         uses: ./.github/actions/retry
@@ -4024,8 +4047,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .build
-          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-${{ github.sha }}
           restore-keys: |
+            compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-
             compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
             compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-
       # For the reason "Build Tests on Xcode 26" gives.
@@ -4045,7 +4069,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .build
-          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-${{ github.sha }}
       - name: Generate and Compile the Graphs
         run: |
           bin=$(swift build --traits sourceBuild --show-bin-path)

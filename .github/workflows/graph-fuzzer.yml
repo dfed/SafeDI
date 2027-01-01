@@ -233,16 +233,33 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           .github/scripts/stamp-source-times.sh
+      # The image as "Build Tests on Linux" (ci.yml) identifies it, and the
+      # hash of arguments, compiler and image that its saved build is named by.
+      # Keep both in step with that job's.
+      - name: Hash Build Arguments
+        id: build-arguments
+        run: |
+          compiler=$(swift --version 2>&1)
+          image=$(.github/scripts/linux-image-identity.sh)
+          hash=$(printf '%s\n%s\n%s' "$SWIFT_BUILD_ARGUMENTS" "$compiler" "$image" | sha256sum | cut -c1-16)
+          test "${#hash}" -eq 16
+          echo "Container image: $image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
       # No cache has the key, which names a run: the newest build of this
-      # commit, then of this branch or main.
+      # commit, then of this branch or main, then the one "Build Tests on
+      # Linux" saved, for the reason verify.yml gives.
       - name: Restore Build Directory
         uses: actions/cache/restore@v6
         with:
           path: .build
-          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}-
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-${{ github.sha }}-
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-
+            spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
             verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
+            spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
       # For the reason "Build Tests on Xcode 26" gives (ci.yml).
       - name: Remove the Restored Build's Library and Macros
         run: .github/scripts/remove-restored-library.sh .build
