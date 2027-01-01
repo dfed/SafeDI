@@ -855,15 +855,15 @@ actor ScopeGenerator: Sendable {
 
 	/// What a seam's narrowest tier declares before its tree's body, which the type key reads as the declarations before a
 	/// root's body: each parameter, a deferred one as the memo bound under its label, then each builder under its internal
-	/// name; and the names bound around the body, which no function the body declares takes: a deferred parameter's
-	/// autoclosure and each builder under its internal name. A parameter taken by value binds only its label, which its
+	/// name; and the names bound around the body, which no function the body declares takes: a deferred parameter’s
+	/// wrapper and each builder under its internal name. A parameter taken by value binds only its label, which its
 	/// outer declaration names: the label it is passed under is no name of the body's.
 	static func seamRootBodyDeclarations(of instantiable: Instantiable, seamRoot: SeamRoot) -> (outerDeclarations: [Property], namesInScope: Set<String>) {
 		let signature = seamRoot.signature
-		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: instantiable)
+		let unboundWrapperReadByLabel = seamRoot.unboundWrapperReadByLabel(of: instantiable)
 		// A deferred parameter is read through its memo, bound under its label.
 		var outerDeclarations = signature.parameters.map { parameter in
-			guard case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil else { return parameter.property }
+			guard case let .deferred(isSendable) = parameter.deferral, unboundWrapperReadByLabel[parameter.property.label] == nil else { return parameter.property }
 			return Property(label: parameter.property.label, typeDescription: .simple(name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [parameter.property.typeDescription]))
 		}
 		outerDeclarations.append(contentsOf: signature.builders.map { Property(label: $0.internalName, typeDescription: $0.parameterType) })
@@ -906,8 +906,8 @@ actor ScopeGenerator: Sendable {
 		// The narrowest tier holds each deferred parameter in a `LazilyInstantiated` under its label, which the tree reads
 		// wherever it reads the label, in parameter order – except a parameter the seam's own alias of its label reads, and one
 		// that only the types beneath read whose own declarations hide it.
-		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: instantiable)
-		let labelsOfMemosRead = Set(signature.parameters.lazy.filter { $0.isDeferred && autoclosureCallByLabel[$0.property.label] == nil && labelsReadOfParameters.contains($0.property.label) }.map(\.property.label))
+		let unboundWrapperReadByLabel = seamRoot.unboundWrapperReadByLabel(of: instantiable)
+		let labelsOfMemosRead = Set(signature.parameters.lazy.filter { $0.isDeferred && unboundWrapperReadByLabel[$0.property.label] == nil && labelsReadOfParameters.contains($0.property.label) }.map(\.property.label))
 		let tierParameters = signature.tiers.map(signature.parameters(ofTierAt:))
 		// The places the tree gives `nil` because no initializer as visible as the type can take a builder for them.
 		let placesLeftNilDocumentation = seamRoot.placesLeftNil.map { place in

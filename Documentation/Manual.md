@@ -970,9 +970,7 @@ SafeDI generates, in `Feature`:
 extension Screen {
     /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
     /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-    public init(__safeDI_user user: User, __safeDI_database: @autoclosure @escaping () -> Database, __safeDI_logger: @autoclosure @escaping () -> Logger?) {
-        let database = LazilyInstantiated<Database>(__safeDI_database)
-        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+    public init(__safeDI_user user: User, __safeDI_database database: LazilyInstantiated<Database>, __safeDI_logger logger: LazilyInstantiated<Logger?>) {
         let cache = Cache(database: database.instance, logger: logger.instance)
         self.init(user: user, cache: cache)
     }
@@ -988,7 +986,7 @@ Its labels each start with `__safeDI_`: as its comment says, only code SafeDI ge
 1. The seam’s own `@Received` and `@Forwarded` properties, in declaration order, as the seam declares them.
 2. Each property the tree receives that nothing inside the tree provides, in label order. Such a parameter is optional, like `logger: Logger?`, when every type that receives it does so only if available. Otherwise it is required, and its type is optional, like `session: Session?`, when every type that requires it declares it optional.
 
-No parameter has a default. A property the tree receives from outside it by value is an `@autoclosure`, read at most once, when the tree first needs it, so a generated call creates each value where the tree would create it inline. A wrapper the tree receives as itself, and the seam’s own properties, are taken by value.
+No parameter has a default. A property the tree receives from outside it by value is taken in a `LazilyInstantiated`, read when the tree first needs it, so a generated call creates each value where the tree would create it inline. A caller that already holds the value in such a wrapper hands that wrapper on. A wrapper the tree receives as itself, and the seam’s own properties, are taken by value.
 
 A seam with no `@Instantiated` or renamed dependency, and nothing to pass through, gets no generated initializer. Callers then call the seam’s own initializer.
 
@@ -1002,7 +1000,7 @@ A tree that reaches the seam passes `nil` for an optional parameter its own tree
 // Generated in module App, whose root instantiates Screen.
 func __safeDI_screen() -> Screen {
     _ = Screen.__safeDI_Screen_3192EA1C03ABD98F.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-    return Screen(__safeDI_user: user, __safeDI_database: database, __safeDI_logger: nil)
+    return Screen(__safeDI_user: user, __safeDI_database: .init { database }, __safeDI_logger: .init { nil })
 }
 ```
 
@@ -1025,13 +1023,12 @@ Only the parameters’ types must be as visible as the tier; the types the tree 
 extension Service {
     /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
     public init(analytics: Analytics) {
-        self.init(__safeDI_analytics: analytics)
+        self.init(__safeDI_analytics: .init { analytics })
     }
 
     /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
     /// From code you write, call the initializer above instead.
-    public init(__safeDI_analytics: @autoclosure @escaping () -> Analytics) {
-        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
+    public init(__safeDI_analytics analytics: LazilyInstantiated<Analytics>) {
         let badge = Badge(analytics: analytics.instance)
         self.init(badge: badge)
     }

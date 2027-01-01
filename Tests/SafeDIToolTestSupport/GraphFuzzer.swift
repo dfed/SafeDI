@@ -21494,18 +21494,15 @@ enum GraphFuzzerOracle {
 	}
 
 	/// `parameter`, a parameter of an initializer only generated code calls, as the tier's plain initializer spells it:
-	/// under its label without the prefix, and a deferred parameter's `@autoclosure` as the value it returns.
+	/// under its label without the prefix, and a deferred parameter’s lazy wrapper as the value it holds. A wrapper the
+	/// seam receives as one is spelled the same way, so it too reads as its value here.
 	private static func plainSpelling(ofGeneratedOnlyParameter parameter: String) -> String {
 		guard let label = generatedOnlyLabel(of: parameter), let colon = parameter.range(of: ": ") else { return parameter }
 		var type = String(parameter[colon.upperBound...]).trimmingCharacters(in: .whitespaces)
-		if type.hasPrefix("@autoclosure @escaping ") {
-			type = String(type.dropFirst("@autoclosure @escaping ".count))
-			if type.hasPrefix("@Sendable ") {
-				type = String(type.dropFirst("@Sendable ".count))
-			}
-			type = String(type.dropFirst("() -> ".count))
+		if let wrapper = ["LazilyInstantiated<", "SendableLazilyInstantiated<"].first(where: type.hasPrefix), type.hasSuffix(">") {
+			type = String(type.dropFirst(wrapper.count).dropLast())
 			// A function value a plain initializer stores escapes it.
-			if type.hasPrefix("("), type.contains("->"), !type.hasSuffix("?"), !type.hasSuffix("!") {
+			if type.hasPrefix("(") || type.hasPrefix("@Sendable ("), type.contains("->"), !type.hasSuffix("?"), !type.hasSuffix("!") {
 				type = "@escaping " + type
 			}
 		}
@@ -21546,8 +21543,8 @@ enum GraphFuzzerOracle {
 	/// An enum named `callerName` whose functions call each of `tiers` of the seam `seamTypeName`, indexed by the tier's
 	/// position among the seam's tiers: for each tier, one call passing every parameter, as every call must, since no
 	/// parameter has a default, spelled at the narrower of the tier's access and the seam type's. The call is of the
-	/// initializer every generated call calls, each parameter of the function taken as that initializer takes it: a
-	/// deferred one as an `@autoclosure`, which the call passes on by calling it.
+	/// initializer every generated call calls, each parameter of the function taken as that initializer takes it and
+	/// passed on as it is: a deferred one in its lazy wrapper.
 	private static func seamCaller(named callerName: String, of seamTypeName: String, calling tiers: [(offset: Int, element: (access: String, parameters: [String]))], seamTypeAccess: String) -> String {
 		let accessOrder = ["private", "fileprivate", "internal", "package", "public"]
 		var functions = [String]()
@@ -21563,7 +21560,7 @@ enum GraphFuzzerOracle {
 					? "`" + trimmed.dropFirst().prefix { $0 != "`" } + "`"
 					: String(trimmed.prefix { $0 != " " && $0 != ":" })
 				parameters.append("\(label): \(type)")
-				arguments.append("\(externalLabel): \(label)\(type.hasPrefix("@autoclosure") ? "()" : "")")
+				arguments.append("\(externalLabel): \(label)")
 			}
 			functions.append("""
 			    \(access) static func callTier\(index)(\(parameters.joined(separator: ", "))) -> \(seamTypeName) {

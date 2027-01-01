@@ -106,8 +106,9 @@ enum BinaryFile {
 	/// library's file no longer holds the graph of its places, which nothing read, and its string table writes one byte in
 	/// place of the `__safeDI_` that a string begins with. Version 9 holds what the bodies of the module's library types do
 	/// (`StoredBodySteps`), as numbers whose meaning no layout describes, each stretch that an earlier one foretells written
-	/// as where that one stands (``BinaryWriter/writeNumbersByRepetition(_:)``).
-	static let formatVersion: UInt16 = 9
+	/// as where that one stands (``BinaryWriter/writeNumbersByRepetition(_:)``). Version 10 is laid out as version 9, but a
+	/// deferred parameter of a signature stands for a lazy wrapper that the initializer takes, where it stood for a closure.
+	static let formatVersion: UInt16 = 10
 
 	/// Every struct and enum a file holds.
 	static var schemaMembers: [any BinarySchemaMember.Type] {

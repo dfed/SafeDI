@@ -99,19 +99,19 @@ struct SeamRoot: Sendable {
 		}
 	}
 
-	/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
+	/// The read of each deferred parameter's wrapper that an alias the seam declares, keeping the parameter's
 	/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it
 	/// reads the alias – and is bound where inline binds it, in the generated initializer's body, so the parameter is
 	/// read there and held in no `LazilyInstantiated`, which the alias's binding would redeclare.
-	func autoclosureCallByLabel(of seam: Instantiable) -> [String: String] {
-		var callByLabel = [String: String]()
+	func unboundWrapperReadByLabel(of seam: Instantiable) -> [String: String] {
+		var readByLabel = [String: String]()
 		for dependency in seam.dependencies {
 			guard case let .aliased(fulfillingProperty, _, _) = dependency.source,
 			      fulfillingProperty.label == dependency.property.label,
 			      let parameter = signature.parameters.first(where: { $0.isDeferred && $0.property.label == fulfillingProperty.label })
 			else { continue }
-			callByLabel[parameter.property.label] = "\(parameter.internalName).\(Dependency.lazilyInstantiatedInstancePropertyName)"
+			readByLabel[parameter.property.label] = "\(parameter.internalName).\(Dependency.lazilyInstantiatedInstancePropertyName)"
 		}
-		return callByLabel
+		return readByLabel
 	}
 }

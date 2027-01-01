@@ -2731,7 +2731,7 @@ extension DependencyTreeGenerator {
 		bindings.declaresValuesByDependencies = true
 		bindings.values = ScopeGenerator.seamRootBodyDeclarations(of: seam, seamRoot: seamRoot).outerDeclarations
 		bindings.origins = [TypeBody.ValueOrigin](repeating: .declaredByType, count: bindings.values.count)
-		let calls = seamRoot.autoclosureCallByLabel(of: seam)
+		let calls = seamRoot.unboundWrapperReadByLabel(of: seam)
 		for value in bindings.values where calls[value.label] != nil {
 			bindings.callsByValue[value] = calls[value.label]
 		}
@@ -3382,7 +3382,7 @@ extension DependencyTreeGenerator {
 		// signature against its access, never its body. A required parameter narrower than the seam's type is
 		// omitted by the widest tier, which cannot pass `nil` for it: reported once, at the widest tier.
 		let seamTypeAccess = parameterAccess(seam.effectiveTypeAccess)
-		// A deferred parameter's autoclosure is named apart from every builder function the tree declares, which, being a
+		// A deferred parameter's wrapper is named apart from every builder function the tree declares, which, being a
 		// local function, is in scope throughout the initializer's body and would hide it, and from every other deferred
 		// parameter's; the holes' builders are named apart from these names in turn.
 		let builderFunctionNames = reads.builderFunctionNames(includingHoleSites: true)

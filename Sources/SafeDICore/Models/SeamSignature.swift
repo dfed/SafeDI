@@ -170,12 +170,13 @@ public struct SeamSignature: Sendable {
 		/// For a parameter on no tier (`SeamSignature.noTierParameters`), the nested seam call that omits it, else `nil`.
 		public let nestedSeamCall: NestedSeamCall?
 		/// Whether the initializer only generated code calls takes the parameter by value or defers it: a by-value
-		/// pass-through – a constant, or its optional form – is taken as an `@autoclosure`, which the narrowest tier's body
-		/// holds in a `LazilyInstantiated` under the parameter's label, so the tree reads the caller's value where it would
-		/// read it inline, when a receiver is first built. The plain initializer for people, when the seam's module
+		/// pass-through – a constant, or its optional form – is taken as a `LazilyInstantiated`, so the tree reads the
+		/// caller's value where it would read it inline, when a receiver is first built. A caller that holds the value in
+		/// such a wrapper hands that one on, so a loop of library types adds no wrapper in each round. The plain initializer for people, when the seam's module
 		/// generates one, takes every parameter by value (`plainSpelling`), so a call cannot capture its caller.
 		public let deferral: Deferral
-		/// The name the generated initializer binds a deferred parameter's autoclosure to: `__safeDI_<label>`, renamed
+		/// The name the generated initializer binds a deferred parameter's wrapper to where its body doesn't read the wrapper
+		/// under the parameter's label: `__safeDI_<label>`, renamed
 		/// past every builder function name in the seam's tree, which would shadow it. Unused for a parameter taken by
 		/// value.
 		public let internalName: String
@@ -184,13 +185,13 @@ public struct SeamSignature: Sendable {
 		public enum Deferral: Codable, Hashable, Sendable {
 			/// Taken by value, as spelled.
 			case none
-			/// Taken by generated code as `@autoclosure @escaping () -> T`, held in a `LazilyInstantiated<T>` the tree reads
-			/// where it reads the label; `@Sendable`, held in a `SendableLazilyInstantiated<T>`, when a `@Sendable` function
-			/// inside the seam's tree reads it, or a nested seam takes it `@Sendable`.
+			/// Taken by generated code as a `LazilyInstantiated<T>` the tree reads where it reads the label, or as a
+			/// `SendableLazilyInstantiated<T>` when a `@Sendable` function inside the seam's tree reads it, or a nested seam
+			/// takes it so.
 			case deferred(isSendable: Bool)
 		}
 
-		/// Whether the initializer only generated code calls takes the parameter as an `@autoclosure`.
+		/// Whether the initializer only generated code calls takes the parameter in a lazy wrapper.
 		public var isDeferred: Bool {
 			deferral != .none
 		}
@@ -200,13 +201,13 @@ public struct SeamSignature: Sendable {
 		/// parameter has a default, so every call passes every one.
 		func plainSpelling(amongTypesDeclaredEscaping typesDeclaredEscaping: Set<TypeDescription>) -> String {
 			// The closure of the initializer only generated code calls captures a deferred parameter, so a function type is
-			// `@escaping` here even though that initializer takes it behind an `@autoclosure`.
+			// `@escaping` here even though that initializer takes it in a lazy wrapper.
 			property.functionParameterSource(amongTypesDeclaredEscaping: typesDeclaredEscaping)
 		}
 
 		/// The parameter as the initializer only generated code calls declares it: under `generatedOnlyArgumentLabel`, a
-		/// deferred parameter as an `@autoclosure` bound to `internalName`, which a call passes `nil` for where it holds
-		/// nothing.
+		/// deferred parameter in its lazy wrapper (`memoType`), bound to its label where the body reads it under the label
+		/// (`isReadUnderItsLabel`), else to `internalName`.
 		func generatedOnlySpelling(amongTypesDeclaredEscaping typesDeclaredEscaping: Set<TypeDescription>, isReadUnderItsLabel: Bool) -> String {
 			if let memoType {
 				let name = isReadUnderItsLabel ? property.label : internalName
