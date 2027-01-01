@@ -7027,14 +7027,17 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		let app: [String]
 		let root: String
 
+		/// A ring of two types, and a `Wheel` that nothing builds and that opens both.
+		static let ringEnteredAtTwoTypes = [
+			seamFixtureType(named: "Hoop", declarations: ["@Instantiated let bandBuilder: Instantiator<Band>"]),
+			seamFixtureType(named: "Band", declarations: ["@Instantiated let hoopBuilder: Instantiator<Hoop>"]),
+			seamFixtureType(named: "Wheel", isSeam: true, declarations: ["@Instantiated let hoopBuilder: Instantiator<Hoop>", "@Instantiated let bandBuilder: Instantiator<Band>"]),
+		]
+
 		/// The same graph, whose library also holds a `Wheel` that nothing builds, which opens both types of a ring.
 		var withRingEnteredAtTwoTypes: Fixture {
 			var fixture = self
-			fixture.feature += [
-				seamFixtureType(named: "Hoop", declarations: ["@Instantiated let bandBuilder: Instantiator<Band>"]),
-				seamFixtureType(named: "Band", declarations: ["@Instantiated let hoopBuilder: Instantiator<Hoop>"]),
-				seamFixtureType(named: "Wheel", isSeam: true, declarations: ["@Instantiated let hoopBuilder: Instantiator<Hoop>", "@Instantiated let bandBuilder: Instantiator<Band>"]),
-			]
+			fixture.feature += Self.ringEnteredAtTwoTypes
 			return fixture
 		}
 
