@@ -1962,7 +1962,11 @@ struct RootCode {
 	private func createsValueInPlace(at spot: Int, in function: Int) -> Bool {
 		let member = RootReads.LoopMember(function: function, item: spot)
 		guard itemsCarriedByLevels.contains(member), namesOfSharedLazyValues[member] == nil else { return false }
-		return if case .built = module.bodies[reads.functions[function].body].items[spot].kind { true } else { false }
+		return if case .built = module.bodies[reads.functions[function].body].items[spot].kind {
+			true
+		} else {
+			false
+		}
 	}
 
 	/// What binds the lazy value at `spot` in a wrapper that carries what creates it for every thread.
