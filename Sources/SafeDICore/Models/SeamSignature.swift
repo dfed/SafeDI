@@ -2787,7 +2787,11 @@ public struct SeamSignature: Sendable {
 			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
 			var property: Property? {
 				didSet {
-					labelBeingMade = placeSites.isEmpty ? property.flatMap { ScopeGenerator.isBuilder($0) ? nil : $0.label } : nil
+					// Asked of the kind, since the sites of a place are listed after its property is set.
+					labelBeingMade = switch kind {
+					case .place: nil
+					case .nested, .inner, .fill: property.flatMap { ScopeGenerator.isBuilder($0) ? nil : $0.label }
+					}
 				}
 			}
 
