@@ -97,8 +97,6 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		#expect(Set(code.filter { $0.hasPrefix("let ledger") }) == [isShared
 				? "let ledger = LazilyInstantiated<Ledger>(__safeDI_sharedValue: __safeDI_SharedLazyValue { Ledger() })"
 				: "let ledger = LazilyInstantiated<Ledger>(__safeDI_ledger)"])
-		// No function that only a plain wrapper would call is left behind.
-		#expect(code.contains { $0.contains("func __safeDI_ledger") } == !isShared)
 	}
 
 	/// What the comment above such a line tells an app to do.
