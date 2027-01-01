@@ -671,6 +671,94 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsSeamsHiddenError_whenTheSeamsOwnDeclarationHidesWhatARenameUnderItsOwnLabelReads() async {
+		// `Step`'s initializer would take the `service` that `Home` reads as a parameter of the label `Step` declares itself.
+		let fixture = wrappedServiceFixtureTypes + [
+			seamFixtureType(named: "Step", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let service: OtherService", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: [ownLabelRenameDeclaration]),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Home.swift"]):7:5: error: @Received property `service: AnyService` is hidden in chain: Step -> Home. `Step` declares `service: OtherService` with the same label, so the types below `Step` receive `service: OtherService` instead. Give `service: OtherService` on `Step` a different label to fix.
+			\(fixtures["Step.swift"]):8:5: note: `service: OtherService` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNil_whenTheSeamReceivesARenameUnderItsOwnLabelAndItsLoopHidesItAndNoCallerProvidesIt() async throws {
+		// `Home`'s own initializer takes a `service` only if a caller has one, and `Root` has none.
+		let fixture = wrappedServiceFixtureTypes + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let homeBuilder: Instantiator<Home>"]),
+			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: [ownLabelRenameDeclaration, "@Instantiated let stepBuilder: Instantiator<Step>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let service: OtherService", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_homeBuilder() -> Home {
+			            _ = Home.__safeDI_Home_ECCA1A304CDFA3AB.self
+			            return Home(__safeDI_service: nil)
+			        }
+			        let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+			        self.init(homeBuilder: homeBuilder)
+			    }
+			}
+			""",
+			"Home+SafeDI.swift": generatedFileHeader + """
+			extension Home {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_service __safeDI_service_: @autoclosure @escaping () -> AnyService?) {
+			        let service: AnyService? = (__safeDI_service_() as AnyService?).map { AnyService($0) } // Declared as Home.service
+			        @inline(never) func __safeDI_homeBuilder() -> Home {
+			            _ = Home.__safeDI_Home_ECCA1A304CDFA3AB.self
+			            return Home(__safeDI_service: service)
+			        }
+			        @inline(never) func __safeDI_stepBuilder(service_above: AnyService?) -> Step {
+			            let service = OtherService()
+			            let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+			            return Step(service: service, homeBuilder: homeBuilder)
+			        }
+			        let stepBuilder = Instantiator<Step> {
+			            __safeDI_stepBuilder(service_above: service)
+			        }
+			        self.init(service: service, stepBuilder: stepBuilder)
+			    }
+			}
+
+			extension Home {
+			    public enum __safeDI_Home_ECCA1A304CDFA3AB {}
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsCallersHiddenError_whenTheSeamReceivesARenameUnderItsOwnLabelAndItsLoopHidesWhatTheCallerProvides() async {
+		let fixture = wrappedServiceFixtureTypes + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [wrappedServiceDeclaration, "@Instantiated let homeBuilder: Instantiator<Home>"]),
+			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: [ownLabelRenameDeclaration, "@Instantiated let stepBuilder: Instantiator<Step>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let service: OtherService", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Home.swift"]):8:5: error: @Received property `service: AnyService` is hidden in chain: Root -> Instantiator<Home> -> Instantiator<Step> -> Home. `Step` declares `service: OtherService` with the same label, so the types below `Step` receive `service: OtherService` instead. Give `service: OtherService` on `Step` a different label to fix.
+			\(fixtures["Step.swift"]):8:5: note: `service: OtherService` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
