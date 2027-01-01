@@ -1389,12 +1389,7 @@ struct RootCode {
 		let instantiable = body.scope.instantiable
 		var arguments = body.arguments.map { argument in
 			Self.constructionArgument(argument) { read in
-				let found = source(ofRead: body.reads[Int(read)], in: index)
-				return if let type = body.typeOfEmptyReadByIndex[read], !found.exists {
-					Source(expression: "nil as \(type.asSource)", form: found.form)
-				} else {
-					found
-				}
+				source(ofRead: body.reads[Int(read)], in: index)
 			}
 		}
 		let argumentsBesideBuilders = arguments

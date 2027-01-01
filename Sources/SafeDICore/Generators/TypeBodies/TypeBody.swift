@@ -1357,9 +1357,6 @@ struct TypeBody: Sendable {
 	var calls = [Call]()
 	var rows = [Row]()
 	var arguments = [ConstructionArgument]()
-	/// The type that `nil` is spelled with where nothing provides the value, by the index of the argument’s read
-	/// (`TypeBodies.typeOfEmptyArgument(for:of:)`).
-	var typeOfEmptyReadByIndex = [Int32: TypeDescription]()
 	/// The builders a call hands the function it calls, in the function's order; empty for any other body.
 	var builderArguments = [BuilderArgument]()
 	/// The rows in the order the body's function takes them.

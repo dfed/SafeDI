@@ -526,8 +526,6 @@ struct TypeBodies: Sendable {
 
 	/// The labels some type the module builds receives.
 	private let labelsRead: Set<String>
-	/// See `moduleNamesByTypeByLabel()`. `nil` until a call of a library asks.
-	private var moduleNamesByTypeByLabelOfDependencies: [String: [TypeDescription: Set<String>]]?
 	/// Whether the bodies are of libraries and roots, whose places can be refused for a value they lose
 	/// (`noteValuesLost(reading:inPlaceOf:returning:in:)`). A public mock gives its places what SafeDI 2.4.6 gives them.
 	private let notesValuesLost: Bool
@@ -1291,12 +1289,6 @@ struct TypeBodies: Sendable {
 				body.builderArguments.append(TypeBody.BuilderArgument(position: body.arguments.count + body.builderArguments.count, label: builder.generatedOnlyArgumentLabel, enumKey: builder.enumKey, spot: spot))
 			}
 		}
-		for parameter in body.scope.seamCall?.parameters ?? [] {
-			guard let type = typeOfEmptyArgument(for: parameter, of: body.scope.instantiable.concreteInstantiable) else { continue }
-			for read in body.reads.indices where values[Int(body.reads[read].value)].property.label == parameter.property.label {
-				body.typeOfEmptyReadByIndex[Int32(read)] = type
-			}
-		}
 		let labelsTakenInSendableClosures = Set((body.scope.seamCall?.parameters ?? []).filter { $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
 		for read in body.reads.indices where labelsTakenInSendableClosures.contains(values[Int(body.reads[read].value)].property.label) {
 			body.reads[read].isInSendableClosure = true
@@ -1676,8 +1668,8 @@ struct TypeBodies: Sendable {
 	private func holeTypesClaimedUnderModuleNames() -> Set<SeamSignature.HoleType> {
 		guard !placesByCall.isEmpty else { return [] }
 		let namesByClaimedType: [TypeDescription: Set<String>] = instantiables.reduce(into: [:]) { names, entry in
-			if entry.key != entry.value.concreteInstantiable, let (type, moduleNames) = entry.key.withoutNamesOfModules {
-				names[type, default: []].formUnion(moduleNames)
+			if entry.key != entry.value.concreteInstantiable, let type = entry.key.droppingOutermostType, let name = entry.key.outermostTypeName {
+				names[type, default: []].insert(name.spelledWithoutBackticks)
 			}
 		}
 		guard !namesByClaimedType.isEmpty else { return [] }
@@ -1689,59 +1681,14 @@ struct TypeBodies: Sendable {
 			guard let names = namesByClaimedType[type] else { continue }
 			let moduleName = hole.declaringModuleNames.first ?? instantiables[hole.ownerType]?.moduleName
 			guard moduleNamesByHoleType[hole.holeType, default: []].insert(moduleName).inserted else { continue }
-			if mayMean(type, ofOneOfModulesNamed: names, writtenInModuleNamed: moduleName, reading: &modulesBeneath) {
+			if let moduleName, let typeName = type.outermostTypeName, !declaredTypeNames.moduleMayMean(typeName, declaredInOneOfModulesNamed: names, writtenInModuleNamed: moduleName, reading: &modulesBeneath) {
+				continue
+			} else {
 				claimedHoleTypes.insert(hole.holeType)
 			}
 		}
 		GenerationWork.record(modulesBeneath.stepCount, by: .comparingLibraryLevels)
 		return claimedHoleTypes
-	}
-
-	/// Whether `type`, where the module named `moduleName` writes it, may mean a type of one of the modules `moduleNames`, or a
-	/// composition with one.
-	private func mayMean(_ type: TypeDescription, ofOneOfModulesNamed moduleNames: Set<String>, writtenInModuleNamed moduleName: String?, reading modulesBeneath: inout DeclaredTypeNames.ModulesBeneath) -> Bool {
-		guard let moduleName else { return true }
-		return type.outermostTypeNames.contains { typeName in
-			declaredTypeNames.moduleMayMean(typeName, declaredInOneOfModulesNamed: moduleNames, writtenInModuleNamed: moduleName, reading: &modulesBeneath)
-		}
-	}
-
-	/// The type that `nil` is spelled with where a call of `library` hands it for `parameter`, or `nil` where `nil` stands alone.
-	///
-	/// A library whose module has a type of its own named `Vent` passes on a `(any Vent)?` of a module beneath it. An app that
-	/// imports both can write that type only as `any Kit.Vent`, which SafeDI takes for another type. So a value of the label that
-	/// one of the run’s declarations spells with the module may be meant for the parameter. The name alone is ambiguous in the
-	/// app, or the app’s own, and Swift stops the app there in place of leaving the value out without a word.
-	///
-	/// Reads the run’s dependencies once, and only where a library passes on such a value.
-	private mutating func typeOfEmptyArgument(for parameter: SeamSignature.Parameter, of library: TypeDescription) -> TypeDescription? {
-		let type = parameter.property.typeDescription.asInstantiatedType
-		guard parameter.isPassThrough, parameter.isOnlyIfAvailable,
-		      let libraryModuleName = instantiables[library]?.moduleName,
-		      type.outermostTypeNames.contains(where: { declaredTypeNames.isDeclared($0, inModuleNamed: libraryModuleName) })
-		else { return nil }
-		let moduleNamesByTypeByLabel = moduleNamesByTypeByLabelOfDependencies ?? moduleNamesByTypeByLabel()
-		moduleNamesByTypeByLabelOfDependencies = moduleNamesByTypeByLabel
-		guard let moduleNames = moduleNamesByTypeByLabel[parameter.property.label]?[type] else { return nil }
-		var modulesBeneath = DeclaredTypeNames.ModulesBeneath()
-		let isMeant = parameter.receivers.contains { receiver in
-			mayMean(type, ofOneOfModulesNamed: moduleNames, writtenInModuleNamed: instantiables[receiver.declaringType]?.moduleName, reading: &modulesBeneath)
-		}
-		GenerationWork.record(modulesBeneath.stepCount, by: .comparingLibraryLevels)
-		return isMeant ? parameter.property.typeDescription.asDeclared : nil
-	}
-
-	/// The modules that the run’s dependencies name in their types, by the type without them and the dependency’s label.
-	private func moduleNamesByTypeByLabel() -> [String: [TypeDescription: Set<String>]] {
-		var moduleNamesByTypeByLabel = [String: [TypeDescription: Set<String>]]()
-		for (type, instantiable) in instantiables where type == instantiable.concreteInstantiable {
-			for dependency in instantiable.dependencies {
-				guard let (type, moduleNames) = dependency.property.typeDescription.asInstantiatedType.withoutNamesOfModules else { continue }
-				moduleNamesByTypeByLabel[dependency.property.label, default: [:]][type, default: []].formUnion(moduleNames)
-			}
-			GenerationWork.record(1 + instantiable.dependencies.count, by: .comparingLibraryLevels)
-		}
-		return moduleNamesByTypeByLabel
 	}
 
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
@@ -1781,12 +1728,8 @@ struct TypeBodies: Sendable {
 			} else if bodies[index].isGenericOverBuiltType {
 				// Only a place that may stay empty gets no value.
 				.optional(genericBuiltType)
-			} else if levelsGivingValues.contains(index) {
-				spelledBuiltType
 			} else {
-				// With its module, the name of a type that the app has one of too would compile, and the place would be empty without
-				// a word.
-				spelledBuiltType.asDeclared
+				spelledBuiltType
 			}
 			bodies[index].carrierType = typesOfHeldLevelsByCall[calls.widest.declaration, default: TypesOfHeldLevels()].type(of: ([key] + levelsHeldAtPlaces)[...], building: builtType) { places.enumsByKey[$0]?.type }
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)

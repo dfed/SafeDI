@@ -125,66 +125,45 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
-	/// Both modules that the app imports have a type of the name, so the app can list its `Medal` for the library’s composition
-	/// only with the module’s name.
+	/// The app’s own `Badge` lists the protocol for a place that may stay empty. What an optional holds may be missing, so its
+	/// type is spelled without the module, whether the app has a value for it or not.
 	@Test(arguments: [false, true])
-	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForThePlacesCompositionUnderItsModulesName(reversed: Bool) async throws {
+	mutating func generate_writesCodeSwiftRefuses_whenAppTypeOfTheNameListsTheProtocolForPlaceThatMayStayEmpty(reversed: Bool) async throws {
 		try await expectSwiftRefusesApp(
-			Self.app("composition-listed-under-modules-name", """
+			Self.app("type-of-the-name-listed", """
 			// module: Social package: Shop
 			public protocol Badge {}
-			public protocol Pin {}
 			@Instantiable(generateDependencyTree: true)
 			public final class Page: Instantiable {
-				public init(badge: (any Badge & Pin)?) { self.badge = badge }
-				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge & Pin)?
-			}
-			// module: Tabs package: Shop
-			import Social
-			@Instantiable
-			public final class Badge: Instantiable {
-				public init() {}
-			}
-			@Instantiable(generateDependencyTree: true)
-			public final class Tab: Instantiable {
-				public init(page: Page) { self.page = page }
-				@Instantiated public let page: Page
+				public init(badge: (any Badge)?) { self.badge = badge }
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
 			}
 			// module: App package: Shop
 			import Social
-			import Tabs
-			@Instantiable(fulfillingAdditionalTypes: [(any Social.Badge & Pin).self])
-			public final class Medal: Instantiable, Social.Badge, Pin {
+			@Instantiable(fulfillingAdditionalTypes: [(any Social.Badge).self])
+			public final class Badge: Instantiable, Social.Badge {
 				public init() {}
 			}
 			@Instantiable(isRoot: true)
 			public final class Root: Instantiable {
-				public init(tab: Tab) { self.tab = tab }
-				@Instantiated public let tab: Tab
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
 			}
 			"""),
-			message: "'Badge' is ambiguous for type lookup in this context",
+			message: "'any' has no effect on concrete type 'Badge'",
 			reversed: reversed,
 		)
 	}
 
-	/// Nothing is listed here: the root makes the value that `Page` receives, and can write its type only with the module’s name,
-	/// since `Tabs`, which hands the value on, has a type of the name.
-	@Test(arguments: ["any Social.Badge", "any Social.Badge & Pin"], [false, true])
-	mutating func generate_writesCodeSwiftRefuses_whenRootMakesValueUnderItsModulesNameForLibraryWithTypeOfTheName(made: String, reversed: Bool) async throws {
+	/// `Tabs` hands `Page` a value that may be missing, whose type holds a name that `Tabs` has a type of too. An app that makes
+	/// the value can write its type only with the module’s name, which SafeDI takes for another type, so the value would be
+	/// missing without a word if the code of `Tabs` compiled.
+	@Test(arguments: ["any Social.Badge", "any Social.Badge & Pin", "[any Social.Badge]", "@Sendable () -> any Social.Badge", "Social.Badge.Kind"], [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenLibraryWithTypeOfTheNameHandsOnValueThatMayBeMissing(made: String, reversed: Bool) async throws {
 		try await expectSwiftRefusesApp(
-			Self.appWithValueHandedOn(received: made.replacingOccurrences(of: "Social.", with: ""), made: made, namesakeNamed: "Badge"),
-			message: "'Badge' is ambiguous for type lookup in this context",
-			reversed: reversed,
-		)
-	}
-
-	/// The same library, in an app that makes no such value, or one of a protocol of another module, which `Page` can’t mean.
-	@Test(arguments: [nil, "any Signs.Badge"], [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesValueOut_whenAppMakesNoneForLibraryWithTypeOfTheName(made: String?, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(
-			{ name in Self.appWithValueHandedOn(received: "any \(name == "Badge" ? "Badge" : "Crest")", made: made.map { name == "Badge" ? $0 : "any Sign" }, namesakeNamed: name) },
+			Self.appWithValueHandedOn(received: made.replacingOccurrences(of: "Social.", with: ""), made: made),
+			message: made.hasSuffix("Pin") ? "type of expression is ambiguous without a type annotation" : "Badge'",
+			inModule: "Tabs",
 			reversed: reversed,
 		)
 	}
@@ -326,7 +305,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: splitApp.name, modules: splitApp.modules(reversed: reversed), oneModule: app("Other").oneModule(reversed: reversed), probe: splitApp.probe, filesToDelete: &files)
 	}
 
-	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, message: String, reversed: Bool, integration: MultiModuleIntegration = .moduleInfo) async throws {
+	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, message: String, inModule moduleName: String = "App", reversed: Bool, integration: MultiModuleIntegration = .moduleInfo) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: app.modules(reversed: reversed),
 			integration: integration,
@@ -336,7 +315,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
-		#expect(failure.moduleName == "App")
+		#expect(failure.moduleName == moduleName)
 		#expect(failure.standardError.contains(message), "Unexpected compiler output \(failure.standardError)")
 	}
 
@@ -636,19 +615,11 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		""")
 	}
 
-	/// `Page` receives a value that `Tabs` hands on, whose type `Tabs` has a type of the name of.
-	private static func appWithValueHandedOn(received: String, made: String?, namesakeNamed name: String) -> LibraryOwnTreeApp {
-		let protocolName = received.contains("Crest") ? "Crest" : "Badge"
-		let otherProtocolName = received.contains("Crest") ? "Sign" : "Badge"
-		return app("value-handed-on", """
-		// module: Signs package: Shop
-		public protocol \(otherProtocolName) {}
-		@Instantiable
-		public final class Post: Instantiable {
-			public init() {}
-		}
+	/// `Page` receives a value that `Tabs` hands on, whose type holds a name that `Tabs` has a type of too.
+	private static func appWithValueHandedOn(received: String, made: String) -> LibraryOwnTreeApp {
+		app("value-handed-on", """
 		// module: Social package: Shop
-		public protocol \(protocolName) {}
+		\(made.hasSuffix("Kind") ? "public struct Badge { public struct Kind {} }" : "public protocol Badge {}")
 		public protocol Pin {}
 		@Instantiable(generateDependencyTree: true)
 		public final class Page: Instantiable {
@@ -658,7 +629,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		// module: Tabs package: Shop
 		import Social
 		@Instantiable
-		public final class \(name): Instantiable {
+		public final class Badge: Instantiable {
 			public init() {}
 		}
 		@Instantiable(generateDependencyTree: true)
@@ -667,18 +638,21 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 			@Instantiated public let page: Page
 		}
 		// module: App package: Shop
-		import Signs
 		import Social
 		import Tabs
 		@Instantiable
-		public final class Medal: Instantiable, \(protocolName == "Crest" ? "Crest, Sign" : "Social.Badge, Signs.Badge"), Pin {
-			public init() {}
+		public final class Hall: Instantiable {
+			public init(badge: \(made.hasPrefix("@") ? "@escaping " : "")\(made), tab: Tab) {
+				self.badge = badge
+				self.tab = tab
+			}
+			@Forwarded public let badge: \(made)
+			@Instantiated public let tab: Tab
 		}
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
-			public init(\(made.map { "badge: \($0), " } ?? "")tab: Tab) { \(made == nil ? "" : "self.badge = badge; ")self.tab = tab }
-			\(made.map { "@Instantiated(fulfilledByType: \"Medal\") public let badge: \($0)" } ?? "")
-			@Instantiated public let tab: Tab
+			public init(hallBuilder: Instantiator<Hall>) { self.hallBuilder = hallBuilder }
+			@Instantiated public let hallBuilder: Instantiator<Hall>
 		}
 		""")
 	}

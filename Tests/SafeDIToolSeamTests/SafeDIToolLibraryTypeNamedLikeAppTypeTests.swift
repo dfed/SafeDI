@@ -115,12 +115,12 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	}
 
 	/// The app’s `Den` lists the library’s protocol by its module, since `(any Den).self` would name the app’s own type there,
-	/// and the library makes the value in a place of its own, which may stay empty or not.
-	@Test(arguments: [OwnType.actor, .class, .struct], [false, true])
+	/// and the library makes the value in a place of its own.
+	@Test(arguments: [OwnType.actor, .class, .struct])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_fillsLibrarysPlace_whenAppTypeOfItsProtocolsNameListsTheProtocolWithItsModule(ownType: OwnType, isOptional: Bool) async throws {
+	mutating func generate_fillsLibrarysPlace_whenAppTypeOfItsProtocolsNameListsTheProtocolWithItsModule(ownType: OwnType) async throws {
 		for inMock in [false, true] {
-			try await expectSameValuesAsOneModule(text: { Self.textOfHouse(ownType: ownType, isOptional: isOptional, isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
+			try await expectSameValuesAsOneModule(text: { Self.textOfHouse(ownType: ownType, isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
 		}
 	}
 
@@ -563,16 +563,15 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		"""
 	}
 
-	private static func textOfHouse(ownType: OwnType, isOptional: Bool, isMocked: Bool, isOneModule: Bool) -> String {
+	private static func textOfHouse(ownType: OwnType, isMocked: Bool, isOneModule: Bool) -> String {
 		let library = isOneModule ? "Denning" : "Den"
-		let held = isOptional ? "(any \(library))?" : "any \(library)"
 		return """
 		// module: Plans package: shop
 		public protocol \(library) {}
 		@Instantiable(generateDependencyTree: true)
 		public final class House: Instantiable {
-			public init(den: \(held)) { self.den = den }
-			@Instantiated\(isOptional ? "(onlyIfAvailable: true)" : "") public let den: \(held)
+			public init(den: any \(library)) { self.den = den }
+			@Instantiated public let den: any \(library)
 		}
 		// module: App package: shop
 		import Plans
