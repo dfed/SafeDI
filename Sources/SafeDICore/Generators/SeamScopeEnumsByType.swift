@@ -243,7 +243,8 @@ extension DependencyTreeGenerator {
 	/// decides, and what the declarations spell: a type that may be on a global actor by a superclass, a protocol or an attribute
 	/// that SafeDI doesn’t know is left out until its initializer is spelled `nonisolated`.
 	///
-	/// It reads each case of the levels once, and once more for each case that holds a level that leads to an actor’s.
+	/// It reads each case of the levels once, and the values that a case hands on only where its type declares such a lazy value and
+	/// the case holds a level that leads to an actor’s.
 	private static func markLazyValuesSharedWithActors(in enums: inout [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable], proof: TypeAccessProof) {
 		var steps = 0
 		var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
@@ -270,32 +271,40 @@ extension DependencyTreeGenerator {
 			GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
 			return
 		}
-		for index in enums.indices where !enums[index].key.isSendable {
+		for index in enums.indices where !enums[index].key.isSendable && enums[index].cases.contains(where: { $0.levelsHeld.contains(where: leadingToActor.contains) }) {
+			// A level hands on what its own type binds, so the type says once for all of its cases whether any holds such a value.
+			guard let declaringType = instantiables[enums[index].key.describedType ?? enums[index].key.seamType] else { continue }
+			steps += declaringType.dependencies.count
+			let values = valuesCreatedFromNothing(by: declaringType, instantiables: instantiables, proof: proof)
+			guard !values.isEmpty else { continue }
 			for position in enums[index].cases.indices where enums[index].cases[position].levelsHeld.contains(where: leadingToActor.contains) {
 				let fields = enums[index].cases[position].values?.fields ?? []
 				steps += fields.count
-				enums[index].cases[position].labelsOfSharedLazyValues = fields.filter { isCreatedFromNothing($0, instantiables: instantiables, proof: proof) }.map(\.property.label).sorted()
+				enums[index].cases[position].labelsOfSharedLazyValues = fields.filter { field in
+					field.seamParameterOrigin == nil && field.memoType == nil && field.declaringType == declaringType.concreteInstantiable && values.contains(field.property)
+				}.map(\.property.label).sorted()
 			}
 		}
 		GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
 	}
 
-	/// Whether `field` holds a lazy value that the type which declares it instantiates, by an initializer that takes nothing, of
-	/// a type that any thread may create and read, as its declaration says.
-	private static func isCreatedFromNothing(_ field: SeamSignature.Hole.Field, instantiables: [TypeDescription: Instantiable], proof: TypeAccessProof) -> Bool {
-		guard field.property.propertyType == .lazilyInstantiated, field.seamParameterOrigin == nil, field.memoType == nil,
-		      let valueType = field.property.typeDescription.lazilyInstantiatedInstanceType,
-		      let value = instantiables[valueType], value.concreteInstantiable == valueType,
-		      let initializer = value.initializer, initializer.arguments.isEmpty,
-		      let declaringType = instantiables[field.declaringType], proof.isCertain(thatMentionedFrom: .declaration(declaringType), names: value)
-		else { return false }
-		let isMadeByAnyThread = switch initializer.spelledAttributes {
-		case nil: !value.attributesNameMainActor && !value.mayTakeIsolationFromElsewhere
-		case let attributes?: attributes == "nonisolated"
-		}
-		return isMadeByAnyThread && (value.isDeclaredSendable || value.attributesNameMainActor)
-			&& value.declarationType != .extensionType && !value.generatesDependencyTree && value.dependencies.isEmpty
-			&& declaringType.dependencies.contains { $0.property == field.property && $0.source == .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: false) }
+	/// The lazy values that `declaringType` instantiates, each by an initializer that takes nothing, of a type that any thread may
+	/// create and read, as its declaration says.
+	private static func valuesCreatedFromNothing(by declaringType: Instantiable, instantiables: [TypeDescription: Instantiable], proof: TypeAccessProof) -> Set<Property> {
+		Set(declaringType.dependencies.lazy.filter { $0.source == .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: false) }.map(\.property).filter { property in
+			guard property.propertyType == .lazilyInstantiated,
+			      let valueType = property.typeDescription.lazilyInstantiatedInstanceType,
+			      let value = instantiables[valueType], value.concreteInstantiable == valueType,
+			      let initializer = value.initializer, initializer.arguments.isEmpty,
+			      proof.isCertain(thatMentionedFrom: .declaration(declaringType), names: value)
+			else { return false }
+			let isMadeByAnyThread = switch initializer.spelledAttributes {
+			case nil: !value.attributesNameMainActor && !value.mayTakeIsolationFromElsewhere
+			case let attributes?: attributes == "nonisolated"
+			}
+			return isMadeByAnyThread && (value.isDeclaredSendable || value.attributesNameMainActor)
+				&& value.declarationType != .extensionType && !value.generatesDependencyTree && value.dependencies.isEmpty
+		})
 	}
 
 	/// The enums of `holeType` that the builders of `seam` are handed, nested by type.
