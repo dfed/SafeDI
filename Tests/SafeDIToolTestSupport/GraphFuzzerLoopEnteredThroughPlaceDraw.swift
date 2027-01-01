@@ -42,7 +42,7 @@ import Testing
 /// - A lamp made late or lazily: `GraphFuzzerLoopValueMadeLateDraw` draws both.
 /// - `Hall` and `Pole` with their properties in another order: the lamp comes before what reads it either way.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-enum GraphFuzzerLoopEnteredTwiceDraw {
+enum GraphFuzzerLoopEnteredThroughPlaceDraw {
 	/// What `Pane` does with the lamp.
 	enum Receipt: CaseIterable, Equatable {
 		case none

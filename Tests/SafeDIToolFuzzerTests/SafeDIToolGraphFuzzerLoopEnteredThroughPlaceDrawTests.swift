@@ -21,15 +21,15 @@
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// `GraphFuzzerLoopEnteredTwiceDraw`'s judge. The draw lists its cells, so no floor stands here: every cell is
+/// `GraphFuzzerLoopEnteredThroughPlaceDraw`'s judge. The draw lists its cells, so no floor stands here: every cell is
 /// judged. What `GraphFuzzerNilMockArgumentsOracle` says of a graph that fails is tested in
 /// `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests`.
-struct SafeDIToolGraphFuzzerLoopEnteredTwiceDrawTests {
+struct SafeDIToolGraphFuzzerLoopEnteredThroughPlaceDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forEveryCell() async throws {
-		let cells = GraphFuzzerLoopEnteredTwiceDraw.cells
-		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerLoopEnteredTwiceDraw.graph(of:)))
+		let cells = GraphFuzzerLoopEnteredThroughPlaceDraw.cells
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerLoopEnteredThroughPlaceDraw.graph(of:)))
 		for (cell, outcome) in zip(cells, outcomes) {
 			#expect(outcome == .passed, "\(cell) fails: \(outcome)")
 		}
