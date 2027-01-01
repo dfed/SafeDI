@@ -685,19 +685,24 @@ struct SeamSiteWalk {
 	}
 
 	/// The site path to `hole`, a `.place` event's step, with the route the walk holds at that event: the properties from
-	/// the seam's root to the hole's property, as `SeamSignature.Hole.Site.path` holds them.
-	func sitePath(to hole: SeamSiteWalkStep) -> [Property] {
-		route.flatMap(sitePathSegment(of:)) + sitePathSegment(of: hole)
+	/// the seam's root to the hole's property, as `SeamSignature.Hole.Site.path` holds them. Asked of the route alone, since a
+	/// closure that captures a walk copies it for each method it calls on it.
+	static func sitePath(along route: [SeamSiteWalkStep], to hole: SeamSiteWalkStep, in world: TypeFactsGraph) -> [Property] {
+		route.flatMap { sitePathSegment(of: $0, in: world) } + sitePathSegment(of: hole, in: world)
 	}
 
 	/// The properties a step adds to the site path: its property, or for `.fill` the filled hole's path before its
 	/// property in its fill (`SeamSignature.Hole.pathBeforePropertyInItsFill`).
 	func sitePathSegment(of step: SeamSiteWalkStep) -> [Property] {
+		Self.sitePathSegment(of: step, in: world)
+	}
+
+	private static func sitePathSegment(of step: SeamSiteWalkStep, in world: TypeFactsGraph) -> [Property] {
 		switch step.kind {
 		case .property, .filled:
-			Self.propertyBuilt(by: step, in: world).map { [$0] } ?? []
+			propertyBuilt(by: step, in: world).map { [$0] } ?? []
 		case .fill:
-			filledHole(ofEdge: step.level).map(\.pathBeforePropertyInItsFill) ?? []
+			filledHole(ofEdge: step.level, in: world).map(\.pathBeforePropertyInItsFill) ?? []
 		}
 	}
 
@@ -914,7 +919,7 @@ struct SeamSiteWalk {
 		/// filled hole carries.
 		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 		/// What the cycles of the seam's tree hand the site's owner when they build it again
-		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`).
+		/// (`SeamAssembledPlaces.cycleReentries(along:to:answers:labelsLostByLevelsMadeAnew:memo:)`).
 		var cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
 		/// The labels of those of `cycleReentryDeclarations` that only a level made anew loses.
 		var labelsLostByLevelsMadeAnew = Set<String>()
@@ -1135,7 +1140,7 @@ struct SeamSiteWalk {
 			for (position, step) in route.enumerated().dropFirst(outermostFill).reversed() {
 				switch step.kind {
 				case let .fill(fill, _):
-					let filledHole = walk.filledHole(ofEdge: step.level)
+					let filledHole = filledHole(ofEdge: step.level, in: world)
 					if let filledHole, filledHole.property.propertyType.isSendable {
 						isSendableFunctionBeneath = true
 					}
@@ -1258,13 +1263,13 @@ struct SeamSiteWalk {
 				}
 				guard case let .fill(fill, _) = step.kind else { continue }
 				let fillInScope = NumberPair(scopesOnRoute[levelCount], fill)
-				if !step.opensSendableFunction, plainFillsAsked.insert(fillInScope).inserted, let filledHole = walk.filledHole(ofEdge: step.level) {
+				if !step.opensSendableFunction, plainFillsAsked.insert(fillInScope).inserted, let filledHole = filledHole(ofEdge: step.level, in: world) {
 					noteLabelsSomeWayLacks(toPlace: filledHole, filledBy: fill, at: step.level, above: position)
 				}
 				guard step.opensSendableFunction || step.isInSendableFunction else { continue }
 				let labelsAskedFurtherOut = fillFurtherOut.flatMap { labelsAskedByFill[$0] } ?? []
 				fillFurtherOut = fillInScope
-				guard labelsAskedByFill[fillInScope] == nil, let filledHole = walk.filledHole(ofEdge: step.level) else { continue }
+				guard labelsAskedByFill[fillInScope] == nil, let filledHole = filledHole(ofEdge: step.level, in: world) else { continue }
 				let labelsSomeWayLacks = reentryMemo.labelsTold(onWaysTo: filledHole).ofFieldsSomeWayLacks
 				labelsAskedByFill[fillInScope] = labelsAskedFurtherOut.union(labelsSomeWayLacks)
 				if step.opensSendableFunction, !labelsSomeWayLacks.isEmpty {
@@ -1435,7 +1440,7 @@ struct SeamSiteWalk {
 				let cycleParametersAtPosition = places.cycleParametersAtPosition(along: walk.route, to: hole.level)
 				let cycleParameterLabelsAtPosition = cycleParametersAtPosition?.map(\.labels)
 				let positionsOfLaterRounds = Set((cycleParametersAtPosition ?? []).indices.filter { cycleParametersAtPosition?[$0].isOfLaterRound == true })
-				let pathOnRoute = walk.sitePath(to: hole)
+				let pathOnRoute = sitePath(along: walk.route, to: hole, in: world)
 				let firstSite = ways.flatMap { siteByPlace[NumberPair($0.scope(ofVisit: walk.visit), hole.level.edge)] }
 				let sitePath = firstSite.map { sites[$0].placed.path } ?? pathOnRoute
 				if firstSite == nil, let ways {
@@ -1537,7 +1542,7 @@ struct SeamSiteWalk {
 				var contents = siteRead?.contents
 				if let siteRead {
 					var labelsLostByLevelsMadeAnew = Set<String>()
-					contents?.cycleReentryDeclarations = places.cycleReentries(of: walk, to: hole, answers: siteRead.bound, labels: &labelNumbers, labelsLostByLevelsMadeAnew: &labelsLostByLevelsMadeAnew, memo: &reentryMemo)
+					contents?.cycleReentryDeclarations = places.cycleReentries(along: walk.route, to: hole, answers: siteRead.bound, labels: &labelNumbers, labelsLostByLevelsMadeAnew: &labelsLostByLevelsMadeAnew, memo: &reentryMemo)
 					contents?.labelsLostByLevelsMadeAnew = labelsLostByLevelsMadeAnew
 					if !siteRead.buildableTrees.isEmpty {
 						buildableTreesBySite[sites.count] = siteRead.buildableTrees
@@ -2169,6 +2174,10 @@ struct SeamSiteWalk {
 
 	/// The hole the fill edge at `level` fills, read from the call's scope: only text reads it.
 	func filledHole(ofEdge level: SeamPlacesLevelID) -> SeamSignature.Hole? {
+		Self.filledHole(ofEdge: level, in: world)
+	}
+
+	static func filledHole(ofEdge level: SeamPlacesLevelID, in world: TypeFactsGraph) -> SeamSignature.Hole? {
 		let declaration = world.declaration(of: level.variant)
 		// The scope's fill edges follow its property edges, which hold each property once (`TypeFactsDeclaration.edges`).
 		return world.graph.nodes[Int(declaration)].scope.hole(ofFillBeforeLast: world.edges(from: declaration).count - 1 - Int(level.edge))

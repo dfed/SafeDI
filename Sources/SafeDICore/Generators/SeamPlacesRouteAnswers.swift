@@ -301,7 +301,7 @@ extension SeamSignature.Places {
 		}
 	}
 
-	/// What the loops of a tree ask of a route to a place (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`): the part
+	/// What the loops of a tree ask of a route to a place (`SeamAssembledPlaces.cycleReentries(along:to:answers:memo:)`): the part
 	/// of its answers that outlives the walk.
 	struct BoundOnRoute {
 		/// Holds the lists of `other`, another place's that the same route leads to, where `answers` hold equal ones.
