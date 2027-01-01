@@ -57,9 +57,9 @@ struct SafeDIToolLibraryListedGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsNoFasterThanListed_whenOneTypeFillsThePlaceOfManyLibraryTypesAndReadsAllTheirBuilders() async throws {
 		try await expectGrowth(of: Self.pagesFilledByOneLamp, limits: [
-			8: Limits(codeBytes: 54_960, steps: [.holdingWorldFacts: 13_398, .settlingReadsOfRoot: 1_645, .comparingFormsOfSeamWays: 942]),
-			16: Limits(codeBytes: 164_926, steps: [.holdingWorldFacts: 70_070, .settlingReadsOfRoot: 6_357, .comparingFormsOfSeamWays: 3_422]),
-			32: Limits(codeBytes: 561_718, steps: [.holdingWorldFacts: 462_850, .settlingReadsOfRoot: 24_997, .comparingFormsOfSeamWays: 12_990]),
+			8: Limits(codeBytes: 54_960, steps: [.holdingWorldFacts: 13_398, .settlingReadsOfRoot: 1_646, .comparingFormsOfSeamWays: 942]),
+			16: Limits(codeBytes: 164_926, steps: [.holdingWorldFacts: 70_070, .settlingReadsOfRoot: 6_358, .comparingFormsOfSeamWays: 3_422]),
+			32: Limits(codeBytes: 561_718, steps: [.holdingWorldFacts: 462_850, .settlingReadsOfRoot: 24_998, .comparingFormsOfSeamWays: 12_990]),
 		])
 	}
 
@@ -92,9 +92,9 @@ struct SafeDIToolLibraryListedGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsNoFasterThanListed_whenHomeAndSharedMenuBothOpenEveryScreen() async throws {
 		try await expectGrowth(of: Self.screensOpenedByHomeAndMenu, limits: [
-			4: Limits(codeBytes: 119_176, steps: [.presentingPassedUpPlaces: 8_194, .comparingFormsOfSeamWays: 11_552, .gatheringHiddenValuesOfFills: 8_036]),
-			5: Limits(codeBytes: 197_654, steps: [.presentingPassedUpPlaces: 157_168, .comparingFormsOfSeamWays: 72_486, .gatheringHiddenValuesOfFills: 59_922]),
-			6: Limits(codeBytes: 305_665, steps: [.presentingPassedUpPlaces: 5_122_568, .comparingFormsOfSeamWays: 509_712, .gatheringHiddenValuesOfFills: 505_206]),
+			4: Limits(codeBytes: 119_176, steps: [.presentingPassedUpPlaces: 8_290, .comparingFormsOfSeamWays: 11_552, .gatheringHiddenValuesOfFills: 8_036]),
+			5: Limits(codeBytes: 197_654, steps: [.presentingPassedUpPlaces: 157_688, .comparingFormsOfSeamWays: 72_486, .gatheringHiddenValuesOfFills: 59_922]),
+			6: Limits(codeBytes: 305_665, steps: [.presentingPassedUpPlaces: 5_125_828, .comparingFormsOfSeamWays: 509_712, .gatheringHiddenValuesOfFills: 505_206]),
 		])
 	}
 

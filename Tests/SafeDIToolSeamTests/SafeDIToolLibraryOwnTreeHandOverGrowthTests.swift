@@ -170,6 +170,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksNoMoreButToNameMembers_forPlacesOfOneLabelThanOfLabelsApart() async throws {
+		var furtherFormsKept = [Int]()
 		for lists in Self.lengths {
 			let work = try await countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: true))
 			let workOfLabelsApart = try await countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: false))
@@ -178,14 +179,31 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			// for the second, and the second of the places of the titles one more, each time the level’s members are named: twice.
 			#expect(work[.namingMembersOfLevels, default: 0] - workOfLabelsApart[.namingMembersOfLevels, default: 0] == 2 * lists + 2)
 			// Places of one label are ways that have to be told apart, so their forms are hashed, but fewer than are compared.
-			let mayDoMore: Set<GenerationWork.Step> = [.namingMembersOfLevels, .hashingFormsOfSeamWays, .comparingDeclarationsOfPresentingCalls]
+			let mayDoMore: Set<GenerationWork.Step> = [.namingMembersOfLevels, .hashingFormsOfSeamWays, .keepingFormsOfSeamWays, .comparingDeclarationsOfPresentingCalls]
 			// Which declarations two places of one label add is told by the type, looked up once for each: two for each list.
 			// With either kind of label, two looks for each list tell which declarations a place passed up by several calls lacks.
 			#expect(work[.comparingDeclarationsOfPresentingCalls, default: 0] == 4 * lists + 2)
 			#expect(workOfLabelsApart[.comparingDeclarationsOfPresentingCalls, default: 0] == 2 * lists + 4)
 			#expect(GenerationWork.Step.allCases.filter { !mayDoMore.contains($0) && work[$0, default: 0] > workOfLabelsApart[$0, default: 0] } == [])
 			#expect(work[.hashingFormsOfSeamWays, default: 0] < work[.comparingFormsOfSeamWays, default: 0])
+			furtherFormsKept.append(work[.keepingFormsOfSeamWays, default: 0] - workOfLabelsApart[.keepingFormsOfSeamWays, default: 0])
 		}
+		// The forms told apart are kept for each of these ways too, as many more for each further list once the labels fill a block:
+		// `generate_keepsAsManyFurtherFormsForEachFurtherList_whenPlacesOfOneLabelFillABlock`.
+		#expect(furtherFormsKept == [0, 0, 68])
+	}
+
+	/// Places of one label are ways that have to be told apart, so more forms are kept for them than for places of labels apart.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsAsManyFurtherFormsForEachFurtherList_whenPlacesOfOneLabelFillABlock() async throws {
+		var furtherFormsKept = [Int]()
+		for lists in [32, 64, 96] {
+			let work = try await countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: true))
+			let workOfLabelsApart = try await countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: false))
+			furtherFormsKept.append(work[.keepingFormsOfSeamWays, default: 0] - workOfLabelsApart[.keepingFormsOfSeamWays, default: 0])
+		}
+		#expect(furtherFormsKept == [8, 200, 392])
 	}
 
 	@Test
@@ -229,7 +247,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
 			.comparingFormsOfSeamWays: [540, 1_484, 4_716],
-			.holdingWorldFacts: [3_078, 5_230, 10_110],
+			// Kept once per way, until a place’s fields are read per declaring type, in a small release after 2.4.7.
+			.keepingFormsOfSeamWays: [148, 404, 1_300],
+			.holdingWorldFacts: [2_698, 4_538, 8_794],
 			.bindingTypeBodies: [236, 460, 1_100],
 			.comparingLibraryLevels: [32, 74, 206],
 			.answeringReadsFromAbove: [55, 113, 277],
