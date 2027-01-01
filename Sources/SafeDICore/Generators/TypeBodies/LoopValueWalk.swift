@@ -58,8 +58,10 @@ struct LoopValueWalk {
 		let rootsNotFollowed: [Int: ReasonNotFollowed]
 		/// Whether every type gets the nearest value, in every order of the properties, by code that Swift accepts.
 		let provesEveryValueRight: Bool
+		/// Whether a place of some type stays empty, which is right only where no type of the app fills it.
+		let leavesPlaceEmpty: Bool
 
-		fileprivate init(wrongValues: [WrongValue], rootsNotFollowed: [Int: ReasonNotFollowed], provesEveryValueRight: Bool) {
+		fileprivate init(wrongValues: [WrongValue], rootsNotFollowed: [Int: ReasonNotFollowed], provesEveryValueRight: Bool, leavesPlaceEmpty: Bool) {
 			// Of two findings about one property, the kind that `WrongValue.Kind` lists first says more.
 			var sorted = [WrongValue]()
 			for wrongValue in wrongValues.sorted(by: { ($0.type, $0.label, $0.kind.rawValue) < ($1.type, $1.label, $1.kind.rawValue) }) where sorted.last.map({ ($0.type, $0.label) == (wrongValue.type, wrongValue.label) }) != true {
@@ -68,6 +70,7 @@ struct LoopValueWalk {
 			self.wrongValues = sorted
 			self.rootsNotFollowed = rootsNotFollowed
 			self.provesEveryValueRight = provesEveryValueRight
+			self.leavesPlaceEmpty = leavesPlaceEmpty
 		}
 
 		/// What was found from each of several roots, followed one at a time.
@@ -76,6 +79,7 @@ struct LoopValueWalk {
 				wrongValues: outcomes.flatMap(\.wrongValues),
 				rootsNotFollowed: Dictionary(outcomes.enumerated().flatMap { position, outcome in outcome.rootsNotFollowed.values.map { (position, $0) } }) { first, _ in first },
 				provesEveryValueRight: outcomes.allSatisfy(\.provesEveryValueRight),
+				leavesPlaceEmpty: outcomes.contains(where: \.leavesPlaceEmpty),
 			)
 		}
 	}
@@ -86,6 +90,9 @@ struct LoopValueWalk {
 		case reachesLimit
 		/// The generated code does something that the walk doesn't know.
 		case meetsUnknownCode
+		/// A place for the named type stays empty, and several modules that the app's run doesn't list each declare something for it, so
+		/// which of them a single module would use can't be told.
+		case leavesPlaceOfSeveralDeclarationsEmpty(type: String)
 	}
 
 	/// Where the walk can't follow a value further.
@@ -136,6 +143,8 @@ struct LoopValueWalk {
 		/// A function of a library's forwarded values, which returns what the use finds. Where a library fills a place of that library too, a
 		/// first call hands the values of the one that fills it (`given`), and returns the function of the other's values.
 		case function(Context, use: Int, from: Value, given: [Value]?)
+		/// What the callers of a library type that is followed by itself fill its places with, and each member of that.
+		case ofCallers
 	}
 
 	private struct BodyIndex: Hashable {
@@ -186,6 +195,8 @@ struct LoopValueWalk {
 		var isBeingRead: [Bool]
 		/// What opens an item that fills a place: a member of a level that a caller made.
 		var fills = [Int: Context]()
+		/// The items that fill a place with what the callers of the library type that is followed hand it.
+		var itemsOfCallers = Set<Int>()
 	}
 
 	private enum Found {
@@ -404,6 +415,8 @@ struct LoopValueWalk {
 	/// The types that the app can build, so that a property of one never stays `nil`.
 	private lazy var typesBuilt = typesBuiltByApp()
 	private let typesBuiltByApp: () -> Set<String>
+	/// The types that several declarations of modules which the app's run doesn't list fulfill.
+	private let typesOfSeveralDeclarations: Set<String>
 	/// By record, the names that mean another type there than among the types that the app can build.
 	private let namesOfOtherTypes: [Set<String>]
 	/// By record, the types for which its module has a declaration that the app tells apart from another module's by the module's name.
@@ -484,8 +497,11 @@ struct LoopValueWalk {
 	private var sourcesByBody = [BodyIndex: [Source?]]()
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
+	private var leavesPlaceEmpty = false
+	/// Of the places that stay empty though several declarations fulfill their type, the first type by name.
+	private var placeOfSeveralDeclarations: String?
 
-	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, valuesOfCallers: [Int: [Property]], typesBuilt: @escaping () -> Set<String>) {
+	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, valuesOfCallers: [Int: [Property]], typesBuilt: @escaping () -> Set<String>, typesOfSeveralDeclarations: Set<String>) {
 		self.records = records
 		self.namesOfOtherTypes = namesOfOtherTypes
 		self.typesToldApart = typesToldApart
@@ -494,6 +510,7 @@ struct LoopValueWalk {
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
 		typesBuiltByApp = typesBuilt
+		self.typesOfSeveralDeclarations = typesOfSeveralDeclarations
 		// SafeDI hands a library what the app declares by the name alone, so a library's protocol and the app's type of its name are one here.
 		var positionByName = [String: Int]()
 		let numberByName = records.map { record in
@@ -658,19 +675,25 @@ struct LoopValueWalk {
 				reasonNotFollowed = reasonNotFollowed ?? (error as? Untold)?.reason ?? .meetsUnknownCode
 			}
 		}
+		reasonNotFollowed = reasonNotFollowed ?? placeOfSeveralDeclarations.map { .leavesPlaceOfSeveralDeclarationsEmpty(type: $0) }
 		return Outcome(
 			wrongValues: Array(wrongValues.values),
 			rootsNotFollowed: reasonNotFollowed.map { reason in Dictionary(roots.indices.map { ($0, reason) }) { first, _ in first } } ?? [:],
 			provesEveryValueRight: reasonNotFollowed == nil && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling && !readsValueOfLaterSibling,
+			leavesPlaceEmpty: leavesPlaceEmpty,
 		)
 	}
 
 	/// What the callers of the library type whose body is at `index` hand it: for each label a value of its own, which is the nearest one for all
-	/// that the type builds until a type beneath makes another. `nil` and nothing for a root.
+	/// that the type builds until a type beneath makes another. What they fill its places with has a value of its own too. `nil` and nothing for a
+	/// root.
 	private mutating func handedByCallers(to index: BodyIndex) -> (forwarded: [Value]?, declaredAbove: Declared) {
 		var declaredAbove = Declared()
 		guard let valuesOfCallers = valuesOfCallersByBody[index.body] else { return (nil, declaredAbove) }
 		var forwarded = body(at: index).forwardedLabels.map { _ in newCell(ofProperty: nil) }
+		for (_, position) in body(at: index).positionByBuilder {
+			forwarded[position] = .level(.ofCallers)
+		}
 		for value in valuesOfCallers {
 			let cell = newCell(ofProperty: value.key)
 			forwarded[value.position] = cell
@@ -719,6 +742,8 @@ struct LoopValueWalk {
 			let values = try await valuesOfDependencies(in: context)
 			let declared = declarationsBeneath(context, values: values, declaredAbove: declaredAbove)
 			for (item, dependency) in body.items.map(\.dependency).enumerated() where body.dependency(at: dependency)?.isMadeByItsType == true && !values[dependency].isNone {
+				// What a caller of the library type fills a place with is followed in the caller’s module, which hands it the nearest values.
+				guard !frame.itemsOfCallers.contains(item) else { continue }
 				// A type without properties has no value to compare, and nothing beneath it.
 				if case let .built(called, _) = body.items[item].kind, case let made = self.body(at: BodyIndex(record: context.index.record, body: called)), made.kind == .type, made.dependencies.isEmpty {
 					continue
@@ -823,6 +848,7 @@ struct LoopValueWalk {
 				}
 			case let .instantiated(by):
 				let type = name(by ?? dependency.key.type, in: context.index)
+				leavesPlaceEmpty = leavesPlaceEmpty || value.isNone
 				if value.isNone, !namesOfOtherTypes[context.index.record].contains(type) {
 					if let key = keyByTypeToldApart[type] {
 						// A type of a module's own fills only the places beneath that module's library types.
@@ -831,6 +857,8 @@ struct LoopValueWalk {
 						}
 					} else if typesBuilt.contains(type) {
 						note(.emptyPlace, of: dependency, in: context, builtBy: by)
+					} else if typesOfSeveralDeclarations.contains(type) {
+						placeOfSeveralDeclarations = placeOfSeveralDeclarations.map { min($0, type) } ?? type
 					}
 				}
 			case .forwarded:
@@ -1100,6 +1128,9 @@ struct LoopValueWalk {
 
 	nonisolated(nonsending) private mutating func cell(ofItem item: Int, filledBy found: Found, in context: Context) async throws -> Value {
 		switch found {
+		case .value(.level(.ofCallers)):
+			context.frame?.itemsOfCallers.insert(item)
+			return newCell(ofProperty: key(ofDependency: body(of: context).items[item].dependency, in: context.index))
 		case let .value(value):
 			guard value.isNone else { throw Untold() }
 			return .none
@@ -1258,6 +1289,7 @@ struct LoopValueWalk {
 			case let .made(part, outer): return .value(self.level(ofKeys: outer[...], in: index, around: .level(.made(index, use: use, part: part, from: from))))
 			}
 		case .function: throw Untold()
+		case .ofCallers: return .value(value)
 		}
 	}
 
@@ -1477,6 +1509,7 @@ struct LoopValueWalk {
 		case let .level(.made(index, use, part, from)):
 			state.structure += [-5, index.record, index.body, use, part]
 			try await add(from, to: &state)
+		case .level(.ofCallers): state.structure.append(-14)
 		case let .level(.function(owner, use, from, given)):
 			state.structure += [-13, owner.index.record, owner.index.body, use, given?.count ?? -1]
 			for value in given ?? [] {

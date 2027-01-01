@@ -3451,52 +3451,52 @@ extension SafeDIToolSeamFillFindingAttackTests {
 		Template(kind: "fieldOfReenteringPlace", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
-		).modules),
+		).withRingEnteredAtTwoTypes.modules),
 		// From `generate_throwsFieldOfReenteringPlace_whenTypeAboveSeamCallDeclaresLabelTooAndReaderRequiresIt`.
 		Template(kind: "fieldOfReenteringPlace", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received let x: X"],
-		).modules),
+		).withRingEnteredAtTwoTypes.modules),
 		// From `generate_throwsFieldOfReenteringPlace_whenTypeAboveSeamCallDeclaresLabelTooAndReaderReceivesItOnlyIfAvailable`.
 		Template(kind: "fieldOfReenteringPlace", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
-		).modules),
+		).withRingEnteredAtTwoTypes.modules),
 		// From `generate_throwsFieldOfReenteringPlace_whenCallBuildsSeamAgainThroughInstantiatorAndOnlyThePlaceCarriesLabel`.
 		Template(kind: "fieldOfReenteringPlace", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			defaultFirstDeclarations: ["@Instantiated let subBBuilder: Instantiator<SubB>"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
-		).modules),
+		).withRingEnteredAtTwoTypes.modules),
 		// From `generate_throwsFieldOfReenteringPlaceNamingEveryCall_whenFillOfPlaceThatCarriesLabelBuildsSeamAgainTwice`.
 		Template(kind: "fieldOfReenteringPlace", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let subBBuilder: Instantiator<SubB>"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
-		).modules),
+		).withRingEnteredAtTwoTypes.modules),
 		// From `generate_throwsFieldOfReenteringPlaceNamingEveryPlace_whenTwoPlacesWhoseFillsBuildSeamAgainCarryLabel`.
 		Template(kind: "fieldOfReenteringPlace", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			featureTypes: [seamFixtureType(named: "SubC", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let first: any First"])],
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			topDeclarations: ["@Instantiated let subA: SubA", "@Instantiated let subC: SubC", "@Instantiated let subB: SubB"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
-		).modules),
+		).withRingEnteredAtTwoTypes.modules),
 		// From `generate_throwsFieldOfReenteringPlace_whenCallBuildsSeamAgainInSendableFunctionAndOnlyThePlaceCarriesLabel`.
 		Template(kind: "fieldOfReenteringPlace", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			isSendable: true,
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			defaultFirstDeclarations: ["@Instantiated let subBBuilder: SendableInstantiator<SubB>"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
-		).modules),
+		).withRingEnteredAtTwoTypes.modules),
 		// From `generate_throwsFieldOfReenteringPlace_whenSeamCalledInsideFillBuiltAgainPassesPlaceUpAndOnlyThePlaceCarriesLabel`.
 		Template(kind: "fieldOfReenteringPlace", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			featureTypes: ["public protocol Gizmo {}", seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let gizmo: any Gizmo"])],
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			defaultSecondDeclarations: ["@Instantiated let inner: Inner"],
 			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: ["@Received(onlyIfAvailable: true) let x: X?"])],
-		).modules),
+		).withRingEnteredAtTwoTypes.modules),
 		// From `generate_throwsFillReceivesInstantiatorBeingBuilt_whenFillReceivesHolesOwnInstantiator`.
 		Template(kind: "receivesInstantiatorBuildingSite", modules: [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [

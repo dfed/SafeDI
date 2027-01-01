@@ -1163,6 +1163,14 @@ struct BinaryReader {
 		return Int(count)
 	}
 
+	/// Reads a list where it is empty, and says whether it was. Of what a hole tells of a label nearly every list is, and one
+	/// byte is quicker read than found among the values read before (``readSharingStorageOfRepeats(_:)``).
+	mutating func skipEmptyList() -> Bool {
+		guard offset < bytes.count, bytes[offset] == 0 else { return false }
+		offset += 1
+		return true
+	}
+
 	/// For each file of the locations read without a position, the highest rank read there: of a module info file's own
 	/// entry, the number of distinct locations its module recorded in that file, which is every location the file holds
 	/// without a position, since its view and its seam signatures and public mock plans hold none.
@@ -1518,6 +1526,25 @@ struct BinaryReader {
 		}
 	}
 
+	/// Has every type description read from here on hold the names of `hiddenNames` marked. A table of strings that holds
+	/// none of them leaves nothing to mark.
+	mutating func mark(_ hiddenNames: NamesHiddenByModule?) {
+		guard let hiddenNames, hiddenNames.hidesName(among: strings) else { return }
+		hiddenNamesToMark = hiddenNames
+	}
+
+	/// Reads a type description and marks the names in it once, as a whole.
+	mutating func readTypeDescription(_ read: (inout BinaryReader) throws(BinaryDecodingError) -> TypeDescription) throws(BinaryDecodingError) -> TypeDescription {
+		// The descriptions inside this one are read without marks.
+		guard let hiddenNames = hiddenNamesToMark else {
+			return try read(&self)
+		}
+		hiddenNamesToMark = nil
+		let typeDescription = try hiddenNames.marked(read(&self))
+		hiddenNamesToMark = hiddenNames
+		return typeDescription
+	}
+
 	/// Reads a value that may contain itself, such as a type description, throwing rather than recursing
 	/// without bound when the bytes nest more deeply than ``maximumNestingDepth``, which no SafeDITool writes.
 	mutating func readNested<Value>(_ read: (inout BinaryReader) throws(BinaryDecodingError) -> Value) throws(BinaryDecodingError) -> Value {
@@ -1545,6 +1572,7 @@ struct BinaryReader {
 	private var repeatableValues = TableByWords<RepeatableValueKey, (start: Int, box: AnyObject)>()
 	/// The lengths of the values in `repeatableValues` of eight bytes or more, by their first eight bytes.
 	private var lengthsOfRepeatableValuesByLeadingBytes = TableByWords<RepeatableValueKey, [Int]>()
+	private var hiddenNamesToMark: NamesHiddenByModule?
 	private var nestingDepth = 0
 
 	private mutating func readByte() throws(BinaryDecodingError) -> UInt8 {
@@ -1689,7 +1717,9 @@ extension Optional: BinaryCodable where Wrapped: BinaryCodable {
 extension Array: BinaryCodable where Element: BinaryCodable {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		// A list inside a type description, which nests, is read in this frame alone: a type's lists are never shared.
-		if reader.sharesSignatureValues {
+		if reader.sharesSignatureValues, reader.skipEmptyList() {
+			self = []
+		} else if reader.sharesSignatureValues {
 			self = try reader.readSharingStorageOfRepeats { reader throws(BinaryDecodingError) in
 				try [Element](readingElementsFrom: &reader)
 			}

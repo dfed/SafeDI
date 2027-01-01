@@ -18,7 +18,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-internal import Foundation
+// Elsewhere every app that links SafeDI would have to link Foundation too, and one that doesn’t import it does not link with
+// `swift build --static-swift-stdlib` (Swift 6.2: "undefined symbol" for what `libFoundation.a` needs). On Apple systems
+// `Mutex` needs macOS 15 or iOS 18.
+#if canImport(Darwin)
+	internal import Foundation
+#else
+	import Synchronization
+#endif
 
 /// Gives everyone the same instance of a lazy value that a `Sendable` builder reads. Generated code uses it in
 /// place of the `LazilyInstantiated` that a type declares, where the type’s tree reads the value from a `Sendable` builder
@@ -68,14 +75,26 @@ public final class __safeDI_SharedLazyValue<Value> {
 		case created(Value)
 	}
 
-	private let lock = NSLock()
+	#if canImport(Darwin)
+		private let lock = NSLock()
+	#else
+		private let lock = Mutex(())
+	#endif
 	/// Read and written only while `lock` is held.
 	private var state: State
 
 	private var currentState: State {
-		lock.lock()
-		defer { lock.unlock() }
-		return state
+		whileLocked { state }
+	}
+
+	private func whileLocked<Result>(_ readOrWrite: () -> Result) -> Result {
+		#if canImport(Darwin)
+			lock.lock()
+			defer { lock.unlock() }
+			return readOrWrite()
+		#else
+			return lock.withLock { _ in readOrWrite() }
+		#endif
 	}
 
 	private func instanceMade(by create: @escaping @Sendable () -> Value) -> Value {
@@ -88,14 +107,14 @@ public final class __safeDI_SharedLazyValue<Value> {
 
 	/// Stores `instance`, unless another has been stored: that one is everyone’s.
 	private func keepingFirst(_ instance: Value) -> Value {
-		lock.lock()
-		defer { lock.unlock() }
-		switch state {
-		case let .created(first):
-			return first
-		case .waiting:
-			state = .created(instance)
-			return instance
+		whileLocked {
+			switch state {
+			case let .created(first):
+				return first
+			case .waiting:
+				state = .created(instance)
+				return instance
+			}
 		}
 	}
 }

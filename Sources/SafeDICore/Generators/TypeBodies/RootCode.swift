@@ -36,6 +36,7 @@ struct RootCode {
 		var allocator = GeneratedNameAllocator(reserving: NamesConsultedInTurn(form.namesAroundFunctions + [form.namesRead]))
 		allocator.reserve(library?.parameterNames ?? [])
 		allocator.reserve(root.map { root in root.forwarded.indices.map(root.boundName(ofForwarded:)) } ?? [])
+		allocator.reserve(reads.namesOfLevelsCaptured)
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -141,7 +142,7 @@ struct RootCode {
 		}
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
-		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined())
+		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined()).union(reads.namesOfLevelsCaptured)
 		levelNames = reads.functions.indices.map { namesOfLevelsReadFirst(in: $0, apartFrom: namesAround) }
 		for (function, names) in levelNames.enumerated() {
 			let body = module.bodies[reads.functions[function].body]
@@ -152,7 +153,7 @@ struct RootCode {
 					firstUseByName[name] = use
 				}
 			}
-			for (use, name) in names.enumerated() where !name.isEmpty && firstUseByName[name] == use {
+			for (use, name) in names.enumerated() where !name.isEmpty && firstUseByName[name] == use && (function > 0 || reads.levelCaptured(readBy: Int32(use)) == nil) {
 				levelsReadFirst[NumberPair(function, body.levelUses[use].spot), default: []].append(Int32(use))
 				givesLevelsToActors = givesLevelsToActors || Self.isGivenAsNew(body.levelUses[use])
 			}
@@ -339,6 +340,9 @@ struct RootCode {
 		}
 		let usesInPlaceOrder = Set(body.levelUsesInPlaceOrder.values.joined())
 		return body.levelUses.enumerated().map { index, use in
+			if function == 0, let level = reads.levelCaptured(readBy: Int32(index)) {
+				return level.name
+			}
 			if let key = Self.levelMadeForEveryUse(by: use, in: body), let count = usesByLevelMade[key], count > 1 {
 				let name = nameByLevelMade[key] ?? InventedName(.level, of: "\(source(of: use.answer, given: [.exists], in: function).expression)_plain").free { taken.contains($0) || namesAround.contains($0) }
 				nameByLevelMade[key] = name
@@ -351,7 +355,7 @@ struct RootCode {
 			else { return "" }
 			guard !constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
 			for read in use.fields {
-				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
+				guard isBoundOrMade(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
 			}
 			// A level that comes in as a closure is read by a call, `up()`, whose parentheses are no part of a name.
 			let handed = source(of: use.answer, given: [.exists], in: function).expression.prefix { $0 != "(" }
@@ -546,13 +550,13 @@ struct RootCode {
 		body.items[Int(spot)].loop < 0 ? spot : body.items[Int(spot)].loop
 	}
 
-	/// Whether what `read` finds can be read just before `item` with nothing made for it: a value the function has bound, or
+	/// Whether what `answer` finds can be read just before `item` with nothing made for it: a value the function has bound, or
 	/// one of a lazy wrapper that what the function binds before has made already (`firstItemsReading`).
-	private func isBoundOrMade(_ read: TypeBody.Read, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
-		if case .made = read.answer {
+	private func isBoundOrMade(_ answer: TypeBody.Answer, given form: ReadForm, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
+		if case .made = answer {
 			return false
 		} else {
-			let source = source(of: read.answer, given: read.form, in: function)
+			let source = source(of: answer, given: form, in: function)
 			return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 		}
 	}
@@ -563,22 +567,32 @@ struct RootCode {
 	/// A run that holds a value the function hasn't bound, which a closure makes when it is called (`isBoundOrMade`), is formed
 	/// where the member is called, and so is one in a closure that returns a level (`TypeBody.LevelUse.isMadeInClosure`).
 	///
-	/// The work grows with what the function's members are handed.
+	/// The work grows with what the function's members are handed, and each run's values are spelled once: a later member that is
+	/// handed what an earlier one is only compares which reads they are.
 	/// - Returns: The longest run bound of what each use's member is handed.
 	private mutating func bindRuns(in function: Int, apartFrom namesAround: Set<String>) -> [BoundRun?] {
 		let body = module.bodies[reads.functions[function].body]
 		var runs = [BoundRun?](repeating: nil, count: body.levelUses.count)
 		guard case .type = body.kind, let carrierValues = body.library.flatMap({ module.libraries[$0]?.carrierValues }) else { return runs }
+		struct ValueSource: Equatable {
+			let answer: TypeBody.Answer
+			let form: ReadForm
+		}
 		struct Binding {
 			let spot: NumberPair
 			let run: BoundRun
 			let previous: String?
+			/// What the values are read from, in the run's order, which decides how each is spelled.
+			let sources: [ValueSource]
 			let values: [String]
+			/// Whether the values were found bound or made before the item that the run was first bound for, and so before any later.
+			let areBoundOrMade: Bool
 			/// The binding's place among the reads of runs.
 			let position: Int
 		}
 		var bindings = [Binding]()
 		var bindingByRun = [String: Int]()
+		var boundRuns = [SeamCarrierValues.Run: BoundRun]()
 		var lastReadByName = [String: Int]()
 		var position = 0
 		func read(_ name: String?) {
@@ -602,21 +616,30 @@ struct RootCode {
 			var previous: BoundRun?
 			for run in taken.runs where run.end <= takenRun.end {
 				let positions = (previous?.run.end ?? 0)..<run.end
-				let made = use.fields[positions].map { body.reads[Int($0)] }
-				guard isReadInPlace || made.allSatisfy({ isBoundOrMade($0, before: item, firstItemsReading: firstItemsReading, in: function) }) else { break }
-				let values = zip(fields[positions], made).map { field, read in
+				let bound = boundRuns[run] ?? BoundRun(run: run, name: InventedName(.run, of: run.bindingName).free { namesAround.contains($0) })
+				boundRuns[run] = bound
+				let binding = bindingByRun[bound.name].map { bindings[$0] }
+				let sources = use.fields[positions].map { ValueSource(answer: body.reads[Int($0)].answer, form: body.reads[Int($0)].form) }
+				if let binding, binding.run.run == run, binding.previous == previous?.name, binding.sources == sources, isReadInPlace || binding.areBoundOrMade {
+					previous = bound
+					continue
+				}
+				let areBoundOrMade = sources.allSatisfy { isBoundOrMade($0.answer, given: $0.form, before: item, firstItemsReading: firstItemsReading, in: function) }
+				guard isReadInPlace || areBoundOrMade else { break }
+				let values = zip(fields[positions], sources).map { field, read in
 					"\(field.property.label.spelledAsArgumentLabel): \(source(of: read.answer, given: read.form, in: function).value)"
 				}
-				let bound = BoundRun(run: run, name: InventedName(.run, of: run.bindingName).free { namesAround.contains($0) })
-				if let binding = bindingByRun[bound.name] {
-					guard bindings[binding].previous == previous?.name, bindings[binding].values == values else { break }
+				if let binding {
+					guard binding.previous == previous?.name, binding.values == values else { break }
 				} else {
 					bindingByRun[bound.name] = bindings.count
 					bindings.append(Binding(
 						spot: NumberPair(function, use.spot),
 						run: bound,
 						previous: previous?.name,
+						sources: sources,
 						values: values,
+						areBoundOrMade: areBoundOrMade,
 						position: position,
 					))
 					read(previous?.name)
@@ -812,6 +835,7 @@ struct RootCode {
 		let namesOfRootValues = reads.functions.first.map { root in
 			module.bodies[root.body].items.map(\.property).map(module.bodies[root.body].name(of:))
 				+ module.bodies[root.body].forwarded.indices.map { module.bodies[root.body].name(ofForwarded: $0, isHandedOn: true) }
+				+ reads.levelsOfRoot.map(\.name)
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
@@ -903,7 +927,10 @@ struct RootCode {
 		guard let root = reads.functions.first else { return "" }
 		let body = module.bodies[root.body]
 		let functionsByRootItem = functionsInOrderDeclared()
-		var lines = [String]()
+		// What the functions capture of the levels the root is handed stands before the first function.
+		var lines = reads.levelsOfRootCaptured.sorted().map { level in
+			"let \(reads.levelsOfRoot[level].name) = \(levelRead(reads.levelsOfRoot[level].use, in: 0))"
+		}
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByRootItem[spot] where !functionsDeclaredByAnother.contains(function) {
 				lines += try linesWritten[function] ?? functionLines(function, in: 0)

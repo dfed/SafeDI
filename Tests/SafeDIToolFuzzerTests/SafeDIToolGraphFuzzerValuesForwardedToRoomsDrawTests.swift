@@ -80,8 +80,8 @@ struct SafeDIToolGraphFuzzerValuesForwardedToRoomsDrawTests {
 	///
 	/// The count is exact, so that an app which SafeDI refuses anew shows, though no value of it is wrong.
 	/// It also holds the error for a fill inside a fill that can’t read a value of the library above
-	/// (`FillFindingsFromFacts.refusedFills`), which looks at the ways to a place in 117 of the seeds: without it SafeDI accepts 28
-	/// more, 7, 10 and 27 the first of them, and each hands `Picture` a value from too far out.
+	/// (`FillFindingsFromFacts.refusedFills`), which looks at the ways to a place in 117 of the seeds: without it SafeDI accepts
+	/// more, and hands `Picture` a value from too far out.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func rejection_isOfTheSameSeeds_inBothOrdersOfTheProperties() async throws {
@@ -94,7 +94,7 @@ struct SafeDIToolGraphFuzzerValuesForwardedToRoomsDrawTests {
 				acceptedCount += 1
 			}
 		}
-		#expect(acceptedCount == 88)
+		#expect(acceptedCount == 102)
 	}
 
 	/// Judges every seed of the floor that SafeDI accepts, in one batch of the comparator.

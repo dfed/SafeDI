@@ -30,8 +30,8 @@ import Testing
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 /// - `isAccepted_accepts…`, `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`, `outcomes_judgeAtLeastTheFloor…`,
-///   `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: `outcomes_passButForRefusedSeeds_inTheFloorsSeeds` judges every seed
-///   of the floor, and names those that SafeDI refuses.
+///   `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: `outcomes_pass_inTheFloorsSeeds` judges every seed of the floor, and
+///   the draw has no known issue.
 struct SafeDIToolGraphFuzzerLampBehindSendableDoorDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -71,19 +71,12 @@ struct SafeDIToolGraphFuzzerLampBehindSendableDoorDrawTests {
 		}
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator. Those that `refusedSeeds` names have to be refused, so
-	/// that a cure turns its seed red as well.
+	/// Judges every seed of the floor, in one batch of the comparator. Release 2.4.6 refuses each of them.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_passButForRefusedSeeds_inTheFloorsSeeds() async throws {
+	func outcomes_pass_inTheFloorsSeeds() async throws {
 		for (seed, outcome) in try await Self.outcomesOfTheFloorsSeeds(as: .production) {
-			let isRefused = if case .rejected = outcome {
-				true
-			} else {
-				false
-			}
-			#expect(outcome == .passed || isRefused, "Seed \(seed) fails: \(outcome)")
-			#expect(isRefused == Self.refusedSeeds.contains(seed), "Seed \(seed): \(outcome)")
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
 	}
 
@@ -122,11 +115,6 @@ struct SafeDIToolGraphFuzzerLampBehindSendableDoorDrawTests {
 
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 60
-
-	/// The seeds that SafeDI refuses, as release 2.4.6 refuses every seed: the fill leads back to `Room`, `Hall` opens its own
-	/// `Room` with an instantiator, and the pane reads the lamp of a `Hall` that stands outside the `@Sendable` function which
-	/// builds the pane.
-	private static let refusedSeeds: Set<UInt64> = [9, 14, 26, 28, 51]
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func outcomesOfTheFloorsSeeds(as tree: GraphFuzzerLampBehindSendableDoorDraw.Tree) async throws -> [(seed: UInt64, outcome: GraphFuzzerTemplateOracle.Outcome)] {

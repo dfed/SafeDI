@@ -89,7 +89,7 @@ extension DependencyTreeGenerator {
 					let instantiable = records[member].instantiable
 					let createdProperties = DependencyTreeGenerator.createdProperties(of: instantiable)
 					let declaredLabels = Set(createdProperties.map(\.label))
-					for receive in FulfillmentFold.receives(of: instantiable) where receive.acceptedProperties.isDisjoint(with: createdProperties) {
+					for receive in FulfillmentFold.receives(of: instantiable) where receive.readsFromAbove(typeCreating: createdProperties) {
 						reads.insert(ReadFromAbove(label: receive.property.label, acceptedProperties: receive.acceptedProperties))
 					}
 					for child in children[member] where !(child.index.map(memberSet.contains) ?? false) {
@@ -143,7 +143,7 @@ extension DependencyTreeGenerator {
 		var reads = Set<ReadFromAbove>()
 		for (recordIndex, reachedRecord) in records.enumerated() {
 			let createdProperties = Self.createdProperties(of: reachedRecord.instantiable)
-			for receive in FulfillmentFold.receives(of: reachedRecord.instantiable) where receive.acceptedProperties.isDisjoint(with: createdProperties) {
+			for receive in FulfillmentFold.receives(of: reachedRecord.instantiable) where receive.readsFromAbove(typeCreating: createdProperties) {
 				let read = ReadFromAbove(label: receive.property.label, acceptedProperties: receive.acceptedProperties)
 				var visited: Set<Int> = [recordIndex]
 				var pending = [recordIndex]
@@ -285,7 +285,7 @@ extension DependencyTreeGenerator {
 				reads = []
 				let instantiable = records[recordIndex].instantiable
 				let createdProperties = Self.createdProperties(of: instantiable)
-				for receive in FulfillmentFold.receives(of: instantiable) where receive.acceptedProperties.isDisjoint(with: createdProperties) {
+				for receive in FulfillmentFold.receives(of: instantiable) where receive.readsFromAbove(typeCreating: createdProperties) {
 					reads.insert(ReadFromAbove(label: receive.property.label, acceptedProperties: receive.acceptedProperties))
 				}
 			}

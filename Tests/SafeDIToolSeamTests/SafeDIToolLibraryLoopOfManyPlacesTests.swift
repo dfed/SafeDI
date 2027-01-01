@@ -124,7 +124,10 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		// One for each declaration that a call tells of, whose number grows with the screens read, the calls that lead back to each
 		// and what stands above them. The toolbar of a screen counts for each way that leads on through its own tree, where it isn't
 		// made yet: at most five for each two screens, a smaller share of the whole the more screens there are.
-		#expect(steps == [460, 2_584, 16_432])
+		// So do the looks that tell which declarations a place passed up by several calls lacks. SafeDI always did that work, comparing
+		// each with every other of its label, but this step didn’t count it before 217febee16, so they are no new growth: a release tool takes 376, 891
+		// and 3,486 million instructions for an app of four, eight and sixteen screens, and the one of SafeDI 2.4.6 400, 940 and 5,153.
+		#expect(steps == [708, 4_248, 28_272])
 	}
 
 	/// In the same library, each screen is read three times, and each reading calls all the others. The call of a screen is kept

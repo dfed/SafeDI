@@ -111,11 +111,20 @@ import Testing
 /// and a `Reader` that requires `leaf`, since every function then takes the value. A graph that also builds `OtherOpener`
 /// is drawn, and of the floor's only seed 74 passes: the calls of the others hold both wrapper kinds, a known issue.
 ///
+/// `drawBeneathLazyRoot(seed:)` has `Root` declare its `leaf` in the wrapper that `Opener` declares its own in, always
+/// generates `Root`'s mock, and opens `Reader` through a `Sendable` instantiator of `Hub` more often. So a test's override of
+/// `Root`'s `leaf` meets the `@Sendable` functions of the cycle, which read the value. Nothing counts the leaves built there:
+/// the mock creates `Root`'s as it opens the type whose `@Sendable` function captures it, the tree at its first read, and
+/// `SafeDIToolSharedLazyValueTests` pins both. It takes a third stream (`lazyRootRandomSeedMask`). Its cells not drawn: a seam
+/// and a hole, where a module's override never meets another module's function; and `OtherOpener`, whose wrapper kind is the
+/// other one.
+///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLazyReceiveOnCycleOracle`).
 enum GraphFuzzerLazyReceiveOnCycleDraw {
 	static let randomSeedMask: UInt64 = 0x4C617A7952656376
 	static let seamRandomSeedMask: UInt64 = 0x4C617A795365616D
+	static let lazyRootRandomSeedMask: UInt64 = 0x4C617A79526F6F74
 
 	/// How a type holds another type of the graph: the template's seven wrappers.
 	typealias Wrapper = GraphFuzzerTemplateDraw.Wrapper
@@ -195,7 +204,7 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		var rootLeaf: OwnLeaf
 		/// How `Root` holds `Hub`: once, or twice under labels of different wrappers.
 		let rootHubWrappers: [Wrapper]
-		let hubReaderWrapper: Wrapper
+		var hubReaderWrapper: Wrapper
 		let readerOpenerWrapper: Wrapper
 		let openerHubWrapper: Wrapper
 		/// How `Hub` holds `Provider`, where it builds one.
@@ -205,9 +214,9 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		/// How `Provider` builds its `leaf`: `.value` or `.onlyIfAvailable`, `.none` where `Hub` builds no `Provider`.
 		var providerLeaf: OwnLeaf
 		/// How `Reader` holds `OtherOpener`, where it builds one.
-		let readerOtherOpenerWrapper: Wrapper?
+		var readerOtherOpenerWrapper: Wrapper?
 		/// How `OtherOpener` holds `Hub`, where `Reader` builds one.
-		let otherOpenerHubWrapper: Wrapper?
+		var otherOpenerHubWrapper: Wrapper?
 		/// The types that declare their properties in reverse order.
 		var reversedTypes: [String]
 		let placement: Placement
@@ -217,11 +226,13 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		/// (`any Opening`, `fulfilledByType: "Opener"`) that each call of the seam fills.
 		var openerFillsAHole: Bool
 		/// Whether `Root` generates a mock, whose paths the probes take too.
-		let generatesMock: Bool
+		var generatesMock: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 		/// The seam that holds the `Hub`s in place of `Root`, in a graph of `drawBeneathSeam(seed:)`.
 		var seamAbove: SeamAbove?
+		/// Whether `Root` declares its `leaf` in `leafWrapper`, in a graph of `drawBeneathLazyRoot(seed:)`.
+		var rootLeafIsLazy = false
 
 		/// The type that holds the first `Hub` of each path from `Root`.
 		var hubHolder: String {
@@ -424,6 +435,23 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		return draw
 	}
 
+	/// The seed's graph of `draw(seed:)` beneath a mocked `Root` that declares its `leaf` lazily.
+	static func drawBeneathLazyRoot(seed: UInt64) -> Draw {
+		var draw = draw(seed: seed)
+		draw.rootLeaf = .value
+		draw.rootLeafIsLazy = true
+		draw.generatesMock = true
+		draw.hubIsSeam = false
+		draw.openerFillsAHole = false
+		draw.readerOtherOpenerWrapper = nil
+		draw.otherOpenerHubWrapper = nil
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ lazyRootRandomSeedMask)
+		if random.percentChance(60) {
+			draw.hubReaderWrapper = random.element(of: [.sendableInstantiator, .sendableErasedInstantiator])
+		}
+		return draw
+	}
+
 	/// The modules of `draw`: `Feature`, and `App`, which depends on it, each in a package of its own.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
 		let prefix = draw.typePrefix
@@ -500,7 +528,7 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 			cycle.insert(declaration(of: "Station", in: draw, members: edges(of: "Station"), macro: seamAbove.generatesMock ? "@Instantiable(generateDependencyTree: true, generateMock: true)" : "@Instantiable(generateDependencyTree: true)", conformances: conformances), at: 0)
 			cycle.append(declaration(of: "Inner", in: draw, members: [Member(attribute: seamAbove.innerReceiveRenamed ? "@Received(fulfilledByDependencyNamed: \"leaf\", ofType: \(leafType).self)" : "@Received", label: seamAbove.innerReceiveLabel, type: leafType)], conformances: conformances))
 		}
-		var root = declaration(of: "Root", in: draw, members: ownLeaf(draw.rootLeaf) + edges(of: "Root"), macro: draw.generatesMock ? "@Instantiable(isRoot: true, generateMock: true)" : "@Instantiable(isRoot: true)")
+		var root = declaration(of: "Root", in: draw, members: (draw.rootLeafIsLazy ? [Member(attribute: "@Instantiated", label: "leaf", type: draw.leafWrapper.spelling(of: leafType))] : ownLeaf(draw.rootLeaf)) + edges(of: "Root"), macro: draw.generatesMock ? "@Instantiable(isRoot: true, generateMock: true)" : "@Instantiable(isRoot: true)")
 		if draw.openerFillsAHole {
 			root += "\n" + opener
 		}
@@ -550,9 +578,10 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 	static func probePaths(of draw: Draw) -> [ProbePath] {
 		let prefix = draw.typePrefix
 		// Each root's type, the statements that build it as `node0`, and the expression of the `leaf` it holds or is given.
-		var roots = [(name: "tree", type: "Root", statements: ["let node0 = \(prefix)Root()"], leaf: "node0.leaf")]
+		let rootLeaf = draw.rootLeafIsLazy ? "node0.leaf.instance" : "node0.leaf"
+		var roots = [(name: "tree", type: "Root", statements: ["let node0 = \(prefix)Root()"], leaf: rootLeaf)]
 		if draw.generatesMock {
-			roots.append((name: "mock", type: "Root", statements: ["let node0 = \(prefix)Root.mock()"], leaf: "node0.leaf"))
+			roots.append((name: "mock", type: "Root", statements: ["let node0 = \(prefix)Root.mock()"], leaf: rootLeaf))
 		}
 		if let seamAbove = draw.seamAbove, seamAbove.generatesMock {
 			roots.append((name: "seam mock", type: "Station", statements: ["let given = \(prefix)Leaf()", "let node0 = \(prefix)Station.mock(safeDIOverrides: .init(leaf: { given }))"], leaf: "given"))
@@ -608,6 +637,12 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 				appendReads(root: root, steps: route, candidates: candidates, expected: nearest)
 				for opener in openers {
 					let steps = route + [opener]
+					defer {
+						if let openerHub = draw.edge(from: opener.target, to: "Hub"), let hubReader = draw.edge(from: "Hub", to: "Reader") {
+							appendReads(root: root, steps: steps + [openerHub, hubReader], candidates: ["if (read as AnyObject) === node\(steps.count).leaf.instance { return \"the opener's leaf\" }"], expected: "the opener's leaf")
+						}
+					}
+					guard !draw.rootLeafIsLazy else { continue }
 					// A seam's mock is given the `leaf` a `Root` above it would build.
 					var leavesExpected = leavesBuilt(building: root.type, in: draw) + (root.type == "Root" ? 0 : 1)
 					for step in steps where step.wrapper != .value {
@@ -618,9 +653,6 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 						expression: "{ () -> String in " + (statements(root: root.statements, steps: steps) + ["return String(\(prefix)Count.leavesBuilt)"]).joined(separator: "; ") + " }()",
 						expected: String(leavesExpected),
 					))
-					guard let openerHub = draw.edge(from: opener.target, to: "Hub"), let hubReader = draw.edge(from: "Hub", to: "Reader") else { continue }
-					let readerSteps = steps + [openerHub, hubReader]
-					appendReads(root: root, steps: readerSteps, candidates: ["if (read as AnyObject) === node\(steps.count).leaf.instance { return \"the opener's leaf\" }"], expected: "the opener's leaf")
 				}
 			}
 		}

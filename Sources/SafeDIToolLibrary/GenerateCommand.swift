@@ -1732,7 +1732,7 @@ public struct Generate: AsyncParsableCommand {
 			else { return nil }
 			return signatures.stored
 		}
-		/// Reads the steps of the module named `moduleName`, where the run read its file or its projection.
+		/// Reads the steps of the module named `moduleName`, from its file or projection, or from the copy of it in a file above it.
 		func storedBodySteps(ofModuleNamed moduleName: String) -> (@Sendable () throws -> StoredBodySteps)? {
 			guard let steps = moduleInfoView.bodyStepsByModuleName[moduleName] else { return nil }
 			return { try StoredBlockDecodeObservation.reading(.bodySteps) { () throws(BinaryDecodingError) in try steps.decoded } }
@@ -1859,6 +1859,15 @@ public struct Generate: AsyncParsableCommand {
 			carriesUnreadTypeComment: swiftManifest == nil && outputDirectory == nil,
 			// The configuration of the module this run generates, which declares the seams it generates.
 			generatesPlainDependencyTreeInitializers: configuration?.generatePlainDependencyTreeInitializers ?? false,
+			modulesNotListed: membership?.isTargetGraph == true || moduleInfoView.viewOnlyDeclarations.isEmpty ? nil : SeamResolution.ModulesNotListed(
+				declarations: { resolver.declarationsOfEveryModule(beneathModuleNamed: module.moduleName) },
+				requireEveryDeclaration: {
+					if let projectedModuleName = moduleInfoView.projectedSeamTypesTakingNoBuilderByModuleName.keys.min() {
+						throw ModuleProjectionInsufficiency(moduleName: projectedModuleName)
+					}
+				},
+				moduleNamesToList: transitiveModuleInfoFilePath == nil ? moduleInfoView.viewOnlyDeclarations.filter { !$0.instantiables.isEmpty }.map(\.moduleName).sorted() : [],
+			),
 		)
 	}
 
@@ -1978,13 +1987,35 @@ public struct Generate: AsyncParsableCommand {
 			}
 		}
 
+		/// What the run's module would see if its list named every module beneath it. Two modules that the list leaves out may each declare
+		/// a type of one name, which no list could hold. Such a type is what the run's own list says, or else one of those that several
+		/// declarations fulfill; it keeps nothing else from being seen.
+		func declarationsOfEveryModule(beneathModuleNamed moduleName: String?) -> SeamResolution.VisibleDeclarations {
+			let moduleName = moduleName ?? ""
+			let notListed = moduleInfoView.viewOnlyDeclarations
+			let everyPlainTypeDeclaration = notListed.flatMap(\.plainTypeDeclarations) + plainTypeDeclarations
+			var (instantiables, typesOfSeveralDeclarations) = resolveSafeDIFulfilledTypesToldApart(instantiables: toldApart(notListed.flatMap(\.instantiables) + unnormalizedInstantiables, plainTypeDeclarations: everyPlainTypeDeclaration, fromModuleNamed: moduleName))
+			if !typesOfSeveralDeclarations.isEmpty {
+				let listed = resolveSafeDIFulfilledTypesToldApart(instantiables: toldApart(unnormalizedInstantiables, plainTypeDeclarations: plainTypeDeclarations, fromModuleNamed: moduleName)).fulfilledTypes
+				for (type, instantiable) in listed where typesOfSeveralDeclarations.remove(type) != nil {
+					instantiables[type] = instantiable
+				}
+			}
+			return SeamResolution.VisibleDeclarations(instantiables: instantiables, plainTypeDeclarations: everyPlainTypeDeclaration, typesOfSeveralDeclarations: typesOfSeveralDeclarations)
+		}
+
 		/// `instantiables` as the module named `moduleName` resolves them, and `plainTypeDeclarations` that they read.
 		func resolved(_ instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], fromModuleNamed moduleName: String) throws -> [TypeDescription: Instantiable] {
+			try resolveSafeDIFulfilledTypes(instantiables: toldApart(instantiables, plainTypeDeclarations: plainTypeDeclarations, fromModuleNamed: moduleName))
+		}
+
+		/// `instantiables` as the module named `moduleName` names them.
+		private func toldApart(_ instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], fromModuleNamed moduleName: String) -> [Instantiable] {
 			let viewer = ModuleIdentity(moduleName: moduleName, packageName: instantiables.first { $0.moduleName == moduleName }?.packageName)
 			func modulesRead(byRunOfModuleNamed moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead {
 				Generate.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
 			}
-			return try resolveSafeDIFulfilledTypes(instantiables: distinguishingTypesUnnameable(
+			return distinguishingTypesUnnameable(
 				from: viewer,
 				among: normalizingInstantiableTypes(
 					of: instantiables,
@@ -1993,7 +2024,7 @@ public struct Generate: AsyncParsableCommand {
 				),
 				plainTypeDeclarations: plainTypeDeclarations,
 				modulesRead: modulesRead(byRunOfModuleNamed:),
-			))
+			)
 		}
 
 		private let unnormalizedInstantiables: [Instantiable]

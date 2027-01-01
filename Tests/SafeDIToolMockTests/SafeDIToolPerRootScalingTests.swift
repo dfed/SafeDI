@@ -284,6 +284,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
+		// Each declaration that the run reads is marked once, before the graph that every root reads is built.
+		.markingHiddenNames: Unit(of: .module, asserting: .flatInRoots),
 		// Only a run that reads other modules’ files walks them.
 		.walkingBackFromPlacesBeneath: Unit(of: .module, asserting: .flatInRoots),
 		.walkingToPlacesThatSeamsFill: Unit(of: .module, asserting: .flatInRoots),
@@ -320,9 +322,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingLevelsHoldingOthers: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
-		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.findingCallPathLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.findingNodesOfNamedCalls: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.declaringLevelsOfHoleTypes: Unit(of: .seam, asserting: .noInteraction),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -385,6 +384,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.judgingValuesTiersOmit: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingValuesKeptUnread: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingPublicMockTierOmissionsFromPlaces: Unit(of: .world, asserting: .noInteraction),
+		.foldingRoutesOfSeamTrees: Unit(of: .world, asserting: .noInteraction),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
 		.readingFillTrees: Unit(of: .tree, asserting: .noInteraction),

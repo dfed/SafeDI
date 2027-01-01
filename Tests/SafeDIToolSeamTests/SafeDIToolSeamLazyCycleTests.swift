@@ -406,35 +406,34 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
 		        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
-		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ServiceCarrier_CycleB<any Service>, up_above: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleB {
+		        let __safeDI_serviceSendableBuilder_a_Sendable = __safeDI_serviceSendableBuilder.a_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ServiceCarrier_CycleB<any Service>) -> CycleB {
 		            let reader = Reader(tag: tag.instance)
-		            let cBuilder = SendableInstantiator<CycleC> {
-		                __safeDI_cBuilder(up: up_above)
-		            }
-		            let a: CycleA = __safeDI_a_(tag: tag, up: up_above)
+		            let cBuilder = SendableInstantiator<CycleC>(__safeDI_cBuilder)
+		            let a: CycleA = __safeDI_a_(tag: tag)
 		            let service: any Service = up.service(tag.instance, reader, cBuilder, a)
 		            return CycleB(reader: reader, service: service, cBuilder: cBuilder, a: a)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_cBuilder(up: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleC {
+		        @inline(never) @Sendable nonisolated func __safeDI_cBuilder() -> CycleC {
 		            let tag = Tag()
 		            let bBuilder = SendableInstantiator<CycleB> {
-		                __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag> { tag }, up: __safeDI_serviceSendableBuilder.a_Sendable.bBuilder(), up_above: up)
+		                __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag> { tag }, up: __safeDI_serviceSendableBuilder.a_Sendable.bBuilder())
 		            }
 		            return CycleC(tag: tag, bBuilder: bBuilder)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_a_(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleA {
+		        @inline(never) @Sendable nonisolated func __safeDI_a_(tag: SendableLazilyInstantiated<Tag>) -> CycleA {
 		            let bBuilder = SendableInstantiator<CycleB> {
-		                __safeDI_bBuilder(tag: tag, up: up.bBuilder(), up_above: up)
+		                __safeDI_bBuilder(tag: tag, up: __safeDI_serviceSendableBuilder_a_Sendable.bBuilder())
 		            }
 		            return CycleA(bBuilder: bBuilder)
 		        }
-		        @inline(never) func __safeDI_a(up: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleA {
+		        @inline(never) func __safeDI_a() -> CycleA {
 		            let bBuilder = SendableInstantiator<CycleB> {
-		                __safeDI_bBuilder(tag: tag, up: up.bBuilder(), up_above: up)
+		                __safeDI_bBuilder(tag: tag, up: __safeDI_serviceSendableBuilder_a_Sendable.bBuilder())
 		            }
 		            return CycleA(bBuilder: bBuilder)
 		        }
-		        let a: CycleA = __safeDI_a(up: __safeDI_serviceSendableBuilder.a_Sendable)
+		        let a: CycleA = __safeDI_a()
 		        self.init(a: a)
 		    }
 		}

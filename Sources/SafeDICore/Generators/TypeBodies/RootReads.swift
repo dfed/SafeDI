@@ -177,6 +177,28 @@ struct RootReads {
 		let item: Int
 	}
 
+	/// A level that the root reads of what it is forwarded, through members that only store what they return. Each read finds
+	/// the one level, and making the read makes nothing.
+	struct LevelOfRoot {
+		/// The first of the root's uses of levels that reads it.
+		let use: Int32
+		/// The name the root binds it under, before all it declares, where some function captures it.
+		let name: String
+		/// Whether the level is of the `Sendable` family, so that a `@Sendable` function can capture it.
+		let isSendable: Bool
+	}
+
+	/// The stored members that lead to a level from what the root is forwarded.
+	private struct WayOfRoot: Hashable {
+		struct Step: Hashable {
+			let level: SeamSignature.ScopeEnum.Key
+			let position: Int
+		}
+
+		let forwarded: Int32
+		let steps: [Step]
+	}
+
 	/// Where a function is declared that can't stand among the root's own: in the function `function`, before its item `item`.
 	struct Place: Equatable {
 		let function: Int
@@ -189,6 +211,12 @@ struct RootReads {
 	/// The positions of the values the root forwards that some function captures (`Row.capturedValue`), noted as each is found,
 	/// so that asking for them visits no row again.
 	private(set) var forwardedPositionsCaptured = Set<Int>()
+	/// The levels that the root reads of what it is forwarded alone (`findLevelsOfRoot()`).
+	private(set) var levelsOfRoot = [LevelOfRoot]()
+	/// By the index of the root's use of a level: which of `levelsOfRoot` the use reads.
+	private var levelsOfRootByUse = [Int32: Int]()
+	/// Those of `levelsOfRoot` that some function captures.
+	private(set) var levelsOfRootCaptured = Set<Int>()
 	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
 	private(set) var places = [Place?]()
 	/// The functions that capture a value where a type binds it, and where each is declared (`readWhereBound(valuesWhere:)`): none
@@ -202,6 +230,15 @@ struct RootReads {
 		let body: Int
 		let member: Int32
 		let field: Int32
+	}
+
+	/// What a library whose level a function makes is handed under a label by what calls the function.
+	private struct ParameterOfLibrary: Hashable {
+		let level: Int
+		let label: String
+		/// Whether the library is one that hands the label on to a library its own tree calls, where the label counts only if no
+		/// type on the way declares it (`TypeBody.labelsDeclaredAboveInnerLibraries`).
+		let isOfInnerLibrary: Bool
 	}
 
 	/// The builders that a place an `actor` keeps the object of reads from the code around it, which may keep them too
@@ -228,8 +265,11 @@ struct RootReads {
 	/// The fields whose value is a parameter of the library that every call of the root hands `nil`, as far as the answers found
 	/// so far say. Empty until `leaveOutParametersThatEveryCallHandsNil()`.
 	private var parametersHandedNil = Set<FieldOfLevel>()
-	/// The parameters that each of the root's rows is handed to, by the row's index, and what each parameter answers.
-	private var parametersByRow = [Int: [FieldOfLevel]]()
+	/// The parameters that each of the root's rows is handed to, by the row's index; those that take each parameter of a library
+	/// further out; the fields that hold each one; and what each field answers.
+	private var parametersByRow = [Int: [ParameterOfLibrary]]()
+	private var parametersOfInnerLibraries = [ParameterOfLibrary: [ParameterOfLibrary]]()
+	private var fieldsByParameter = [ParameterOfLibrary: [FieldOfLevel]]()
 	private var usesByParameter = [FieldOfLevel: [(caller: Int, call: TypeBody.Call, row: Int)]]()
 
 	/// By function and row: the function's other rows of the label (`findRowsUnlikeOthersOfTheirLabel()`).
@@ -240,7 +280,9 @@ struct RootReads {
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
+	private let labelsReceivedByInnerLibraries: Set<String>
 	private let functionByBody: [Int: Int]
+	private let sendableConfigurationTypeNames: Set<String>
 	/// Whether the `@Sendable` functions of the root are handed what nothing provides, but for `overridesReceived`.
 	private let handsUnprovidedValues: Bool
 	private let overridesReceived: Set<Property>
@@ -285,6 +327,8 @@ struct RootReads {
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
+		sendableConfigurationTypeNames = module.sendableConfigurationTypeNames
+		labelsReceivedByInnerLibraries = module.labelsReceivedByInnerLibraries
 		self.step = step
 		self.handsUnprovidedValues = handsUnprovidedValues
 		overridesReceived = handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : []
@@ -339,6 +383,7 @@ struct RootReads {
 			findFunctionsRunByActors()
 			findRowsKeptOutsideActors()
 			findRowsWhoseWrapperIsKept()
+			findLevelsOfRoot()
 			findRootValues()
 			findWrappersMadeForEachReader()
 			findValuesMadeByParameters()
@@ -378,41 +423,43 @@ struct RootReads {
 	/// takes it or captures it. Asked only where a `@Sendable` function would capture a wrapper that is not `Sendable`.
 	///
 	/// A library whose own tree builds it again under a declaration of the label hands its places other values too, which is an
-	/// error before any root is written (`boundByPassingUpSeam`). What a library hands that another library calls is read as a
-	/// value that is always there. It visits each answer of the root's levels once, and for each parameter that a level reads
-	/// the calls that hand the level on, as many as the root writes.
+	/// error before any root is written (`boundByPassingUpSeam`). A library that another library calls gets what the root hands
+	/// that one, unless a type of the other one's tree declares the label on the way. It visits each answer of the root's levels
+	/// once, and for each parameter that a level reads, or that a library hands on to one it calls, the calls that hand the level
+	/// on, as many as the root writes.
 	mutating func leaveOutParametersThatEveryCallHandsNil() {
 		let stepsBefore = rowSteps
-		var callersByLevel = [Int: [Int]]()
+		var callersByLevel = [Int: [(function: Int, spot: Int32)]]()
 		for (caller, function) in functions.enumerated() {
 			for call in bodies[function.body].calls {
-				callersByLevel[Int(call.body), default: []].append(caller)
+				callersByLevel[Int(call.body), default: []].append((caller, call.spot))
 			}
 		}
-		var parametersByCaller = [Int: [String: TypeBody.Answer]]()
-		var parametersVisited = Set<FieldOfLevel>()
+		var parameters = [ParameterOfLibrary]()
 		for (caller, function) in functions.enumerated() {
 			let level = bodies[function.body]
-			guard case let .level(key) = level.kind, !level.isDeclaredOncePerModule else { continue }
+			guard case .level = level.kind, !level.isDeclaredOncePerModule else { continue }
 			for call in level.calls {
 				for (row, answer) in call.answers.enumerated() {
 					guard case let .field(member, field) = answer else { continue }
 					let handed = level.members[Int(member)]
 					guard handed.fieldsAreParameters[Int(field)] else { continue }
 					let parameter = FieldOfLevel(body: function.body, member: member, field: field)
-					if parametersVisited.insert(parameter).inserted,
-					   let rows = rowsHanded(for: handed.fields[Int(field)].label, byCalls: callersByLevel[function.body] ?? [], of: key.seamType, parametersByCaller: &parametersByCaller)
-					{
-						parametersHandedNil.insert(parameter)
-						for row in rows {
-							parametersByRow[row, default: []].append(parameter)
+					if parametersHandedNil.insert(parameter).inserted {
+						let taken = ParameterOfLibrary(level: caller, label: handed.fields[Int(field)].label, isOfInnerLibrary: false)
+						if fieldsByParameter[taken] == nil {
+							parameters.append(taken)
 						}
+						fieldsByParameter[taken, default: []].append(parameter)
 					}
-					if !call.isInPlace, parametersHandedNil.contains(parameter) {
+					if !call.isInPlace {
 						usesByParameter[parameter, default: []].append((caller, call, row))
 					}
 				}
 			}
+		}
+		for parameter in parametersAlwaysHandedValues(among: parameters, callersByLevel: callersByLevel) {
+			_ = handValue(to: parameter)
 		}
 		guard !parametersHandedNil.isEmpty else { return }
 		itemsSharingCreation.removeAll()
@@ -430,6 +477,7 @@ struct RootReads {
 		}
 		returnsWrappersByClosure = false
 		forwardedPositionsCaptured.removeAll()
+		levelsOfRootCaptured.removeAll()
 		answerRows()
 		shareCreationsOfLazyValues()
 		findRowsHoldingSharedLazyValues()
@@ -449,26 +497,63 @@ struct RootReads {
 			}
 		}
 		let firstForwarded = bodies[functions[0].body].items.count
-		forwardedPositionsCaptured = Set(rows.lazy.compactMap(\.capturedValue).filter { $0 >= firstForwarded }.map { $0 - firstForwarded })
+		let firstLevel = firstForwarded + bodies[functions[0].body].forwarded.count
+		let captured = Set(rows.lazy.compactMap(\.capturedValue))
+		forwardedPositionsCaptured = Set(captured.lazy.filter { (firstForwarded..<firstLevel).contains($0) }.map { $0 - firstForwarded })
+		levelsOfRootCaptured = Set(captured.lazy.filter { $0 >= firstLevel }.map { $0 - firstLevel })
 		GenerationWork.record(rows.count, by: .settlingReadsOfRoot)
 	}
 
-	/// Where the root's answers to what the functions `callers` hand the parameter `label` of `library`'s initializer are;
-	/// `nil` where one of them is no call of that library, or always hands a value.
-	private mutating func rowsHanded(for label: String, byCalls callers: [Int], of library: TypeDescription, parametersByCaller: inout [Int: [String: TypeBody.Answer]]) -> [Int]? {
-		var rows = [Int]()
-		for caller in callers {
-			rowSteps += 1
-			let body = bodies[functions[caller].body]
-			guard case .libraryCall = body.kind, body.scope.instantiable.concreteInstantiable == library else { return nil }
-			if parametersByCaller[caller] == nil {
-				rowSteps += body.reads.count
-				parametersByCaller[caller] = Dictionary(body.reads.map { (values[Int($0.value)].property.label, $0.answer) }, uniquingKeysWith: { first, _ in first })
+	/// Finds, for each of `parameters`, the rows of the root's calls that it is handed, from the library whose
+	/// level hands it out to the one that the root calls, and returns those that some caller may always hand a value.
+	private mutating func parametersAlwaysHandedValues(among parameters: [ParameterOfLibrary], callersByLevel: [Int: [(function: Int, spot: Int32)]]) -> [ParameterOfLibrary] {
+		var answersByCaller = [Int: [String: TypeBody.Answer]]()
+		var alwaysHandedValues = [ParameterOfLibrary]()
+		var toVisit = parameters
+		var visited = Set(toVisit)
+		while let parameter = toVisit.popLast() {
+			guard case let .level(key) = bodies[functions[parameter.level].body].kind else { continue }
+			for caller in callersByLevel[functions[parameter.level].body] ?? [] {
+				rowSteps += 1
+				let body = bodies[functions[caller.function].body]
+				switch body.kind {
+				case .libraryCall where body.scope.instantiable.concreteInstantiable == key.seamType && (!parameter.isOfInnerLibrary || labelsReceivedByInnerLibraries.contains(parameter.label) && !body.labelsDeclaredAboveInnerLibraries.contains(parameter.label)):
+					if answersByCaller[caller.function] == nil {
+						rowSteps += body.reads.count
+						answersByCaller[caller.function] = Dictionary(body.reads.map { (values[Int($0.value)].property.label, $0.answer) }, uniquingKeysWith: { first, _ in first })
+					}
+					if case let .row(row) = answersByCaller[caller.function]?[parameter.label] {
+						parametersByRow[index(ofRow: row, in: caller.function), default: []].append(parameter)
+					} else {
+						alwaysHandedValues.append(parameter)
+					}
+				case .level where !body.isDeclaredOncePerModule && body.members[Int(caller.spot)].handsOnlyParameter(named: parameter.label):
+					let parameterFurtherOut = ParameterOfLibrary(level: caller.function, label: parameter.label, isOfInnerLibrary: true)
+					parametersOfInnerLibraries[parameterFurtherOut, default: []].append(parameter)
+					if visited.insert(parameterFurtherOut).inserted {
+						toVisit.append(parameterFurtherOut)
+					}
+				case .libraryCall, .level, .type, .placeBuilder:
+					alwaysHandedValues.append(parameter)
+				}
 			}
-			guard case let .row(row) = parametersByCaller[caller]?[label] else { return nil }
-			rows.append(index(ofRow: row, in: caller))
 		}
-		return rows
+		return alwaysHandedValues
+	}
+
+	/// Notes that some call of the root hands `parameter` a value, and so each library beneath that is handed it too. Returns
+	/// the fields that hold the value and were taken for `nil` so far.
+	private mutating func handValue(to parameter: ParameterOfLibrary) -> [FieldOfLevel] {
+		var fields = [FieldOfLevel]()
+		var toVisit = [parameter]
+		while let parameter = toVisit.popLast() {
+			rowSteps += 1
+			for field in fieldsByParameter.removeValue(forKey: parameter) ?? [] where parametersHandedNil.remove(field) != nil {
+				fields.append(field)
+			}
+			toVisit += parametersOfInnerLibraries.removeValue(forKey: parameter) ?? []
+		}
+		return fields
 	}
 
 	/// Whether some call of the root hands what `answer` finds in the function `function`, for a parameter that a library hands
@@ -558,8 +643,19 @@ struct RootReads {
 
 	/// Whether the function captures a plain `LazilyInstantiated` of the root's for `row`, in place of taking a parameter.
 	private func capturesPlainWrapper(_ row: Row) -> Bool {
-		guard let value = row.capturedValue, let root = functions.first.map({ bodies[$0.body] }) else { return false }
-		return (value < root.items.count ? root.items[value].property : root.forwarded[value - root.items.count]).propertyType.isNonSendableWrapper
+		row.capturedValue.flatMap(property(ofRootValue:))?.propertyType.isNonSendableWrapper ?? false
+	}
+
+	/// The property of the root's value `value`, counted as `Row.capturedValue` is: `nil` for a level, which has none.
+	private func property(ofRootValue value: Int) -> Property? {
+		let root = bodies[functions[0].body]
+		return if value < root.items.count {
+			root.items[value].property
+		} else if value < root.items.count + root.forwarded.count {
+			root.forwarded[value - root.items.count]
+		} else {
+			nil
+		}
 	}
 
 	/// What answers the row `row` of the body that `call`, of the function `caller`, calls, under this root.
@@ -636,8 +732,9 @@ struct RootReads {
 		while let (caller, row) = changed.popLast() {
 			// Read in place, since a copy of the body for each row takes longer than what is read.
 			let body = functions[caller].body
-			for parameter in parametersByRow[functions[caller].firstRow + row] ?? [] where parametersHandedNil.remove(parameter) != nil {
-				for use in usesByParameter[parameter] ?? [] {
+			let fieldsHanded = (parametersByRow[functions[caller].firstRow + row] ?? []).flatMap { handValue(to: $0) }
+			for field in fieldsHanded {
+				for use in usesByParameter[field] ?? [] {
 					rowSteps += 1
 					let called = function(ofBody: use.call.body)
 					if merge(&self, use.caller, use.call, use.row, functions[called].firstRow + use.row) {
@@ -1023,6 +1120,11 @@ struct RootReads {
 			}
 		}
 		let rowsCaptured = rowsWhoseWrapperIsCaptured()
+		guard !takeInstancesInMock(of: handings, byRowTaken: handingsByRowTaken, leavingOut: rowsOfOtherValues) else {
+			clearFormsOfRows()
+			answerRows()
+			return
+		}
 		for function in functions {
 			for row in function.firstRow..<(function.firstRow + bodies[function.body].rows.count) {
 				if !function.takesRowsAsShared, rowsCaptured?.contains(row) ?? rows[row].isCaptured, rows[row].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy]), !rowsOfOtherValues.contains(row) {
@@ -1047,6 +1149,76 @@ struct RootReads {
 		findFunctionsMakingSharedValues()
 		clearFormsOfRows()
 		answerRows()
+	}
+
+	/// Has the functions of a mock that take a lazy value for a property that holds the value itself take its instance, which
+	/// each caller reads as it calls them, as in 2.4.6. Only a function in which a `@Sendable` function captures the value does,
+	/// so the functions around it keep the value lazy until they call it. It does so where that leaves no wrapper for a
+	/// `@Sendable` function to capture, and a test may override how the value is built with a closure that isn’t `Sendable`.
+	/// Nothing that creates the value for every thread could capture that closure: Swift 6.2 reports "capture of
+	/// '__safeDI_leaf__overrides' with non-Sendable type '(() -> Leaf)?' in a '@Sendable' closure". Says whether it changed a row.
+	///
+	/// A mock that is forwarded a wrapper which such a function reads stays refused, as the app is.
+	///
+	/// No call reads a value before it is made: SafeDI refuses a type that receives a lazy value while that is being made, and
+	/// hands it `nil` where it receives the value only if available.
+	///
+	/// It visits each of `handings` at most twice, once up to the rows and once from there to what makes their values.
+	private mutating func takeInstancesInMock(of handings: [HandingOfLazyValue], byRowTaken handingsByRowTaken: [Int: [Int]], leavingOut rowsOfOtherValues: Set<Int>) -> Bool {
+		guard functions.contains(where: { bodies[$0.body].mockConstruction.override != .none }) else { return false }
+		let rowsCaptured = rowsCaptured(countingThoseAbove: false)
+		var rowsOfValues = Set<Int>()
+		var toVisit = [Int]()
+		for function in functions where !function.takesRowsAsShared {
+			for (row, held) in bodies[function.body].rows.enumerated() {
+				let indexOfRow = function.firstRow + row
+				guard rows[indexOfRow].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy]) else { continue }
+				if values[Int(held.value)].property.propertyType.isConstant {
+					rowsOfValues.insert(indexOfRow)
+				}
+				if rowsCaptured.contains(indexOfRow) {
+					toVisit.append(indexOfRow)
+				}
+			}
+		}
+		for handing in handings where handing.isCaptured && handing.isDeclaredLazy {
+			guard let above = handing.rowAbove else { return false }
+			toVisit.append(above)
+		}
+		var rowsVisited = Set<Int>()
+		var rowsTakingInstance = [Int]()
+		while let row = toVisit.popLast() {
+			guard rowsVisited.insert(row).inserted else { continue }
+			if rowsOfValues.contains(row) {
+				rowsTakingInstance.append(row)
+			} else {
+				for index in handingsByRowTaken[row] ?? [] where handings[index].isDeclaredLazy {
+					rowSteps += 1
+					guard let above = handings[index].rowAbove else { return false }
+					toVisit.append(above)
+				}
+			}
+		}
+		guard rowsOfOtherValues.isDisjoint(with: rowsTakingInstance) else { return false }
+		rowsVisited.removeAll()
+		toVisit = rowsTakingInstance
+		var isAnyOverridden = false
+		while let row = toVisit.popLast() {
+			guard rowsVisited.insert(row).inserted else { continue }
+			for index in handingsByRowTaken[row] ?? [] {
+				rowSteps += 1
+				if let above = handings[index].rowAbove {
+					toVisit.append(above)
+				} else if case let .item(item) = handings[index].answer {
+					isAnyOverridden = isAnyOverridden || isOverriddenByPlainClosure(item, of: bodies[functions[handings[index].caller].body])
+				}
+			}
+		}
+		guard isAnyOverridden else { return false }
+		for row in rowsTakingInstance {
+			rows[row].takesInstance = true
+		}
+		return true
 	}
 
 	/// Whether the level’s function `function` reads `answer` out of a wrapper that carries what creates its lazy value for every
@@ -1109,6 +1281,35 @@ struct RootReads {
 	/// visits each answer of the root’s calls once.
 	private mutating func rowsWhoseWrapperIsCaptured() -> Set<Int>? {
 		guard rows.contains(where: \.takesInstance) else { return nil }
+		return rowsCaptured(countingThoseAbove: true)
+	}
+
+	/// Whether what a test may override the building of `item` of `body` with holds a closure that isn’t `@Sendable`. A type with a
+	/// configuration of its own is overridden by that, which is `Sendable` or not wherever it is built. The closure of another
+	/// type is `@Sendable` in the configuration of a type that a `@Sendable` function builds, and for a property whose wrapper is
+	/// `Sendable` or is sent to an actor.
+	private func isOverriddenByPlainClosure(_ item: Int32, of body: TypeBody) -> Bool {
+		let item = body.items[Int(item)]
+		guard case let .built(built, _, _) = item.kind else { return false }
+		let bodyBuilt = bodies[Int(built)]
+		switch bodyBuilt.mockConstruction.override {
+		case .none:
+			return false
+		case .configuration:
+			return !hasSendableConfiguration(bodyBuilt)
+		case .closure, .overridesOfCalledMock, .closureInPlaceOfCall:
+			return !body.isSendable && !body.sendsArgumentsToActor && !item.property.propertyType.isSendable && (body.isRoot || !hasSendableConfiguration(body))
+		}
+	}
+
+	/// Whether the configuration of the type that `body` builds is `Sendable`.
+	private func hasSendableConfiguration(_ body: TypeBody) -> Bool {
+		sendableConfigurationTypeNames.contains(body.scope.instantiable.concreteInstantiable.asSource)
+	}
+
+	/// The rows that a `@Sendable` function captures in the function that takes them and, where `countsThoseAbove` is `true`,
+	/// those of its callers that only hand such a row its value, up to a row that takes the instance.
+	private mutating func rowsCaptured(countingThoseAbove countsThoseAbove: Bool) -> Set<Int> {
 		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
 		var captured = Set<Int>()
 		var toVisit = [(function: Int, row: Int)]()
@@ -1135,7 +1336,7 @@ struct RootReads {
 			}
 			bodies.forEachAnswerCapturedOutsideCalls(in: function.body) { mark($0, in: caller) }
 		}
-		while let (function, row) = toVisit.popLast() {
+		while countsThoseAbove, let (function, row) = toVisit.popLast() {
 			guard !rows[functions[function].firstRow + row].takesInstance else { continue }
 			for (caller, call) in callers[function] {
 				rowSteps += 1
@@ -1214,6 +1415,61 @@ struct RootReads {
 		return false
 	}
 
+	/// Finds the levels that the root reads of what it is forwarded, and which of its uses of levels read one and the same: those
+	/// that go through the same stored members from the same value. None of a root that an `actor` has a part in, since Swift
+	/// 6.2 lets an actor’s initializer take nothing that reads a level which a function captures (“sending 'midBuilder' risks
+	/// causing data races”).
+	///
+	/// It visits each use of the root's once, with the members it goes through, and none where the root is forwarded nothing
+	/// or declares no function that could capture a level.
+	private mutating func findLevelsOfRoot() {
+		let root = bodies[functions[0].body]
+		guard functions.count > 1, !root.forwarded.isEmpty, !root.levelUses.isEmpty, root.scope.instantiable.declarationType != .actorType,
+		      !functions.contains(where: { bodies[$0.body].constructsActor || bodies[$0.body].isBeneathActor })
+		else { return }
+		// Each begins with the name of what the initializer takes, `__safeDI_…`, as no label does, so nothing that a function binds
+		// hides it. Another parameter may be spelled so.
+		var namesTaken = root.ownNames
+		var levelsByWay = [WayOfRoot: Int]()
+		for (index, use) in root.levelUses.enumerated() {
+			rowSteps += 1 + use.way.count
+			guard let steps = use.storedMembersRead, let last = steps.last, case let .forwarded(position) = use.answer, root.name(ofForwarded: Int(position)) == root.boundName(ofForwarded: Int(position)) else { continue }
+			let way = WayOfRoot(forwarded: position, steps: steps.map { WayOfRoot.Step(level: $0.scopeEnum.key, position: $0.position) })
+			if let level = levelsByWay[way] {
+				levelsOfRootByUse[Int32(index)] = level
+			} else {
+				let label = ([root.boundName(ofForwarded: Int(position))] + steps.map { $0.scopeEnum.cases[$0.position].name }).joined(separator: "_")
+				let name = InventedName(.level, of: label).free(where: namesTaken.contains)
+				namesTaken.insert(name)
+				levelsByWay[way] = levelsOfRoot.count
+				levelsOfRootByUse[Int32(index)] = levelsOfRoot.count
+				levelsOfRoot.append(LevelOfRoot(use: Int32(index), name: name, isSendable: last.scopeEnum.key.isSendable))
+			}
+		}
+	}
+
+	/// The names that the root binds the levels under that some function captures.
+	var namesOfLevelsCaptured: Set<String> {
+		Set(levelsOfRootCaptured.map { levelsOfRoot[$0].name })
+	}
+
+	/// The level that the root's use `use` of a level reads under the name the root binds it under, where some function captures it.
+	func levelCaptured(readBy use: Int32) -> LevelOfRoot? {
+		levelsOfRootByUse[use].flatMap { levelsOfRootCaptured.contains($0) ? levelsOfRoot[$0] : nil }
+	}
+
+	/// The name that a function captures the root's value `value` under, counted as `Row.capturedValue` is.
+	func name(ofRootValue value: Int) -> String {
+		let root = bodies[functions[0].body]
+		return if value < root.items.count {
+			root.name(of: root.items[value].property)
+		} else if value < root.items.count + root.forwarded.count {
+			root.name(ofForwarded: value - root.items.count, isHandedOn: true)
+		} else {
+			levelsOfRoot[value - root.items.count - root.forwarded.count].name
+		}
+	}
+
 	/// Finds the rows whose value every call takes from one value of the root's, which the function captures in place of
 	/// taking. Which value it is follows from what answers each call, never from a label. The function is declared after the
 	/// value, so each of its calls is too, and no name of its own hides the value's: the root declares every function itself,
@@ -1239,7 +1495,9 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`. What a shared function takes is no value it makes.
 				value = above.exists && caller > 0 ? above.rootValue : Row.severalValues
-			case .made, .nothing, .field, .handed, .level, .notBoundYet:
+			case let .level(use):
+				value = caller == 0 && call.forms[row].isDisjoint(with: [.isOnlyWhereSet, .isBehindOverride]) ? reads.levelsOfRootByUse[use].map { Int32(root.items.count + root.forwarded.count + $0) } ?? Row.severalValues : Row.severalValues
+			case .made, .nothing, .field, .handed, .notBoundYet:
 				value = Row.severalValues
 			}
 			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
@@ -1247,6 +1505,8 @@ struct RootReads {
 			return true
 		}
 		traceRootValuesHandedBackToActors()
+		let firstLevel = root.items.count + root.forwarded.count
+		var rowsByLevel = [[Int]](repeating: [], count: levelsOfRoot.count)
 		let namesOfItems = root.forwarded.isEmpty ? [] : Set(root.items.map { root.name(of: $0.property) })
 		for function in functions.dropFirst() where function.sharedName == nil {
 			let body = bodies[function.body]
@@ -1256,6 +1516,13 @@ struct RootReads {
 			}
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootValue >= 0 {
 				let value = Int(rows[row].rootValue)
+				if value >= firstLevel {
+					let level = levelsOfRoot[value - firstLevel]
+					if level.isSendable || !rows[row].isCaptured && !body.isSendable {
+						rowsByLevel[value - firstLevel].append(row)
+					}
+					continue
+				}
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
 				let name = isForwarded ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.name(of: property)
@@ -1268,6 +1535,13 @@ struct RootReads {
 					forwardedPositionsCaptured.insert(value - root.items.count)
 				}
 			}
+		}
+		// A level that one function alone takes stays its parameter: the constant would only add a line.
+		for (level, rowsOfLevel) in rowsByLevel.enumerated() where rowsOfLevel.count > 1 {
+			for row in rowsOfLevel {
+				rows[row].capturedValue = firstLevel + level
+			}
+			levelsOfRootCaptured.insert(level)
 		}
 		takeWrappersCapturedFromRoot()
 	}
@@ -1400,11 +1674,8 @@ struct RootReads {
 		let isTaken = { (row: Row) in
 			(row.capturedValue != nil || row.takesWrapperCapturedFromRoot) && row.form.isSuperset(of: [.isLazy, .isNotSendableWrapper])
 		}
-		let root = bodies[functions[0].body]
 		for row in rows.indices where rows[row].isCapturedByActor && rows[row].form.contains(.isLazy) {
-			guard let value = rows[row].capturedValue else { continue }
-			let property = value < root.items.count ? root.items[value].property : root.forwarded[value - root.items.count]
-			if property.propertyType.isNonSendableWrapper {
+			if capturesPlainWrapper(rows[row]) {
 				// The functions around it capture the wrapper too, so none makes a `Sendable` one.
 				rows[row].takesWrapperCapturedFromRoot = true
 				rows[row].form.insert(.isNotSendableWrapper)

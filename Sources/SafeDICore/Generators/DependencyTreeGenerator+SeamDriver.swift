@@ -150,8 +150,8 @@ extension DependencyTreeGenerator {
 			zip(
 				modulesWithStoredSignatures.map(\.moduleName),
 				// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks decode at once; the result is keyed by module, in no completion order.
-				BoundedConcurrency.map(modulesWithStoredSignatures.map(\.storedSignatures), width: ProcessInfo.processInfo.activeProcessorCount) { storedSignatures, _ in
-					try storedSignatures.read()
+				BoundedConcurrency.map(modulesWithStoredSignatures.map(\.storedSignatures), width: ProcessInfo.processInfo.activeProcessorCount) { [hiddenNames] storedSignatures, _ in
+					try storedSignatures.read(hiddenNames)
 				},
 			),
 			uniquingKeysWith: { first, _ in first },
@@ -178,7 +178,7 @@ extension DependencyTreeGenerator {
 			if module.seams.allSatisfy({ $0.seam.storedSignatures != nil }), let storedSignatures = moduleSeam.storedSignatures {
 				var storedSignatureBySeam = [TypeDescription: StoredSeamSignature]()
 				// Of two signatures of one seam, the first is kept.
-				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read() where storedSignatureBySeam[stored.seamType] == nil {
+				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read(hiddenNames) where storedSignatureBySeam[stored.seamType] == nil {
 					storedSignatureBySeam[stored.seamType] = stored
 				}
 				storedSeamRoots = module.seams.compactMap { seam in
@@ -197,10 +197,18 @@ extension DependencyTreeGenerator {
 			}
 			// Resolved once per module, on its first visit.
 			let visible: SeamResolution.VisibleDeclarations
+			var rootsFoundNow = Set<TypeDescription>()
 			if let resolved = visibleDeclarationsByModuleName[module.moduleName] {
 				visible = resolved
 			} else {
-				visible = try moduleSeam.visibleDeclarations()
+				let declarations = try moduleSeam.visibleDeclarations()
+				var instantiables = declarations.instantiables
+				Self.readEach(of: &instantiables, marking: hiddenNames) { _, instantiable in
+					if instantiable.isRoot {
+						rootsFoundNow.insert(instantiable.concreteInstantiable)
+					}
+				}
+				visible = SeamResolution.VisibleDeclarations(instantiables: instantiables, plainTypeDeclarations: declarations.plainTypeDeclarations)
 				visibleDeclarationsByModuleName[module.moduleName] = visible
 			}
 			// A module's reached modules are pushed above it on its first visit only; on its second it is computed
@@ -209,7 +217,7 @@ extension DependencyTreeGenerator {
 			if let typesListed = typesReachedByModuleName[module.moduleName] {
 				typesReached = typesListed
 			} else {
-				typesReached = Self.typesReachable(fromRoots: Self.roots(among: visible.instantiables).union(module.seams.map(\.type)), in: visible.instantiables)
+				typesReached = Self.typesReachable(fromRoots: rootsFoundNow.union(module.seams.map(\.type)), in: visible.instantiables)
 				GenerationWork.record(typesReached.count, by: .listingTypesBeneathLibraryTypes)
 				typesReachedByModuleName[module.moduleName] = typesReached
 				let dependencies = foreignModules(amongTypesReached: typesReached, in: visible.instantiables, seenBy: module.moduleName)
@@ -526,13 +534,18 @@ extension DependencyTreeGenerator {
 		drawsTrees: Bool,
 		storesBodySteps: Bool,
 		typeFacts: inout TypeFactsModuleSet,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], storedBodySteps: StoredBodySteps?, unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace], wrongValues: [LoopValueWalk.WrongValue], rootsNotFollowed: [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)], valuesKeptUnread: [DependencyTreeGeneratorError.ValueKeptUnread], callsLeavingPlacesNil: [SeamCall], errorOfPlacesLeftNil: DependencyTreeGeneratorError?) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], storedBodySteps: StoredBodySteps?, unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace], errorsOfWrongValues: [DependencyTreeGeneratorError], rootsNotFollowed: [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)], valuesKeptUnread: [DependencyTreeGeneratorError.ValueKeptUnread], callsLeavingPlacesNil: [SeamCall], errorOfPlacesLeftNil: DependencyTreeGeneratorError?) {
 		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(construction: .ownSeams(validationPassed), foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		let (world, hasRefusedFills, errorOfPlacesLeftNil) = try await seamWorldLeavingRefusedPlacesNil(of: seamRoots, foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		let judgements = hasRefusedFills ? fillJudgements(in: world) : [FillFindingsFromFacts.Recorded?](repeating: nil, count: world.roots.count)
 		let (generatedSeams, rootScopesToGenerate, rootTypes, roots, placeWays) = (world.generatedSeams, world.rootScopesToGenerate, world.rootTypes, world.roots, world.placeWays)
 		// Made once the places left `nil` are known, since only the code written reads them.
-		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
+		func typeBodies(takingValuesFromOutsideLoops: Bool) throws -> TypeBodies {
+			try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, takesValuesFromOutsideLoops: takingValuesFromOutsideLoops, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
+		}
+		// Only a value whose type has the name of a library's is taken so. Following the values shows that one taken from outside a loop
+		// is the right one.
+		var bodies = try typeBodies(takingValuesFromOutsideLoops: hiddenNames != nil)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })
@@ -541,10 +554,20 @@ extension DependencyTreeGenerator {
 		// that it has.
 		let appRoots = rootScopesToGenerate.rootScopes.indices
 		let refusedRoots = Set(roots.indices.filter { index in
-			guard judgements[index]?.findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) == true else { return false }
-			return roots[index].ownSeamRoot?.signature.holes.isEmpty ?? true
+			guard let findings = judgements[index]?.findings, findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) else { return false }
+			guard let signature = roots[index].ownSeamRoot?.signature else { return true }
+			// The signature asks the callers for a value that a library binds above its place, though the place gets the library's. A caller
+			// without one would pass `nil`, which Swift refuses where the value is required.
+			let labelsRequired = Set(signature.parameters.lazy.filter { !$0.isOnlyIfAvailable }.map(\.property.label))
+			return signature.holes.isEmpty && !findings.contains { $0.labelBoundByPassingUpSeam.map(labelsRequired.contains) == true }
 		})
-		let followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
+		var followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
+		if bodies.takesSomeValueFromOutsideLoop, !followedValues.areAllRight {
+			// Some round may have a value of its own. Each then reads the library's, which is an error where a type of this module takes its
+			// own type.
+			bodies = try typeBodies(takingValuesFromOutsideLoops: false)
+			followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
+		}
 		for (index, root) in roots.enumerated() {
 			guard let recorded = judgements[index], !followedValues.rootsProvenRight.contains(index) else { continue }
 			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))
@@ -585,7 +608,7 @@ extension DependencyTreeGenerator {
 			unreachableOpenPlaces += try await filledPlacesEmptyInLaterRounds(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
 		}
 		let rootsNotFollowed = followedValues.rootsNotFollowed.map { (roots[$0].typeDescription, $1) }
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), storedBodySteps, unreachableOpenPlaces, refused.isEmpty ? followedValues.wrongValues : [], rootsNotFollowed, refused.isEmpty ? bodies.valuesKeptUnread() : [], world.callsLeavingPlacesNil, errorOfPlacesLeftNil)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), storedBodySteps, unreachableOpenPlaces, refused.isEmpty ? errors(ofWrongValuesIn: followedValues) : [], rootsNotFollowed, refused.isEmpty ? bodies.valuesKeptUnread() : [], world.callsLeavingPlacesNil, errorOfPlacesLeftNil)
 	}
 
 	/// Of `reachableTypes`, those that spell a seam of another module whose signature takes a builder, sorted: one look-up for

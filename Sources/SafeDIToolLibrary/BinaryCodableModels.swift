@@ -1231,9 +1231,9 @@ extension TypeDescription: BinarySchemaMember {
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		if reader.sharesSignatureValues {
-			self = try reader.readSharedByBytes { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) }
+			self = try reader.readSharedByBytes { reader throws(BinaryDecodingError) in try reader.readTypeDescription { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) } }
 		} else {
-			try self.init(readingUnsharedFrom: &reader)
+			self = try reader.readTypeDescription { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) }
 		}
 	}
 
@@ -1351,6 +1351,9 @@ extension TypeDescription: BinarySchemaMember {
 		case let .variadic(type):
 			writer.writeTag(Tag.variadic)
 			writer.write(type)
+		case let .hidden(type):
+			// What hides the name is the module of this run’s, so another module reads the name alone.
+			type.writeCase(to: &writer)
 		}
 	}
 
@@ -1707,9 +1710,9 @@ extension ViewedModule: BinarySchemaMember {
 				BinaryLayoutField("plainTypeDeclarations", \.plainTypeDeclarations),
 				BinaryLayoutField("seamSignatures", \.seamSignatures),
 				BinaryLayoutField("publicMockPlans", \.publicMockPlans),
+				BinaryLayoutField("bodySteps", \.bodySteps),
 			],
-			// Only the module's own file and projection hold them.
-			unwrittenProperties: ["bodySteps"],
+			unwrittenProperties: [],
 		)
 	}
 
@@ -1722,6 +1725,7 @@ extension ViewedModule: BinarySchemaMember {
 			plainTypeDeclarations: reader.read(),
 			seamSignatures: reader.read() as ModuleSeamSignatures,
 			publicMockPlans: reader.read() as ModulePublicMockPlans,
+			bodySteps: reader.read() as ModuleBodySteps?,
 		)
 	}
 
@@ -1733,5 +1737,6 @@ extension ViewedModule: BinarySchemaMember {
 		writer.write(plainTypeDeclarations)
 		writer.write(seamSignatures)
 		writer.write(publicMockPlans)
+		writer.write(bodySteps)
 	}
 }

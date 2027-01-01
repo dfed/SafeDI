@@ -320,7 +320,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 			activeCompilationConditions: activeCompilationConditions,
 			view: ModuleInfoView(
 				moduleGraph: view.moduleGraph,
-				declarations: view.declarations.map { ViewedModule(moduleName: $0.moduleName, imports: $0.imports, mockImports: $0.mockImports, instantiables: $0.instantiables, plainTypeDeclarations: $0.plainTypeDeclarations, seamSignatures: .empty, publicMockPlans: .empty) },
+				declarations: view.declarations.map { ViewedModule(moduleName: $0.moduleName, imports: $0.imports, mockImports: $0.mockImports, instantiables: $0.instantiables, plainTypeDeclarations: $0.plainTypeDeclarations, seamSignatures: .empty, publicMockPlans: .empty, bodySteps: nil) },
 				references: view.references,
 			),
 			locationCountsByFilePath: locationCountsByFilePath,
@@ -361,7 +361,7 @@ public struct ModuleInfoView: Codable, Sendable {
 
 extension ViewedModule {
 	/// The checksum a reference to this entry's module holds: of the bytes the entry is written as without its seam
-	/// signatures and public mock plans. Each signature, and each plan alike, follows from the declarations of the module and of the modules its run read, the
+	/// signatures, public mock plans and body steps. Each signature, and each plan and the steps alike, follows from the declarations of the module and of the modules its run read, the
 	/// signatures of the seams it reaches, and the module graph (each module's dependencies, package and mock condition,
 	/// which the access proofs read). A view that refers to this module refers to those modules as well, and carries the
 	/// module graph as a copy, so a change that changes a signature changes some reference's checksum or the graph; and a
@@ -371,9 +371,9 @@ extension ViewedModule {
 		MergedModuleInfoView.encoded(withoutSeamSignatures).withUnsafeBytes(BinaryFile.checksum(of:))
 	}
 
-	/// This entry with no seam signatures and no public mock plans.
+	/// This entry with no seam signatures, no public mock plans and no body steps.
 	var withoutSeamSignatures: ViewedModule {
-		ViewedModule(moduleName: moduleName, imports: imports, mockImports: mockImports, instantiables: instantiables, plainTypeDeclarations: plainTypeDeclarations, seamSignatures: .empty, publicMockPlans: .empty)
+		ViewedModule(moduleName: moduleName, imports: imports, mockImports: mockImports, instantiables: instantiables, plainTypeDeclarations: plainTypeDeclarations, seamSignatures: .empty, publicMockPlans: .empty, bodySteps: nil)
 	}
 }
 
@@ -409,20 +409,9 @@ struct ViewedModule: Codable {
 	let seamSignatures: ModuleSeamSignatures
 	/// See `ModuleInfoFile.publicMockPlans`.
 	let publicMockPlans: ModulePublicMockPlans
-	/// See `ModuleInfoFile.bodySteps`: `nil` in a copy that a view holds, which leaves them out, so that no library's file holds the steps of
-	/// another.
-	var bodySteps: ModuleBodySteps?
-
-	/// What `dump` prints: the fields that a view writes.
-	private enum CodingKeys: String, CodingKey {
-		case moduleName
-		case imports
-		case mockImports
-		case instantiables
-		case plainTypeDeclarations
-		case seamSignatures
-		case publicMockPlans
-	}
+	/// See `ModuleInfoFile.bodySteps`. A view's copy holds them too: a module that lists only the module above reads no other file of this
+	/// one, and would compute all the code of this one again to learn them.
+	let bodySteps: ModuleBodySteps?
 
 	/// Whether the module declares a seam or a public mock.
 	var declaresSeamOrPublicMock: Bool {
@@ -585,7 +574,9 @@ struct MergedModuleInfoView {
 		storedPublicMockPlansByModuleName = declarations
 			.filter { !$0.value.entry.publicMockPlans.isEmpty }
 			.mapValues(\.entry.publicMockPlans)
-		bodyStepsByModuleName = declarations.compactMapValues(\.entry.bodySteps)
+		let copiedModuleNames = Set(directModules.lazy.flatMap(\.file.view.declarations).map(\.moduleName)).subtracting(directModuleNames)
+		let copiesWithTypeOfAnotherModulesName = Self.modulesDeclaringLibraryTypeOfAnotherModulesName(among: declarations.values.lazy.map(\.entry), copiedModuleNames: copiedModuleNames)
+		bodyStepsByModuleName = declarations.filter { !copiesWithTypeOfAnotherModulesName.contains($0.key) }.compactMapValues(\.entry.bodySteps)
 		self.projectedSeamTypesTakingNoBuilderByModuleName = projectedSeamTypesTakingNoBuilderByModuleName
 		identitiesByModuleName = identities.mapValues(\.identity)
 		declarationsByModuleName = declarations.mapValues(\.entry)
@@ -624,7 +615,10 @@ struct MergedModuleInfoView {
 	/// The plans each module's own run computed of the public mocks it declares, by module name, for the modules that
 	/// declare one: read from the module's own file or from a view's copy of its entry.
 	let storedPublicMockPlansByModuleName: [String: ModulePublicMockPlans]
-	/// The steps of each module whose file or projection the run read, by module name (`ModuleInfoFile.bodySteps`).
+	/// The steps of each module whose entry the files carry, by module name: the file's own for a module whose file or projection the run
+	/// read, and a copy's for the others (`ModuleInfoFile.bodySteps`). A module that the run knows only from a copy is left out if one of its
+	/// library types has the name of another module's: the steps name a library type without its module, so the app's values can't be followed
+	/// through both. The run computes the code of such libraries again, whose error tells what would be lost, or which module to list.
 	let bodyStepsByModuleName: [String: ModuleBodySteps]
 	/// The view the run's own module info file carries.
 	let view: ModuleInfoView
@@ -634,6 +628,22 @@ struct MergedModuleInfoView {
 		declarationsByModuleName.values
 			.filter { !directModuleNames.contains($0.moduleName) }
 			.sorted { Array($0.moduleName.utf8).lexicographicallyPrecedes(Array($1.moduleName.utf8)) }
+	}
+
+	/// Of the modules `copiedModuleNames`, those with a library type of the name of a library type of another of `entries`.
+	private static func modulesDeclaringLibraryTypeOfAnotherModulesName(among entries: some Collection<ViewedModule>, copiedModuleNames: Set<String>) -> Set<String> {
+		guard !copiedModuleNames.isEmpty else { return [] }
+		var modulesByLibraryType = [TypeDescription: Set<String>]()
+		for entry in entries {
+			for instantiable in entry.instantiables where instantiable.declaresSeamOrPublicMock {
+				modulesByLibraryType[instantiable.concreteInstantiable, default: []].insert(entry.moduleName)
+			}
+		}
+		return modulesByLibraryType.values.reduce(into: []) { modules, declaring in
+			if declaring.count > 1 {
+				modules.formUnion(declaring.intersection(copiedModuleNames))
+			}
+		}
 	}
 
 	/// The bytes `value` is written as, with each string where it is written, which two entries for one module must
@@ -836,12 +846,7 @@ struct ModuleSeamSignatures: Sendable {
 	/// The signatures, decoded each time this is read from a file's encoding.
 	var decoded: [StoredSeamSignature] {
 		get throws(BinaryDecodingError) {
-			switch storage {
-			case let .decoded(signatures):
-				signatures
-			case let .encoded(encoding):
-				try Self.signatures(decodingFrom: encoding)
-			}
+			try decoded(marking: nil)
 		}
 	}
 
@@ -849,7 +854,7 @@ struct ModuleSeamSignatures: Sendable {
 	/// encoding, so only a SafeDITool that wrote a malformed one makes the read throw, never trap; a run that throws after
 	/// reading a stored signature runs again computing every signature (`Generate.generate(buildLog:)`).
 	var stored: StoredSeamSignatures {
-		StoredSeamSignatures { try StoredBlockDecodeObservation.reading(.seamSignatures) { () throws(BinaryDecodingError) in try decoded } }
+		StoredSeamSignatures { hiddenNames in try StoredBlockDecodeObservation.reading(.seamSignatures) { () throws(BinaryDecodingError) in try decoded(marking: hiddenNames) } }
 	}
 
 	/// The encoding the file holds: the bytes read, written back unchanged, or the signatures encoded each type
@@ -881,11 +886,22 @@ struct ModuleSeamSignatures: Sendable {
 
 	private let storage: Storage
 
-	private static func signatures(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredSeamSignature] {
+	/// What `decoded` returns, with the names that a module hides marked in a file’s encoding.
+	private func decoded(marking hiddenNames: NamesHiddenByModule?) throws(BinaryDecodingError) -> [StoredSeamSignature] {
+		switch storage {
+		case let .decoded(signatures):
+			signatures
+		case let .encoded(encoding):
+			try Self.signatures(decodingFrom: encoding, marking: hiddenNames)
+		}
+	}
+
+	private static func signatures(decodingFrom encoding: [UInt8], marking hiddenNames: NamesHiddenByModule?) throws(BinaryDecodingError) -> [StoredSeamSignature] {
 		// `withUnsafeBytes` rethrows untyped, so the read is carried out of it as a result.
 		try encoding.withUnsafeBytes { bytes in
 			Result { () throws(BinaryDecodingError) in
 				var reader = try BinaryReader(bytes: bytes)
+				reader.mark(hiddenNames)
 				let signatures = try reader.readSharingSignatureValues { reader throws(BinaryDecodingError) in
 					try reader.read() as [StoredSeamSignature]
 				}

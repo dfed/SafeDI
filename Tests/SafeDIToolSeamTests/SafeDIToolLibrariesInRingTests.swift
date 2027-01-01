@@ -326,7 +326,8 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .orderingHiddenValuesOfOwnPlaces ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [38, 62, 110])
+		// What a single fill hides is put in order too, and is counted with what several hide.
+		#expect(steps == [44, 76, 140])
 	}
 
 	/// A ring whose `Window` holds a place.

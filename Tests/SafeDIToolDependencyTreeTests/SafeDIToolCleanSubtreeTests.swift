@@ -179,6 +179,47 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_validatesScopesInNumbersThatGrowLinearlyWithLayers_whenEveryLayerRenamesLabelOfItsOwnThatOneWayProvides() async throws {
+		// Each layer is opened along two ways, and the label it renames under its own name is `nil` on one of them. Every
+		// declaration of the label is the rename's own property, so no way to the next layer is judged otherwise than another.
+		// With the labels that read nothing in the key, every subset of them gives the next layer another key.
+		var skippingCounts = [Int]()
+		var walkingCounts = [Int]()
+		for layerCount in [2, 4, 8] {
+			let fixture = Self.layersReadingLabelsOfTheirOwn(layerCount: layerCount, read: Self.renameUnderItsOwnLabel)
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
+			let walking = try await run(fixture, skippingCleanSubtrees: false)
+			#expect(skipping.outcome == walking.outcome)
+			skippingCounts.append(skipping.validatedScopeCount)
+			walkingCounts.append(walking.validatedScopeCount)
+		}
+		#expect(walkingCounts == [25, 109, 1_789])
+		// Six for each layer, and five.
+		#expect(skippingCounts == [17, 29, 53])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_validatesScopesInNumbersThatGrowLinearlyWithLayers_whenEveryLayerReceivesLabelOfItsOwnThatOneWayProvides() async throws {
+		// As above, but each layer only receives its label, which has no closest declaration on the way that provides none. With
+		// what is receivable or declared under a label that nothing beneath hides in the key, every subset of the labels gives
+		// the next layer another key.
+		var skippingCounts = [Int]()
+		var walkingCounts = [Int]()
+		for layerCount in [2, 4, 8] {
+			let fixture = Self.layersReadingLabelsOfTheirOwn(layerCount: layerCount) { "@Received(onlyIfAvailable: true) let \($0): AnyService?" }
+			let skipping = try await run(fixture, skippingCleanSubtrees: true, compiles: false)
+			let walking = try await run(fixture, skippingCleanSubtrees: false)
+			#expect(skipping.outcome == walking.outcome)
+			skippingCounts.append(skipping.validatedScopeCount)
+			walkingCounts.append(walking.validatedScopeCount)
+		}
+		#expect(walkingCounts == [25, 109, 1_789])
+		#expect(skippingCounts == [17, 29, 53])
+	}
+
 	// MARK: Tests – Diagnostics
 
 	@Test
@@ -203,6 +244,23 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		let unskipped = try await run(Self.closestDeclarationDiffersOnly, skippingCleanSubtrees: false)
 		#expect(result.outcome == unskipped.outcome)
 		#expect(result.outcome == .error(Self.closestDeclarationDiffersOnlyError))
+		#expect(result.skippedSubtreeCount > 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHiddenErrorOfPathThatProvidesRename_whenRenameReadsNothingOnEveryOtherPath() async throws {
+		// `Shared` renames `service` under its own name, and is reached with the same closest declaration, receivable
+		// properties and stack on each path; only `Full` forwards a `service` for the rename to read. There `Step`’s
+		// `service: OtherService` hides the value from `Home`, which is `nil` on the other paths. `First`’s path is not keyed,
+		// and `Second`’s is walked clean and kept, so `Third`’s is skipped; `Full`’s must not be.
+		let result = try await run(Self.renameProvidedOnOnePath, skippingCleanSubtrees: true, compiles: false)
+		let unskipped = try await run(Self.renameProvidedOnOnePath, skippingCleanSubtrees: false)
+		#expect(result.outcome == unskipped.outcome)
+		#expect(result.outcome == .error("""
+		Home.swift:7:5: error: @Received property `service: AnyService` is hidden in chain: Root -> Instantiator<Full> -> Shared -> Step -> Home. `Step` declares `service: Other` with the same label, so the types below `Step` receive `service: Other` instead. Give `service: Other` on `Step` a different label to fix.
+		Step.swift:8:5: note: `service: Other` is declared here
+		"""))
 		#expect(result.skippedSubtreeCount > 0)
 	}
 
@@ -783,7 +841,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_stopsKeyingScope_whenScreensInLayersWithoutCyclesReceiveWhatOnlyTheirPathDeclares() async throws {
 		// Layers of four screens, each opening three screens of the next layer, with no cycle: every screen declares a mark
-		// of its own, and receives, only if available, the mark of every screen of the layers above. Which marks are
+		// of its own, and renames, only if available, the mark of every screen of the layers above. Which marks are
 		// available differs on every path, so every key of a screen differs. A scope keyed eight times in a row with no
 		// remembered walk of an equal key is keyed no more, whether or not it reaches a cycle, so fewer keys are built for
 		// the same scopes walked; the walk reports what it reports without the skip. Keyed wherever they were reached again,
@@ -1073,7 +1131,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 			}
 		}
 		let counts = [acceptedCount, rejectedCount, dependencyCycleCount, skippingCount]
-		#expect(counts == [28, 122, 59, 112])
+		#expect(counts == [28, 122, 59, 113])
 	}
 
 	// MARK: Tests – One graph for each part of the key
@@ -1192,7 +1250,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 	@Test(arguments: [8, 24])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_validatesScopeAtMostOncePerDistinctContextAndTwiceMore_whenParentsReachChainOfScopesAlongManyPaths(parentCount: Int) async throws {
-		// Each parent opens the same chain of links, whose leaf receives `x` and `y` only if available; a parent declares
+		// Each parent opens the same chain of links, whose leaf renames `x` and `y` only if available; a parent declares
 		// neither, `x`, `y` or both, in turn, so a link is walked in four contexts however many parents reach it. Its first
 		// walk is not remembered, since a scope is keyed only from its second reach, so a link is walked once for each
 		// context and at most twice more: a bound for each scope, not for each path to it. A chain one link longer validates
@@ -1217,12 +1275,12 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 	}
 
 	/// `parentCount` parents beneath a root, each opening `Link0`, the first of a chain of `linkCount` links, the last of
-	/// which opens `Leaf`. `Leaf` receives `x` and `y` only if available; the parents declare neither, `x`, `y`, or both,
+	/// which opens `Leaf`. `Leaf` renames `x` and `y` only if available; the parents declare neither, `x`, `y`, or both,
 	/// in turn.
 	private static func chainOfLinksBeneathParents(parentCount: Int, linkCount: Int) -> [String] {
 		var fixture = [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<parentCount).map { "@Instantiated let parent\($0)Builder: Instantiator<Parent\($0)>" }),
-			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let x: X?", "@Received(onlyIfAvailable: true) let y: Y?"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["x", "y"].map { "@Received(fulfilledByDependencyNamed: \"\($0)\", ofType: \($0.uppercased()).self, onlyIfAvailable: true) let \($0)Above: \($0.uppercased())?" }),
 			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
 		]
@@ -1493,9 +1551,48 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		return fixture
 	}
 
+	/// A rename of `label` under its own name.
+	private static func renameUnderItsOwnLabel(_ label: String) -> String {
+		"@Received(fulfilledByDependencyNamed: \"\(label)\", ofType: AnyService.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let \(label): AnyService?"
+	}
+
+	/// `Service`, the wrapper `AnyService` and `Other`, which the fixtures with `renameUnderItsOwnLabel(_:)` share.
+	private static let serviceWithWrapper = [
+		"public protocol Service {}",
+		"public final class AnyService: Service {\n    public init(_ service: any Service) { self.service = service }\n    private let service: any Service\n}",
+		seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
+	]
+
+	/// `layerCount` layers, each opened with its `service` forwarded and without one, which it reads as `read` declares. The
+	/// last builds `Home`, which reads the label of every layer alike, and declares a label with another type than `Home`
+	/// renames it to, so that the trees are walked.
+	private static func layersReadingLabelsOfTheirOwn(layerCount: Int, read: (String) -> String) -> [String] {
+		serviceWithWrapper + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let layer0Builder: Instantiator<Layer0>"]),
+			seamFixtureType(named: "Layer\(layerCount)", isFinalClass: true, declarations: ["@Instantiated let hiding: Other", "@Instantiated let home: Home"]),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: [renameUnderItsOwnLabel("hiding")] + (0..<layerCount).map { read("service\($0)") }),
+		] + (0..<layerCount).flatMap { layer in
+			[
+				seamFixtureType(named: "Layer\(layer)", isFinalClass: true, declarations: ["@Instantiated let empty\(layer)Builder: Instantiator<Empty\(layer)>", "@Instantiated let full\(layer)Builder: Instantiator<Full\(layer)>"]),
+				seamFixtureType(named: "Empty\(layer)", isFinalClass: true, declarations: [read("service\(layer)"), "@Instantiated let layer\(layer + 1)Builder: Instantiator<Layer\(layer + 1)>"]),
+				seamFixtureType(named: "Full\(layer)", isFinalClass: true, declarations: ["@Forwarded let service\(layer): AnyService?", "@Instantiated let empty\(layer)Builder: Instantiator<Empty\(layer)>"]),
+			]
+		}
+	}
+
+	private static let renameProvidedOnOnePath = serviceWithWrapper + [
+		seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["First", "Second", "Full", "Third"].map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" }),
+		seamFixtureType(named: "Full", isFinalClass: true, declarations: ["@Forwarded let service: AnyService?", "@Instantiated let shared: Shared"]),
+		seamFixtureType(named: "Shared", isFinalClass: true, declarations: [renameUnderItsOwnLabel("service"), "@Instantiated let step: Step"]),
+		seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let service: Other", "@Instantiated let home: Home"]),
+		seamFixtureType(named: "Home", isFinalClass: true, declarations: [renameUnderItsOwnLabel("service")]),
+	] + ["First", "Second", "Third"].map {
+		seamFixtureType(named: $0, isFinalClass: true, declarations: ["@Instantiated let shared: Shared"])
+	}
+
 	/// `layerCount` layers of four screens beneath a root: each declares a mark of its own, receives only if available the
-	/// mark of every screen of the layers above, and opens the three screens of the next layer but the one at its own
-	/// position through an `Instantiator`.
+	/// mark of every screen of the layers above under another label, and opens the three screens of the next layer but the one
+	/// at its own position through an `Instantiator`.
 	private static func layeredScreensReceivingMarksOfTheirPath(layerCount: Int) -> [String] {
 		var fixture = [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<4).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" }),
@@ -1508,7 +1605,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 				named: "Screen\(index)",
 				isFinalClass: true,
 				declarations: ["@Instantiated let mark\(index): Mark"]
-					+ (0..<(layer * 4)).map { "@Received(onlyIfAvailable: true) let mark\($0): Mark?" }
+					+ (0..<(layer * 4)).map { "@Received(fulfilledByDependencyNamed: \"mark\($0)\", ofType: Mark.self, onlyIfAvailable: true) let markAbove\($0): Mark?" }
 					+ opened.map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" },
 			))
 		}
@@ -1795,13 +1892,14 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 	/// reads `x` from above, the paths that lack `x: X` or hide it are never remembered, and the first of them is reported.
 	/// Where `Shared` declares `x: X` or forwards it and `Leaf` receives that, the key of `Leaf` holds, of what is receivable
 	/// under `x`, only the forms of `x: X` it asks for: it is skipped beneath a parent that declares `x: Y` after a walk
-	/// beneath one that declares `x: X` or nothing.
+	/// beneath one that declares `x: X` or nothing. Where `Leaf` receives `x: X` only if available, a parent that declares
+	/// `x: X` and one that declares nothing hide it alike, so their walks count as one.
 	private static func expectedOutcome(above: LabelAbove, beneath: LabelBeneath) -> (skippedSubtreeCount: Int, error: String?) {
 		let skippedSubtreeCounts: [Int] = switch above {
 		case .parentsAlternateTypes:
 			[8, 3, 5, 3, 5, 6, 6, 9]
 		case .parentsDeclareOneTypeOrOtherOrNothing:
-			[6, 1, 2, 1, 2, 4, 4, 7]
+			[6, 1, 3, 1, 2, 4, 4, 7]
 		case .rootDeclaresAndEveryOtherParentDeclaresAnotherType:
 			[6, 2, 2, 2, 2, 5, 5, 6]
 		case .rootDeclaresAnotherTypeThanEveryOtherParent:

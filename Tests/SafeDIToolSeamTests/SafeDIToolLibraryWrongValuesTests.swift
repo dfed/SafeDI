@@ -94,6 +94,100 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
+	/// The same apps, each beneath a library type of its own module that an app opens which lists no other module. Bazel tells the app’s run what
+	/// the others declare and do, but doesn’t list them.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeWouldGetNothingInAppThatListsTopLibraryAlone(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Top"]!["Top.swift"]):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.beneathTopLibrary(Self.feedWithWelcomeBanner(badgeModule: "App")).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// SafeDI finds an error about a value beneath the app’s other root, and takes it back once following the values shows that every one there is
+	/// right. That says nothing of the feed, whose badges would find no theme.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeWouldGetNothingBesideRootWhoseValuesAreAllRight(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, integration)):8:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedBesideHouse.modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The one value that could be lost is received only if it’s available, and no type of the app leads to a loop.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenNoValueButOneTakenOnlyIfAvailableCouldBeLost(appListsEveryModule: Bool, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):\(appListsEveryModule ? 9 : 8):2: error: SafeDI cannot hand `ReserveCourt` the `club: Club?` that `ClubPage`, the nearest type above it that makes one, makes: on some way to `ReserveCourt` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ReserveCourt` to module `Slots`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.clubWithCourts(appListsEveryModule: appListsEveryModule).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesModule_whenPlaceOfUnlistedLibraryWouldStayEmpty(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` of module `Shop` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.beneathTopLibrary(Self.accountsOpenedByNumber).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Two libraries beneath the app that have nothing to do with the place, and that no run lists together, each declare a `Stamp`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesModule_whenPlaceWouldStayEmptyBesideTwoTypesOfOneNameInUnlistedLibraries(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` of module `Shop` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.besideTwoTypesOfOneName(Self.beneathTopLibrary(Self.beneathTopLibrary(Self.accountsOpenedByNumber), named: "Lobby"), type: "Stamp").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Each of the two has an icon that the place would take, as the app has, and nothing says which one is meant.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsThatPlaceStaysEmpty_whenTypesOfSeveralUnlistedLibrariesFulfillIt(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.besideTwoTypesOfOneName(Self.beneathTopLibrary(Self.beneathTopLibrary(Self.accountsOpenedByNumber), named: "Lobby"), type: "Stamp", conformance: "Icon", fulfilling: "(any Icon)").modules(reversed: reversed), integration: .moduleInfo, modulesBeneath: { $0 }, viewsReferToModules: true, writesModuleProjections: true, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.warnings.map(\.message) == ["SafeDI didn’t check every value that `Root` hands to library types of other modules, because a place for `Icon` stays empty, and several modules each have something that fulfills it. A type beneath `Root` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `Root` and compares the optional values beneath it with the ones you expect."])
+	}
+
+	/// The app lists the library that has the first of the three icons, so that one is meant.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenPlaceWouldStayEmptyAndOneOfSeveralTypesThatFulfillItIsInListedLibrary(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` of module `Shop` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.besideTwoTypesOfOneName(Self.beneathTopLibrary(Self.accountsOpenedByNumber), type: "Stamp", conformance: "Icon", fulfilling: "(any Icon)").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The way out that the error names gives every badge its theme.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryBadgeItsTheme_whenAppListsTopLibraryAloneAndBadgeIsMovedAsErrorSays(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.beneathTopLibrary(Self.feedWithWelcomeBanner(badgeModule: "Feed")), reversed: reversed)
+	}
+
 	/// Whether SafeDI can build this app right depends on the order of its properties: `generate` stops the order in which the window would be
 	/// `nil`. SafeDI 2.4.6 wrote code for it that doesn’t compile, in either order.
 	@Test
@@ -328,6 +422,64 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(badgeModule == "App" ? badge : "")
 		\(type("Root", isRoot: true, ["@Instantiated let feedFeature: FeedFeature"]))
 		""")
+	}
+
+	/// `feedWithWelcomeBanner` beside a second root, whose lamps each receive the desk that they stand on. Judged by its signature alone, `House`
+	/// can’t hand a lamp its desk, but `Desk` itself does.
+	private static let feedBesideHouse: LibraryOwnTreeApp = {
+		let feed = feedWithWelcomeBanner(badgeModule: "App")
+		let parts = feed.text.components(separatedBy: "// module: App package: shop\n")
+		return app("\(feed.name), beside a house", """
+		\(parts[0])// module: Desks package: shop
+		public protocol Lamp: Sendable {}
+		\(type("Desk", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let lamp: (any Lamp)?"]))
+		\(type("Study", isLibraryType: true, ["@Instantiated let desk: Desk"]))
+		// module: Houses package: shop
+		import Desks
+		\(type("House", isLibraryType: true, ["@Instantiated let desk: Desk", "@Instantiated let studyBuilder: Instantiator<Study>"]))
+		// module: App package: shop
+		import Desks
+		import Houses
+		\(parts[1])
+		\(type("DeskLamp", conformance: "Lamp", fulfilling: "(any Lamp)", ["@Received(onlyIfAvailable: true) let desk: Desk?"]))
+		\(type("HouseRoot", isRoot: true, ["@Instantiated let house: House"]))
+		""")
+	}()
+
+	/// A page makes a club, and the page’s slots offer a button that only the app has. `CourtTabs` opens the page through a `Sendable` builder,
+	/// which can’t hand the club to the button.
+	private static func clubWithCourts(appListsEveryModule: Bool) -> LibraryOwnTreeApp {
+		var app = app("a page makes a club for a button that the app adds\(appListsEveryModule ? "" : ", and the app lists few modules")", """
+		// module: Courts package: shop
+		public protocol SlotPicker: Sendable {}
+		\(type("Club", []))
+		\(type("ClubPage", isLibraryType: true, ["@Instantiated let club: Club", "@Instantiated let slotPicker: any SlotPicker"]))
+		// module: Partners package: shop
+		import Courts
+		\(type("PartnerPage", ["@Instantiated let clubPageBuilder: Instantiator<ClubPage>", "@Instantiated let slotPickerBuilder: SendableErasedInstantiator<(), any SlotPicker>"]))
+		// module: Slots package: shop
+		import Courts
+		public protocol ReserveButton: Sendable {}
+		\(type("SlotTable", conformance: "SlotPicker", fulfilling: "(any SlotPicker)", ["@Instantiated let reserveButton: any ReserveButton"]))
+		// module: Tabs package: shop
+		import Courts
+		import Partners
+		\(type("CourtTabs", isLibraryType: true, ["@Instantiated let partnerPage: PartnerPage", "@Instantiated let clubPageBuilder: SendableInstantiator<ClubPage>"]))
+		// module: Shell package: shop
+		import Courts
+		import Slots
+		import Tabs
+		\(type("CourtMain", isLibraryType: true, ["@Instantiated let courtTabs: CourtTabs"]))
+		// module: App package: shop
+		import Courts
+		import Shell
+		import Slots
+		\(appListsEveryModule ? "import Partners\nimport Tabs" : "")
+		\(type("ReserveCourt", conformance: "ReserveButton", fulfilling: "(any ReserveButton)", ["@Received(onlyIfAvailable: true) let club: Club?"]))
+		\(type("Root", isRoot: true, ["@Instantiated let courtMain: CourtMain"]))
+		""")
+		app.dependsOnlyOnImports = true
+		return app
 	}
 
 	/// `feedWithWelcomeBanner` with `badgeCount` places for a badge, all filled by the app.
@@ -739,6 +891,41 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		case .moduleInfo: path
 		case .swiftPackagePlugin: NormalizedFilePath(path).path
 		}
+	}
+
+	/// `app` with its root as a library type of a module `module`, which a new app opens that imports nothing else.
+	private static func beneathTopLibrary(_ app: LibraryOwnTreeApp, named module: String = "Top") -> LibraryOwnTreeApp {
+		var text = app.text
+		for (old, new) in [("// module: App ", "// module: \(module) "), ("isRoot: true", "generateDependencyTree: true"), (" class Root:", " class \(module)0:")] {
+			text = text.replacingOccurrences(of: old, with: new)
+		}
+		var app = Self.app("\(app.name), beneath a library", """
+		\(text)
+		// module: App package: shop
+		import \(module)
+		\(type("Root", isRoot: true, ["@Instantiated let top: \(module)0"]))
+		""")
+		app.dependsOnlyOnImports = true
+		return app
+	}
+
+	/// `app` beside two library types, each of which makes a type `type` of a module of its own.
+	private static func besideTwoTypesOfOneName(_ app: LibraryOwnTreeApp, type name: String, conformance: String? = nil, fulfilling: String? = nil) -> LibraryOwnTreeApp {
+		let parts = app.text.components(separatedBy: "// module: App package: shop\n")
+		let libraries = ["One", "Two"].map { suffix in
+			"""
+			// module: Deep\(suffix) package: shop
+			\(conformance == nil ? "" : "import Base")
+			\(type(name, conformance: conformance, fulfilling: fulfilling, []))
+			// module: Side\(suffix) package: shop
+			import Deep\(suffix)
+			\(type("Side\(suffix)", isLibraryType: true, ["@Instantiated let stamp: \(name)"]))
+
+			"""
+		}
+		var beside = Self.app("\(app.name), beside two types of one name", "\(parts[0])\(libraries.joined())// module: App package: shop\nimport SideOne\nimport SideTwo\n\(parts[1])")
+		beside.dependsOnlyOnImports = true
+		return beside
 	}
 
 	private static func app(_ name: String, _ text: String) -> LibraryOwnTreeApp {

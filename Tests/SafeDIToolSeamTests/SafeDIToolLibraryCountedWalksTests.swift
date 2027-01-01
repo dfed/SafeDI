@@ -46,7 +46,8 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksTheLevelsInsideFunctionOncePerLabel_whenPaneReadsValuesOfItsRound() async throws {
 		let steps = try await work(by: .answeringReadsFromAbove, ofTypes: [2, 4, 8], timesValues: [2, 4, 8], in: Self.notesHandedInsideFunction)
-		#expect(steps == [[103, 159, 271], [119, 187, 323], [151, 243, 427]])
+		// The library’s module walks them, and its signature tells the app which notes its place gets, so the app walks none again.
+		#expect(steps == [[107, 161, 269], [125, 191, 323], [161, 251, 431]])
 	}
 
 	/// The thread-safe function of `Ring0` builds a loop whose place reads each title. For each title the plain levels that lead
@@ -80,7 +81,9 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 
 	/// `RealMark` fills the place of a ring whose types take turns between thread-safe and plain builders. Only where it reads
 	/// nothing of the title that `Home` binds outside the ring’s functions is the app’s module asked to look for a value.
-	@Test(arguments: [(isTitleOutside: false, work: [0, 0, 0]), (isTitleOutside: true, work: [14, 18, 26])])
+	/// `Page`, which fills the last type’s other place, is handed that title for the ring it opens again: one step, whatever the
+	/// ring’s length (since b0a8154cea).
+	@Test(arguments: [(isTitleOutside: false, work: [0, 0, 0]), (isTitleOutside: true, work: [15, 19, 27])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForValuesMadeAnewInTheApp_onlyWhenPlaceLeavesOutValueBoundOutside(ring: (isTitleOutside: Bool, work: [Int])) async throws {
 		var steps = [Int]()
@@ -112,7 +115,8 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for windowCount in [5, 10, 20] {
 			try await steps.append(work(by: .settlingReadsOfRoot, in: Self.modules(of: Self.windowsOfPassage(windowCount: windowCount))))
 		}
-		#expect(steps == [127, 257, 517])
+		// The root is forwarded nothing, so no step looks for levels that its functions capture.
+		#expect(steps == [132, 267, 537])
 	}
 
 	// MARK: Private

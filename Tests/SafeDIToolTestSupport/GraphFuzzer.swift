@@ -2132,15 +2132,14 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// The same read remedied: `ReenteredSubB`, the seam built again, receives `reenteredMark` only if available. Accepted.
 	case reenteredFillReadsValueOfOneRouteRemedied
 	/// `ReenteredSubA` binds `reenteredTag` before `reenteredFirst`, whose fill builds `ReenteredSubB` again, and
-	/// `ReenteredGadgetImpl` receives it only if available: only that place carries it, which the build that fills the
-	/// inner place from the roots' module rejects with `fieldOfReenteringPlace`, through the field `ReenteredHost`'s module
-	/// records on the place. The visible build hands each route its own value.
+	/// `ReenteredGadgetImpl` receives it only if available: only that place carries it. Each route hands the
+	/// reader its own value, in the visible build and in the one that fills the inner place from the roots' module.
 	case reenteredFillReadsPlaceField
 	/// The same read where `ReenteredHost` also binds `reenteredTag` above its call of `ReenteredTop`: a field of the label
-	/// above the seam call, which lifts no rejection.
+	/// above the seam call.
 	case reenteredFillReadsPlaceFieldBoundAboveCall
 	/// The same read required, `ReenteredHost` binding `reenteredTag` above its call of `ReenteredTop`:
-	/// rejected alike where the roots' module fills the place, and handed the value where the seam's own module does.
+	/// handed the same value where the roots' module fills the place and where the seam's own module does.
 	case reenteredFillRequiresPlaceField
 	/// Either read remedied: `ReenteredSubB`, the seam built again, receives `reenteredTag` as the reader does. Accepted.
 	case reenteredFillReadsPlaceFieldRemedied
@@ -2222,8 +2221,8 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// generator defect, whose count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten
 	/// each: every shape but those the tool rejects by design – `passingUpCopiesHideLabel`, which the renamings judge, and
 	/// the unremedied reads of a value one route holds, whose error 2.4.7 no longer gives, which `toolRuns_rejectBuildForOtherReadsAlone_whenRootsModulesFillReadsValueOnlyOneRouteHolds` judges,
-	/// and the unremedied reads of a field only the place whose fill builds the seam again carries, which
-	/// `toolRuns_rejectRootsModulesFillWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
+	/// and the unremedied reads of a field only the place whose fill builds the seam again carries, which SafeDI hands each way
+	/// by value and `toolRuns_acceptBothBuildsWithVisibleBuildsValues_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
 	/// the optional wrapper a carried level's fill reads beside a plain memo, whether `CarriedOuter` declares, receives or
 	/// passes on the wrapper, which
 	/// `toolRuns_rejectBothBuildsWithEachDeferringSeamsTwoForms_whenCarriedLevelsFillReadsOptionalSendableWrapper` judges,
@@ -12122,11 +12121,11 @@ enum GraphFuzzerGenerator {
 		/// holds is always the remedied one: the tool rejects the other two by design, which would throw away the hole graph
 		/// the rest of the draw has it accept. On a generator of its own, `reenteredPlaceFieldRandom`, `ReenteredSubA` binds
 		/// `reenteredTag` before `reenteredFirst`, and `ReenteredGadgetImpl` reads it only if available or required, so only
-		/// the place whose fill builds `ReenteredSubB` again carries it: rejected in the same build with `fieldOfReenteringPlace`,
-		/// also where `ReenteredHost` binds the label above its call of `ReenteredTop` (always, for a required read), and
-		/// accepted where `ReenteredSubB` receives it as the reader does, the error's remedy, or where `ReenteredSecondImpl`
-		/// declares it above the place. In a graph with a hole, the rolls that draw the two rejected reads of `reenteredTag`
-		/// draw the remedy instead, which keeps the hole graph the tool accepts.
+		/// the place whose fill builds `ReenteredSubB` again carries it, and each route hands it its own value,
+		/// also where `ReenteredHost` binds the label above its call of `ReenteredTop` (always, for a required read),
+		/// where `ReenteredSubB` receives it as the reader does, or where `ReenteredSecondImpl`
+		/// declares it above the place. In a graph with a hole, the rolls that draw the first two reads of `reenteredTag`
+		/// draw the one that `ReenteredSubB` receives instead.
 		///
 		/// `reenteredFillRandom` and `reenteredPlaceFieldRandom` draw only for this pass, which runs after `addingPassingUpCopyShapes` and only in a graph
 		/// another pass split, so that every graph in one module, and every other draw of a graph it draws in, draws as
@@ -12327,7 +12326,7 @@ enum GraphFuzzerGenerator {
 			}
 			if placeFieldVariant == .boundAboveCall || placeFieldVariant == .boundByPassingUpSeam || (placeFieldReadIsRequired && placeFieldVariant != nil) {
 				// The value a required read gets on `ReenteredTop`'s own route, and, for any read, a field of the label above
-				// the seam call, which lifts no rejection.
+				// the seam call.
 				host.properties.insert(tagDeclaration, at: 0)
 			}
 			host.additionalDeclarations.append("public protocol \(gadgetName)\(sendableSuffix) {}")
@@ -17920,8 +17919,13 @@ struct GraphFuzzerFailure: Equatable {
 		details.split(separator: "\n").filter { $0.contains("error: ") }
 	}
 
+	/// The first 16 digits of the SHA-256 digest of `details`, which stands for a text too long for a list of seeds.
+	var detailsDigest: String {
+		String(sha256HexDigest(of: Data(details.utf8)).prefix(16))
+	}
+
 	/// For `renamedGraphDiffers`, what differs: a known issue of that kind documents the failure only when one of its
-	/// signatures names exactly this.
+	/// signatures names exactly this, and, where the signature holds a digest, only the difference with that `detailsDigest`.
 	var renamedGraphDifference: GraphFuzzerOutcomeDifference.Aspect?
 	/// For `remedyLeavesErrorAtSite`, a line for each remedy that leaves an error at its site: a known issue of that kind
 	/// documents the failure only when every one of them contains the text of one of its remedy signatures.
@@ -18210,6 +18214,9 @@ struct GraphFuzzerKnownIssue: Equatable {
 		/// A renamed graph gives other results, in exactly this aspect. Each difference is its own failure, so a graph
 		/// that differs in two aspects is documented only by a shape that lists both.
 		case renamedGraphDiffers(GraphFuzzerOutcomeDifference.Aspect)
+		/// As `renamedGraphDiffers`, for the one difference whose details have this digest (`GraphFuzzerFailure.detailsDigest`):
+		/// any other difference in the aspect is a new failure.
+		case renamedGraphDiffersExactly(GraphFuzzerOutcomeDifference.Aspect, detailsDigest: String)
 		/// The fixture itself fails to compile, with an error whose message contains this text: the macro rejects
 		/// a shape the generator emits before the macro accepts it.
 		case macroRejectsFixture(containing: String)
@@ -18302,7 +18309,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .mockBuildsOtherValuesThanProduction, .valueOracleFixtureDoesNotCompile, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks:
 				true
-			case .remedyLeavesErrorAtSite, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .holeNamesChangeWithSecondPlace, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .remedyLeavesErrorAtSite, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .renamedGraphDiffersExactly, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .holeNamesChangeWithSecondPlace, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			case .builderSurface:
 				false
@@ -18317,7 +18324,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees:
 				true
-			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .renamedGraphDiffersExactly, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			case .builderSurface:
 				false
@@ -18332,7 +18339,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 			switch signature {
 			case .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees:
 				true
-			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .builderSurface, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
+			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .holeAcceptedWhereVisibleBuildRejects, .publicMockBuildsOtherValuesThanKnownRight, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .renamedGraphDiffers, .renamedGraphDiffersExactly, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .builderSurface, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
 			}
 		}
@@ -18347,7 +18354,7 @@ struct GraphFuzzerKnownIssue: Equatable {
 	var masksNoLaterFailure: Bool {
 		signatures.allSatisfy { signature in
 			switch signature {
-			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .builderSurface, .renamedGraphDiffers:
+			case .seamBuildsOtherValuesThanInline, .holeBuildsOtherValuesThanVisibleBuild, .publicMockBuildsOtherValuesThanKnownRight, .seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees, .mockBuildsOtherValuesThanProduction, .valueOracleFixtureRejected, .valueOracleFixtureChangesDrawnMocks, .valueOracleFixtureDoesNotCompile, .builderSurface, .renamedGraphDiffers, .renamedGraphDiffersExactly:
 				true
 			case .compilerError, .compilerWarning, .compilerCrashInGeneratedMock, .integrationsDiffer, .macroRejectsFixture, .seamRejectsGraphInlineAccepts, .seamAcceptsGraphInlineRejects, .holeAcceptedWhereVisibleBuildRejects, .integrationsDisagree, .seamPassesNilWhereInlinePassesValue, .querySuppliersDifferFromGeneratedCode, .valueComparatorCouldNotDescribeGraph, .publicMockRejectsGraphKnownRightAccepts, .holeNamesChangeWithSecondPlace, .remedyLeavesErrorAtSite, .callingMockAcceptedWhereTwinReportsShapeError, .callingMockPassesUpUnclassifiedPlace, .callingMockDoesNotCompile:
 				false
@@ -18375,6 +18382,8 @@ struct GraphFuzzerKnownIssue: Equatable {
 				failure.kind == .compilerCrashedOnGeneratedCode && failure.details.contains("+SafeDIMock.swift")
 			case let .renamedGraphDiffers(aspect):
 				failure.kind == .renamedGraphDiffers && failure.renamedGraphDifference == aspect
+			case let .renamedGraphDiffersExactly(aspect, detailsDigest):
+				failure.kind == .renamedGraphDiffers && failure.renamedGraphDifference == aspect && failure.detailsDigest == detailsDigest
 			case let .macroRejectsFixture(text):
 				failure.kind == .fixtureDoesNotCompile && failure.details.contains(text)
 			case let .integrationsDiffer(text):
@@ -18628,6 +18637,10 @@ enum GraphFuzzerFinding: Equatable {
 			for case let .renamedGraphDiffers(aspect) in knownIssue.signatures where !shownAspects.contains(aspect) {
 				findings.append(.staleRenamedGraphDifference(knownIssue, aspect))
 			}
+			let shownDigests = Set(([failure] + laterFailures).filter { $0.kind == .renamedGraphDiffers }.map(\.detailsDigest))
+			for case let .renamedGraphDiffersExactly(aspect, detailsDigest) in knownIssue.signatures where !shownDigests.contains(detailsDigest) {
+				findings.append(.staleRenamedGraphDifference(knownIssue, aspect))
+			}
 			let shownKinds = Set(([failure] + laterFailures).map(\.kind))
 			for case let .builderSurface(kind) in knownIssue.signatures where !shownKinds.contains(kind) {
 				findings.append(.staleBuilderSurfaceSignature(knownIssue, kind))
@@ -18657,8 +18670,9 @@ enum GraphFuzzerFinding: Equatable {
 		case let .staleLeakEntry(knownIssue):
 			"stale \(seed) \(knownIssue.reason): the graph no longer keeps alive what its leak's entry lists, though it still fails what the seed's other entries list; remove the seed from the leak's entry"
 		case let .failure(failure) where failure.kind == .renamedGraphDiffers:
-			// Each difference of a graph is a finding, so its line says which, without the sentence's period.
-			"failure \(seed) \(failure.kind.rawValue): \(failure.details.prefix { $0 != "\n" }.dropLast())"
+			// Each difference of a graph is a finding, so its line says which, without the sentence's period, and gives the
+			// digest that an entry listing exactly this difference names.
+			"failure \(seed) \(failure.kind.rawValue): \(failure.details.prefix { $0 != "\n" }.dropLast()) [\(failure.detailsDigest)]"
 		case let .failure(failure):
 			"failure \(seed) \(failure.kind.rawValue)"
 		}

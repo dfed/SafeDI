@@ -1074,19 +1074,20 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        @inline(never) func __safeDI_aBuilder(tag: @escaping () -> LazilyInstantiated<Tag>, up: __safeDI_ApiSendableCarrier_A<any Api>) -> A {
+			        let __safeDI_apiSendableBuilder_aBuilder_Sendable = __safeDI_apiSendableBuilder.aBuilder_Sendable
+			        @inline(never) func __safeDI_aBuilder(tag: @escaping () -> LazilyInstantiated<Tag>) -> A {
 			            let reader = TagReader(tag: tag().instance)
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder(tag: $0, up: up)
+			                __safeDI_bBuilder(tag: $0)
 			            }
 			            let cBuilder = SendableInstantiator<C> {
-			                __safeDI_cBuilder(tag: $0, up: up.cBuilder())
+			                __safeDI_cBuilder(tag: $0, up: __safeDI_apiSendableBuilder_aBuilder_Sendable.cBuilder())
 			            }
 			            return A(reader: reader, cBuilder: cBuilder, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiSendableCarrier_A<any Api>) -> B {
+			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: { LazilyInstantiated<Tag> { tag } }, up: up)
+			                __safeDI_aBuilder(tag: { LazilyInstantiated<Tag> { tag } })
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
@@ -1095,7 +1096,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			            return C(tag: tag, api: api)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: { tag }, up: __safeDI_apiSendableBuilder.aBuilder_Sendable)
+			            __safeDI_aBuilder(tag: { tag })
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }

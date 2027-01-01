@@ -99,7 +99,7 @@ struct SafeDIToolGraphFuzzerValuePastRowOfLibrariesDrawTests {
 				acceptedCount += 1
 			}
 		}
-		#expect(acceptedCount == 132)
+		#expect(acceptedCount == 147)
 	}
 
 	/// Judges every seed of the floor that SafeDI accepts, in one batch of the comparator.
