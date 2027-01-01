@@ -229,7 +229,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
 			.comparingFormsOfSeamWays: [540, 1_484, 4_716],
-			.holdingWorldFacts: [3_078, 5_230, 10_110],
+			// Kept once per way, until a place’s fields are read per declaring type, in a small release after 2.4.7.
+			.keepingFormsOfSeamWays: [148, 404, 1_300],
+			.holdingWorldFacts: [2_698, 4_538, 8_794],
 			.bindingTypeBodies: [236, 460, 1_100],
 			.comparingLibraryLevels: [32, 74, 206],
 			.answeringReadsFromAbove: [55, 113, 277],
