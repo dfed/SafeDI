@@ -54,7 +54,7 @@ struct SafeDIToolGraphFuzzerNarrowPlaceBesideLibraryDrawTests {
 				#expect(draws.count { $0.isRefused == isRefused && $0.wrapperOfGarage != nil && $0.declaresCarFirst == declaresCarFirst } >= 10, "refused \(isRefused), car first \(declaresCarFirst)")
 			}
 		}
-		#expect(draws.count { $0.placeIsPackage && !$0.isRefused } >= 10)
+		#expect(draws.count { $0.placeIsPackage && $0.wrapperOfGarage == nil } >= 10)
 		for (hasRack, hasShelf) in [(true, false), (false, true), (true, true)] {
 			#expect(draws.contains { ($0.wrapperOfPiston != nil) == hasRack && ($0.wrapperOfShelf != nil) == hasShelf }, "rack \(hasRack), shelf \(hasShelf)")
 		}

@@ -22,8 +22,8 @@ import Foundation
 
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of a place that a library type leads to on a way of its own and
 /// through another library type that fills a place, where the place can be narrower than the library type. Beneath the other
-/// library type alone, such a place is left `nil`, as in SafeDI 2.4.6. On a way beside it, the library type’s initializer has
-/// to take the builder, so SafeDI refuses the graph. Which way is met first must not matter.
+/// library type alone, such a place would silently be `nil`, as in SafeDI 2.4.6, so SafeDI refuses the graph. On a way beside
+/// it, the library type’s initializer has to take the builder, so SafeDI refuses it too. Which way is met first must not matter.
 ///
 /// `Garages`’ seam `Garage` builds a `Car` and may hold a `Rack`, which has the place `spark`. `Motors`’ seam `Motor` fills
 /// `Car`’s `drive`, and `Garages`’ `Piston` fills `Motor`’s `engine` and leads to `Rack` on one way or two. `App`’s `Plug`
@@ -74,9 +74,10 @@ enum GraphFuzzerNarrowPlaceBesideLibraryDraw {
 			"N\(seed)_"
 		}
 
-		/// Whether SafeDI has to refuse the graph: `Garage`’s `public` initializer can't take the builder of its own `Rack`.
+		/// Whether SafeDI has to refuse the graph: `Garage`’s `public` initializer can't take the builder of its own `Rack`, and a
+		/// `Rack` beneath `Motor` alone would silently be left without its `Plug`.
 		var isRefused: Bool {
-			placeIsPackage && wrapperOfGarage != nil
+			placeIsPackage
 		}
 	}
 
@@ -174,7 +175,7 @@ enum GraphFuzzerNarrowPlaceBesideLibraryDraw {
 			return [GraphFuzzerTemplateDraw.ProbePath(
 				name: name,
 				expression: "{ (garage: \(prefix)Garage) -> String in guard let motor = garage.car.drive as? \(prefix)Motor, let piston = motor.engine as? \(prefix)Piston else { return \"no piston\" }; _ = piston; return \(holder).rack\(wrapper.step).isLit ? \"filled\" : \"nil\" }(\(prefix)Root().garage)",
-				expected: draw.placeIsPackage ? "nil" : "filled",
+				expected: "filled",
 			)]
 		}
 		return probe("garage", holder: "garage", draw.wrapperOfGarage)
@@ -188,6 +189,12 @@ enum GraphFuzzerNarrowPlaceBesideLibraryDraw {
 		let garage = "\(draw.typePrefix)Garage"
 		let spark = "\(draw.typePrefix)Spark"
 		let lines = modules(of: draw).flatMap { $0.swiftFileContentByFilePath["Garages.swift"]?.components(separatedBy: "\n") ?? [] }
+		guard draw.wrapperOfGarage != nil else {
+			let rack = "\(draw.typePrefix)Rack"
+			let plug = "\(draw.typePrefix)Plug"
+			let line = (lines.firstIndex { $0.contains(" let spark: ") } ?? 0) + 1
+			return "Garages.swift:\(line):5: error: SafeDI cannot build `spark: (any \(spark))?` of `\(rack)` everywhere: on some way to `\(rack)` through a library type of another module, it would be `nil`, although `\(plug)` fulfills it. One way to fix this is to move `\(plug)` to module `Garages`, so that the code of that module builds it."
+		}
 		// The error stands at the attribute, on the line above the declaration.
 		let line = lines.firstIndex { $0.hasPrefix("public final class \(garage):") } ?? 0
 		return "Garages.swift:\(line):1: error: SafeDI cannot generate the dependency tree of `\(garage)`: its generated `public` initializer, which `\(garage)`’s `public` access requires, cannot take `\(spark.prefix(1).lowercased())\(spark.dropFirst())OptionalBuilder: @escaping () -> (any \(spark))?`, the builder for `\(draw.typePrefix)Rack`’s `spark: (any \(spark))?`, which no @Instantiable declaration that module `Garages` can see fulfills. `\(spark)` is declared `package`. Declare `\(spark)` `public`; declare `\(garage)` `package`; declare an @Instantiable type that fulfills `\(spark)` in module `Garages` or a module it lists among its SafeDI dependencies, so `\(garage)`’s tree builds it; or declare the dependency tree on a `package` type that instantiates `\(garage)`."
