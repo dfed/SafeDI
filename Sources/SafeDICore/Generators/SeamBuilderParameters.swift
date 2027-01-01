@@ -424,59 +424,61 @@ extension DependencyTreeGenerator {
 				access: Self.accessOfBuilder(passingUp: passedUp.hole, of: seam, seamTypeAccess: seamTypeAccess, proof: proof, instantiables: instantiables),
 			))
 		}
-		/// The seam's holes, by the labels of their builders: its own, each joined of the first `waysJoined` of its ways, and those passed
-		/// up.
-		func holes(joining waysJoined: Int) -> [SeamSignature.Hole] {
-			var holesOfOwnSites = [SeamSignature.Hole]()
-			for (index, (ownSite, everyWay)) in zip(ownSites, waysBySite).enumerated() {
-				let ways = Array(everyWay.prefix(waysJoined))
-				let (internalName, scopeTypeName) = namesOfOwnSites[index]
-				let additions = presented.ownSiteAdditions[ownSite.sitePath, default: SiteAdditions()]
-				let listsPassedByFills = callDeclarationsPassedByFills(leadingTo: ownSite, along: ways)
-				let holeOfEachWay = ways.map { way in
-					(hole: ownSiteHole(
-						of: seam,
-						at: ownSite,
-						builderLabel: builderLabels[index],
-						internalName: internalName,
-						scopeTypeName: scopeTypeName,
-						way: way,
-						additions: additions,
-						// A call inside the fills hands the place what its own round makes, as every type of the loop hands on its own
-						// level, but for the values that can't be handed on. Where a level can't be handed on, the site's own
-						// reentries list what the way round makes anew (`SeamLoopsThroughFills`). A level that no round opened leaves the
-						// place `nil`, so what a round would hand it there can't be handed on either. A `Sendable` builder of the place
-						// takes no level, so nothing that the calls make reaches it.
-						reenteringCallDeclarations: reenterings.callDeclarations.inSourceOrder(
-							additions.reenteringCallDeclarations
-								.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringCallDeclarations : way.insideFills.reenteringCallDeclarationsNotHandedOn)
-								.adding(callDeclarationsOfLevelsNoRoundOpened(inside: way.insideFills, at: ownSite))
-								.adding(listsPassedByFills[way.insideFills.reenteringCallDeclarationsPassedByFills] ?? ReenteringTables.emptyList),
-							work: &workInOrder,
-						),
-						reenteringPlaceFields: reenterings.placeFields.inSourceOrder(additions.reenteringPlaceFields.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringPlaceFields : way.insideFills.reenteringPlaceFieldsNotHandedOn), work: &workInOrder),
-						seamTypeAccess: seamTypeAccess,
-						proof: proof,
-					), labelsTold: way.labelsToldAnew)
-				}
-				if var hole = SeamSignature.Hole.joining(telling: holeOfEachWay) {
-					if hidesWayWithoutValue(hole, reachedAlong: ways) {
-						hole.hidesWayWithoutValue = true
-					}
-					holesOfOwnSites.append(hole)
-				}
-			}
+		// What the fills pass on, told by every way to a place, also where the first way’s hole is made alone.
+		let listsPassedByFillsBySite = zip(ownSites, waysBySite).map { callDeclarationsPassedByFills(leadingTo: $0, along: $1) }
+		/// The hole of the own site at `index` as `way` leads to it, with the labels it tells of.
+		func hole(at index: Int, along way: WayToSite) -> (hole: SeamSignature.Hole, labelsTold: Set<String>?) {
+			let ownSite = ownSites[index]
+			let (internalName, scopeTypeName) = namesOfOwnSites[index]
+			let additions = presented.ownSiteAdditions[ownSite.sitePath, default: SiteAdditions()]
+			return (hole: ownSiteHole(
+				of: seam,
+				at: ownSite,
+				builderLabel: builderLabels[index],
+				internalName: internalName,
+				scopeTypeName: scopeTypeName,
+				way: way,
+				additions: additions,
+				// A call inside the fills hands the place what its own round makes, as every type of the loop hands on its own
+				// level, but for the values that can't be handed on. Where a level can't be handed on, the site's own
+				// reentries list what the way round makes anew (`SeamLoopsThroughFills`). A level that no round opened leaves the
+				// place `nil`, so what a round would hand it there can't be handed on either. A `Sendable` builder of the place
+				// takes no level, so nothing that the calls make reaches it.
+				reenteringCallDeclarations: reenterings.callDeclarations.inSourceOrder(
+					additions.reenteringCallDeclarations
+						.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringCallDeclarations : way.insideFills.reenteringCallDeclarationsNotHandedOn)
+						.adding(callDeclarationsOfLevelsNoRoundOpened(inside: way.insideFills, at: ownSite))
+						.adding(listsPassedByFillsBySite[index][way.insideFills.reenteringCallDeclarationsPassedByFills] ?? ReenteringTables.emptyList),
+					work: &workInOrder,
+				),
+				reenteringPlaceFields: reenterings.placeFields.inSourceOrder(additions.reenteringPlaceFields.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringPlaceFields : way.insideFills.reenteringPlaceFieldsNotHandedOn), work: &workInOrder),
+				seamTypeAccess: seamTypeAccess,
+				proof: proof,
+			), labelsTold: way.labelsToldAnew)
+		}
+		/// The seam's holes, by the labels of their builders.
+		func inOrder(_ holesOfOwnSites: [SeamSignature.Hole]) -> [SeamSignature.Hole] {
 			let holes = holesOfOwnSites + passedUpHoles
 			let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
 			return order.map { holes[$0] }
 		}
+		let holesOfFirstWays = waysBySite.enumerated().map { index, ways in ways.prefix(1).map { hole(at: index, along: $0) } }
 		if shapesFirst {
-			let holesOfFirstWays = holes(joining: 1)
-			if isReplacedOnceShaped(&siteWalk, holesOfFirstWays) {
-				return holesOfFirstWays
+			let holes = inOrder(holesOfFirstWays.flatMap { $0.map(\.hole) })
+			if isReplacedOnceShaped(&siteWalk, holes) {
+				return holes
 			}
 		}
-		return holes(joining: .max)
+		var holesOfOwnSites = [SeamSignature.Hole]()
+		for (index, ways) in waysBySite.enumerated() {
+			if var joined = SeamSignature.Hole.joining(telling: holesOfFirstWays[index] + ways.dropFirst().map { hole(at: index, along: $0) }) {
+				if hidesWayWithoutValue(joined, reachedAlong: ways) {
+					joined.hidesWayWithoutValue = true
+				}
+				holesOfOwnSites.append(joined)
+			}
+		}
+		return inOrder(holesOfOwnSites)
 	}
 
 	/// What an own site's hole is made of besides what its path binds: its owner and the property it builds, and the paths
