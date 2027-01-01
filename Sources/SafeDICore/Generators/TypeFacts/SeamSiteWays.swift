@@ -338,6 +338,7 @@ struct SeamSiteWays {
 	private struct Numbered<Value: Hashable> {
 		/// The values in the order of their numbers.
 		private(set) var values = [Value]()
+		private(set) var numbers = [Value: Int32]()
 
 		mutating func number(of value: Value) -> Int32 {
 			if let number = numbers[value] {
@@ -349,8 +350,6 @@ struct SeamSiteWays {
 				return number
 			}
 		}
-
-		private var numbers = [Value: Int32]()
 	}
 
 	/// The fills on a route, as far as the walk tells two routes to one scope apart by them.
@@ -562,7 +561,7 @@ struct SeamSiteWays {
 		visits = builder.visits
 		visitCountByScope = builder.visitsByScope.map(\.count)
 		labels = builder.labels.values
-		numberByLabel = Dictionary(uniqueKeysWithValues: zip(labels, 0...))
+		numberByLabel = builder.labels.numbers
 		origins = builder.origins.values
 		var firstByOrigin = [Origin: Int32]()
 		originWithoutTypeOfLoop = origins.enumerated().map { number, origin in
