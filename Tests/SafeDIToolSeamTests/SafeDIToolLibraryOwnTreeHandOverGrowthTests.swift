@@ -134,9 +134,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheCalls_whenEachLeadsToFillThatLeavesPlaceOpen() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for calls in Self.lengths {
-			try await work.append(countedWork(of: Self.libraryWhoseFillLeavesPlaceOpen((0..<calls).map { type in
-				Self.type("Page\(type)", ["@Instantiated let car: Car"])
-			} + [Self.type("Garage", isLibraryType: true, (0..<calls).map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" })])))
+			try await work.append(countedWork(of: Self.libraryOfCalls(calls)))
 		}
 		#expect(work.allSatisfy { $0[.answeringReadsFromAbove, default: 0] > 0 })
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
@@ -146,10 +144,25 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// until a place stores its position among its type’s declarations (left to the release after 2.4.7). So these two grow with the pairs of
 		// calls, and are held to the exact counts. On the way through each call the walk holds the form of every label `Garage`
 		// declares, so that step is 22 times the calls squared and 56 for each call.
-		#expect(Set(stepsThatGrowFaster) == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies, .comparingFormsOfSeamWays])
+		// Too few labels for the forms that are kept: `generate_keepsAsManyFormsForEachFurtherCall_whenTheLabelsFillABlock` asks for them.
+		#expect(Set(stepsThatGrowFaster).subtracting([.keepingFormsOfSeamWays]) == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies, .comparingFormsOfSeamWays])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == Self.lengths.map { 22 * $0 * $0 + 56 * $0 })
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [27, 61, 177])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [34, 72, 196])
+	}
+
+	/// A route copies the forms of 32 labels at once (`SeamSiteWays.FormsByLabel`). So what each call of `Garage`, or each list of
+	/// `Home`, adds grows until the library type declares 32 labels, and no more from there.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsAsManyFormsForEachFurtherCall_whenTheLabelsFillABlock(callsShareOneFiller: Bool) async throws {
+		var counts = [Int]()
+		for calls in [32, 64, 96] {
+			let modules = callsShareOneFiller ? Self.libraryThatFillsPlaces(ofLists: calls, sharingLabel: true) : Self.libraryOfCalls(calls)
+			try await counts.append(countedWork(of: modules)[.keepingFormsOfSeamWays, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect(counts[2] - counts[1] <= counts[1] - counts[0], "\(counts)")
 	}
 
 	/// `Row` fills the place of each of the lists, so its level in `Home`’s tree has a member for each. Where the places share a
@@ -186,7 +199,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// lists, as they do with the calls above, and are held to the exact counts. So does the form of every label `Home`
 		// declares, which the walk of the ways to the places holds on the way to each list. What a caller can’t read on the way to
 		// the lists is told once for each level, so that step grows with the lists.
-		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		// Too few labels for the forms that are kept: `generate_keepsAsManyFormsForEachFurtherCall_whenTheLabelsFillABlock` asks for them.
+		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }).subtracting([.keepingFormsOfSeamWays]) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.hashingFormsOfSeamWays, default: 0] } == [0, 0, 30])
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [76, 156, 316])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [374, 1_206, 4_214])
@@ -373,6 +387,13 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 				imports + type("Piston", isLibraryType: true, conformances: ", Engine", [#"@Instantiated(fulfilledByType: "Plug", onlyIfAvailable: true) let spark: (any Spark)?"#]),
 			] + types.map { imports + $0 }, dependencies: ["Cars", "Motors"]),
 		]
+	}
+
+	/// `Garage`, which opens `calls` pages, each of which leads to the fill that leaves a place open.
+	private static func libraryOfCalls(_ calls: Int) -> [ModuleFixture] {
+		libraryWhoseFillLeavesPlaceOpen((0..<calls).map { page in
+			type("Page\(page)", ["@Instantiated let car: Car"])
+		} + [type("Garage", isLibraryType: true, (0..<calls).map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" })])
 	}
 
 	/// `Home`, which builds `lists` library types whose places `Row` fills, each under the label `row` or under one of its own.
