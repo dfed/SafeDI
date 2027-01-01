@@ -250,7 +250,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.houseOfRoomsWhoseGatesLeadBackToThemAll(rooms)))
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [228, 1_410, 9_876])
-		#expect(work.map { $0[.readingValuesOnSeamWays, default: 0] } == [1_130, 7_442, 52_466])
+		#expect(work.map { $0[.readingValuesOnSeamWays, default: 0] } == [2_330, 17_386, 136_054])
 	}
 
 	/// N shelves in a row each hold a place whose fill opens the first of them again, so N² ways lead to the place of `Room`, and

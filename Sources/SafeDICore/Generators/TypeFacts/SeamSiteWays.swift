@@ -417,6 +417,11 @@ struct SeamSiteWays {
 		visitCountByScope[visits[visit].scope] == 1
 	}
 
+	/// Whether a loop through a fill comes back to a type above the scope on `visit`.
+	func hasLoopThroughFill(onVisit visit: Int) -> Bool {
+		!visits[visit].typesOfLoopsThroughFills.isEmpty
+	}
+
 	/// `form` as it is where a loop through a fill binds the label anew, whichever type it comes back to.
 	private func withoutTypeOfLoopThroughFill(_ form: Form?) -> Form? {
 		guard var form, origins[Int(form.origin)].reentryThroughFill != Self.none else { return form }

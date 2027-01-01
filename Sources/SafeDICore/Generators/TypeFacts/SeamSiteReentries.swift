@@ -961,9 +961,27 @@ extension SeamAssembledPlaces {
 			knownPositionsBoundAt = positions
 			return positions
 		}
-		/// Where the route binds `label`, or `nil` where it doesn’t.
-		func positionBoundAt(_ label: String) -> Int? {
-			answers.tellsOfEveryLabel ? positionsBoundAt()[label] : answers.position(of: label, in: places, labels: &labelNumbers)
+		// Where the answers told of few labels, a wide route is asked for the first ones alone, until they read as many levels as the route
+		// has declarations. Then each level is read whole, once, from the last one up. A route of narrow levels is read so at once.
+		let declarationCount = answers.tellsOfEveryLabel ? 0 : answers.declarationCount(in: places)
+		var levelsLeftToReadForSingleLabels = declarationCount > 4 * frameVariants.count ? declarationCount : 0
+		var levelsLeftToRead = answers.route.levels.count
+		var positionsRead = [String: Int]()
+		/// Where the route binds `label` at `frame` or beneath it, or `nil` where it doesn’t.
+		func positionBoundAt(_ label: String, from frame: Int) -> Int? {
+			guard !answers.tellsOfEveryLabel else { return positionsBoundAt()[label].flatMap { $0 >= frame ? $0 : nil } }
+			guard levelsLeftToReadForSingleLabels <= 0 else {
+				let (position, levelsRead) = answers.position(of: label, from: frame, in: places, labels: &labelNumbers)
+				levelsLeftToReadForSingleLabels -= levelsRead
+				return position
+			}
+			while positionsRead[label] == nil, levelsLeftToRead > frame {
+				levelsLeftToRead -= 1
+				for labelBound in answers.labelsBound(at: levelsLeftToRead, in: places, labels: &labelNumbers) where positionsRead[labelBound] == nil {
+					positionsRead[labelBound] = levelsLeftToRead
+				}
+			}
+			return positionsRead[label].flatMap { $0 >= frame ? $0 : nil }
 		}
 		/// The labels that the called library type hands a fill of the route on only some of the ways to its place, by the frame of
 		/// what the fill builds.
@@ -999,7 +1017,7 @@ extension SeamAssembledPlaces {
 		func isTold(_ label: String, atFrame frame: Int, isThroughFill: Bool) -> Bool {
 			// Most labels of an inner loop were told by an outer one.
 			guard !labelsOfReentries.contains(label), label != siteLabel else { return false }
-			guard let position = positionBoundAt(label), position >= frame else { return true }
+			guard let position = positionBoundAt(label, from: frame) else { return true }
 			return isThroughFill && !isBoundOnEveryWay(label, at: position, beneath: frame)
 		}
 		/// Tells of those of `declarationsBetween` that `isIncluded` names by position. With `isHandedValuesOfOwner`, what a loop through a
@@ -1072,7 +1090,7 @@ extension SeamAssembledPlaces {
 				return labels.contains { label in
 					labelsRead += 1
 					guard !labelsOfReentries.contains(label), label != siteLabel else { return false }
-					guard let position = positionBoundAt(label), position >= frame else { return true }
+					guard let position = positionBoundAt(label, from: frame) else { return true }
 					return labelsSomeWayLacksByFrame[position]?.contains(label) == true
 				}
 			}

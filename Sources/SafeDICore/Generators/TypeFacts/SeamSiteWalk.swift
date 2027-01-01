@@ -1455,7 +1455,10 @@ struct SeamSiteWalk {
 					}
 					treesOnWays.enter(scopesOnRoute, ofLevels: route.levels)
 					if let firstSite {
-						if let hidden = hidden.hidden(insideFills: fillContextsOfOwner, comparedWithInside: sites[firstSite].fillContexts, on: &givenWalk),
+						// Of a way through the same fills, the forms told already what is new, but for the type that a loop through a fill comes
+						// back to.
+						if labelsTold == nil || ways.hasLoopThroughFill(onVisit: walk.visit),
+						   let hidden = hidden.hidden(insideFills: fillContextsOfOwner, comparedWithInside: sites[firstSite].fillContexts, on: &givenWalk),
 						   let labelsUnlikeBefore = contentsToldBySite[firstSite]?.labelsUnlikeBefore(on: walk.visit, of: ways, among: labelsTold, hidden: hidden, parameters: parameters)
 						{
 							let labels = labelsUnlikeBefore.union(labelsToldBesides?[sites.count] ?? [])
