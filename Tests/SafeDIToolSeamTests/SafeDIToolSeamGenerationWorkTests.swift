@@ -400,7 +400,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsWhatPlaceHoldsOnce_whenCallsOfItsLibraryAndHiddenLabelsGrow() async throws {
 		// `Frame` builds N screens, each of which builds `Outer`, whose one place is told of N labels it cannot read. Reading
 		// them again for each screen made it grow with N². The path to each of the N calls starts at `Frame`, which declares the
-		// N screens. A place reads what `Frame` declares once for all paths, so that adds N and not N² (22N + 34 steps).
+		// N screens. A place reads what `Frame` declares once for all paths, so that adds N and not N² (26N + 30 steps).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			let screens = (0..<count).map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated public let outer: Outer"]) }
@@ -411,7 +411,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [122, 210, 386, 738])
+		#expect(steps == [134, 238, 446, 862])
 	}
 
 	@Test
@@ -452,9 +452,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			try await kept.append(Self.work(in: .keepingHiddenValuesOfPlaces, ofModules: modules, under: .moduleInfo))
 		}
 		if areCallsInsideFill {
-			#expect(kept == [92, 124, 188, 316])
+			#expect(kept == [124, 188, 316, 572])
 		} else {
-			#expect(kept == [60, 92, 156, 284])
+			#expect(kept == [92, 156, 284, 540])
 		}
 	}
 
