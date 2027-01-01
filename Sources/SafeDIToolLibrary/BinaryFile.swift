@@ -105,7 +105,8 @@ enum BinaryFile {
 	/// each with its members once (`LevelsRecord`), and a module that calls the mock works its places out from them. A
 	/// library's file no longer holds the graph of its places, which nothing read, and its string table writes one byte in
 	/// place of the `__safeDI_` that a string begins with. Version 9 holds what the bodies of the module's library types do
-	/// (`StoredBodySteps`), as numbers whose meaning no layout describes.
+	/// (`StoredBodySteps`), as numbers whose meaning no layout describes, each stretch that an earlier one foretells written
+	/// as where that one stands (``BinaryWriter/writeNumbersByRepetition(_:)``).
 	static let formatVersion: UInt16 = 9
 
 	/// Every struct and enum a file holds.
