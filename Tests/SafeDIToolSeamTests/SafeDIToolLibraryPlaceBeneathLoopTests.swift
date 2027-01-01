@@ -112,11 +112,11 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 	/// `HatFill` gets the lamp from the level that `Room` hands on, and so does `GrilleFill1`, whose own place is a `Sendable` builder.
 	/// No type on the way hands that builder the lamp, so without the error `VentFill` would silently get the app’s.
 	@Test(arguments: [false, true])
-	mutating func generate_throwsUncarriedDeclaration_whenOnlyLevelAboveThePlaceHoldsTheLamp(reversed: Bool) async {
+	mutating func generate_throwsDeclarationOutsideSendableFunction_whenOnlyLevelAboveThePlaceHoldsTheLamp(reversed: Bool) async {
 		let modules = Self.app(Self.onlyLevelHoldsLamp, librariesAround: 1, lastPlaceIsSendableBuilder: true).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):7:2: error: `VentFill` receives `lamp: Lamp`, which `CapFill` declares in `House`’s tree. SafeDI hands it to what fills `HatFill`’s `vent: any Vent`, but not to the builder for `GrilleFill1`’s `grille: SendableErasedInstantiator<(), any Grille1>` (`grille` of `ventFill_Grille1SendableBuilder`) beneath it. Move `VentFill` to module `Upper1` or a module that `Upper1` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):7:2: error: `VentFill` receives `lamp: Lamp`, which `CapFill` declares outside the `@Sendable` function that builds `grille: SendableErasedInstantiator<(), any Grille1>`, and SafeDI hands the builder for `GrilleFill1`’s `grille: SendableErasedInstantiator<(), any Grille1>` (`grille` of `ventFill_Grille1SendableBuilder`) only what that function binds. Move `VentFill` to module `Upper1` or a module that `Upper1` lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["Middle.swift"]):\(Self.line(ofLampIn: "CapFill", of: modules.first { $0.name == "Middle" }!)):2: note: `CapFill` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -145,7 +145,7 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 		}
 	}
 
-	/// What `generate_throwsUncarriedDeclaration_whenOnlyLevelAboveThePlaceHoldsTheLamp`’s error advises.
+	/// What `generate_throwsDeclarationOutsideSendableFunction_whenOnlyLevelAboveThePlaceHoldsTheLamp`’s error advises.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsLamp_whenTheLibraryBetweenFillsItsPlaceItself(reversed: Bool) async throws {

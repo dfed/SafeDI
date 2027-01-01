@@ -2438,27 +2438,18 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnreachableValue_whenSeamThatFillOfBothRootEnumsCallsDoesNotReceiveIt(reversesInner: Bool) async {
-		// `Deep` passes its `gadget` up without receiving `id`, so nothing could tell `Screen`’s way from the one that has no `id`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `id: Int?`, which `Screen` builds above `Outer`’s call of `Deep`, but `Outer` passes the builder for `Deep`’s `gadget: any Gadget` (`gadget` of `gadgetBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let id: Int?` on `Deep`, so SafeDI hands it to the builder, or move `LiveGadget` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Outer` fills the builder itself.
-			\(fixtures["Feature"]!["Screen.swift"]):8:5: note: `Screen` declares `id: Int` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					reversesInner: reversesInner,
-					feature: [seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable")],
-					middle: [
-						Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-						Self.outer,
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+	mutating func generate_handsFillTheIDOfItsScreen_whenSeamThatFillOfBothRootEnumsCallsDoesNotReceiveIt(reversesInner: Bool) async throws {
+		// `Deep` passes its `gadget` up without receiving `id`. The builder for it takes the `id` on `Screen`’s way, and none on the other.
+		let modules = Self.modules(
+			reversesInner: reversesInner,
+			feature: [seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable")],
+			middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
+				Self.outer,
+			],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesOfInlineTree(output, modules: modules)
 	}
 
 	// MARK: Growth
@@ -2508,6 +2499,12 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 		#expect(output.modules["Middle"]?.generatedFiles["Middle.swift"] == generatedFileHeader + expectedMiddle, sourceLocation: sourceLocation)
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + expectedApp, sourceLocation: sourceLocation)
+		try await expectValuesOfInlineTree(output, modules: modules, sourceLocation: sourceLocation)
+	}
+
+	/// Expects the values `output`, the run of `modules`, builds to equal those of the same tree built inline.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectValuesOfInlineTree(_ output: MultiModuleTestOutput, modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		guard compileVerificationIsEnabled else { return }
 		let inlineModules = modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent.map { $0.replacingOccurrences(of: "generateDependencyTree: true, ", with: "") }), dependencies: $0.dependencies) }
 		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)

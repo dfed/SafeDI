@@ -61,11 +61,19 @@ struct SafeDIToolLibraryMakesValueInEachRoundTests: ~Copyable {
 		}
 	}
 
-	/// `House` makes a lamp too, which stays outside the function, whose code builds the door of `Wing` as well. SafeDI once
-	/// wrote `nil` for that lamp in one property order, which Swift refuses.
-	@Test(arguments: [false, true])
-	mutating func generate_throwsFieldOfReenteringPlace_whenTypeAroundAnotherDoorMakesTheLampItself(reversed: Bool) async {
-		let modules = HallApp(isDoorInNook: false, houseMakesLamp: true).app.modules(reversed: reversed)
+	/// `House` makes a lamp too, which stays outside the function, whose code builds the door of `Wing` as well. The `Hall` of each round
+	/// hands its door its own lamp.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsHandleTheLampOfItsRound_whenTypeAroundAnotherDoorMakesALampToo() async throws {
+		try await compareWithOneModule(HallApp(isDoorInNook: false, houseMakesLamp: true).app, reversed: false)
+	}
+
+	/// The same app with the properties of each type the other way round, where SafeDI can’t tell that every `Handle` gets the lamp of its
+	/// round. SafeDI once wrote `nil` for the lamp of `House` in one property order, which Swift refuses.
+	@Test
+	mutating func generate_throwsFieldOfReenteringPlace_whenTypeAroundAnotherDoorMakesALampTooAfterItsOwnValues() async {
+		let modules = HallApp(isDoorInNook: false, houseMakesLamp: true).app.modules(reversed: true)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):8:2: error: `BrassHandle` receives `lamp: Lamp`, which the builder for `Hall`’s `door: any Door` (`door` of `doorBuilder_Hall`) carries from `Hall`, and that builder’s fill instantiates `Hall` again (`hallBuilder`). Inline, `BrassHandle` would read `Hall`’s `lamp` inside that `Hall`, but the call passes the builder on as module `Houses` fills it, whose scope there does not carry `lamp`, so `BrassHandle` would get another value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move the type that fulfills `Door`, and the types it instantiates, to module `Halls` or a module that `Halls` lists among its SafeDI dependencies.

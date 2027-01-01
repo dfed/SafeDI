@@ -25,9 +25,9 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// `Street` calls the library type `Block`, whose `House` holds the `Room` with a `Window`. SafeDI 2.4.6 never asked for that
-/// place, and gave it `nil`, where the app’s `Pane` now reads a `Lamp` that no builder can hand it. The place stays `nil`, but not
-/// where the app sees a library type that passes up a required place reached the same way, wherever it stands and whether or not
-/// anything calls it: SafeDI 2.4.6 gave it `nil` too, which doesn’t compile, so the app gets the error.
+/// place, and gave it `nil`, where the app’s `Pane` now reads a `Lamp`. The place stays `nil`, but not where the app sees a library
+/// type that passes up a required place reached the same way, wherever it stands and whether or not anything calls it: SafeDI 2.4.6
+/// gave it `nil` too, which doesn’t compile. There the app’s `Pane` fills the place.
 struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	// MARK: Initialization
 
@@ -43,11 +43,25 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: RequiredPlace.allCases, [false, true])
+	/// The builder that fills the `Window` hands on the `Lamp` of its own `House`.
+	@Test(arguments: RequiredPlace.allCases.filter { !$0.isPaneInLibraryTown }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillFinding_whenModuleHasRequiredPlaceBeneathFulfillersLevel(place: RequiredPlace, reversed: Bool) async {
+	mutating func generate_handsPaneTheLampOfItsHouse_whenModuleHasRequiredPlaceBeneathFulfillersLevel(place: RequiredPlace, reversed: Bool) async throws {
+		let app = Self.app(place)
+		// One module sees every type, so there the place that no called type leads to needs a fulfilling type too.
+		let oneModule = Self.app(place, declaresDuct: true).oneModule(reversed: reversed)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = "{ (house: House) in ((house.den as! Room).window as? Pane)?.lamp === house.lamp }(\(place.street).block.houseBuilder.instantiate() as! House)"
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: oneModule, probe: probe, filesToDelete: &files)
+	}
+
+	/// SafeDI follows values only from an app, so the library that declares the `Pane` gets the error.
+	@Test(arguments: RequiredPlace.allCases.filter(\.isPaneInLibraryTown), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillFinding_whenLibraryFillsPlaceBesideRequiredPlaceBeneathFulfillersLevel(place: RequiredPlace, reversed: Bool) async {
 		let modules = Self.app(place).modules(reversed: reversed)
-		let moduleOfPane = place.isPaneInLibraryTown ? "Towns" : "App"
+		let moduleOfPane = "Towns"
 		await assertThrowsMultiModuleError(inModule: moduleOfPane, diagnostics: { fixtures in
 			"""
 			\(fixtures[moduleOfPane]!.compilerPath(of: "\(moduleOfPane).swift")):\(Self.line(of: "@Received public let lamp: Lamp", in: moduleOfPane, of: modules)):2: error: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
@@ -75,12 +89,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		let app = Self.app(place, paneReadsLamp: false)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		let street = switch place {
-		case .inTheSameRoom, .beneathThePlace, .beneathThePlaceInModuleOfItsOwn, .besideInTheApp, .calledByNobody, .calledByNobodyInModuleOfItsOwn: "Root().street"
-		case .aroundThePlace: "(((Root().alley.yard.shedBuilder.instantiate() as! Shed).nook as! Stall).vent as! Duct).street"
-		case .beneathThePlaceThatLibraryFills, .calledByNobodyBesideLibraryThatFills, .filledByLibraryBetween: "Root().town.street"
-		}
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(Self.room(of: street)).window != nil", filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(Self.room(of: place.street)).window != nil", filesToDelete: &files)
 	}
 
 	/// The library `Town` alone gives the `Window` of its `Room` the value `nil`, since its `Pane` needs a `Seal` that only the app
@@ -217,6 +226,15 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 			rawValue
 		}
 
+		/// The `Street` of the app’s root.
+		var street: String {
+			switch self {
+			case .inTheSameRoom, .beneathThePlace, .beneathThePlaceInModuleOfItsOwn, .besideInTheApp, .calledByNobody, .calledByNobodyInModuleOfItsOwn: "Root().street"
+			case .aroundThePlace: "(((Root().alley.yard.shedBuilder.instantiate() as! Shed).nook as! Stall).vent as! Duct).street"
+			case .beneathThePlaceThatLibraryFills, .calledByNobodyBesideLibraryThatFills, .filledByLibraryBetween: "Root().town.street"
+			}
+		}
+
 		/// Whether the library `Town` declares the `Pane`.
 		var isPaneInLibraryTown: Bool {
 			self == .beneathThePlaceThatLibraryFills || self == .calledByNobodyBesideLibraryThatFills
@@ -227,7 +245,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		"((\(street).block.houseBuilder.instantiate() as! House).den as! Room)"
 	}
 
-	private static func app(_ place: RequiredPlace, paneReadsLamp: Bool = true, stallIsReachedStraight: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(_ place: RequiredPlace, paneReadsLamp: Bool = true, stallIsReachedStraight: Bool = false, declaresDuct: Bool = false) -> LibraryOwnTreeApp {
 		let street = "@Instantiated public let street: Street"
 		let alley = "@Instantiated public let alley: Alley"
 		let vent = "@Instantiated public let vent: any Vent"
@@ -268,7 +286,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		if hasTown {
 			modules.append(("Towns", [isPaneInTown ? pane : duct, type("Town", isLibraryType: true, isPaneInTown ? [street] : [alley, street])]))
 		}
-		modules.append(("App", (place == .filledByLibraryBetween || !isAlleyCalled ? [] : [duct]) + (isPaneInTown ? [] : [pane]) + [type("Root", isRoot: true, propertiesOfRoot)]))
+		modules.append(("App", (place == .filledByLibraryBetween || !(isAlleyCalled || declaresDuct) ? [] : [duct]) + (isPaneInTown ? [] : [pane]) + [type("Root", isRoot: true, propertiesOfRoot)]))
 		return app(named: "required-place-passed-nil-\(place.rawValue)", of: modules)
 	}
 

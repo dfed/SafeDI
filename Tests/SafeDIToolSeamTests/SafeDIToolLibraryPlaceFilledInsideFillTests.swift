@@ -257,8 +257,8 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	}
 
 	/// `Manor` hands the lamp it receives to its own house, and `Wing` has one of its own for another house. One fill serves the
-	/// places of both houses and can’t be handed the wing’s lamp, so SafeDI stops the app, whichever of the two `Manor` declares
-	/// first, where one of the houses would silently get the root’s lamp.
+	/// places of both houses, and where its place is a `Sendable` builder it can’t be handed the wing’s lamp, so SafeDI stops the app,
+	/// whichever of the two `Manor` declares first, where one of the houses would silently get the root’s lamp.
 	@Test(arguments: [
 		AppOfManor(),
 		AppOfManor(lampOfManor: .receivedOnlyIfAvailable),
@@ -269,18 +269,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		AppOfManor(hasSecondHouse: true),
 		AppOfManor(reader: .view),
 		AppOfManor(lampOfWing: .madeLazily, reader: .view),
-		AppOfManor(place: .builder, reader: .view),
-		AppOfManor(place: .optional, reader: .view),
-		AppOfManor(lampOfManor: .receivedOnlyIfAvailable, place: .optional, reader: .view),
-		AppOfManor(place: .value, reader: .view),
 		AppOfManor(lampOfWing: .forwarded, reader: .view),
-		AppOfManor(lampOfWing: .forwarded, place: .builder, reader: .view),
-		AppOfManor(lampOfWing: .forwarded, place: .optional, reader: .view),
-		AppOfManor(lampOfManor: .receivedOnlyIfAvailable, place: .builder, reader: .view),
-		AppOfManor(place: .builder, reader: .viewOnlyIfAvailable),
-		AppOfManor(place: .builder, isHallOpenedByStreet: false),
-		AppOfManor(place: .optional, isHallOpenedByStreet: false),
-		AppOfManor(place: .value, isHallOpenedByStreet: false),
 	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenOneOfTwoHousesOfTheLibraryTypeIsHandedAnotherLamp(app: AppOfManor, isWingFirst: Bool) async {
@@ -296,8 +285,8 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	}
 
 	/// Where each way hands on the lamp it received, the fill makes a nearer one or reads none, or the place takes the wing’s, the
-	/// apps get what they get in one module. `Room` takes it where it receives the lamp itself, as the error for its plain builder advises, and
-	/// a plain builder hands it on to what fills a place inside the fill. Where the app’s fill holds a room of the street’s own
+	/// apps get what they get in one module. Every place but a `Sendable` builder takes it, whether `Room` receives the lamp itself or
+	/// not, and hands it on to what fills a place inside the fill. Where the app’s fill holds a room of the street’s own
 	/// module, `View` reads the lamp although `Manor` hands on only a `Lamp?`: the app always makes one, and reads its own.
 	@Test(arguments: [
 		AppOfManor(lampOfWing: .received),
@@ -316,6 +305,17 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		AppOfManor(lampOfManor: .receivedOnlyIfAvailable, place: .optional, reader: .view, isRoomInStreets: true),
 		AppOfManor(lampOfManor: .receivedOnlyIfAvailable, place: .value, reader: .view, isRoomInStreets: true),
 		AppOfManor(lampOfManor: .receivedOnlyIfAvailable, place: .builder, reader: .viewOnlyIfAvailable, isRoomInStreets: true),
+		AppOfManor(place: .builder, reader: .view),
+		AppOfManor(place: .optional, reader: .view),
+		AppOfManor(lampOfManor: .receivedOnlyIfAvailable, place: .optional, reader: .view),
+		AppOfManor(place: .value, reader: .view),
+		AppOfManor(lampOfWing: .forwarded, place: .builder, reader: .view),
+		AppOfManor(lampOfWing: .forwarded, place: .optional, reader: .view),
+		AppOfManor(lampOfManor: .receivedOnlyIfAvailable, place: .builder, reader: .view),
+		AppOfManor(place: .builder, reader: .viewOnlyIfAvailable),
+		AppOfManor(place: .builder, isHallOpenedByStreet: false),
+		AppOfManor(place: .optional, isHallOpenedByStreet: false),
+		AppOfManor(place: .value, isHallOpenedByStreet: false),
 	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillInsideFillTheLampOfOneModule_whenThePlaceOfEachHouseOfTheLibraryTypeTakesItsLamp(app: AppOfManor, isWingFirst: Bool) async throws {
@@ -323,7 +323,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		{
 			let root = Root()
 			let manor = root.street.manor
-			return [root.lamp] + [manor.house, manor.wing.house].flatMap { house in
+			return [root.lamp] + [manor.house, \(app.lampOfWing.wing).house].flatMap { house in
 				let view = \(app.place.view)
 				return \(app.reader.lampsRead)
 			} as [Any]
@@ -557,18 +557,15 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 	}
 
-	/// The fill of the window builds `House` again, beneath the `Porch` that declares a lamp of its own. The wall that stands
-	/// in the view itself would get another lamp there than inline; the attic beside it hands its wall one of its own.
+	/// The fill of the window builds `House` again, beneath the `Porch` that declares a lamp of its own. The wall that stands in the view
+	/// itself gets that lamp there; the attic beside it hands its wall one of its own.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsLampOfThePlaceWhoseFillBuildsItsLibraryAgain_whenAnotherWayToThePlaceDeclaresItsOwn(reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Picture` receives `lamp: Lamp`, which the builder for `Porch`’s `window: any Glazing` (`window` of `glazingBuilder`) carries from `Porch`, and that builder’s fill instantiates `House` again (`houseBuilder`). Inline, `Picture` would read `Porch`’s `lamp` inside that `House`, but the call passes the builder on as module `Towns` fills it, whose scope there does not carry `lamp`, so `Picture` would get another value. Declare `@Received let lamp: Lamp` on `House`, so SafeDI hands it to the builder, or move the type that fulfills `Viewing`, and the types it instantiates, to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfHouseBuiltAgainBeneathItsWindow).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsFillTheLampOfThePlaceWhoseFillBuildsItsLibraryAgain_whenAnotherWayToThePlaceDeclaresItsOwn(reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfHouseBuiltAgainBeneathItsWindow)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
 	/// `House` keeps its lamp to itself above `Corner`’s place. `Room`, which fills the house, opens the corner by a `Sendable`
@@ -1576,6 +1573,14 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			case madeLazily = "@Instantiated public let lamp: LazilyInstantiated<Lamp>"
 			case forwarded = "@Forwarded public let lamp: Lamp"
 			case renamed = "@Received(fulfilledByDependencyNamed: \"mainLamp\", ofType: Lamp.self) public let lamp: Lamp"
+
+			/// The wing of `manor`, opened where it’s forwarded a lamp.
+			var wing: String {
+				switch self {
+				case .received, .made, .madeLazily, .renamed: "manor.wing"
+				case .forwarded: "manor.wingBuilder.instantiate(Lamp())"
+				}
+			}
 		}
 
 		/// The place of `Room` that `View` fills.
@@ -1595,7 +1600,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 				}
 			}
 
-			/// What the parameter is called by the place’s member and the error.
+			/// What the parameter is called.
 			var label: String {
 				switch self {
 				case .sendableBuilder, .builder: "viewBuilder"
@@ -1668,18 +1673,8 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 		/// What SafeDI reports where the wing’s lamp can’t be handed.
 		var errorText: String {
-			let builderMember = switch place {
-			case .sendableBuilder: "`viewBuilder` of `view_ViewingSendableBuilder`"
-			case .builder: "`viewBuilder` of `view_ViewingBuilder`"
-			case .optional: "`view` of `viewingOptionalBuilder`"
-			case .value: "`view` of `viewingBuilder`"
-			}
-			let advice = switch place {
-			case .sendableBuilder: "Instantiate `lamp` outside `Street` and declare `@Received let lamp: \(lampOfWing == .madeLazily ? "LazilyInstantiated<Lamp>" : "Lamp")` on `Street`, so the builder’s caller reads its own"
-			case .builder, .optional, .value: "Declare `\(reader == .viewOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let lamp: Lamp?" : "@Received let lamp: Lamp")` on `Room`, so SafeDI hands it to the builder"
-			}
-			let movedTypes = reader.isReadByView ? "`View`" : "`View` and the types it instantiates"
-			return "`\(reader.isReadByView ? "View" : "Picture")` receives `lamp: \(reader == .viewOnlyIfAvailable ? "Lamp?" : "Lamp")`, which `Wing` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `\(place.parameter)` (\(builderMember)) on from its own caller, which cannot hand it that value. \(advice), or move \(movedTypes) to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself."
+			let readers = reader.isReadByView ? (reader: "`View`", movedTypes: "`View`") : (reader: "`Picture`", movedTypes: "`View` and the types it instantiates")
+			return "\(readers.reader) receives `lamp: Lamp`, which `Wing` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: \(lampOfWing == .madeLazily ? "LazilyInstantiated<Lamp>" : "Lamp")` on `Street`, so the builder’s caller reads its own, or move \(readers.movedTypes) to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself."
 		}
 
 		func text(isWingFirst: Bool) -> String {
