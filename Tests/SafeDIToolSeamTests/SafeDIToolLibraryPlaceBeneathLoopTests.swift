@@ -42,7 +42,7 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: SafeDIToolLibraryValueLeftOutOfLevelTests.Loop.allCases.filter { $0 != .placeIsSendableBuilder && $0 != .wayBackIsSendableBuilder }, [(librariesAround: 1, reversed: false), (1, true), (3, false), (3, true)])
+	@Test(arguments: SafeDIToolLibraryValueLeftOutOfLevelTests.Loop.allCases.filter { $0 != .placeIsSendableBuilder && $0 != .wayBackIsSendableBuilder && $0 != .nookOpensRoomAgainBesideHall }, [(librariesAround: 1, reversed: false), (1, true), (3, false), (3, true)])
 	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenLibrariesStandBetweenTheLoopAndTheApp(loop: SafeDIToolLibraryValueLeftOutOfLevelTests.Loop, form: (librariesAround: Int, reversed: Bool)) async {
 		let modules = Self.app(loop.app(), librariesAround: form.librariesAround).modules(reversed: form.reversed)
 		let (opening, reopening, remade, builder): (String, String, String, String) = switch loop {
@@ -59,7 +59,7 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 		case .capIsBeneathSendableDen:
 			("`House` instantiates `room: Instantiator<Room>`", "CapFill", "Room", "SendableBuilder")
 		case .nookOpensRoomAgainBesideHall:
-			("`Room` instantiates `hat: ErasedInstantiator<(), any Hat>`", "Room", "Room", "SendableBuilder")
+			preconditionFailure("Every round gets its lamp, as another test shows.")
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
@@ -69,6 +69,12 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	@Test(arguments: [1, 3], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenLibrariesStandBetweenAndLevelWithoutItLeadsToNoReader(librariesAround: Int, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(SafeDIToolLibraryValueLeftOutOfLevelTests.Loop.nookOpensRoomAgainBesideHall.app(), librariesAround: librariesAround), reversed: reversed)
 	}
 
 	/// The place or the way round is a `Sendable` builder, whose function holds none of the lamps made outside it, so the error names

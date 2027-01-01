@@ -91,7 +91,8 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 		for (draw, outcome) in zip(draws, outcomes) {
 			switch (draw.answer, outcome) {
 			case let (.reportsThePlace, .rejected(causeLine)):
-				#expect(causeLine.contains("and only that module’s code can read it there"), "Seed \(draw.seed) is refused with another error: \(causeLine)")
+				// `App` fills each place, so its run reports it: `Streets`’ own run can’t know that anyone does.
+				#expect(causeLine.contains("in a dependency loop, where nothing on the way round hands it on"), "Seed \(draw.seed) is refused with another error: \(causeLine)")
 			case (.handsEveryRoundItsWindow, .passed):
 				break
 			case (.reportsThePlace, _), (.handsEveryRoundItsWindow, _):

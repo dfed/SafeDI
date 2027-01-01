@@ -41,11 +41,21 @@ struct SeamPlacesValuesTaken {
 		}
 		var declarationByProperty = [Property: Declaration]()
 		var labelsHandedDown = [(row: Int, label: String)]()
+		// What a library that the tree calls hands the types that fill its places: its own types declare that above them.
+		var labelsDeclaredAbove = [(row: Int, label: String)]()
 		let root = world.declaration(of: tree.rootVariant)
 		for declaration in tree.declarations {
 			let node = world.graph.nodes[Int(declaration)]
 			guard node.key.leaf == .none else { continue }
 			GenerationWork.record(1 + node.scope.instantiable.dependencies.count, by: .collectingValuesDeclaredInLibrary)
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
+			for (index, target) in world.edges(from: declaration).enumerated() {
+				let bound = world.receives.boundFromScopeStruct(atEdge: edgeOffset + index)
+				GenerationWork.record(1 + bound.count, by: .collectingValuesDeclaredInLibrary)
+				for property in bound {
+					labelsDeclaredAbove.append((Int(target), world.propertyTable[Int(property)].label))
+				}
+			}
 			for dependency in node.scope.instantiable.dependencies {
 				switch dependency.source {
 				case .forwarded where declaration == root:
@@ -63,28 +73,34 @@ struct SeamPlacesValuesTaken {
 			}
 		}
 		self.declarationByProperty = declarationByProperty
-		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, in: world)
+		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, declaredAbove: labelsDeclaredAbove, tree: tree, in: world)
 	}
 
 	/// The labels that some type above each row declares and the row receives, from the types that declare them
-	/// (`labelsDeclared`) down the edges for as long as each row beneath receives the label. Reads each edge once per label.
-	private static func labelsDeclaredAboveByRow(from labelsDeclared: [(row: Int, label: String)], in world: TypeFactsGraph) -> [Int: Set<String>] {
-		var labelsReceivedByRow = [Int: Set<String>]()
+	/// (`labelsDeclared`) and the rows known to have one above them (`labelsDeclaredAbove`) down the edges for as long as each row
+	/// beneath receives the label. Reads each edge once per label that some row receives.
+	private static func labelsDeclaredAboveByRow(from labelsDeclared: [(row: Int, label: String)], declaredAbove labelsDeclaredAbove: [(row: Int, label: String)], tree: TypeFactsTree, in world: TypeFactsGraph) -> [Int: Set<String>] {
+		let labelsReceivedByRow = tree.declarations.reduce(into: [Int: Set<String>]()) { labelsByRow, declaration in
+			let columns = world.receives.receivedIncludingFills(inRow: Int(declaration))
+			GenerationWork.record(1 + columns.count, by: .collectingValuesDeclaredInLibrary)
+			labelsByRow[Int(declaration)] = Set(columns.map { world.propertyTable[Int($0)].label })
+		}
+		let labelsReceived = labelsReceivedByRow.values.reduce(into: Set<String>()) { $0.formUnion($1) }
 		var labelsDeclaredAboveByRow = [Int: Set<String>]()
-		var pending = labelsDeclared
+		var pending = labelsDeclared.filter { labelsReceived.contains($0.label) }
+		func hand(_ label: String, to row: Int) {
+			if labelsReceivedByRow[row]?.contains(label) == true, labelsDeclaredAboveByRow[row, default: []].insert(label).inserted {
+				pending.append((row, label))
+			}
+		}
+		for (row, label) in labelsDeclaredAbove {
+			hand(label, to: row)
+		}
 		while let (row, label) = pending.popLast() {
 			let targets = world.edges(from: Int32(row))
 			GenerationWork.record(1 + targets.count, by: .collectingValuesDeclaredInLibrary)
 			for target in targets {
-				let labelsReceived = labelsReceivedByRow[Int(target)] ?? {
-					let columns = world.receives.receivedIncludingFills(inRow: Int(target))
-					GenerationWork.record(columns.count, by: .collectingValuesDeclaredInLibrary)
-					return Set(columns.map { world.propertyTable[Int($0)].label })
-				}()
-				labelsReceivedByRow[Int(target)] = labelsReceived
-				if labelsReceived.contains(label), labelsDeclaredAboveByRow[Int(target), default: []].insert(label).inserted {
-					pending.append((Int(target), label))
-				}
+				hand(label, to: Int(target))
 			}
 		}
 		return labelsDeclaredAboveByRow
@@ -96,10 +112,10 @@ struct SeamPlacesValuesTaken {
 	///
 	/// A value that no type above the function declares is the seam's own parameter, whatever other types of the tree declare one
 	/// of its name. The seam's caller holds it, and what fills a place reads it there, so a level that listed it would hide it
-	/// from every place beneath. Where the types receive one label
-	/// in several forms, the function takes the form that gives them all: a lazy wrapper rather than its instance, and a value
-	/// something requires rather than one received only if available. A value that every type receives only if available is
-	/// `nil` where nothing above declares it, and so is a read of the level's value beneath it, as in one module.
+	/// from every place beneath. Where the types receive one label in several forms, the function takes the form that gives them
+	/// all: a lazy wrapper rather than its instance, and a value something requires rather than one received only if available.
+	/// A value that every type receives only if available is `nil` where nothing above declares it, and so is a read of the
+	/// level's value beneath it, as in one module.
 	func values(atVariant variant: VariantID) -> [Value] {
 		let row = Int(world.declaration(of: variant))
 		guard let labelsDeclaredAbove = labelsDeclaredAboveByRow[row], variant != tree.rootVariant, tree.isMadeSendableByClosingCall(variant, in: world) else { return [] }
@@ -141,8 +157,24 @@ struct SeamPlacesValuesTaken {
 	/// where no level lists them: some way there hands the value on not at all, only if available, or from an earlier round. So
 	/// does a way through a plain level that a `@Sendable` function makes anew, where the type that declares the value can't hand
 	/// it on.
-	static func labelsLacking(atPlaces holes: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum], among labelsByType: [TypeDescription: Set<String>], instantiables: [TypeDescription: Instantiable]) -> Set<String> {
+	///
+	/// A place that no level hands the value at all goes without it only where a type above the place declares it. Elsewhere the
+	/// value is the seam’s own parameter, which the seam’s caller holds, and a level that listed it would hide it there.
+	static func labelsLacking(atPlaces holes: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum], of seam: TypeDescription, among labelsByType: [TypeDescription: Set<String>], instantiables: [TypeDescription: Instantiable]) -> Set<String> {
 		var labelsLacking = Set<String>()
+		let labelsTaken = labelsByType.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+		var labelsDeclaredByType = [TypeDescription: Set<String>]()
+		func labelsDeclared(by type: TypeDescription) -> Set<String> {
+			if let labels = labelsDeclaredByType[type] {
+				return labels
+			} else {
+				let dependencies = instantiables[type]?.dependencies ?? []
+				GenerationWork.record(1 + dependencies.count, by: .collectingValuesDeclaredInLibrary)
+				let labels = Set(dependencies.filter { !$0.source.isReceived }.map(\.property.label)).intersection(labelsTaken)
+				labelsDeclaredByType[type] = labels
+				return labels
+			}
+		}
 		for hole in holes {
 			GenerationWork.record(1 + hole.typesToOwner.count + hole.fields.count, by: .collectingValuesDeclaredInLibrary)
 			var labels = hole.typesToOwner.reduce(into: Set<String>()) { $0.formUnion(labelsByType[$1.type] ?? []) }
@@ -151,13 +183,14 @@ struct SeamPlacesValuesTaken {
 			labels.subtract(hole.fields.filter { field in
 				!field.isReceivedOnlyIfAvailable && !field.property.typeDescription.isOptional && !labelsOfEarlierRounds.contains(field.property.label)
 			}.map(\.property.label))
-			labelsLacking.formUnion(labels)
+			let labelsHandedOn = Set(hole.fields.map(\.property.label))
+			let labelsDeclaredAbove = ([seam] + hole.typesToOwner.map(\.type)).reduce(into: Set<String>()) { $0.formUnion(labelsDeclared(by: $1)) }
+			labelsLacking.formUnion(labels.filter { labelsHandedOn.contains($0) || labelsDeclaredAbove.contains($0) })
 		}
-		let labelsTaken = labelsByType.values.reduce(into: Set<String>()) { $0.formUnion($1) }
 		for scopeEnum in scopeEnums where scopeEnum.key.isSendable {
-			guard let type = scopeEnum.key.describedType, let dependencies = instantiables[type]?.dependencies else { continue }
-			GenerationWork.record(dependencies.count + scopeEnum.cases.count, by: .collectingValuesDeclaredInLibrary)
-			let labels = Set(dependencies.filter { !$0.source.isReceived }.map(\.property.label)).intersection(labelsTaken)
+			guard let type = scopeEnum.key.describedType else { continue }
+			GenerationWork.record(1 + scopeEnum.cases.count, by: .collectingValuesDeclaredInLibrary)
+			let labels = labelsDeclared(by: type)
 			guard !labels.isEmpty else { continue }
 			for enumCase in scopeEnum.cases {
 				guard case let .nested(level, _, _) = enumCase.kind, !level.isSendable else { continue }

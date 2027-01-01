@@ -115,6 +115,31 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		try await compareWithOneModule(Self.loopThroughDepot(bayDeclares: ["@Instantiated let crate: Instantiator<Crate>"], crateBuilder: "SendableInstantiator", paneReceives: "@Received(onlyIfAvailable: true) let key: Key?"), reversed: reversed)
 	}
 
+	/// `Yard`’s `Fill` receives the key that a `Crate` makes, also where `Quarry`’s `Depot` opens that `Crate`: none of the types that
+	/// `Yard`’s own tree lists above it there makes a key.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenLibraryThatIsCalledMakesIt(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "key-of-the-called-library", text: """
+		// module: Quarry package: shop
+		public protocol Contents: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Key", []))
+		\(type.type("Crate", ["@Instantiated let contents: any Contents", "@Instantiated let key: Key"]))
+		\(type.type("Depot", isLibraryType: true, ["@Instantiated let crate: Instantiator<Crate>"]))
+		// module: Yard package: shop
+		import Quarry
+		\(type.type("Fill", conformance: "Contents", fulfilling: "(any Contents)", ["@Received(onlyIfAvailable: true) let key: Key?", "@Instantiated let depot: SendableInstantiator<Depot>", "@Instantiated let crate: SendableInstantiator<Crate>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+		\(type.type("Top", isLibraryType: true, ["@Instantiated let key: Key", "@Instantiated let crate: SendableInstantiator<Crate>"]))
+		// module: App package: shop
+		import Quarry
+		import Yard
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", ["@Received(onlyIfAvailable: true) let key: Key?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let top: Top"]))
+		"""), reversed: reversed)
+	}
+
 	/// The app makes the lamp and hands it to the library, whose types only receive it. `Pane` reads the app’s own lamp, though
 	/// `Cellar`, which a `@Sendable` function builds, receives it too.
 	@Test(arguments: [false, true])
@@ -156,6 +181,36 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		import Houses
 		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", [lamp]))
 		\(type.type("Root", isRoot: true, ["@Instantiated let house: House", "@Instantiated let lamp: Lamp"]))
+		"""), reversed: reversed)
+	}
+
+	/// The first `Pane` lies beneath no type of the library that makes a lamp, and reads the one the app makes. Those of the later
+	/// rounds read the lamp of `Party`, which fills `Room`’s place and opens the `Room` again. `Shelf` takes the lamp only if
+	/// available, while `Pane` requires it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampItRequires_whenOnlyLaterRoundsLieBeneathTypeThatMakesOne(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "lamp-of-the-party", text: """
+		// module: Rooms package: shop
+		public protocol Hat: AnyObject, Sendable {}
+		public protocol Guest: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		\(type.type("Nook", ["@Instantiated let shelf: Instantiator<Shelf>"]))
+		\(type.type("Room", isLibraryType: true, ["@Instantiated let nook: SendableInstantiator<Nook>", "@Instantiated let guest: any Guest"]))
+		\(type.type("Shelf", ["@Instantiated let hat: any Hat", "@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+		// module: Houses package: shop
+		import Rooms
+		\(type.type("Party", conformance: "Guest", fulfilling: "(any Guest)", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let lamp: Lamp"]))
+		\(type.type("TopHat", conformance: "Hat", fulfilling: "(any Hat)", ["@Instantiated let den: Instantiator<Den>", "@Instantiated let window: any Window"]))
+		\(type.type("Den", ["@Instantiated let room: Room"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let room: SendableInstantiator<Room>"]))
+		// module: App package: shop
+		import Rooms
+		import Houses
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", ["@Received let lamp: Lamp"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: Instantiator<House>", "@Instantiated let lamp: Lamp"]))
 		"""), reversed: reversed)
 	}
 
