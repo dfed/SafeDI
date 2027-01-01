@@ -828,11 +828,24 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(steps == [26, 46, 86])
 	}
 
-	/// Every root builds one library type, and so would leave one place `nil`, which is an error. `generate` gives an error only
-	/// after it has worked out the libraries’ signatures again, so the count is three times that of an app that builds (11, 15 and 23).
+	/// Every root builds one library type, whose place its `Pane` fills. An app that builds pays this, once for each root.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsPlacesLeftNilInProportionToRoots_whenEachRootLeavesAPlaceNil() async throws {
+	mutating func generate_findsPlacesLeftNilInProportionToRoots_whenAppBuilds() async throws {
+		var steps = [Int]()
+		for roots in [4, 8, 16] {
+			let app = Self.app(streetsOfRoots: Array(repeating: ["Street"], count: roots), shellBuilders: ["shellBuilder"], name: "place-filled-\(roots)-roots", rootsAreOpenedByHand: false, paneOpensShell: false)
+			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
+		}
+		#expect(steps == [9, 13, 21])
+	}
+
+	/// The same app, where the `Pane` opens the `Shell` again, so that each root would leave its place `nil`, which is an error. Only such an
+	/// app pays three steps for each further root in place of the one of `generate_findsPlacesLeftNilInProportionToRoots_whenAppBuilds`,
+	/// since `generate` gives an error only after it has worked out the libraries’ signatures again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesLeftNilInProportionToRoots_whenAppStopsBecauseEachRootLeavesAPlaceNil() async throws {
 		var steps = [Int]()
 		for roots in [4, 8, 16] {
 			let app = Self.app(streetsOfRoots: Array(repeating: ["Street"], count: roots), shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(roots)-roots", rootsAreOpenedByHand: false)
@@ -1296,7 +1309,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		app(streetsOfRoots: callers.streetsOfRoots, shellBuilders: callers.shellBuilders, name: "place-closes-cycle-\(callers.rawValue)")
 	}
 
-	private static func app(streetsOfRoots: [[String]], shellBuilders: [String], name: String, rootsAreOpenedByHand: Bool = true) -> LibraryOwnTreeApp {
+	private static func app(streetsOfRoots: [[String]], shellBuilders: [String], name: String, rootsAreOpenedByHand: Bool = true, paneOpensShell: Bool = true) -> LibraryOwnTreeApp {
 		let shells = shellBuilders.map { "@Instantiated public let \($0): \($0 == "shellBuilder" ? "Instantiator" : "SendableInstantiator")<Shell>" }
 		let namesOfRoots = ["Root", "SecondRoot"] + streetsOfRoots.indices.dropFirst(2).map { "Root\($0)" }
 		let roots = zip(namesOfRoots, streetsOfRoots).map { root, streets in
@@ -1326,7 +1339,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Plans
 		import Rooms
 		import Streets
-		\(type("Pane", conformances: ", Window", fulfilling: "Window", ["@Instantiated public let shellBuilder: Instantiator<Shell>"]))
+		\(type("Pane", conformances: ", Window", fulfilling: "Window", paneOpensShell ? ["@Instantiated public let shellBuilder: Instantiator<Shell>"] : []))
 		\(roots.joined(separator: "\n"))
 		"""
 		return LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)

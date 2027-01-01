@@ -91,7 +91,12 @@ extension StoredBodySteps {
 		var numbers = NumbersWriter(names: steps.names, positionByBody: positionByBody)
 		numbers.write(steps.entersLoopAtTwoTypes)
 		numbers.write(roots) { $0.write(name: $1.key); $0.write(body: $1.value) }
-		numbers.write(steps.levelsHeldByCase.sorted { steps.names[$0.key] < steps.names[$1.key] }) { numbers, level in
+		// Shorter names first, so that the levels of numbered libraries stand in the order of their numbers, which takes the fewest bytes.
+		let levels = steps.levelsHeldByCase.sorted { first, second in
+			let (firstName, secondName) = (steps.names[first.key], steps.names[second.key])
+			return (firstName.utf8.count, firstName) < (secondName.utf8.count, secondName)
+		}
+		numbers.write(levels) { numbers, level in
 			numbers.write(name: level.key)
 			numbers.write(level.value) { $0.write(names: $1) }
 		}

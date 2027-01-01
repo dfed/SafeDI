@@ -26,9 +26,8 @@ import Testing
 
 /// `Block` opens a `House` with a `Lamp`, and `House`, a library type of another module, opens the `Room` with the `Window` and
 /// holds a `Porch` of its own, both in `@Sendable` functions. `Street`, a third library type, calls `Block`, and the app’s `Pane`
-/// fills both places. `Room` receives no `Lamp`, so its place is an error for a `Pane` that requires one, and a place that
-/// SafeDI 2.4.6 never asked for. It stays `nil` only where that SafeDI built the app: it never handed `House`’s lamp on to `Porch`
-/// either, where the `Pane` requires it.
+/// fills both places. `Room` receives no `Lamp`, so its place is an error for a `Pane` that requires one. For a `Pane` that would only like one,
+/// or that could take the root’s own, the window would stay `nil`, which is an error too.
 struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 	// MARK: Initialization
 
@@ -66,20 +65,35 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 		}
 	}
 
-	/// SafeDI 2.4.6 built these apps with the same `nil`: the lamp isn’t required, or its name led to the root’s own lamp.
+	/// SafeDI 2.4.6 built these apps and left the window out without a word, in both orders: the lamp isn’t required, or its name led to
+	/// the root’s own lamp. One module gives the window.
 	@Test(arguments: [LampReader.paneOnlyIfAvailable, .rootDeclaringLamp], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNil_whenAppWasBuiltBefore(reader: LampReader, reversed: Bool) async throws {
-		let app = Self.app(reader)
+	mutating func generate_throwsError_whenPlaceWouldStayNilAsItDidBefore(reader: LampReader, reversed: Bool) async {
+		let modules = Self.app(reader).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Rooms"]!.compilerPath(of: "Rooms.swift")):\(Self.line(of: "public let window: (any Window)?", in: "Rooms", of: modules)):2: error: SafeDI cannot build `window: (any Window)?` of `Room` everywhere: on some way to `Room` through a library type of another module, it would be `nil`, although `Pane` fulfills it. One way to fix this is to move `Pane` to module `Houses`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The way out that the error of `generate_throwsError_whenPlaceWouldStayNilAsItDidBefore` names gives the window, as one module does.
+	@Test(arguments: [LampReader.paneOnlyIfAvailable, .rootDeclaringLamp], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenTypeMovesToModuleThatErrorNames(reader: LampReader, reversed: Bool) async throws {
+		let app = Self.app(reader, paneModule: "Houses")
 		var files = [URL]()
 		defer { filesToDelete += files }
 		let house = "(Root().street.block.houseBuilder.instantiate(Lamp()) as! House)"
+		let probe = "[(\(house).porchBuilder.instantiate() as! Pane).lamp as Lamp? != nil, (\(house).roomBuilder.instantiate() as! Room).window != nil]"
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
 			name: app.name,
 			modules: app.modules(reversed: reversed),
 			oneModule: app.oneModule(reversed: reversed),
-			probe: "[true, false]",
-			splitProbe: "[\(house).porchBuilder.instantiate() is Pane, (\(house).roomBuilder.instantiate() as! Room).window != nil]",
+			probe: probe,
 			filesToDelete: &files,
 		)
 	}
@@ -131,7 +145,7 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 		}
 	}
 
-	private static func app(_ reader: LampReader, shadeCount: Int = 1, porchCount: Int = 1) -> LibraryOwnTreeApp {
+	private static func app(_ reader: LampReader, shadeCount: Int = 1, porchCount: Int = 1, paneModule: String = "App") -> LibraryOwnTreeApp {
 		let street = "@Instantiated public let street: Street"
 		let fulfilled = "fulfillingAdditionalTypes: [(any Window).self, (any Porch).self]"
 		let pane = switch reader {
@@ -156,7 +170,7 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 			("Houses", (reader == .paneBeneathHall ? [
 				type("Hall", holding: ["@Instantiated public let stoop: Stoop"]),
 				type("Stoop", holding: ["@Instantiated public let porch: any Porch"]),
-			] : []) + [
+			] : []) + (paneModule == "Houses" ? [pane] : []) + [
 				type("House", "generateDependencyTree: true, fulfillingAdditionalTypes: [(any Home).self]", conformingTo: "Home", holding: [
 					"@Instantiated(fulfilledByType: \"Room\") public let roomBuilder: SendableErasedInstantiator<(), any Den>",
 				] + (1...porchCount).map { index in
@@ -176,12 +190,12 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 			modules.append(("Towns", [pane, type("Town", "generateDependencyTree: true", holding: [street])]))
 			modules.append(("App", [type("Root", "isRoot: true", holding: ["@Instantiated public let town: Town"])]))
 		} else {
-			modules.append(("App", [pane, type("Root", "isRoot: true", holding: (reader == .rootDeclaringLamp ? ["@Instantiated public let lamp: Lamp"] : []) + [street])]))
+			modules.append(("App", (paneModule == "App" ? [pane] : []) + [type("Root", "isRoot: true", holding: (reader == .rootDeclaringLamp ? ["@Instantiated public let lamp: Lamp"] : []) + [street])]))
 		}
 		let text = modules.enumerated().flatMap { index, module in
 			["// module: \(module.name) package: Town"] + modules.prefix(index).map { "import \($0.name)" } + module.declarations
 		}.joined(separator: "\n")
-		return LibraryOwnTreeApp(name: "value-never-handed-\(reader.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		return LibraryOwnTreeApp(name: "value-never-handed-\(reader.rawValue)-\(paneModule)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static func type(_ name: String, _ arguments: String = "", conformingTo protocols: String = "", holding declarations: [String]) -> String {

@@ -141,6 +141,7 @@ extension DependencyTreeGenerator {
 			namesOfOtherTypes: namesOfOtherTypes(in: libraries.records, ofModules: libraries.moduleNames),
 			typesToldApart: libraries.moduleNames.enumerated().map { index, moduleName in index == 0 ? [] : Set((typesToldApart[moduleName] ?? []).map(\.asSource)) },
 			librariesWithoutPlaces: libraries.typesWithoutPlaces,
+			notesOrder: !refusedRoots.isEmpty,
 			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
 		)
 		nonisolated(nonsending) func outcome(ofRoots roots: [Int]) async -> LoopValueWalk.Outcome {
