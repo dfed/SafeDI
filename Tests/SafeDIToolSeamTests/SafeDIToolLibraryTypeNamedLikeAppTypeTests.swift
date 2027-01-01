@@ -166,7 +166,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 
 	/// The library’s `Screen` opens itself again and holds the app’s `Den` as `any Den`, its own protocol. No type on the way
 	/// makes a `den` of its own, so `Sticker`, which takes the app’s class, gets the app’s value in each round.
-	@Test(arguments: [HandsValueOn.insideItsOwnLoop, .insideLoopThroughAnotherType])
+	@Test(arguments: [HandsValueOn.insideItsOwnLoop, .insideItsOwnLoopBesideAnotherValue, .insideLoopThroughAnotherType])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWhatOneModuleBuilds_whenLibrarysLoopHandsOnAppsValueToReaderOfAppType(handsOn: HandsValueOn) async throws {
 		try await expectSameValuesAsOneModule(text: { Self.textOfSticker(handsOn: handsOn, isOneModule: $0) }, probe: "Root()")
@@ -210,7 +210,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 
 	/// A module that declares a library type of its own takes its own `Den` beneath the loop too: that type opens the loop beside the
 	/// app’s root, with a value of its caller, or is all that a library between declares for others, which may leave places to the app.
-	@Test(arguments: LibraryTypeOfOwn.allCases, [HandsValueOn.insideItsOwnLoop, .insideLoopThroughAnotherType])
+	@Test(arguments: LibraryTypeOfOwn.allCases, [HandsValueOn.insideItsOwnLoop, .insideItsOwnLoopBesideAnotherValue, .insideLoopThroughAnotherType])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryTypeOfModuleThatHasTheNameOpensLoop(openedBy libraryType: LibraryTypeOfOwn, handsOn: HandsValueOn) async throws {
 		try await expectSameValuesAsOneModule(text: { Self.textOfSticker(handsOn: handsOn, isOneModule: $0, openedByLibraryType: libraryType) }, probe: "Root()")
@@ -262,9 +262,9 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	mutating func generate_followsValuesInProportionToLibraryTypes_whenAppsModuleDeclaresMoreThatOpenLoop() async throws {
 		var steps = [Int]()
 		for libraryTypeCount in [2, 4, 8, 16] {
-			try await steps.append(stepCount(of: .followingValuesThroughLoops, inTextOfApp: Self.textOfSticker(handsOn: .insideItsOwnLoop, openedByLibraryType: .besideTheRoot, libraryTypeCount: libraryTypeCount), dependsOnlyOnImports: true))
+			try await steps.append(stepCount(of: .followingValuesThroughLoops, inTextOfApp: Self.textOfSticker(handsOn: .insideItsOwnLoopBesideAnotherValue, openedByLibraryType: .besideTheRoot, libraryTypeCount: libraryTypeCount), dependsOnlyOnImports: true))
 		}
-		#expect(steps == [201, 233, 297, 425])
+		#expect(steps == [214, 246, 310, 438])
 	}
 
 	/// Whether a round of the library’s loop can have another `den` is read once from each place that the loop leads to, so twice
@@ -311,6 +311,9 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	enum HandsValueOn {
 		/// `Screen` opens itself, and the app alone makes the value.
 		case insideItsOwnLoop
+		/// The same, where the library makes another value beside the loop, which no place is beneath. So the library can’t tell by itself
+		/// that each round has the app’s value, and the app’s run follows the values.
+		case insideItsOwnLoopBesideAnotherValue
 		/// The same, where a type of the library opens `Screen` again and receives no value.
 		case insideLoopThroughAnotherType
 		/// That type makes a value of its own, which the screen that it opens then has.
@@ -520,7 +523,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		}
 		let den = isOneModule || isExistential ? libraryDen : "Den"
 		let (property, typesOfLoop) = switch handsOn {
-		case .insideItsOwnLoop:
+		case .insideItsOwnLoop, .insideItsOwnLoopBesideAnotherValue:
 			((attribute: "@Instantiated", label: "screenBuilder", type: "Instantiator<Screen>"), "")
 		case .insideLoopThroughAnotherType:
 			((attribute: "@Instantiated", label: "hallway", type: "Hallway"), """
@@ -550,7 +553,8 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		case .betweenTheLibraryAndTheApp: (true, false)
 		case .betweenThemWithPlacesForTheApp: (true, true)
 		}
-		let pit = handsOn == .insideLoopThatMakesItsOwn ? "@Instantiable\npublic final class Pit: Instantiable, \(protocolName) {\n\tpublic init() {}\n}" : ""
+		let hasCloset = handsOn == .insideItsOwnLoopBesideAnotherValue
+		let pit = hasCloset || handsOn == .insideLoopThatMakesItsOwn ? "@Instantiable\npublic final class Pit: Instantiable, \(protocolName) {\n\tpublic init() {}\n}" : ""
 		let opened = isOpenedByFurtherLibrary ? (label: "lobby", type: "Lobby") : (label: "screenBuilder", type: "Instantiator<Screen>")
 		// Each room opens the next one, and the screen the first.
 		let room = { (index: Int) in
@@ -566,9 +570,14 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		\(areProtocolsInModuleOfTheirOwn ? "// module: Plans package: shop\nimport Names\nimport Pits" : "")
 		@Instantiable
 		public final class Door: Instantiable {
-			public init(den: \(libraryDen)) { self.den = den }
+			public init(den: \(libraryDen)\(hasCloset ? ", closet: Closet" : "")) {
+				self.den = den
+				\(hasCloset ? "self.closet = closet" : "")
+			}
 			@Received public let den: \(libraryDen)
+			\(hasCloset ? "@Instantiated public let closet: Closet" : "")
 		}
+		\(hasCloset ? "@Instantiable\npublic final class Closet: Instantiable {\n\tpublic init(den: \(libraryDen)) { self.den = den }\n\t@Instantiated(fulfilledByType: \"Pit\") public let den: \(libraryDen)\n}" : "")
 		\(typesOfLoop)
 		\((0..<roomCount).map { index in
 			"""

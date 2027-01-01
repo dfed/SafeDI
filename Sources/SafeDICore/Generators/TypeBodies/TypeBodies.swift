@@ -466,7 +466,7 @@ struct TypeBodies: Sendable {
 	private var rowsGivenByOtherModules = Set<RowOfBody>()
 
 	/// Whether a fill in a loop of a library takes a value from outside the loop where the library seems to hand the same one on in each
-	/// round (`labelsHandedOnInEveryRound(among:inCallOf:)`).
+	/// round (`labelsHandedOnInEveryRound(among:handedTo:)`).
 	private let takesValuesFromOutsideLoops: Bool
 	/// Whether some fill does, so that the code is right only where following the values of the roots shows it (`LoopValueWalk`).
 	private(set) var takesSomeValueFromOutsideLoop = false
@@ -1474,15 +1474,17 @@ struct TypeBodies: Sendable {
 			arrows.append(held)
 		}
 		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:)`).
+		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:isHandedOnInEveryRound:)`).
 		let areReachedAgain = handsLazyWrappers ? Self.levelsReachedAgain(of: arrows, in: components) : levels.map { _ in false }
-		let labelsHandedOnInEveryRound = takesValuesFromOutsideLoops && areReachedAgain.contains(true)
+		let labelsSameInLaterRounds = Set((libraryCall?.parameters ?? []).lazy.filter(\.isSameInLaterRounds).map(\.property.label))
+		let labelsSeeminglyHandedOn = takesValuesFromOutsideLoops && areReachedAgain.contains(true)
 			? Self.labelsHandedOnInEveryRound(among: levels.flatMap { places.enumsByKey[$0.key]?.cases ?? [] }, handedTo: libraryCall)
 			: []
-		takesSomeValueFromOutsideLoop = takesSomeValueFromOutsideLoop || !labelsHandedOnInEveryRound.isEmpty
+		// Only what the library doesn’t tell itself has to be followed (`takesSomeValueFromOutsideLoop`).
+		takesSomeValueFromOutsideLoop = takesSomeValueFromOutsideLoop || !labelsSeeminglyHandedOn.isSubset(of: labelsSameInLaterRounds)
 		for (index, level) in levels.enumerated() {
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
-				for field in enumCase.values?.fields ?? [] where Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: areReachedAgain[index], isHandedOnInEveryRound: labelsHandedOnInEveryRound.contains(field.property.label)) == .ofLibrarysValue {
+				for field in enumCase.values?.fields ?? [] where Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: areReachedAgain[index] && !labelsSameInLaterRounds.contains(field.property.label), isHandedOnInEveryRound: labelsSeeminglyHandedOn.contains(field.property.label)) == .ofLibrarysValue {
 					labelsHandedInLibrarysWrappers.insert(field.property.label)
 				}
 			}
@@ -1498,7 +1500,7 @@ struct TypeBodies: Sendable {
 			var loopParametersByLevel = [LibraryLevel: [Set<TypeBody.LoopParameter>]]()
 			for (level, isReachedAgain) in levels {
 				var loopParameters = [Set<TypeBody.LoopParameter>]()
-				factsByLevel[level] = facts(of: level, isReachedAgain: isReachedAgain, in: calledBuilders, library: library, places: places, labelsHandedInLibrarysWrappers: labelsHandedInLibrarysWrappers, labelsHandedOnInEveryRound: labelsHandedOnInEveryRound, groupByLevel: groupByLevel, declarations: declarations, loopParameters: &loopParameters, steps: &steps)
+				factsByLevel[level] = facts(of: level, isReachedAgain: isReachedAgain, in: calledBuilders, library: library, places: places, labelsHandedInLibrarysWrappers: labelsHandedInLibrarysWrappers, labelsSameInLaterRounds: labelsSameInLaterRounds, labelsSeeminglyHandedOn: labelsSeeminglyHandedOn, groupByLevel: groupByLevel, declarations: declarations, loopParameters: &loopParameters, steps: &steps)
 				if loopParameters.contains(where: { !$0.isEmpty }) {
 					loopParametersByLevel[level] = loopParameters
 				}
@@ -1550,7 +1552,7 @@ struct TypeBodies: Sendable {
 
 	/// The facts of `level` as a call that passes `calledBuilders` reaches it, and what the call adds to the parameters of each of its cases
 	/// (`TypeBody.Member.loopParameters`). A level it holds that has no group yet leads back to it.
-	private func facts(of level: LibraryLevel, isReachedAgain: Bool, in calledBuilders: CalledBuilders, library: TypeDescription?, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, labelsHandedOnInEveryRound: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, loopParameters: inout [Set<TypeBody.LoopParameter>], steps: inout Int) -> LibraryLevelFacts? {
+	private func facts(of level: LibraryLevel, isReachedAgain: Bool, in calledBuilders: CalledBuilders, library: TypeDescription?, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, labelsSameInLaterRounds: Set<String>, labelsSeeminglyHandedOn: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, loopParameters: inout [Set<TypeBody.LoopParameter>], steps: inout Int) -> LibraryLevelFacts? {
 		guard let scopeEnum = places.enumsByKey[level.key] else { return nil }
 		let calledType = places.reach.calledType
 		let innermostHoleType = (level.levelsHeldAtPlaces.last ?? level.key).holeType
@@ -1585,7 +1587,7 @@ struct TypeBodies: Sendable {
 					steps += fields.count
 					for field in fields {
 						if labelsHandedInLibrarysWrappers.contains(field.property.label) {
-							if Self.passesWrappers(field, ofPlaceIn: level.key, inCallOf: calledType, isReachedAgain: isReachedAgain, isHandedOnInEveryRound: labelsHandedOnInEveryRound.contains(field.property.label)) {
+							if Self.passesWrappers(field, ofPlaceIn: level.key, inCallOf: calledType, isReachedAgain: isReachedAgain && !labelsSameInLaterRounds.contains(field.property.label), isHandedOnInEveryRound: labelsSeeminglyHandedOn.contains(field.property.label)) {
 								labelsPassingWrappers.insert(field.property.label)
 							} else {
 								labelsTakingWrappers.insert(field.property.label)
@@ -1608,7 +1610,7 @@ struct TypeBodies: Sendable {
 					isHeldInInstantiator: enumCase.isHeldInInstantiator,
 					carrierUse: calledBuilders.carrierUse(ofEnum: scopeEnum, fields: fields),
 					fields: fields.map { field in
-						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: isReachedAgain, isHandedOnInEveryRound: labelsHandedOnInEveryRound.contains(field.property.label)), isBoundByPublicMockRoot: field.isBoundByPublicMockRoot)
+						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: isReachedAgain && !labelsSameInLaterRounds.contains(field.property.label), isHandedOnInEveryRound: labelsSeeminglyHandedOn.contains(field.property.label)), isBoundByPublicMockRoot: field.isBoundByPublicMockRoot)
 					},
 					labelsPassingWrappers: labelsPassingWrappers.subtracting(labelsTakingWrappers),
 					labelBeingMade: enumCase.labelBeingMade,
@@ -1625,8 +1627,9 @@ struct TypeBodies: Sendable {
 	/// Whose value the lazy wrapper is made around that a library hands as `field`, or `nil` where it hands the value itself.
 	///
 	/// The called type hands on what its caller hands it, which in a later round of a loop in the library is the value of the
-	/// library's type that opens it again. A value that every round hands on is the caller's in each of them, and in the calls of other
-	/// libraries that it is handed to on the way.
+	/// library's type that opens it again, unless no type of the library declares another (`SeamSignature.Parameter.isSameInLaterRounds`):
+	/// a wrapper around the one of the round before would grow with the rounds. A value that every round hands on is the caller's in each
+	/// of them, and in the calls of other libraries that it is handed to on the way.
 	private static func handedWrapper(of field: SeamSignature.Hole.Field, inCallOf calledType: TypeDescription, isReachedAgain: Bool, isHandedOnInEveryRound: Bool) -> TypeBody.HandedWrapper? {
 		guard let origin = field.seamParameterOrigin else { return nil }
 		return if isHandedOnInEveryRound {

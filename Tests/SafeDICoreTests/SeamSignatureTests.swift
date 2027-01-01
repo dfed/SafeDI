@@ -169,6 +169,9 @@ struct SeamSignatureTests {
 		// Derived from the declarations the signature is computed from, as `access` is: whether a diagnostic offers to
 		// widen the seam's own initializer.
 		("otherInitializerArgumentsAccess", .neither),
+		// Whether the seam's loops hand the value on unchanged: a seam that calls it reads that, while a call's text and
+		// compilation don't depend on it.
+		("isSameInLaterRounds", .settledContent),
 	]
 
 	private static let receiverClassification: [(label: String, projection: Projection)] = [
@@ -212,6 +215,7 @@ struct SeamSignatureTests {
 			accessCause: label == "accessCause" ? .unproven(type: .simple(name: "User")) : parameter.accessCause,
 			nestedSeamCall: label == "nestedSeamCall" ? SeamSignature.NestedSeamCall(seamType: .simple(name: "Service"), seamModuleName: "Base", tier: .public, requirement: .public, callerModuleName: "Mid", parameterTierAccess: .package, receivingTypes: [.simple(name: "Badge")]) : parameter.nestedSeamCall,
 			otherInitializerArgumentsAccess: label == "otherInitializerArgumentsAccess" ? .package : parameter.otherInitializerArgumentsAccess,
+			isSameInLaterRounds: label == "isSameInLaterRounds" ? true : parameter.isSameInLaterRounds,
 		)
 	}
 
