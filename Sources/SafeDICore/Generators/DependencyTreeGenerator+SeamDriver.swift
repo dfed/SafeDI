@@ -554,8 +554,12 @@ extension DependencyTreeGenerator {
 		// that it has.
 		let appRoots = rootScopesToGenerate.rootScopes.indices
 		let refusedRoots = Set(roots.indices.filter { index in
-			guard judgements[index]?.findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) == true else { return false }
-			return roots[index].ownSeamRoot?.signature.holes.isEmpty ?? true
+			guard let findings = judgements[index]?.findings, findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) else { return false }
+			guard let signature = roots[index].ownSeamRoot?.signature else { return true }
+			// The signature asks the callers for a value that a library binds above its place, though the place gets the library's. A caller
+			// without one would pass `nil`, which Swift refuses where the value is required.
+			let labelsRequired = Set(signature.parameters.lazy.filter { !$0.isOnlyIfAvailable }.map(\.property.label))
+			return signature.holes.isEmpty && !findings.contains { $0.labelBoundByPassingUpSeam.map(labelsRequired.contains) == true }
 		})
 		var followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
 		if bodies.takesSomeValueFromOutsideLoop, !followedValues.areAllRight {

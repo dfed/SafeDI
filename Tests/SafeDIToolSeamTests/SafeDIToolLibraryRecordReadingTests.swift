@@ -41,38 +41,59 @@ struct SafeDIToolLibraryRecordReadingTests: ~Copyable {
 	// MARK: Tests
 
 	/// `Screen`’s levels hand its parameter `token` on above its call of `Panel`, whose place carries nothing of it. `Shell`
-	/// makes that token, so the app’s fill can’t have it.
-	@Test
+	/// makes that token, and the app’s fill gets it.
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsDeclarationBoundAfterSite_whenLibraryBetweenHandsItsParameterToTheCallOfThePlacesLibrary() async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LiveDetail.swift"]):9:5: error: `LiveDetail` receives `token: Token?`, which `Shell` builds where it calls `Panel`, but `Shell` passes the builder for `Panel`’s `detail: any Detail` (`detail` of `detailBuilder`) on from its own caller, which cannot hand it `Shell`’s values. Declare `@Received(onlyIfAvailable: true) let token: Token?` on `Panel`, so SafeDI hands it to the builder, or move `LiveDetail` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Shell` fills the builder itself.
-			\(fixtures["Middle"]!["Shell.swift"]):10:5: note: `Shell` declares `token: Token` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Library", packageName: "Shop", swiftFileContent: [
-						"public protocol Detail: AnyObject {}",
-						seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
-						seamFixtureType(named: "Panel", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let detail: any Detail"]),
-						seamFixtureType(named: "Card", isFinalClass: true, declarations: ["@Instantiated let panel: Panel"]),
-						seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Received let token: Token", "@Instantiated let card: Card"]),
-					]),
-					ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: [
-						"import Library\n\n" + seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
-					], dependencies: ["Library"]),
-					ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
-						"import Library\n\n" + seamFixtureType(named: "LiveDetail", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?"], conformances: ", Detail")
-							.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Detail.self])\n"),
-						"import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shell: Shell"]),
-					], dependencies: ["Library", "Middle"]),
-				],
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+	mutating func generate_handsFillTheValueOfLibraryBetween_whenThatLibraryHandsItToTheCallOfThePlacesLibrary(reversed: Bool) async throws {
+		let app = LibraryOwnTreeApp(name: "shellToken", text: """
+		// module: Library package: Shop
+		import SafeDI
+		public protocol Detail: AnyObject {}
+		@Instantiable
+		public final class Token: Instantiable { public init() {} }
+		@Instantiable(generateDependencyTree: true)
+		public final class Panel: Instantiable {
+			public init(detail: any Detail) { self.detail = detail }
+			@Instantiated public let detail: any Detail
 		}
+		@Instantiable
+		public final class Card: Instantiable {
+			public init(panel: Panel) { self.panel = panel }
+			@Instantiated public let panel: Panel
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable {
+			public init(token: Token, card: Card) { self.token = token; self.card = card }
+			@Received public let token: Token
+			@Instantiated public let card: Card
+		}
+		// module: Middle package: Shop
+		import Library
+		import SafeDI
+		@Instantiable(generateDependencyTree: true)
+		public final class Shell: Instantiable {
+			public init(token: Token, screen: Screen) { self.token = token; self.screen = screen }
+			@Instantiated public let token: Token
+			@Instantiated public let screen: Screen
+		}
+		// module: App package: Shop
+		import Library
+		import Middle
+		import SafeDI
+		@Instantiable(fulfillingAdditionalTypes: [Detail.self])
+		public final class LiveDetail: Instantiable, Detail {
+			public init(token: Token?) { self.token = token }
+			@Received(onlyIfAvailable: true) public let token: Token?
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(shell: Shell) { self.shell = shell }
+			@Instantiated public let shell: Shell
+		}
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
 	// MARK: Private
