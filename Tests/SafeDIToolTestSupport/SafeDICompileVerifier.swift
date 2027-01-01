@@ -549,7 +549,11 @@ enum SafeDIBuildArtifactLocator {
 		}
 		// The first one of two built at the same moment.
 		return candidates.reduce(nil as (directory: URL, builtAt: Date)?) { newest, candidate in
-			if let newest, newest.builtAt >= candidate.builtAt { newest } else { candidate }
+			if let newest, newest.builtAt >= candidate.builtAt {
+				newest
+			} else {
+				candidate
+			}
 		}?.directory
 	}
 

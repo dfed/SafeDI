@@ -43,8 +43,8 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 	@Test(arguments: moduleDirectoryNames, moduleDirectoryNames)
 	func moduleSearchPath_isWhereTheNewestModuleIs_whenAnEarlierBuildLeftOne(newest: String, older: String) throws {
 		guard newest != older else { return }
-		try writeModule(in: newest, builtAt: Date(timeIntervalSince1970: 2000))
-		try writeModule(in: older, builtAt: Date(timeIntervalSince1970: 1000))
+		try writeModule(in: newest, builtAt: Date(timeIntervalSince1970: 2_000))
+		try writeModule(in: older, builtAt: Date(timeIntervalSince1970: 1_000))
 
 		#expect(SafeDIBuildArtifactLocator.moduleSearchPath(in: directory)?.standardizedFileURL.path == directory.appendingPathComponent(newest).standardizedFileURL.path)
 	}
