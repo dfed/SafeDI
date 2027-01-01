@@ -268,11 +268,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.libraryFillingPlacesOfOtherLibraries(count: count)))
 		}
 		#expect(work.allSatisfy { $0[.readingFillTrees, default: 0] > 0 })
-		// The path to a fill’s call holds each type of the binary tree above it, one more in each doubling.
-		#expect(work.map { $0[.findingCallPathLevels] } == [80, 192, 448])
-		// So does the list of the places in each type’s tree.
+		// The list of the places in each type’s tree holds each type of the binary tree above it, one more in each doubling.
 		#expect(work.map { $0[.listingPlacesInTrees] } == [220, 476, 1_020])
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels && $0 != .listingPlacesInTrees } == [])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .listingPlacesInTrees } == [])
 	}
 
 	/// Each `Room` holds a builder of one library type that its function makes again, and one type fills that library type’s

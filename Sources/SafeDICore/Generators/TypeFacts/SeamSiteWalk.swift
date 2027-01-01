@@ -70,7 +70,7 @@ struct SeamSiteWalkStep: Equatable, Sendable {
 	let declaringDeclaration: DeclarationID
 	/// The world's ID of the property the step builds (`TypeFactsDeclaration.propertyID`); for `.fill`, the hole's.
 	let property: Int32
-	/// How many properties of the site path lead to and include this step's segment (`ReachedStep.pathLength`).
+	/// How many properties of the site path lead to and include this step's segment.
 	let sitePathLength: Int32
 	/// Whether the step opens a `@Sendable` function of its own (`ReachedStep.buildsInSendableFunction`): a `@Sendable`
 	/// wrapper's or builder function, a builder function a cycle makes `@Sendable`, or a fill whose function is `@Sendable`.

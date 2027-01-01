@@ -84,16 +84,6 @@ public struct GenerationWork: Sendable {
 		/// Making the builders `mock()` takes for the families its calls of other modules' public mocks fill
 		/// (`ScopeGenerator.seamMockBuilders`): one element per family each time they are made.
 		case makingBuildersOfFilledFamilies
-		/// Naming the scope value each call of an inner seam hands a fill (`DependencyTreeGenerator.innerScopeNames`): each
-		/// call and builder takes the names it must avoid.
-		case namingInnerScopes
-		/// Following the path to each call that hands a fill a scope value, to the names bound along it
-		/// (`DependencyTreeGenerator.innerScopeNames`): one element per property of each path, once for each path. Looked up
-		/// prefix by prefix, a chain of n fills hashed n³ properties.
-		case findingCallPathLevels
-		/// Finding the node of the seam's graph that each call's inner scope is named by (`DependencyTreeGenerator.innerScopeNames`):
-		/// one element per call, builder and level, however many routes lead through the call.
-		case findingNodesOfNamedCalls
 		/// Declaring the levels a seam's or a public mock's builders are handed (`ScopeGenerator.ownScopeTypeDeclarations`):
 		/// each level filed under its hole type, each level of its hole type a root enum reads, and each value that a seam called
 		/// in a `@Sendable` level is forwarded, once for each called seam. Finding the levels

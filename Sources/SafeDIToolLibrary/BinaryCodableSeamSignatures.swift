@@ -1192,11 +1192,7 @@ extension SeamSignature.Hole.RouteStep.InnerScope: BinarySchemaMember {
 	static var binaryLayout: BinaryLayout<Self> {
 		.structure(
 			fields: [
-				BinaryLayoutField("callPathLength", \.callPathLength),
 				BinaryLayoutField("innerKey", \.innerKey),
-				BinaryLayoutField("enumType", \.enumType),
-				BinaryLayoutField("builderLabel", \.builderLabel),
-				BinaryLayoutField("name", \.name),
 			],
 			unwrittenProperties: [],
 		)
@@ -1204,20 +1200,12 @@ extension SeamSignature.Hole.RouteStep.InnerScope: BinarySchemaMember {
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
-			callPathLength: reader.read(),
 			innerKey: reader.read(),
-			enumType: reader.read(),
-			builderLabel: reader.read(),
-			name: reader.read(),
 		)
 	}
 
 	func write(to writer: inout BinaryWriter) {
-		writer.write(callPathLength)
 		writer.write(innerKey)
-		writer.write(enumType)
-		writer.write(builderLabel)
-		writer.write(name)
 	}
 }
 
