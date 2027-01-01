@@ -2206,17 +2206,20 @@ extension DependencyTreeGenerator {
 		/// The declarations added of properties none of `existing` has: those of a label that one has as another type too.
 		func declarations(besides existing: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
 			var isExisting = Array(repeating: false, count: declarations.count)
+			var isExistingOfOtherType = Array(repeating: false, count: declarationsOfOtherTypes.count)
 			for declaration in existing {
-				if let index = indexByLabel[declaration.property.label], declarations[index].property == declaration.property {
+				let property = declaration.property
+				if let index = indexByLabel[property.label], declarations[index].property == property {
 					isExisting[index] = true
+				}
+				if !declarationsOfOtherTypes.isEmpty, let index = indexOfOtherTypeByProperty[property] {
+					isExistingOfOtherType[index] = true
 				}
 			}
 			let declarationsNotTold = zip(declarations, isExisting).filter { !$0.1 }.map(\.0)
 			guard !declarationsOfOtherTypes.isEmpty else { return declarationsNotTold }
-			var existingProperties = PropertiesByLabel(existing.lazy.map(\.property))
-			let declarationsOfOtherTypesNotTold = declarationsOfOtherTypes.filter { existingProperties.insert($0.property) }
-			GenerationWork.record(existingProperties.lookCount, by: .comparingDeclarationsOfPresentingCalls)
-			return declarationsNotTold + declarationsOfOtherTypesNotTold
+			GenerationWork.record(existing.count + declarationsOfOtherTypes.count, by: .comparingDeclarationsOfPresentingCalls)
+			return declarationsNotTold + zip(declarationsOfOtherTypes, isExistingOfOtherType).filter { !$0.1 }.map(\.0)
 		}
 
 		/// `hole` as the calls that present its site present it: with the declarations added of labels it holds none of. A
