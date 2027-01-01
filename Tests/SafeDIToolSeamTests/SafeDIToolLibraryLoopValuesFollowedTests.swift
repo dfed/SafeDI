@@ -57,6 +57,37 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		)
 	}
 
+	/// The same apps, except that the app's module keeps its tree in a library type of its own, which its root builds.
+	@Test(arguments: [filesThatSyncLinkedLibraries, filesBesideScreensThatOpenEachOther].map(keepingTreeInLibraryType), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEveryRoundNearestValue_whenLibraryTypeOfAppsModuleHoldsTheLoop(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			judgesRetention: true,
+			filesToDelete: &files,
+		)
+	}
+
+	/// `ProfileBadge` would find no profile either where the tree is in a library type of the app's module.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenWayRoundLosesValueInLibraryTypeOfAppsModule() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):7:2: error: `ProfileBadge` receives `profile: Profile?`, which `GuestTab` declares outside the `@Sendable` function that builds `postActions: any PostActions`, and SafeDI hands the builder for `CommentActions`’s `authorBadge: any AuthorBadge` (`authorBadge` of `authorBadgeSendableBuilder`) only what that function binds. Move `ProfileBadge` to module `Social` or a module that `Social` lists among its SafeDI dependencies.
+			\(fixtures["Feed"]!["Feed.swift"]):15:2: note: `GuestTab` declares `profile: Profile` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.keepingTreeInLibraryType(Self.feedWhoseGuestTabLosesProfile).modules(reversed: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `GuestTab` makes a profile for `PostList`, and the badge of the comments finds none once `FriendsScreen` opens the feed through its
 	/// `Sendable` builder.
 	@Test
@@ -472,6 +503,17 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 			"""
 		}.joined(separator: "\n"))
 		"""
+	}
+
+	/// `app`, where what its root builds is in the tree of a library type of the same module, which the root builds instead.
+	private static func keepingTreeInLibraryType(_ app: LibraryOwnTreeApp) -> LibraryOwnTreeApp {
+		let text = app.text
+			.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(generateDependencyTree: true)")
+			.replacingOccurrences(of: "class Root:", with: "class RootFeature:")
+		return self.app("\(app.name), in a library type of the app’s module", """
+		\(text)
+		\(type("Root", isRoot: true, ["@Instantiated let rootFeature: RootFeature"]))
+		""")
 	}
 
 	private static func app(_ name: String, _ text: String) -> LibraryOwnTreeApp {
