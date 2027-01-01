@@ -188,11 +188,23 @@ public struct SeamSignature: Sendable {
 			/// where it reads the label; `@Sendable`, held in a `SendableLazilyInstantiated<T>`, when a `@Sendable` function
 			/// inside the seam's tree reads it, or a nested seam takes it `@Sendable`.
 			case deferred(isSendable: Bool)
+			/// Of a field alone, no parameter: a value that a function of the seam's tree takes from above, which its level hands
+			/// on in a `SendableLazilyInstantiated`, so that only a fill that reads the value makes it. What the field satisfies
+			/// is the value.
+			case handedLazily
+
+			/// Whether the parameter is taken as an `@autoclosure`.
+			var isDeferred: Bool {
+				switch self {
+				case .deferred: true
+				case .none, .handedLazily: false
+				}
+			}
 		}
 
 		/// Whether the initializer only generated code calls takes the parameter as an `@autoclosure`.
 		public var isDeferred: Bool {
-			deferral != .none
+			deferral.isDeferred
 		}
 
 		/// The parameter as a tier's plain initializer declares it: by value, under its label alone. An underscored name
@@ -209,7 +221,7 @@ public struct SeamSignature: Sendable {
 		/// nothing.
 		func generatedOnlySpelling(amongTypesDeclaredEscaping typesDeclaredEscaping: Set<TypeDescription>) -> String {
 			switch deferral {
-			case .none:
+			case .none, .handedLazily:
 				"\(generatedOnlyArgumentLabel) \(property.functionParameterSource(amongTypesDeclaredEscaping: typesDeclaredEscaping))"
 			case let .deferred(isSendable):
 				"\(internalName == generatedOnlyArgumentLabel ? internalName : "\(generatedOnlyArgumentLabel) \(internalName)"): @autoclosure @escaping\(isSendable ? " @Sendable" : "") () -> \(property.typeDescription.asSource)"
@@ -420,7 +432,7 @@ public struct SeamSignature: Sendable {
 
 			/// Whether the field is bound from a deferred parameter (`SeamSignature.Parameter.isDeferred`).
 			public var isDeferredParameter: Bool {
-				deferral != .none
+				deferral.isDeferred
 			}
 
 			/// The type of the `LazilyInstantiated` (or `SendableLazilyInstantiated`) a deferred parameter's field holds,
@@ -428,6 +440,17 @@ public struct SeamSignature: Sendable {
 			public var memoType: TypeDescription? {
 				guard case let .deferred(isSendable) = deferral else { return nil }
 				return .simple(name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [property.typeDescription])
+			}
+
+			/// The type in which a level hands the value on in a lazy wrapper: the memo's of a deferred parameter
+			/// (`memoType`), or a `SendableLazilyInstantiated` of the value (`Parameter.Deferral.handedLazily`). `nil` for a value
+			/// handed as it is.
+			var wrapperTypeHanded: TypeDescription? {
+				switch deferral {
+				case .none: nil
+				case .deferred: memoType
+				case .handedLazily: .simple(name: Dependency.sendableLazilyInstantiatedType, generics: [property.typeDescription])
+				}
 			}
 
 			/// The name of the stored property that holds a deferred parameter's memo inside the struct, beside the field's

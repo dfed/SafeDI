@@ -894,6 +894,8 @@ extension DependencyTreeGenerator {
 		let receivingType: TypeDescription?
 		/// Where that receive is declared.
 		let declarationLocation: Dependency.DeclarationLocation?
+		/// How the level hands the value on.
+		var deferral = SeamSignature.Parameter.Deferral.none
 	}
 
 	/// The parameters of the builder function a lazy cycle closes on (`CycleParameter`) that any build of each type in the
@@ -1622,6 +1624,7 @@ extension DependencyTreeGenerator {
 					accessCause: access.cause,
 					declaringType: receivingType,
 					declarationLocation: parameter.declarationLocation,
+					deferral: parameter.deferral,
 				))
 			}
 			for property in reboundProperties {

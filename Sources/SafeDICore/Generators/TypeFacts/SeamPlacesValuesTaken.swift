@@ -40,6 +40,7 @@ struct SeamPlacesValuesTaken {
 			receiveOfCalledLibraryByRow = [:]
 			labelsHeldByCalledLibraryByType = [:]
 			columnsNotAlwaysHandedByVariant = [:]
+			instancesHeldLazilyByType = [:]
 			return
 		}
 		var declarationByProperty = [Property: Declaration]()
@@ -77,7 +78,7 @@ struct SeamPlacesValuesTaken {
 					let field = fieldByLabel[label]
 					let declaration = field.map { Declaration(type: $0.declaringType, location: $0.declarationLocation) }
 					labelsBoundByEdge[edgeOffset + index, default: []].insert(label)
-					sources.append(LabelSource(label: label, declaration: declaration, beginning: .handedTo(row: Int(target))))
+					sources.append(LabelSource(label: label, declaration: declaration, instanceHeldLazily: nil, beginning: .handedTo(row: Int(target))))
 					if let field, let declaration, field.isReceivedOnlyIfAvailable {
 						receivesOfCalledLibraries.append((Int(target), label, declaration))
 					}
@@ -90,8 +91,13 @@ struct SeamPlacesValuesTaken {
 					break
 				case .instantiated, .forwarded, .aliased:
 					let declarationOfValue = Declaration(type: node.scope.instantiable.concreteInstantiable, location: dependency.declarationLocation)
-					sources.append(LabelSource(label: dependency.property.label, declaration: declarationOfValue, beginning: .declaredBy(row: Int(declaration))))
 					let instanceProperty = dependency.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
+					sources.append(LabelSource(
+						label: dependency.property.label,
+						declaration: declarationOfValue,
+						instanceHeldLazily: dependency.property.propertyType.isSendable ? instanceProperty : nil,
+						beginning: .declaredBy(row: Int(declaration)),
+					))
 					for property in [dependency.property, instanceProperty].compactMap(\.self) where declarationByProperty[property] == nil {
 						declarationByProperty[property] = declarationOfValue
 					}
@@ -108,6 +114,11 @@ struct SeamPlacesValuesTaken {
 		}
 		let declarationAboveByRow = Self.declarationAboveByRow(from: sources, labelsBoundByEdge: labelsBoundByEdge, tree: tree, in: world)
 		self.declarationAboveByRow = declarationAboveByRow
+		instancesHeldLazilyByType = declarationAboveByRow.reduce(into: [:]) { instancesByType, entry in
+			let instances = entry.value.values.compactMap(\.instanceHeldLazily)
+			guard !instances.isEmpty else { return }
+			instancesByType[world.graph.nodes[entry.key].scope.instantiable.concreteInstantiable, default: []].formUnion(instances)
+		}
 		columnsNotAlwaysHandedByVariant = Self.columnsNotAlwaysHandedByVariant(declarationAboveByRow: declarationAboveByRow, tree: tree, in: world)
 	}
 
@@ -117,7 +128,7 @@ struct SeamPlacesValuesTaken {
 	///
 	/// Follows the calls of this tree alone, since a mock that shares functions with another may hand them less. Reads each
 	/// source of each call once, and nothing where no such value is spelled so.
-	private static func columnsNotAlwaysHandedByVariant(declarationAboveByRow: [Int: [String: Declaration?]], tree: TypeFactsTree, in world: TypeFactsGraph) -> [VariantID: Set<Int32>] {
+	private static func columnsNotAlwaysHandedByVariant(declarationAboveByRow: [Int: [String: DeclarationAbove]], tree: TypeFactsTree, in world: TypeFactsGraph) -> [VariantID: Set<Int32>] {
 		var columnsByVariant = [VariantID: [Int32]]()
 		for variant in tree.variants where tree.isMadeSendableByClosingCall(variant, in: world) {
 			let row = Int(world.declaration(of: variant))
@@ -195,23 +206,28 @@ struct SeamPlacesValuesTaken {
 	/// By label, what declares it above each row that receives it: from `sources` down the edges for as long as each row beneath
 	/// receives the label, up to an edge that binds it anew (`labelsBoundByEdge`). Where several declarations reach a row on
 	/// different ways, the first in source order, since the order in which the tree lists its types follows the order of their
-	/// properties. Reads each edge once per label that some row receives.
-	private static func declarationAboveByRow(from sources: [LabelSource], labelsBoundByEdge: [Int: Set<String>], tree: TypeFactsTree, in world: TypeFactsGraph) -> [Int: [String: Declaration?]] {
+	/// properties. Reads each edge once per label that some row receives, and once more where a declaration in a lazy wrapper
+	/// follows another.
+	private static func declarationAboveByRow(from sources: [LabelSource], labelsBoundByEdge: [Int: Set<String>], tree: TypeFactsTree, in world: TypeFactsGraph) -> [Int: [String: DeclarationAbove]] {
 		let labelsReceivedByRow = tree.declarations.reduce(into: [Int: Set<String>]()) { labelsByRow, declaration in
 			let columns = world.receives.receivedIncludingFills(inRow: Int(declaration))
 			GenerationWork.record(1 + columns.count, by: .collectingValuesDeclaredInLibrary)
 			labelsByRow[Int(declaration)] = Set(columns.map { world.propertyTable[Int($0)].label })
 		}
 		let labelsReceived = labelsReceivedByRow.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-		var declarationAboveByRow = [Int: [String: Declaration?]]()
+		var declarationAboveByRow = [Int: [String: DeclarationAbove]]()
 		var pending = [Int]()
 		for source in sources.filter({ labelsReceived.contains($0.label) }).sorted(by: { Dependency.DeclarationLocation.precedesInSourceOrder($0.declaration?.location, $1.declaration?.location) }) {
 			let label = source.label
 			func hand(to row: Int) {
-				if labelsReceivedByRow[row]?.contains(label) == true, declarationAboveByRow[row]?.keys.contains(label) != true {
-					declarationAboveByRow[row, default: [:]].updateValue(source.declaration, forKey: label)
-					pending.append(row)
+				guard labelsReceivedByRow[row]?.contains(label) == true else { return }
+				if let declarationAbove = declarationAboveByRow[row]?[label] {
+					guard source.instanceHeldLazily != nil, declarationAbove.instanceHeldLazily == nil else { return }
+					declarationAboveByRow[row]?[label]?.instanceHeldLazily = source.instanceHeldLazily
+				} else {
+					declarationAboveByRow[row, default: [:]][label] = DeclarationAbove(declaration: source.declaration, instanceHeldLazily: source.instanceHeldLazily)
 				}
+				pending.append(row)
 			}
 			switch source.beginning {
 			case let .declaredBy(row):
@@ -262,8 +278,9 @@ struct SeamPlacesValuesTaken {
 				declaration: instantiable.dependencies.first { $0.source.isReceived && $0.property.label == property.label }.map { ownReceive in
 					Declaration(type: instantiable.concreteInstantiable, location: ownReceive.declarationLocation)
 				} ?? declaration,
-				declarationAbove: required.contains(column) ? declarationAbove : nil,
+				declarationAbove: required.contains(column) ? declarationAbove.declaration : nil,
 				receiveOfCalledLibrary: required.contains(column) ? nil : receiveOfCalledLibraryByRow[row]?[property.label],
+				isHandedLazily: instancesHeldLazilyByType[instantiable.concreteInstantiable]?.contains(property.asUnwrappedProperty) == true,
 			)
 			if valueByLabel[property.label].map({ value.givesMoreForms(than: $0) }) ?? true {
 				valueByLabel[property.label] = value
@@ -371,7 +388,7 @@ struct SeamPlacesValuesTaken {
 	private let declarationByProperty: [Property: Declaration]
 	/// By label that some type above each row declares and the row receives, that declaration; `nil` where the library
 	/// that hands the row the label lists no field of it.
-	private let declarationAboveByRow: [Int: [String: Declaration?]]
+	private let declarationAboveByRow: [Int: [String: DeclarationAbove]]
 	/// By label, where a library that the tree calls receives a value only if available that it hands the row, which fills its
 	/// place.
 	private let receiveOfCalledLibraryByRow: [Int: [String: Declaration]]
@@ -381,6 +398,17 @@ struct SeamPlacesValuesTaken {
 	/// The values that a function takes only if available and some call doesn’t hand it, spelled without a `?`
 	/// (`columnsNotAlwaysHandedByVariant(declarationAboveByRow:tree:in:)`).
 	private let columnsNotAlwaysHandedByVariant: [VariantID: Set<Int32>]
+
+	/// For each type, the values that a function of it may hold in a `SendableLazilyInstantiated`: some type above it declares the
+	/// wrapper. Every level of a type hands a value on in one form, so the type decides, and not the function.
+	private let instancesHeldLazilyByType: [TypeDescription: Set<Property>]
+
+	/// What declares a label above a row.
+	private struct DeclarationAbove {
+		let declaration: Declaration?
+		/// The instance of the `SendableLazilyInstantiated` that some declaration above the row is.
+		var instanceHeldLazily: Property?
+	}
 
 	/// Where a type of the tree declares a value.
 	struct Declaration {
@@ -399,6 +427,8 @@ struct SeamPlacesValuesTaken {
 
 		let label: String
 		let declaration: Declaration?
+		/// What the type declares, where that is a `SendableLazilyInstantiated`: its instance.
+		let instanceHeldLazily: Property?
 		let beginning: Beginning
 	}
 
@@ -417,6 +447,9 @@ struct SeamPlacesValuesTaken {
 		/// Where the value reaches the function only as an optional because a library that it fills a place of receives it only
 		/// if available, that receive: the one to change for a reader that requires the value.
 		let receiveOfCalledLibrary: Declaration?
+		/// Whether the level hands the value on in a `SendableLazilyInstantiated`, since reading it here would make it, whether or
+		/// not what fills the place reads it.
+		let isHandedLazily: Bool
 
 		/// Whether reads of other forms of the label find more in this value than in `other`.
 		func givesMoreForms(than other: Value) -> Bool {
