@@ -393,21 +393,24 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: { Self.textOfChainOfOneName(count: 4, listsOnlyLibraryBeneath: true, isMocked: true, isOneModule: $0) }, probe: "Root.mock()")
 	}
 
-	/// Each door that a library declares is marked once, whether one library declares the doors or a library each. The module of
-	/// the protocol declares no type that SafeDI builds, so SafeDI reads no list of what a library depends on to find it.
-	@Test(arguments: [false, true])
+	/// Each door that a library declares is marked once, whether one library declares the doors or a library each. Where the
+	/// library that declares them declares the protocol too, each of the app’s two types is read once as well, for a name that it
+	/// writes with its module. The module of the protocol alone declares no type that SafeDI builds, so SafeDI reads no list of
+	/// what a library depends on to find it.
+	@Test(arguments: [(isModuleForEach: false, steps: [6, 10, 18]), (isModuleForEach: true, steps: [4, 8, 16])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach(isModuleForEach: Bool) async throws {
+	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach(isModuleForEach: Bool, steps expectedSteps: [Int]) async throws {
 		var steps = [Int]()
 		for doorCount in [4, 8, 16] {
 			try await steps.append(stepsOfMarking(inTextOfApp: Self.textOfDoors(count: doorCount, isModuleForEach: isModuleForEach), dependsOnlyOnImports: true))
 		}
-		#expect(steps == [4, 8, 16])
+		#expect(steps == expectedSteps)
 	}
 
 	/// A chain of libraries, each of which hands on what those beneath it receive, lists for each library all that are beneath
 	/// it and itself. The names read are those in the lists, once for each library that writes the name of another’s type, and not
-	/// once more for each library that is listed: 4 marked, and lists of 2, 3 and 4 names, for 4 libraries.
+	/// once more for each library that is listed: 4 marked, and lists of 2, 3 and 4 names, for 4 libraries. Each of the
+	/// app’s own types, a `Den` for each library and the root, is read once as well.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsWhatEachLibraryDependsOnOnce_whenChainOfLibrariesHandsOnHiddenNames() async throws {
@@ -415,14 +418,14 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		for libraryCount in [4, 8, 16] {
 			try await steps.append(stepsOfMarking(inTextOfApp: Self.textOfChain(count: libraryCount), dependsOnlyOnImports: false))
 		}
-		#expect(steps == [13, 43, 151])
+		#expect(steps == [18, 52, 168])
 	}
 
 	/// The lowest library’s `Den` is handed up a chain of libraries, and a feature beside the chain declares a `Den` too. No
 	/// library’s list names the feature, so SafeDI looks whether it is beneath one that is listed. It reads each library’s list
 	/// once more for that, not once for each library above it. Where each library lists only the one beneath it, and re-exports
 	/// it, SafeDI looks for the lowest one in the same way.
-	@Test(arguments: [(listsOnlyLibraryBeneath: false, steps: [25, 81, 289]), (listsOnlyLibraryBeneath: true, steps: [25, 53, 109])])
+	@Test(arguments: [(listsOnlyLibraryBeneath: false, steps: [27, 83, 291]), (listsOnlyLibraryBeneath: true, steps: [27, 55, 111])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsEachLibrarysListOnceMore_whenModuleBesideChainDeclaresTheNameToo(listsOnlyLibraryBeneath: Bool, steps expectedSteps: [Int]) async throws {
 		var steps = [Int]()

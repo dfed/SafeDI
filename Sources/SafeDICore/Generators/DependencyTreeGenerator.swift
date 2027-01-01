@@ -144,7 +144,7 @@ public actor DependencyTreeGenerator {
 			nil
 		} else {
 			namesHiddenByCaller ?? emittingModule?.identity.moduleName.flatMap { moduleName in
-				NamesHiddenByModule(moduleName: moduleName, declaredTypeNames: declaredTypeNames)
+				NamesHiddenByModule(moduleName: moduleName, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap.values)
 			}
 		}
 		var typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap

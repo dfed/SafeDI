@@ -27,10 +27,18 @@ public struct NamesHiddenByModule: Sendable {
 	/// - Parameters:
 	///   - moduleName: The module that generated code is written for.
 	///   - declaredTypeNames: The names that every declaration the run reads declares, collected for that module.
-	init(moduleName: String, declaredTypeNames: DeclaredTypeNames) {
+	///   - instantiables: The declarations the run reads. Each of the module’s own is read once, and only where the module hides
+	///     a name of another’s.
+	init(moduleName: String, declaredTypeNames: DeclaredTypeNames, instantiables: some Collection<Instantiable>) {
 		self.moduleName = moduleName
 		self.declaredTypeNames = declaredTypeNames
-		isConcreteByName = declaredTypeNames.isConcreteByNameOfEmittingModule
+		let isConcreteByNameOfModule = declaredTypeNames.isConcreteByNameOfEmittingModule
+		guard isConcreteByNameOfModule.keys.contains(where: { declaredTypeNames.isDeclared($0, outsideModuleNamed: moduleName) }) else {
+			isConcreteByName = isConcreteByNameOfModule
+			return
+		}
+		let namesOfValues = Self.namesSpelledWithModule(inDependenciesOf: instantiables, ofModuleNamed: moduleName, amongNamesIn: isConcreteByNameOfModule)
+		isConcreteByName = isConcreteByNameOfModule.filter { !namesOfValues.contains($0.key) }
 	}
 
 	/// `instantiable` with each name that the module hides marked in what its members spell, or `nil` where it is the module’s
@@ -81,6 +89,25 @@ public struct NamesHiddenByModule: Sendable {
 	}
 
 	// MARK: Private
+
+	/// The hidden names that the module’s own types write with another module’s name in a dependency (`any Plans.Den`). SafeDI
+	/// matches types by their spelling, so such a value meets no `any Den` of a library, and a place that may stay empty would
+	/// lose it without a word if the module’s code compiled. So those names aren’t marked.
+	private static func namesSpelledWithModule(inDependenciesOf instantiables: some Collection<Instantiable>, ofModuleNamed moduleName: String, amongNamesIn isConcreteByName: [String: Bool]) -> Set<String> {
+		var names = Set<String>()
+		for instantiable in instantiables where instantiable.moduleName == moduleName {
+			GenerationWork.record(1, by: .markingHiddenNames)
+			for dependency in instantiable.dependencies {
+				_ = dependency.property.typeDescription.namesType { path in
+					if path.count > 1, path[0] != moduleName, isConcreteByName[path[0]] == nil, isConcreteByName[path[1]] != nil {
+						names.insert(path[1])
+					}
+					return false
+				}
+			}
+		}
+		return names
+	}
 
 	private let moduleName: String
 	private let declaredTypeNames: DeclaredTypeNames
