@@ -173,7 +173,9 @@ struct SeamPlacesValuesTaken {
 			let property = world.propertyTable[Int(column)]
 			guard let declarationAbove = declarationAboveByLabel[property.label], required.contains(column) || !labelsHeldByCalledLibrary.contains(property.label), let declaration = declarationByProperty[property] ?? declarationByProperty[property.asUnwrappedProperty] else { continue }
 			let value = Value(
-				property: property,
+				// Nothing may declare a value that no type requires, so its parameter is optional (`CycleParameter.property(passing:requiredForms:)`).
+				// A receive under another name spells the type without its `?`.
+				property: required.contains(column) || property.typeDescription.isOptional ? property : property.asOptionalProperty,
 				isOnlyIfAvailable: !required.contains(column),
 				declaration: instantiable.dependencies.first { $0.source.isReceived && $0.property.label == property.label }.map { ownReceive in
 					Declaration(type: instantiable.concreteInstantiable, location: ownReceive.declarationLocation)

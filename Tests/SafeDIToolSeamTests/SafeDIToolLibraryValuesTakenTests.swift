@@ -276,6 +276,39 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `Title`, beneath `Page`, would like the page itself. None is there on the way into the loop, nor in a later round, since `Detail`
+	/// has no page before it makes one. So the function that builds a page there takes none, and hands the app’s `Ribbon`, which fills
+	/// the banner, `nil`. That holds whether `Title` receives the page under its own name or another, whose type it spells
+	/// without a question mark.
+	@Test(arguments: [
+		"@Received(fulfilledByDependencyNamed: \"page\", ofType: Page.self, onlyIfAvailable: true) let screen: Page?",
+		"@Received(onlyIfAvailable: true) let page: Page?",
+	], ["Page", "LazilyInstantiated<Page>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPlaceNoPage_whenTypeBuiltInSendableFunctionWouldLikeTheTypeThatBuildsIt(titleReceives: String, pageOfDetail: String, reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "page-with-a-title", text: """
+		// module: Screens package: shop
+		public protocol Banner: AnyObject, Sendable {}
+		\(type.type("Title", [titleReceives]))
+		\(type.type("Page", ["@Instantiated let detail: SendableInstantiator<Detail>", "@Instantiated let title: Title", "@Instantiated let banner: any Banner"]))
+		\(type.type("Detail", ["@Instantiated let page: \(pageOfDetail)"]))
+		\(type.type("Shell", isLibraryType: true, ["@Instantiated let page: Page"]))
+		// module: App package: shop
+		import Screens
+		\(type.type("Ribbon", conformance: "Banner", fulfilling: "(any Banner)", ["@Received(onlyIfAvailable: true) let page: Page?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let shell: Shell"]))
+		"""), reversed: reversed)
+	}
+
+	/// `Cellar` receives the key under another name and only if available. `Hall` makes one in every round, so `Pane` gets it, also where it
+	/// requires it.
+	@Test(arguments: ["@Received let key: Key", "@Received(onlyIfAvailable: true) let key: Key?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenTypeBuiltInSendableFunctionRenamesItOnlyIfAvailable(key: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughCellars(cellarReceives: ["@Received(fulfilledByDependencyNamed: \"key\", ofType: Key.self, onlyIfAvailable: true) let spare: Key?"], paneReceives: [key]), reversed: reversed)
+	}
+
 	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
 	/// function takes is read where a level lists it.
 	@Test
