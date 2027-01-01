@@ -226,7 +226,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 			#expect(code.components(separatedBy: "return __safeDI_noScope_").count - 1 == size)
 			work.append(totals.recorded.reduce(0) { $0 + ($1.step == .declaringLevelsOfHoleTypes ? $1.elementCount : 0) })
 		}
-		#expect(work == (sharesPost ? [207, 383, 735] : [267, 523, 1_035]))
+		#expect(work == (sharesPost ? [161, 297, 569] : [209, 409, 809]))
 		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
 	}
 
