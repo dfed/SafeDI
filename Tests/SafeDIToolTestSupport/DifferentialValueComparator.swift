@@ -265,10 +265,23 @@ struct DifferentialValueSample: Equatable {
 /// generated `mock()` and the production build of the same tree: the feature's expression and the known-right one,
 /// described under one name, `name`. The two must build disjoint objects, so that no `(seen in probe …)` mark crosses
 /// them.
+///
+/// Where the two read lazily instantiated values at other times before they are described, as a mock with overrides and a
+/// production build whose builders share one reading do, `ignoresWhetherInstancesWereRead` leaves out of the comparison
+/// whether a wrapper’s instance was read already: which instance it is, and whether it was built before the probe's value,
+/// are compared all the same.
 struct DifferentialValueProbePair: Equatable {
+	init(name: String, featureExpression: String, knownRightExpression: String, ignoresWhetherInstancesWereRead: Bool = false) {
+		self.name = name
+		self.featureExpression = featureExpression
+		self.knownRightExpression = knownRightExpression
+		self.ignoresWhetherInstancesWereRead = ignoresWhetherInstancesWereRead
+	}
+
 	let name: String
 	let featureExpression: String
 	let knownRightExpression: String
+	let ignoresWhetherInstancesWereRead: Bool
 }
 
 /// The instances whose creation order a graph's comparison judges, where it judges only what the mocked type's own
@@ -348,6 +361,7 @@ struct DifferentialValueGraph {
 		self.knownRight = knownRight
 		self.probes = probes
 		knownRightProbes = nil
+		probesIgnoringWhetherInstancesWereRead = []
 		self.samples = samples
 		self.exemptions = exemptions
 		self.judgesRetention = judgesRetention
@@ -369,6 +383,7 @@ struct DifferentialValueGraph {
 		knownRight = path
 		probes = probePairs.map { DifferentialValueProbe(name: $0.name, expression: $0.featureExpression) }
 		knownRightProbes = probePairs.map { DifferentialValueProbe(name: $0.name, expression: $0.knownRightExpression) }
+		probesIgnoringWhetherInstancesWereRead = Set(probePairs.filter(\.ignoresWhetherInstancesWereRead).map(\.name))
 		self.samples = samples
 		self.exemptions = exemptions
 		judgesRetention = false
@@ -383,6 +398,9 @@ struct DifferentialValueGraph {
 	let probes: [DifferentialValueProbe]
 	/// The known-right expression of each of `probes`, in a graph of probe pairs, or `nil` in a graph of two paths.
 	let knownRightProbes: [DifferentialValueProbe]?
+	/// The names of the probes that don’t compare whether an instance was read already
+	/// (`DifferentialValueProbePair.ignoresWhetherInstancesWereRead`).
+	let probesIgnoringWhetherInstancesWereRead: Set<String>
 	/// The sample values each path's describer calls an instantiator with forwarded properties with.
 	let samples: [DifferentialValueSample]
 	let exemptions: [DifferentialValueDifference]
@@ -420,9 +438,12 @@ struct DifferentialValueLimits: Equatable {
 	///   - countsInstancesNotMet: Whether two probes also differ where they count other numbers of the stamped instances built between the first
 	///     and the last it met that it did not meet (`DifferentialValueCreationStamp`): what a builder builds and throws
 	///     away, which no line shows.
-	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, traversalContextLength: Int? = nil, countsInstancesNotMet: Bool = false) {
+	///   - handedArgumentTraversalsPerProbe: How many wrappers a probe traverses at most to describe what its builders were
+	///     handed. What lies beyond isn't compared, and fails nothing (`DifferentialValueComparison.spendsHandedArgumentTraversals`).
+	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, traversalContextLength: Int? = nil, countsInstancesNotMet: Bool = false, handedArgumentTraversalsPerProbe: Int = 2_000) {
 		self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 		self.traversalsPerProbe = traversalsPerProbe
+		self.handedArgumentTraversalsPerProbe = handedArgumentTraversalsPerProbe
 		self.traversalContextLength = traversalContextLength
 		self.countsInstancesNotMet = countsInstancesNotMet
 	}
@@ -449,6 +470,7 @@ struct DifferentialValueLimits: Equatable {
 	let traversalsPerProbe: Int
 	let traversalContextLength: Int?
 	let countsInstancesNotMet: Bool
+	let handedArgumentTraversalsPerProbe: Int
 
 	/// These limits with `traversalContextLength`.
 	func tellingContextsApart(byCalls traversalContextLength: Int?) -> Self {
@@ -457,6 +479,7 @@ struct DifferentialValueLimits: Equatable {
 			traversalsPerProbe: traversalsPerProbe,
 			traversalContextLength: traversalContextLength,
 			countsInstancesNotMet: countsInstancesNotMet,
+			handedArgumentTraversalsPerProbe: handedArgumentTraversalsPerProbe,
 		)
 	}
 }
@@ -474,6 +497,12 @@ struct DifferentialValueDifference: Equatable, CustomStringConvertible {
 	let path: [String]
 	let feature: String
 	let knownRight: String
+
+	/// The path of the one difference that a probe has where its objects are created in another order.
+	static let creationOrderPath = ["creation order"]
+	/// The path of the difference that a probe has where its two values are built with more or fewer objects that it doesn’t
+	/// meet.
+	static let instancesNotMetPath = ["instances not met"]
 
 	var description: String {
 		"probe `\(probe)` at \(path.joined(separator: " > ")):\n  feature:     \(feature)\n  known right: \(knownRight)"
@@ -598,6 +627,12 @@ struct DifferentialValueComparison {
 	/// gives it the values they take (`DescribedLine.unopenedBuilderMarker`): what each builds is not compared, though the two
 	/// paths’ lines agree.
 	let unopenedBuilderTypes: [String]
+
+	/// Whether either path’s description stops before the end of what the builders were handed. Only a comparison that keeps
+	/// the descriptions tells.
+	var spendsHandedArgumentTraversals: Bool {
+		[featureDescription, knownRightDescription].contains { $0.contains(DescribedLine.spentHandedArgumentTraversals) }
+	}
 
 	/// For a graph that judges retention, each type the feature path keeps alive more of than the known-right path.
 	var retentionDifferences: [DifferentialValueRetentionDifference] {
@@ -1105,7 +1140,10 @@ enum DifferentialValueOracle {
 		knownRight knownRightSections: ArraySlice<DescribedProbeSection>,
 		limits: DifferentialValueLimits,
 	) -> Result<DifferentialValueComparison, DifferentialValueOracleError> {
-		let probes = zip(featureSections, knownRightSections).map { ComparedProbe(feature: $0, knownRight: $1, of: graph, judgingInstancesNotMet: limits.countsInstancesNotMet) }
+		let probes = zip(featureSections, knownRightSections).map { feature, knownRight in
+			let ignoresReads = graph.probesIgnoringWhetherInstancesWereRead.contains(knownRight.name)
+			return ComparedProbe(feature: ignoresReads ? feature.withoutWhetherInstancesWereRead : feature, knownRight: ignoresReads ? knownRight.withoutWhetherInstancesWereRead : knownRight, of: graph, judgingInstancesNotMet: limits.countsInstancesNotMet)
+		}
 		let retentionJudgments = graph.judgesRetention ? probes.map { probe in
 			(probe: probe.name, judgment: DifferentialValueRetention.judgment(probe: probe.name, feature: probe.featureRetentionLines, knownRight: probe.knownRightRetentionLines))
 		} : []
@@ -1431,7 +1469,7 @@ enum DifferentialValueOracle {
 		import \(describerModuleName)
 		\(imports)
 
-		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), traversalContextLength: \(limits.traversalContextLength.map(String.init) ?? "nil"))
+		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), handedArgumentTraversalsPerProbe: \(limits.handedArgumentTraversalsPerProbe), traversalContextLength: \(limits.traversalContextLength.map(String.init) ?? "nil"))
 		\(probeCalls)
 
 		"""
@@ -1654,11 +1692,13 @@ enum DifferentialValueOracle {
 		///   - moduleNames: The path's modules, whose leading qualifiers type names leave out.
 		///   - probeTimeLimitInSeconds: How long each probe may run before `SIGALRM` stops the process.
 		///   - traversalsPerProbe: How many wrappers each probe traverses at most.
+		///   - handedArgumentTraversalsPerProbe: How many it traverses at most to describe what its builders were handed.
 		///   - traversalContextLength: How many calls above a wrapper tell its meetings apart (`DifferentialValueLimits`).
-		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, traversalContextLength: Int?) {
+		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, handedArgumentTraversalsPerProbe: Int, traversalContextLength: Int?) {
 			moduleQualifiers = (["Swift", "SafeDI"] + moduleNames).map { "\($0)." }
 			self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 			self.traversalsPerProbe = traversalsPerProbe
+			self.handedArgumentTraversalsPerProbe = handedArgumentTraversalsPerProbe
 			self.traversalContextLength = traversalContextLength
 			writesToStandardOutput = true
 			Self.letTheAlarmStopTheProcess()
@@ -1681,6 +1721,7 @@ enum DifferentialValueOracle {
 			moduleQualifiers = describer.moduleQualifiers
 			probeTimeLimitInSeconds = 0
 			traversalsPerProbe = 0
+			handedArgumentTraversalsPerProbe = 0
 			traversalContextLength = describer.traversalContextLength
 			writesToStandardOutput = false
 		}
@@ -1930,9 +1971,6 @@ enum DifferentialValueOracle {
 			let isInsideSecondCall: Bool
 		}
 
-		/// How many wrappers a probe traverses at most to describe what its builders were handed.
-		private static let handedArgumentTraversalsPerProbe = 2_000
-
 		/// How many of the labels a probe follows a path begins with, and whether it leads elsewhere after them.
 		private struct FollowedLabels {
 			mutating func follow(_ label: String, in followedLabels: [String]) {
@@ -1960,6 +1998,7 @@ enum DifferentialValueOracle {
 		private let moduleQualifiers: [String]
 		private let probeTimeLimitInSeconds: UInt32
 		private let traversalsPerProbe: Int
+		private let handedArgumentTraversalsPerProbe: Int
 		private let traversalContextLength: Int?
 		/// Each context the current probe traversed a wrapper in: the last calls above it, then its own.
 		private var traversedContexts = Set<[String]>()
@@ -2386,7 +2425,7 @@ enum DifferentialValueOracle {
 		/// builders of different places, a difference shown above, agree here when they hand them equal values.
 		private func describeHandedArguments() {
 			isDescribingHandedArguments = true
-			traversalsLeft = min(traversalsPerProbe, Self.handedArgumentTraversalsPerProbe)
+			traversalsLeft = min(traversalsPerProbe, handedArgumentTraversalsPerProbe)
 			var index = 0
 			while index < instancesHandedArguments.count {
 				let instance = instancesHandedArguments[index]
@@ -2652,9 +2691,13 @@ private struct DescribedLine {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	var restWithoutWhenBuilt: String {
 		String(rest)
-			.replacing(" (already instantiated, instance ", with: " (instance ")
+			.replacing(Self.alreadyInstantiatedNote, with: " (instance ")
 			.replacing(Self.builtBeforeProbesValueNote, with: "")
 	}
+
+	/// What the describer writes on the line of a wrapper whose instance was read before it was met, up to what it says of
+	/// every wrapper.
+	static let alreadyInstantiatedNote = " (already instantiated, instance "
 
 	/// What the describer adds to the line of an instance read last that was built before the probe's value, before
 	/// any `(seen)`.
@@ -2714,6 +2757,14 @@ private struct DescribedProbeSection {
 				line == otherLine || (!judgingInstancesNotMet && [line, otherLine].allSatisfy { $0.hasPrefix(DescribedProbe.instancesNotMetPrefix) })
 			}
 			&& !lines.contains { $0.hasSuffix(DescribedLine.spentTraversalsSuffix) }
+	}
+
+	/// The section without the describer’s note on each wrapper whose instance was read before the wrapper was met.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	var withoutWhetherInstancesWereRead: DescribedProbeSection {
+		DescribedProbeSection(name: name, heading: heading, lines: lines.map { line in
+			line.contains(DescribedLine.alreadyInstantiatedNote) ? Substring(line.replacing(DescribedLine.alreadyInstantiatedNote, with: " (instance ")) : line
+		})
 	}
 
 	/// The line of each retention experiment, which is read apart from the description of the probe's value.
@@ -3042,7 +3093,7 @@ private struct ProbeComparison {
 		}
 		if judgesInstancesNotMet, feature.instancesNotMet != knownRight.instancesNotMet {
 			let absent = "(absent)"
-			differences.append(DifferentialValueDifference(probe: knownRight.name, path: ["instances not met"], feature: feature.instancesNotMet ?? absent, knownRight: knownRight.instancesNotMet ?? absent))
+			differences.append(DifferentialValueDifference(probe: knownRight.name, path: DifferentialValueDifference.instancesNotMetPath, feature: feature.instancesNotMet ?? absent, knownRight: knownRight.instancesNotMet ?? absent))
 		}
 		// What the builders were handed is described last. Two that make samples of different places, a difference recorded
 		// above, are a pair here.
@@ -3210,7 +3261,7 @@ private struct ProbeComparison {
 			DescribedProbe.creationOrderPrefix + order.map { "<\($0)>" }.joined(separator: " ")
 		}
 		return (
-			difference: DifferentialValueDifference(probe: knownRight.name, path: ["creation order"], feature: line(featureOrderOfBoth), knownRight: line(knownRightOrder)),
+			difference: DifferentialValueDifference(probe: knownRight.name, path: DifferentialValueDifference.creationOrderPath, feature: line(featureOrderOfBoth), knownRight: line(knownRightOrder)),
 			movesOnlyLazyInstancesLater: feature.instancesNotMet == knownRight.instancesNotMet && Self.order(featureOrderOfBoth, movesOnly: knownRight.tokensOfLazyInstances, laterThan: knownRightOrder),
 		)
 	}

@@ -405,6 +405,34 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_acceptsAnEarlyRead_whenThePairIgnoresWhetherInstancesWereRead() async throws {
+		let comparison = try await DifferentialValueOracle.compare(graphs: [Self.earlyReadGraph(stampsInstances: false, featureBody: "let lamp = LazilyInstantiated { Lamp() }\n        _ = lamp.instance\n        return Screen(shade: Shade(), lamp: lamp)")], filesToDelete: &filesToDelete)?.first?.result.get()
+
+		#expect(try #require(comparison).differences == [])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsAnotherInstance_whenThePairIgnoresWhetherInstancesWereRead() async throws {
+		let comparison = try await DifferentialValueOracle.compare(graphs: [Self.earlyReadGraph(stampsInstances: false, featureBody: "let lamp = LazilyInstantiated { Lamp() }\n        _ = lamp.instance\n        return Screen(shade: Shade(), lamp: LazilyInstantiated { Lamp(name: \"other\") })")], filesToDelete: &filesToDelete)?.first?.result.get()
+
+		#expect(try #require(comparison).differences == [
+			DifferentialValueDifference(probe: "Screen.feature()", path: ["<3>.instance", "name"], feature: "name: String \"other\"", knownRight: "name: String \"lamp\""),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsAnEarlyBuild_whenThePairIgnoresWhetherInstancesWereRead() async throws {
+		let comparison = try await DifferentialValueOracle.compare(graphs: [Self.earlyReadGraph(stampsInstances: true, featureBody: "let lamp = LazilyInstantiated { Lamp() }\n        _ = lamp.instance\n        return Screen(shade: Shade(), lamp: lamp)")], filesToDelete: &filesToDelete)?.first?.result.get()
+
+		#expect(try #require(comparison).differences == [
+			DifferentialValueDifference(probe: "Screen.feature()", path: ["<3>.instance"], feature: "<3>.instance: <4> Lamp (built before the probe's value)", knownRight: "<3>.instance: <4> Lamp"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_reportsOnlyTheCreationOrder_whenTwoSiblingsAreInitializedInTheOtherOrder() async throws {
 		func path(initializerBody: String) -> DifferentialValuePath {
 			DifferentialValuePath(
@@ -4177,6 +4205,52 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		return DifferentialValuePath(
 			fixtureFiles: ["Root.swift": fixture],
 			generatedFiles: ["Root+Make.swift": "extension Root {\n    convenience init() {\n        let a = A()\n        \(initializerBody)\n    }\n}\n"],
+		)
+	}
+
+	/// A screen with a lazily instantiated lamp, made two ways in one path: as `featureBody` says, and without a read of the
+	/// lamp. The pair ignores whether an instance was read already.
+	private static func earlyReadGraph(stampsInstances: Bool, featureBody: String) -> DifferentialValueGraph {
+		let stamp = stampsInstances ? stampProperty : ""
+		return DifferentialValueGraph(
+			name: "Screen",
+			path: DifferentialValuePath(
+				fixtureFiles: ["Screen.swift": """
+				\(stampCounter)
+				public final class Lamp {
+				    public init(name: String = "lamp") {
+				        self.name = name
+				    }
+				    public let name: String
+				    \(stamp)
+				}
+				public final class Shade {
+				    public init() {}
+				    \(stamp)
+				}
+				public final class Screen {
+				    public init(shade: Shade, lamp: LazilyInstantiated<Lamp>) {
+				        self.shade = shade
+				        self.lamp = lamp
+				    }
+				    public let shade: Shade
+				    public let lamp: LazilyInstantiated<Lamp>
+				    \(stamp)
+				}
+				"""],
+				generatedFiles: ["Screen+Make.swift": """
+				extension Screen {
+				    static func feature() -> Screen {
+				        \(featureBody)
+				    }
+
+				    static func knownRight() -> Screen {
+				        Screen(shade: Shade(), lamp: LazilyInstantiated { Lamp() })
+				    }
+				}
+				"""],
+			),
+			probePairs: [DifferentialValueProbePair(name: "Screen.feature()", featureExpression: "Screen.feature()", knownRightExpression: "Screen.knownRight()", ignoresWhetherInstancesWereRead: true)],
 		)
 	}
 
