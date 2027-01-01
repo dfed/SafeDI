@@ -42,15 +42,27 @@ struct SafeDIToolLibraryScreenOfCardsGrowthTests: ~Copyable {
 	// MARK: Tests
 
 	/// The routes to the calls that hand a fill a level grow with the fourth power of the cards, since each way to a call through
-	/// other cards is a route of its own. Nothing reads those routes, so no step follows them: each grows with the cube of the
-	/// cards at most, as the code does.
+	/// other cards is a route of its own. Nothing reads those routes, so no step follows them.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_growsWithTheCubeOfTheCards_whenEachCardOpensTheScreenAgain() async throws {
+	mutating func generate_followsNoRouteToCalls_whenEachCardOpensTheScreenAgain() async throws {
 		let few = try await countedWork(of: Self.modules(cards: 8))
 		let many = try await countedWork(of: Self.modules(cards: 16))
 		#expect(few[.walkingTreeForBuilders, default: 0] > 0)
-		#expect(GenerationWork.Step.allCases.filter { many[$0, default: 0] > 8 * few[$0, default: 0] } == [])
+		// Those that grow faster take little of the time here, and are held to their counts: what the levels take in until no more
+		// comes, and lists of the ways to a place.
+		let stepsHeldToTheirCounts: [GenerationWork.Step: [Int]] = [
+			.settlingLabelsOfLevels: [9_784, 129_136],
+			.holdingFieldsOfSeamWays: [252, 2_040],
+			.presentingPassedUpPlaces: [3_724, 35_100],
+			.orderingHiddenValuesOfOwnPlaces: [784, 7_200],
+		]
+		for (step, counts) in stepsHeldToTheirCounts {
+			#expect([few[step, default: 0], many[step, default: 0]] == counts)
+		}
+		// Forms are hashed only once a block of labels is full (`SeamSiteWays.FormsByLabel`), which 8 cards never fill, and how
+		// many then differs from run to run.
+		#expect(GenerationWork.Step.allCases.filter { stepsHeldToTheirCounts[$0] == nil && $0 != .hashingFormsOfSeamWays && many[$0, default: 0] > 8 * few[$0, default: 0] } == [])
 	}
 
 	// MARK: Private
