@@ -439,6 +439,12 @@ enum WellKnownTypeNames {
 		"CharacterSet", "DispatchQueue",
 	]
 
+	/// Those of Swift’s and Foundation’s types that hold no object of anyone’s.
+	static let holdingNoObject: Set<String> = [
+		"Int", "Bool", "String", "Double", "Void", "Float", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64",
+		"Character", "Substring", "Duration", "Date", "URL", "UUID", "Decimal", "TimeInterval", "Data", "IndexPath", "IndexSet",
+	]
+
 	/// SafeDI's wrappers, which generated declarations name.
 	static let safeDI: Set<String> = [
 		"Instantiator", "ErasedInstantiator", "SendableInstantiator", "SendableErasedInstantiator", "LazilyInstantiated", "SendableLazilyInstantiated",

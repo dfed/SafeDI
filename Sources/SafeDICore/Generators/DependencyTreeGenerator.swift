@@ -812,6 +812,7 @@ public actor DependencyTreeGenerator {
 		var inlineForeignSeamUnpassableCycleLabels = [UnpassableCycleLabel]()
 		var loopLabelsHandedInOneForm = [UnpassableCycleLabel]()
 		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
+		var valuesKeptUnread = [DependencyTreeGeneratorError.ValueKeptUnread]()
 		var validatedScopes = Set<Scope>()
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
@@ -930,6 +931,7 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 				unreachableOpenPlaces = seamWorldRoots.unreachableOpenPlaces
+				valuesKeptUnread = seamWorldRoots.valuesKeptUnread
 				callsLeavingPlacesNil = seamWorldRoots.callsLeavingPlacesNil
 				errorOfPlacesLeftNil = seamWorldRoots.errorOfPlacesLeftNil
 				// A label the inline world already reports is reported as it reports it.
@@ -944,7 +946,7 @@ public actor DependencyTreeGenerator {
 				+ inlineForeignSeamUnpassableCycleLabels
 				+ loopLabelsHandedInOneForm,
 		)
-		if let error = DependencyTreeGeneratorError.reportingAll(of: unreachableOpenPlaces.map(DependencyTreeGeneratorError.unreachableOpenPlace)) {
+		if let error = DependencyTreeGeneratorError.reportingAll(of: unreachableOpenPlaces.map(DependencyTreeGeneratorError.unreachableOpenPlace) + valuesKeptUnread.map(DependencyTreeGeneratorError.valueKeptUnread)) {
 			throw error
 		}
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors(ofWrongValues: wrongValues)) {

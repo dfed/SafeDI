@@ -118,6 +118,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.comparingDeclarationsOfPresentingCalls,
 			.comparingLevelsAskedFor,
 			.makingLevelsHoldingOthers,
+			.findingValuesKeptUnread,
 			.findingValuesMadeAnew,
 			.findingVariantsBuiltInEachRound,
 			.findingInstancesBesideChains,
