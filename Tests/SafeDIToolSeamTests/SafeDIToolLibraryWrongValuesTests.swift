@@ -120,6 +120,40 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
+	/// Two libraries beneath the app that have nothing to do with the place, and that no run lists together, each declare a `Stamp`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesModule_whenPlaceWouldStayEmptyBesideTwoTypesOfOneNameInUnlistedLibraries(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` of module `Shop` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.besideTwoTypesOfOneName(Self.beneathTopLibrary(Self.beneathTopLibrary(Self.accountsOpenedByNumber), named: "Lobby"), type: "Stamp").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Each of the two has an icon that the place would take, as the app has, and nothing says which one is meant.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsThatPlaceStaysEmpty_whenTypesOfSeveralUnlistedLibrariesFulfillIt(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.besideTwoTypesOfOneName(Self.beneathTopLibrary(Self.beneathTopLibrary(Self.accountsOpenedByNumber), named: "Lobby"), type: "Stamp", conformance: "Icon", fulfilling: "(any Icon)").modules(reversed: reversed), integration: .moduleInfo, modulesBeneath: { $0 }, viewsReferToModules: true, writesModuleProjections: true, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.warnings.map(\.message) == ["SafeDI didn’t check every value that `Root` hands to library types of other modules, because a place for `Icon` stays empty, and several modules each have something that fulfills it. A type beneath `Root` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `Root` and compares the optional values beneath it with the ones you expect."])
+	}
+
+	/// The app lists the library that has the first of the three icons, so that one is meant.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenPlaceWouldStayEmptyAndOneOfSeveralTypesThatFulfillItIsInListedLibrary(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` of module `Shop` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.besideTwoTypesOfOneName(Self.beneathTopLibrary(Self.accountsOpenedByNumber), type: "Stamp", conformance: "Icon", fulfilling: "(any Icon)").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: { $0 }, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The way out that the error names gives every badge its theme.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -774,20 +808,39 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
-	/// `app` with its root as a library type of a module `Top`, which a new app opens that imports nothing else.
-	private static func beneathTopLibrary(_ app: LibraryOwnTreeApp) -> LibraryOwnTreeApp {
+	/// `app` with its root as a library type of a module `module`, which a new app opens that imports nothing else.
+	private static func beneathTopLibrary(_ app: LibraryOwnTreeApp, named module: String = "Top") -> LibraryOwnTreeApp {
 		var text = app.text
-		for (old, new) in [("// module: App ", "// module: Top "), ("isRoot: true", "generateDependencyTree: true"), (" class Root:", " class Top0:")] {
+		for (old, new) in [("// module: App ", "// module: \(module) "), ("isRoot: true", "generateDependencyTree: true"), (" class Root:", " class \(module)0:")] {
 			text = text.replacingOccurrences(of: old, with: new)
 		}
 		var app = Self.app("\(app.name), beneath a library", """
 		\(text)
 		// module: App package: shop
-		import Top
-		\(type("Root", isRoot: true, ["@Instantiated let top: Top0"]))
+		import \(module)
+		\(type("Root", isRoot: true, ["@Instantiated let top: \(module)0"]))
 		""")
 		app.dependsOnlyOnImports = true
 		return app
+	}
+
+	/// `app` beside two library types, each of which makes a type `type` of a module of its own.
+	private static func besideTwoTypesOfOneName(_ app: LibraryOwnTreeApp, type name: String, conformance: String? = nil, fulfilling: String? = nil) -> LibraryOwnTreeApp {
+		let parts = app.text.components(separatedBy: "// module: App package: shop\n")
+		let libraries = ["One", "Two"].map { suffix in
+			"""
+			// module: Deep\(suffix) package: shop
+			\(conformance == nil ? "" : "import Base")
+			\(type(name, conformance: conformance, fulfilling: fulfilling, []))
+			// module: Side\(suffix) package: shop
+			import Deep\(suffix)
+			\(type("Side\(suffix)", isLibraryType: true, ["@Instantiated let stamp: \(name)"]))
+
+			"""
+		}
+		var beside = Self.app("\(app.name), beside two types of one name", "\(parts[0])\(libraries.joined())// module: App package: shop\nimport SideOne\nimport SideTwo\n\(parts[1])")
+		beside.dependsOnlyOnImports = true
+		return beside
 	}
 
 	private static func app(_ name: String, _ text: String) -> LibraryOwnTreeApp {

@@ -119,6 +119,9 @@ extension DependencyTreeGenerator {
 		var wrongValues = [LoopValueWalk.WrongValue]()
 		/// The roots, by their positions, whose values weren't followed to the end, each with why. The run warns about them.
 		var rootsNotFollowed = [Int: LoopValueWalk.ReasonNotFollowed]()
+		/// What the run read, with the declarations of the modules that its list leaves out wherever these were asked for. Everything that
+		/// judges the app's values, or says something of them, reads this one list.
+		var declarations: SeamResolution.VisibleDeclarations
 	}
 
 	/// Follows the values of the app's roots, which are the first `rootCount` of the bodies' roots, through the bodies of the app and of the
@@ -133,13 +136,13 @@ extension DependencyTreeGenerator {
 	/// - Throws: `MissingBodySteps` where this run read stored signatures and a library's steps aren't stored beside them. `generate` runs again then,
 	///   computing both.
 	func followValues(ofRoots rootCount: Int, refusedRoots: Set<Int>, hasOtherErrors: Bool, in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> FollowedValues {
-		var followed = FollowedValues()
+		var followed = FollowedValues(declarations: SeamResolution.VisibleDeclarations(instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations))
 		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && (seams.modulesNotListed != nil || isAnyValueMadeOnTwoWays()) else { return followed }
 		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
 		// Nothing a library does leads back to what the app fills.
 		guard !refusedRoots.isEmpty || libraries.records.count > 1 || seams.modulesNotListed == nil else { return followed }
 		nonisolated(nonsending) func follow(among declarationsOfApp: SeamResolution.VisibleDeclarations) async -> (followed: FollowedValues, leavesPlaceEmpty: Bool) {
-			var followed = FollowedValues()
+			var followed = FollowedValues(declarations: declarationsOfApp)
 			var leavesPlaceEmpty = false
 			let typesToldApart = Self.typesToldApartByModule(among: declarationsOfApp.instantiables)
 			let walk = LoopValueWalk(
@@ -150,6 +153,7 @@ extension DependencyTreeGenerator {
 				notesOrder: !refusedRoots.isEmpty,
 				valuesOfCallers: Dictionary(refusedRoots.lazy.filter { $0 >= rootCount }.map { (bodies.roots[$0], bodies.bodies[bodies.roots[$0]].forwarded) }) { first, _ in first },
 				typesBuilt: { Set(declarationsOfApp.instantiables.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
+				typesOfSeveralDeclarations: Set(declarationsOfApp.typesOfSeveralDeclarations.lazy.map { BodySteps.Dependency.typeBuilt(of: $0).asSource }),
 			)
 			nonisolated(nonsending) func outcome(ofRoots roots: [Int]) async -> LoopValueWalk.Outcome {
 				var stepCount = 0
@@ -174,22 +178,18 @@ extension DependencyTreeGenerator {
 			}
 			return (followed, leavesPlaceEmpty)
 		}
-		let outcome = await follow(among: SeamResolution.VisibleDeclarations(instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations))
+		let outcome = await follow(among: followed.declarations)
 		followed = outcome.followed
 		// The code says what every type gets, whatever the run's list names. Only whether a type of the app fills an empty place, and what an error
 		// says of a type, asks for the declarations of the modules that the list leaves out.
 		if let modulesNotListed = seams.modulesNotListed, outcome.leavesPlaceEmpty || !followed.wrongValues.isEmpty {
 			try modulesNotListed.requireEveryDeclaration()
-			if outcome.leavesPlaceEmpty, let everyDeclaration = modulesNotListed.declarations() {
-				followed = await follow(among: everyDeclaration).followed
+			followed.declarations = modulesNotListed.declarations()
+			if outcome.leavesPlaceEmpty {
+				followed = await follow(among: followed.declarations).followed
 			}
 		}
 		return followed
-	}
-
-	/// What the run read, with the declarations of the modules beneath its own that its list leaves out.
-	func declarationsOfEveryModule() -> SeamResolution.VisibleDeclarations {
-		seams.modulesNotListed?.declarations() ?? SeamResolution.VisibleDeclarations(instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations)
 	}
 
 	/// Of the library types `types` of other modules, those whose modules list steps, or whose steps this run doesn't read.

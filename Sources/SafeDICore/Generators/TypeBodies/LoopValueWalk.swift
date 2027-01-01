@@ -90,6 +90,9 @@ struct LoopValueWalk {
 		case reachesLimit
 		/// The generated code does something that the walk doesn't know.
 		case meetsUnknownCode
+		/// A place for the named type stays empty, and several modules that the app's run doesn't list each declare something for it, so
+		/// which of them a single module would use can't be told.
+		case leavesPlaceOfSeveralDeclarationsEmpty(type: String)
 	}
 
 	/// Where the walk can't follow a value further.
@@ -408,6 +411,8 @@ struct LoopValueWalk {
 	/// The types that the app can build, so that a property of one never stays `nil`.
 	private lazy var typesBuilt = typesBuiltByApp()
 	private let typesBuiltByApp: () -> Set<String>
+	/// The types that several declarations of modules which the app's run doesn't list fulfill.
+	private let typesOfSeveralDeclarations: Set<String>
 	/// By record, the names that mean another type there than among the types that the app can build.
 	private let namesOfOtherTypes: [Set<String>]
 	/// By record, the types for which its module has a declaration that the app tells apart from another module's by the module's name.
@@ -489,8 +494,10 @@ struct LoopValueWalk {
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
 	private var leavesPlaceEmpty = false
+	/// Of the places that stay empty though several declarations fulfill their type, the first type by name.
+	private var placeOfSeveralDeclarations: String?
 
-	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, valuesOfCallers: [Int: [Property]], typesBuilt: @escaping () -> Set<String>) {
+	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], typesToldApart: [Set<String>], librariesWithoutPlaces: Set<String>, notesOrder: Bool, valuesOfCallers: [Int: [Property]], typesBuilt: @escaping () -> Set<String>, typesOfSeveralDeclarations: Set<String>) {
 		self.records = records
 		self.namesOfOtherTypes = namesOfOtherTypes
 		self.typesToldApart = typesToldApart
@@ -499,6 +506,7 @@ struct LoopValueWalk {
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
 		typesBuiltByApp = typesBuilt
+		self.typesOfSeveralDeclarations = typesOfSeveralDeclarations
 		// SafeDI hands a library what the app declares by the name alone, so a library's protocol and the app's type of its name are one here.
 		var positionByName = [String: Int]()
 		let numberByName = records.map { record in
@@ -663,6 +671,7 @@ struct LoopValueWalk {
 				reasonNotFollowed = reasonNotFollowed ?? (error as? Untold)?.reason ?? .meetsUnknownCode
 			}
 		}
+		reasonNotFollowed = reasonNotFollowed ?? placeOfSeveralDeclarations.map { .leavesPlaceOfSeveralDeclarationsEmpty(type: $0) }
 		return Outcome(
 			wrongValues: Array(wrongValues.values),
 			rootsNotFollowed: reasonNotFollowed.map { reason in Dictionary(roots.indices.map { ($0, reason) }) { first, _ in first } } ?? [:],
@@ -838,6 +847,8 @@ struct LoopValueWalk {
 						}
 					} else if typesBuilt.contains(type) {
 						note(.emptyPlace, of: dependency, in: context, builtBy: by)
+					} else if typesOfSeveralDeclarations.contains(type) {
+						placeOfSeveralDeclarations = placeOfSeveralDeclarations.map { min($0, type) } ?? type
 					}
 				}
 			case .forwarded:

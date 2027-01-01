@@ -19,16 +19,15 @@
 // SOFTWARE.
 
 extension DependencyTreeGenerator {
-	/// One error for each of `wrongValues`, at the property that would get it, in their order. `declarations` are those of
-	/// every module.
-	func errors(ofWrongValues wrongValues: [LoopValueWalk.WrongValue], among declarations: @autoclosure () -> SeamResolution.VisibleDeclarations) -> [DependencyTreeGeneratorError] {
-		guard !wrongValues.isEmpty else { return [] }
-		let declarations = declarations()
+	/// One error for each of the wrong values of `followed`, at the property that would get it, in their order.
+	func errors(ofWrongValuesIn followed: FollowedValues) -> [DependencyTreeGeneratorError] {
+		guard !followed.wrongValues.isEmpty else { return [] }
+		let declarations = followed.declarations
 		let types = Dictionary(declarations.instantiables.values.lazy.map { ($0.concreteInstantiable.asSource, $0) }) { first, second in
 			(second.moduleName ?? "", second.sourceFilePath ?? "") < (first.moduleName ?? "", first.sourceFilePath ?? "") ? second : first
 		}
 		var search = MoveSearch(generator: self, declarations: declarations)
-		return wrongValues.map { value in
+		return followed.wrongValues.map { value in
 			let dependency = types[value.type]?.dependencies.first { $0.property.label == value.label }
 			// A type of a module's own, which the app tells apart by the module's name (`LoopValueWalk`).
 			let moduleOfFulfillingType = value.kind == .emptyPlace ? value.declaringType.flatMap { types[$0]?.moduleName } : nil
@@ -62,7 +61,14 @@ extension DependencyTreeGenerator {
 	func warnings(ofRootsNotFollowed roots: [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)]) -> [SourceDiagnostic] {
 		roots.map { root, reason in
 			let name = root.asSource
-			let cause = reason == .reachesLimit ? "the types beneath `\(name)` lead through more library places than SafeDI follows" : "the code that builds them does something that SafeDI can’t follow"
+			let cause = switch reason {
+			case .reachesLimit:
+				"the types beneath `\(name)` lead through more library places than SafeDI follows"
+			case .meetsUnknownCode:
+				"the code that builds them does something that SafeDI can’t follow"
+			case let .leavesPlaceOfSeveralDeclarationsEmpty(type):
+				"a place for `\(type)` stays empty, and several modules each have something that fulfills it"
+			}
 			return SourceDiagnostic(
 				severity: .warning,
 				location: typeDescriptionToFulfillingInstantiableMap[root]?.declarationLocation,
