@@ -33,6 +33,8 @@ extension DependencyTreeGenerator {
 		var receivers: [SeamReceiver]
 		/// The names the tree's declarations declare `@escaping` (`ScopeGenerator.typesDeclaredEscaping`).
 		var typesDeclaredEscaping: Set<TypeDescription>
+		/// The labels whose value a loop in the tree can hand the seam anew (`TypeFactsGraph.labelsDeclaredAnew(in:)`).
+		var labelsDeclaredAnew: Set<String>
 		/// The name of every builder function the tree declares, with and without the functions that build its hole sites'
 		/// wrappers.
 		private var builderFunctionNames: (includingHoleSites: Set<String>, excludingHoleSites: Set<String>)
@@ -49,6 +51,7 @@ extension DependencyTreeGenerator {
 			requiredAliasFulfillingProperties = propertiesOfRoot(in: world.receives.requiredAliasFulfilling)
 			typesDeclaredEscaping = Set(world.typesDeclaredEscaping(in: view.tree).map { world.typeTable[Int($0)] })
 			receivers = FactsReceiversWalk(view: view, readsFromAbove: readsFromAbove, instantiables: instantiables).receivers
+			labelsDeclaredAnew = world.labelsDeclaredAnew(in: view.tree)
 			builderFunctionNames = world.builderFunctionNames(of: view.tree)
 		}
 
@@ -790,6 +793,50 @@ extension TypeFactsGraph {
 			}
 		}
 		return (includingHoleSites, excludingHoleSites)
+	}
+
+	/// The labels that some type of `tree` declares a value for, and those that a seam which the tree calls binds itself for its
+	/// places, or may hand on anew in a loop of its own: a type beneath, which builds the tree's seam again, hands it that value
+	/// in place of the one the seam's caller handed it. A call of the seam itself tells nothing new, and the places of a seam that no
+	/// loop builds again lead to no second call. Each type's dependencies are looked at once, and the values that the places of
+	/// each seam on a loop take.
+	fileprivate func labelsDeclaredAnew(in tree: TypeFactsTree) -> Set<String> {
+		var labels = Set<String>()
+		var typesRead = Set<TypeDescription>()
+		var seamsReadOnLoop = Set<TypeDescription>()
+		let seamType = graph.nodes[Int(declaration(of: tree.rootVariant))].scope.instantiable.concreteInstantiable
+		var steps = 0
+		for declaration in tree.declarations {
+			let scope = graph.nodes[Int(declaration)].scope
+			let type = scope.instantiable.concreteInstantiable
+			if typesRead.insert(type).inserted {
+				steps += scope.instantiable.dependencies.count
+				for dependency in scope.instantiable.dependencies {
+					switch dependency.source {
+					case .instantiated, .aliased, .forwarded:
+						labels.insert(dependency.property.label)
+					case .received:
+						continue
+					}
+				}
+				if let seamCall = scope.seamCall, type != seamType {
+					steps += seamCall.parameters.count
+					labels.formUnion(seamCall.parameters.lazy.filter { $0.isDeferred && !$0.isSameInLaterRounds }.map(\.property.label))
+				}
+			}
+			guard let seamCall = scope.seamCall,
+			      type != seamType,
+			      graph.holdsReenteredFill || cycleFacts.map({ $0.cycleGroups[Int(declaration)] >= 0 }) == true,
+			      seamsReadOnLoop.insert(type).inserted
+			else { continue }
+			for hole in seamCall.holes {
+				let fields = hole.fieldsOfEveryWay
+				steps += fields.count
+				labels.formUnion(fields.lazy.filter { $0.seamParameterOrigin?.seamType != type }.map(\.property.label))
+			}
+		}
+		GenerationWork.record(steps, by: .findingLabelsDeclaredAnew)
+		return labels
 	}
 
 	/// The names the declarations of `tree` declare `@escaping`, by the world's type ID: a fill's construction included,

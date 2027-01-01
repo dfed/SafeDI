@@ -56,24 +56,67 @@ struct SafeDIToolLibraryLoopRemakesReceivedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Album`’s own module makes no second `token`: the binder of another library, which opens `Album` again, makes it, or takes it
+	/// from `Album` the first time and hands on that of a leaf of its own module in each later round.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsAppsTypeTheValueOfItsRound_whenAnotherLibraryOfTheLoopMakesIt(isMadeByLeaf: Bool, reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let opening = #"@Instantiated(fulfilledByType: "Album") let albumBuilder: ErasedInstantiator<(), any Opening>"#
+		let ownTree = LibraryOwnTreeApp(
+			name: "other-library-remakes-received-value",
+			text: """
+			// module: Base package: shop
+			public protocol Opening: Sendable {}
+			\(type.type("Token", []))
+			\(type.type("Stamp", ["@Received let token: Token"]))
+			// module: Binders package: shop
+			import Base
+			\(type.type("Binder", isLibraryType: true, isMadeByLeaf ? ["@Instantiated let stamp: Stamp", "@Instantiated let leafBuilder: Instantiator<Leaf>", opening] : ["@Instantiated let token: Token", opening]))
+			\(type.type("Leaf", ["@Instantiated let token: Token", "@Instantiated let binderBuilder: Instantiator<Binder>"]))
+			// module: Albums package: shop
+			import Base
+			import Binders
+			public protocol Printing: Sendable {}
+			\(type.type("Album", isLibraryType: true, conformance: "Opening", fulfilling: "Opening", ["@Instantiated let stamp: Stamp", "@Instantiated let binderBuilder: Instantiator<Binder>", "@Instantiated let printing: any Printing"]))
+			// module: App package: shop
+			import Base
+			import Binders
+			import Albums
+			\(type.type("Printer", conformance: "Printing", fulfilling: "Printing", ["@Received let token: Token"]))
+			\(type.type("Root", isRoot: true, ["@Instantiated let token: Token", "@Instantiated let album: Album"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: ownTree.name,
+			modules: ownTree.modules(reversed: reversed),
+			oneModule: ownTree.oneModule(reversed: reversed),
+			probe: ownTree.probe,
+			filesToDelete: &files,
+		)
+	}
+
 	/// Folders between `Page` and `Album`, each with a place of its own, lengthen the loop. Each call from one of the
 	/// library’s levels to the next is looked at twice at most, so twice the folders take twice the work.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_followsCallsBetweenLevelsInProportionToTheLoop_whenLoopThatRemakesTheValueGrows() async throws {
-		var counts = [Int]()
-		for folders in [8, 16, 32, 64] {
-			let loop = Loop(testDescription: "\(folders) folders", folders: folders)
-			let ownTree = LibraryOwnTreeApp(name: "long-loop-remakes-received-value", text: loop.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: ownTree.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-			}
-			counts.append(work.recorded.reduce(0) { $1.step == .findingLibraryLevelsReachedAgain ? $0 + $1.elementCount : $0 })
-		}
-		#expect(counts == [20, 36, 68, 132])
+		let work = try await work(by: .findingLibraryLevelsReachedAgain)
+		#expect(work == [20, 36, 68, 132])
+	}
+
+	/// The library’s run looks at each dependency of each type once, to find the labels that the library declares a value for.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsDeclaredLabelsInProportionToTheLoop_whenLoopThatRemakesTheValueGrows() async throws {
+		let work = try await work(by: .findingLabelsDeclaredAnew)
+		#expect(work == [66, 114, 210, 402])
 	}
 
 	// MARK: Apps
@@ -129,4 +172,22 @@ struct SafeDIToolLibraryLoopRemakesReceivedValueTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The work that `step` counts in an app with 8, 16, 32 and 64 folders on its loop.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(by step: GenerationWork.Step) async throws -> [Int] {
+		var counts = [Int]()
+		for folders in [8, 16, 32, 64] {
+			let loop = Loop(testDescription: "\(folders) folders", folders: folders)
+			let ownTree = LibraryOwnTreeApp(name: "long-loop-remakes-received-value", text: loop.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: ownTree.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			counts.append(work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 })
+		}
+		return counts
+	}
 }

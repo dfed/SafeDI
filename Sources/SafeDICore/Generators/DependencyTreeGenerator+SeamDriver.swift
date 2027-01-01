@@ -3371,7 +3371,7 @@ extension DependencyTreeGenerator {
 					internalName = "\(internalName)_".spelledAsJoinedIdentifier
 				}
 			}
-			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess)
+			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess, isSameInLaterRounds: parameter.isDeferred && !reads.labelsDeclaredAnew.contains(parameter.property.label))
 		}
 		return SeamParameters(parameters: parameters, noTierParameters: noTierParameters, builderFunctionNames: builderFunctionNames)
 	}

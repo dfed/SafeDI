@@ -187,6 +187,8 @@ extension SeamSignature.NestedSeamCall: BinarySchemaMember {
 }
 
 extension SeamSignature.Parameter: BinarySchemaMember {
+	static let writesFieldFlags = true
+
 	static var binaryLayout: BinaryLayout<Self> {
 		.structure(
 			fields: [
@@ -202,41 +204,49 @@ extension SeamSignature.Parameter: BinarySchemaMember {
 				BinaryLayoutField("deferral", \.deferral),
 				BinaryLayoutField("internalName", \.internalName),
 				BinaryLayoutField("otherInitializerArgumentsAccess", \.otherInitializerArgumentsAccess),
+				BinaryLayoutField("isSameInLaterRounds", \.isSameInLaterRounds),
 			],
 			unwrittenProperties: [],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		var fieldFlags = try reader.readFieldFlags()
 		try self.init(
 			storing: reader.read(),
-			isPassThrough: reader.read(),
+			isPassThrough: fieldFlags.next(),
 			access: reader.read(),
-			accessCause: reader.read() as TypeAccessProof.Cause?,
+			accessCause: reader.readOptional(flaggedIn: &fieldFlags) as TypeAccessProof.Cause?,
 			tierAccess: reader.read(),
-			isOnlyIfAvailable: reader.read(),
-			requiredThroughAlias: reader.read(),
+			isOnlyIfAvailable: fieldFlags.next(),
+			requiredThroughAlias: fieldFlags.next(),
 			receivers: reader.read(),
-			nestedSeamCall: reader.read() as SeamSignature.NestedSeamCall?,
+			nestedSeamCall: reader.readOptional(flaggedIn: &fieldFlags) as SeamSignature.NestedSeamCall?,
 			deferral: reader.read(),
 			internalName: reader.read(),
 			otherInitializerArgumentsAccess: reader.read(),
+			isSameInLaterRounds: fieldFlags.next(),
 		)
+		try fieldFlags.finish()
 	}
 
 	func write(to writer: inout BinaryWriter) {
+		var fieldFlags = BinaryFieldFlags()
+		let fieldsStart = writer.startFields()
 		writer.write(property)
-		writer.write(isPassThrough)
+		fieldFlags.append(isPassThrough)
 		writer.write(access)
-		writer.write(accessCause)
+		writer.writeOptional(accessCause, flaggedIn: &fieldFlags)
 		writer.write(tierAccess)
-		writer.write(isOnlyIfAvailable)
-		writer.write(requiredThroughAlias)
+		fieldFlags.append(isOnlyIfAvailable)
+		fieldFlags.append(requiredThroughAlias)
 		writer.write(receivers)
-		writer.write(nestedSeamCall)
+		writer.writeOptional(nestedSeamCall, flaggedIn: &fieldFlags)
 		writer.write(deferral)
 		writer.write(internalName)
 		writer.write(otherInitializerArgumentsAccess)
+		fieldFlags.append(isSameInLaterRounds)
+		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
 

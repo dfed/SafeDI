@@ -1458,11 +1458,12 @@ struct TypeBodies: Sendable {
 			arrows.append(held)
 		}
 		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:)`).
+		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isHandedAnother:)`).
 		let areReachedAgain = handsLazyWrappers ? Self.levelsReachedAgain(of: arrows, in: components) : levels.map { _ in false }
+		let labelsSameInLaterRounds = Set((libraryCall?.parameters ?? []).lazy.filter(\.isSameInLaterRounds).map(\.property.label))
 		for (index, level) in levels.enumerated() {
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
-				for field in enumCase.values?.fields ?? [] where Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: areReachedAgain[index]) == .ofLibrarysValue {
+				for field in enumCase.values?.fields ?? [] where Self.handedWrapper(of: field, inCallOf: calledType, isHandedAnother: areReachedAgain[index] && !labelsSameInLaterRounds.contains(field.property.label)) == .ofLibrarysValue {
 					labelsHandedInLibrarysWrappers.insert(field.property.label)
 				}
 			}
@@ -1478,7 +1479,7 @@ struct TypeBodies: Sendable {
 			var loopParametersByLevel = [LibraryLevel: [Set<TypeBody.LoopParameter>]]()
 			for (level, isReachedAgain) in levels {
 				var loopParameters = [Set<TypeBody.LoopParameter>]()
-				factsByLevel[level] = facts(of: level, isReachedAgain: isReachedAgain, in: calledBuilders, library: library, places: places, labelsHandedInLibrarysWrappers: labelsHandedInLibrarysWrappers, groupByLevel: groupByLevel, declarations: declarations, loopParameters: &loopParameters, steps: &steps)
+				factsByLevel[level] = facts(of: level, isReachedAgain: isReachedAgain, labelsSameInLaterRounds: labelsSameInLaterRounds, in: calledBuilders, library: library, places: places, labelsHandedInLibrarysWrappers: labelsHandedInLibrarysWrappers, groupByLevel: groupByLevel, declarations: declarations, loopParameters: &loopParameters, steps: &steps)
 				if loopParameters.contains(where: { !$0.isEmpty }) {
 					loopParametersByLevel[level] = loopParameters
 				}
@@ -1530,7 +1531,7 @@ struct TypeBodies: Sendable {
 
 	/// The facts of `level` as a call that passes `calledBuilders` reaches it, and what the call adds to the parameters of each of its cases
 	/// (`TypeBody.Member.loopParameters`). A level it holds that has no group yet leads back to it.
-	private func facts(of level: LibraryLevel, isReachedAgain: Bool, in calledBuilders: CalledBuilders, library: TypeDescription?, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, loopParameters: inout [Set<TypeBody.LoopParameter>], steps: inout Int) -> LibraryLevelFacts? {
+	private func facts(of level: LibraryLevel, isReachedAgain: Bool, labelsSameInLaterRounds: Set<String>, in calledBuilders: CalledBuilders, library: TypeDescription?, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, loopParameters: inout [Set<TypeBody.LoopParameter>], steps: inout Int) -> LibraryLevelFacts? {
 		guard let scopeEnum = places.enumsByKey[level.key] else { return nil }
 		let calledType = places.reach.calledType
 		let innermostHoleType = (level.levelsHeldAtPlaces.last ?? level.key).holeType
@@ -1565,7 +1566,7 @@ struct TypeBodies: Sendable {
 					steps += fields.count
 					for field in fields {
 						if labelsHandedInLibrarysWrappers.contains(field.property.label) {
-							if Self.passesWrappers(field, ofPlaceIn: level.key, inCallOf: calledType, isReachedAgain: isReachedAgain) {
+							if Self.passesWrappers(field, ofPlaceIn: level.key, inCallOf: calledType, isHandedAnother: isReachedAgain && !labelsSameInLaterRounds.contains(field.property.label)) {
 								labelsPassingWrappers.insert(field.property.label)
 							} else {
 								labelsTakingWrappers.insert(field.property.label)
@@ -1588,7 +1589,7 @@ struct TypeBodies: Sendable {
 					isHeldInInstantiator: enumCase.isHeldInInstantiator,
 					carrierUse: calledBuilders.carrierUse(ofEnum: scopeEnum, fields: fields),
 					fields: fields.map { field in
-						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: isReachedAgain), isBoundByPublicMockRoot: field.isBoundByPublicMockRoot)
+						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType, isHandedAnother: isReachedAgain && !labelsSameInLaterRounds.contains(field.property.label)), isBoundByPublicMockRoot: field.isBoundByPublicMockRoot)
 					},
 					labelsPassingWrappers: labelsPassingWrappers.subtracting(labelsTakingWrappers),
 					labelBeingMade: enumCase.labelBeingMade,
@@ -1605,9 +1606,10 @@ struct TypeBodies: Sendable {
 	/// Whose value the lazy wrapper is made around that a library hands as `field`, or `nil` where it hands the value itself.
 	///
 	/// The called type hands on what its caller hands it, which in a later round of a loop in the library is the value of the
-	/// library's type that opens it again.
-	private static func handedWrapper(of field: SeamSignature.Hole.Field, inCallOf calledType: TypeDescription, isReachedAgain: Bool) -> TypeBody.HandedWrapper? {
-		field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType && !isReachedAgain ? .ofCallersValue : .ofLibrarysValue }
+	/// library's type that opens it again, unless no type of the library declares another (`SeamSignature.Parameter.isSameInLaterRounds`).
+	/// The caller's own value is then right in every round, where a wrapper around the one of the round before would grow with the rounds.
+	private static func handedWrapper(of field: SeamSignature.Hole.Field, inCallOf calledType: TypeDescription, isHandedAnother: Bool) -> TypeBody.HandedWrapper? {
+		field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType && !isHandedAnother ? .ofCallersValue : .ofLibrarysValue }
 	}
 
 	/// Whether the library reaches each level more than once: the level is on a loop of the levels that `arrows` lead to, or
@@ -3920,9 +3922,9 @@ struct TypeBodies: Sendable {
 	/// wrapper another library makes around its value further out: where the place is the called library's own and holds
 	/// what that library's caller hands it, and where a library declares the value as a `LazilyInstantiated`, so that a
 	/// `@Sendable` function which would capture that declaration is refused.
-	private static func passesWrappers(_ field: SeamSignature.Hole.Field, ofPlaceIn level: SeamSignature.ScopeEnum.Key, inCallOf calledType: TypeDescription, isReachedAgain: Bool) -> Bool {
+	private static func passesWrappers(_ field: SeamSignature.Hole.Field, ofPlaceIn level: SeamSignature.ScopeEnum.Key, inCallOf calledType: TypeDescription, isHandedAnother: Bool) -> Bool {
 		if let origin = field.seamParameterOrigin {
-			!isReachedAgain && level.seamType == calledType && origin.seamType == calledType
+			!isHandedAnother && level.seamType == calledType && origin.seamType == calledType
 		} else {
 			field.property.propertyType.isLazilyInstantiated && field.property.propertyType.isNonSendableWrapper
 		}

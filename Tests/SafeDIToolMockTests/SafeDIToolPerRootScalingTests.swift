@@ -463,6 +463,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingValuesTakenIntoFills: Unit(of: .world, asserting: .zeroWithoutSeams),
 		.orderingLevelsOfLazyValues: Unit(of: .module, asserting: .zeroWithoutSeams),
 		.findingLibraryLevelsReachedAgain: Unit(of: .module, asserting: .zeroWithoutSeams),
+		.findingLabelsDeclaredAnew: Unit(of: .module, asserting: .zeroWithoutSeams),
 		.findingValuesLeftOutOfLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.settlingLabelsOfLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
