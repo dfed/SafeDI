@@ -163,6 +163,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		try await expectSwiftRefusesApp(
 			Self.appWithValueHandedOn(received: made.replacingOccurrences(of: "Social.", with: ""), made: made),
 			message: made.hasSuffix("Pin") ? "type of expression is ambiguous without a type annotation" : "Badge'",
+			newerCompilerMessage: made.hasSuffix("Pin") ? "cannot convert value of type '(any Tabs.Badge & Social.Pin)?' to expected argument type '(any Social.Badge & Social.Pin)?'" : nil,
 			inModule: "Tabs",
 			reversed: reversed,
 		)
@@ -317,7 +318,8 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: splitApp.name, modules: splitApp.modules(reversed: reversed), oneModule: app("Other").oneModule(reversed: reversed), probe: splitApp.probe, filesToDelete: &files)
 	}
 
-	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, message: String, inModule moduleName: String = "App", reversed: Bool, integration: MultiModuleIntegration = .moduleInfo) async throws {
+	/// Swift 6.2 refuses the app with `message`. A newer compiler that words the same refusal otherwise gives `newerCompilerMessage`.
+	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, message: String, newerCompilerMessage: String? = nil, inModule moduleName: String = "App", reversed: Bool, integration: MultiModuleIntegration = .moduleInfo) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: app.modules(reversed: reversed),
 			integration: integration,
@@ -328,7 +330,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == moduleName)
-		#expect(failure.standardError.contains(message), "Unexpected compiler output \(failure.standardError)")
+		#expect([message, newerCompilerMessage].compactMap(\.self).contains { failure.standardError.contains($0) }, "Unexpected compiler output \(failure.standardError)")
 	}
 
 	private static func app(_ name: String, _ text: String) -> LibraryOwnTreeApp {
