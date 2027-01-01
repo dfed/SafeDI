@@ -575,6 +575,10 @@ public struct GenerationWork: Sendable {
 		/// declaration that spells such a name once. The others are seen to spell none where a pass that lists every declaration reads them
 		/// anyway, and aren’t counted.
 		case markingHiddenNames
+		/// Finding which names a function in a type's extension writes that a type nested in the extended one has too
+		/// (`TypeNamesHiddenInExtension`): each body that the function writes, with its items, what it imports and its type's
+		/// dependencies. Counted only for a type that nests one with the name of a type at file scope: no other function is asked.
+		case findingNamesHiddenInExtensions
 		/// Finding the places that a library builds while it makes the `actor` that keeps them: each level beneath the `actor` with
 		/// its cases, and each property between two such levels once for each site of the first places beneath it
 		/// (`TypeBodies.findPlacesBuiltWithActors(from:)`).

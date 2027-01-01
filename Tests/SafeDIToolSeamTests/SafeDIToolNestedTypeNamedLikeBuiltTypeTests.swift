@@ -132,7 +132,54 @@ struct SafeDIToolNestedTypeNamedLikeBuiltTypeTests: ~Copyable {
 		""")
 	}
 
+	/// Each body that `Root`’s function writes is read once: the steps grow by the same number with every room. Nothing is read for a root that nests
+	/// no type of a name at file scope.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_readsBodiesInProportionToRooms_whenRootNestsTypeOfNameOfTypeItsTreeBuilds() async throws {
+		var steps = [Int]()
+		for roomCount in [8, 16, 32] {
+			try await steps.append(stepCount(nestedName: "Vent", roomCount: roomCount))
+		}
+		#expect(steps == [41, 81, 161])
+		#expect(try await stepCount(nestedName: "Lamp", roomCount: 32) == 0)
+	}
+
 	// MARK: Private
+
+	/// How often a run looks for the names that types nested in `Root` hide, where `Root` builds `roomCount` rooms, each with a `Vent`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepCount(nestedName: String, roomCount: Int) async throws -> Int {
+		let rooms = (0..<roomCount).map { index in
+			"""
+			@Instantiable
+			public final class Room\(index): Instantiable {
+			    public init(vent: Vent) { self.vent = vent }
+			    @Instantiated let vent: Vent
+			}
+			"""
+		}
+		let members = (0..<roomCount).map { "room\($0): Room\($0)" }
+		let root = """
+		@Instantiable
+		public final class Vent: Instantiable {
+		    public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public struct \(nestedName) {}
+		    public init(\(members.joined(separator: ", "))) {
+		\((0..<roomCount).map { "        self.room\($0) = room\($0)" }.joined(separator: "\n"))
+		    }
+		\(members.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
+		}
+		"""
+		let work = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolTest(swiftFileContent: [(rooms + [root]).joined(separator: "\n")], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		return work.recorded.reduce(0) { $1.step == .findingNamesHiddenInExtensions ? $0 + $1.elementCount : $0 }
+	}
 
 	private var filesToDelete: [URL]
 

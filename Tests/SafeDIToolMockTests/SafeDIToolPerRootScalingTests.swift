@@ -286,6 +286,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
 		// Each declaration that the run reads is marked once, before the graph that every root reads is built.
 		.markingHiddenNames: Unit(of: .module, asserting: .flatInRoots),
+		// Each root reads the bodies that its own function writes, once, and only where it nests a type of a built type's name.
+		.findingNamesHiddenInExtensions: Unit(of: .world, asserting: .noInteraction),
 		// Only a run that reads other modules’ files walks them.
 		.walkingBackFromPlacesBeneath: Unit(of: .module, asserting: .flatInRoots),
 		.walkingToPlacesThatSeamsFill: Unit(of: .module, asserting: .flatInRoots),

@@ -89,6 +89,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingHomesOfMockTypes,
 			.findingInlinePlacesOfMockTypes,
 			.findingLabelsReceivedInCycles,
+			.findingNamesHiddenInExtensions,
 			.findingPlacesLostInFills,
 			.findingValuesTakenIntoFills,
 			.orderingLevelsOfLazyValues,

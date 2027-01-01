@@ -45,6 +45,7 @@ struct TypeNamesHiddenInExtension: Sendable {
 		}
 		if !hiddenNames.isEmpty {
 			for body in bodies {
+				GenerationWork.record(1 + body.items.count + body.fulfillers.count + body.scope.instantiable.dependencies.count, by: .findingNamesHiddenInExtensions)
 				for item in body.items {
 					read(item.property.typeDescription)
 				}
