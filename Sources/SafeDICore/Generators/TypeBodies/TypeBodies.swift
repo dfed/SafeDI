@@ -416,11 +416,11 @@ struct TypeBodies: Sendable {
 			// A mock hands its levels no value that a fill needs at once, so there is no order to see.
 			orderLevelsHandedLazyValues()
 		}
-		findFunctionsConstructingActors()
+		let actors = findFunctionsConstructingActors()
 		markLevelsBeneathActors()
 		spellRowsAsDeclared()
 		markCaptures()
-		findRowsReadAtOnceByActors()
+		findRowsReadAtOnce(byActors: actors)
 		markLevelsSentToActors(forMockGeneration: forMockGeneration)
 		if !forMockGeneration {
 			// Each mock writes the functions of the levels it hands on itself, beside those it calls them from.
@@ -4033,23 +4033,29 @@ struct TypeBodies: Sendable {
 		return isBuiltByActor
 	}
 
-	/// Finds the bodies whose functions call the initializer of an `actor`.
-	private mutating func findFunctionsConstructingActors() {
+	/// Finds the bodies whose functions call the initializer of an `actor`, and returns the indexes of the `actor`s’ own bodies.
+	private mutating func findFunctionsConstructingActors() -> [Int] {
+		var actors = [Int]()
 		for (index, body) in bodies.enumerated() where !body.formsLevel {
-			bodies[index].handsValuesToActor = body.scope.instantiable.declarationType == .actorType
+			let isActor = body.scope.instantiable.declarationType == .actorType
+			if isActor {
+				actors.append(index)
+			}
+			bodies[index].handsValuesToActor = isActor
 				|| body.calls.contains { $0.isInPlace && bodies[Int($0.body)].scope.instantiable.declarationType == .actorType }
 		}
+		return actors
 	}
 
 	/// Finds the rows whose value the initializer of an `actor` in a loop of calls takes itself (`TypeBody.rowsReadAtOnceByActor`).
 	///
-	/// It looks at each body once, and at each read of such an `actor`.
-	private mutating func findRowsReadAtOnceByActors() {
-		var steps = bodies.count
+	/// It looks at each of `actors`, the indexes of the bodies of all `actor`s, once, and at each read of those in a loop.
+	private mutating func findRowsReadAtOnce(byActors actors: [Int]) {
+		var steps = actors.count
 		var sendableDeclarations = SendableDeclarations(makeMentionedDeclarations: makeMentionedDeclarations)
-		for index in bodies.indices {
+		for index in actors {
 			let body = bodies[index]
-			guard !body.formsLevel, body.scope.instantiable.declarationType == .actorType, isInLoop(typeOf: body) else { continue }
+			guard isInLoop(typeOf: body) else { continue }
 			steps += body.reads.count
 			bodies[index].rowsReadAtOnceByActor = body.reads.compactMap { read in
 				guard case let .row(row) = read.answer, read.spot == Int32(body.items.count), !read.isInSendableClosure, !read.isInClosureSentToActor, !read.isHandedToPlace else { return nil }
