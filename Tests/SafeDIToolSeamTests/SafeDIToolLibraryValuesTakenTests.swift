@@ -348,6 +348,16 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		)
 	}
 
+	/// `Home` holds its account lazily and `Settings`, which its `Detail` opens, receives it, so the function of the next `Detail` takes
+	/// the account. Opening a `Detail` makes the account only where the app’s `Panel`, which fills the place beneath, receives it.
+	@Test(arguments: LazyAccountMakers.allCases, [[], ["@Received(onlyIfAvailable: true) let account: Account?"]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesLazyAccountOnlyForPanelThatReceivesIt_whenDetailOpensItselfAgain(makers: LazyAccountMakers, panelReceives: [String]) async throws {
+		for reversed in [false, true] {
+			try await compareWithOneModule(makers.app(panelReceives: panelReceives), reversed: reversed)
+		}
+	}
+
 	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
 	/// function takes is read where a level lists it.
 	@Test
@@ -369,6 +379,52 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		let collected = zip(collectedUnderAnotherName, collectedUnderItsOwnName).map { $0 - $1 }
 		#expect(collected[0] > 0)
 		#expect(collected[2] - collected[1] == collected[1] - collected[0])
+	}
+
+	/// Which types of the library open a `Detail`, and what each makes of the account that `Settings` receives.
+	enum LazyAccountMakers: CaseIterable {
+		/// `Home` alone, which holds the account lazily.
+		case home
+		/// `Home`, beside whose lazy account `Other` makes one of its own.
+		case homeBesideOther
+		/// `Home` and `Side`, which makes its account at once.
+		case homeAndSide
+		/// `Home` and `Side`, which makes none.
+		case homeAndSideWithoutAccount
+
+		func app(panelReceives: [String]) -> LibraryOwnTreeApp {
+			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+			let detail = "@Instantiated let detail: SendableInstantiator<Detail>"
+			let (other, side): ([String], [String]?) = switch self {
+			case .home: ([], nil)
+			case .homeBesideOther: (["@Instantiated let other: Other"], nil)
+			case .homeAndSide: ([], [detail, "@Instantiated let account: Account"])
+			case .homeAndSideWithoutAccount: ([], [detail])
+			}
+			return LibraryOwnTreeApp(
+				name: "lazy-account-\(self)",
+				text: """
+				// module: Screens package: shop
+				public protocol Clock: AnyObject, Sendable {}
+				\(type.type("Account", []))
+				\(type.type("Other", ["@Instantiated let account: Account"]))
+				\(type.type("Settings", ["@Instantiated let detail: SendableInstantiator<Detail>", "@Received(onlyIfAvailable: true) let account: Account?"]))
+				\(type.type("Detail", ["@Instantiated let settings: SendableInstantiator<Settings>", "@Instantiated let clock: any Clock"]))
+				\(type.type("Home", [detail, "@Instantiated let account: SendableLazilyInstantiated<Account>"] + other))
+				\(type.type("Side", side ?? []))
+				\(type.type("Top", isLibraryType: true, ["@Instantiated let home: Home"] + (side == nil ? [] : ["@Instantiated let side: Side"])))
+				// module: App package: shop
+				import Screens
+				\(type.type("Panel", conformance: "Clock", fulfilling: "(any Clock)", panelReceives))
+				\(type.type("Root", isRoot: true, ["@Instantiated let top: Top"]))
+				""",
+				openAsWrittenUntil: nil,
+				openReversedUntil: nil,
+				rejection: nil,
+				reversedRejection: nil,
+				stampsCreation: true,
+			)
+		}
 	}
 
 	// MARK: Private
