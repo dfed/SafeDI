@@ -256,6 +256,25 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		#expect(message == "error: `den: Den?` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
 	}
 
+	/// `Shop` hands the app’s value into the loop of another library, and no type of that loop has it, so no place there tells of it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenNoTypeOfAnotherLibrarysLoopReceivesAppsValue() async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfUntoldList(isOneModule: $0, shelfMakesItsOwn: false) }, probe: "Root()")
+	}
+
+	/// The same, where what fills the place that leads back to the loop makes another `den`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingBothTypes_whenTypeOnAnotherLibrarysLoopMakesItsOwnBesideAppsValue(reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfUntoldList(isOneModule: false, shelfMakesItsOwn: true))
+		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let message = try #require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last)
+		#expect(message == "error: `den: Den` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that another module declares. Give this module’s `Den` another name and receive the value as that module declares it, or receive a type that holds the value instead.")
+	}
+
 	/// The values of each library type of the app’s module are followed once, so twice the types take twice the steps more.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -712,6 +731,72 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		public final class Sticker: Instantiable, Badge {
 			public init(den: \(received.type)) { self.den = den }
 			\(received.attribute) public let den: \(received.type)
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(den: \(den), shop: Shop) {
+				self.den = den
+				self.shop = shop
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let shop: Shop
+		}
+		"""
+	}
+
+	/// A `Screen` of `Plans` that opens itself through a place, which `Shops`’s `Shelf` fills, and a `List` beneath it, whose `badge` the app fills.
+	/// Neither receives the `den` that `Shop` receives. `Shelf` makes another one if `shelfMakesItsOwn`.
+	private static func textOfUntoldList(isOneModule: Bool, shelfMakesItsOwn: Bool) -> String {
+		let protocolName = isOneModule ? "Denning" : "Den"
+		let den = isOneModule ? "any Denning" : "Den"
+		return """
+		// module: Plans package: shop
+		public protocol \(protocolName) {}
+		public protocol Badge {}
+		public protocol Row {}
+		@Instantiable(generateDependencyTree: true)
+		public final class List: Instantiable {
+			public init(badge: any Badge) { self.badge = badge }
+			@Instantiated public let badge: any Badge
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable {
+			public init(list: List, rowBuilder: ErasedInstantiator<(), any Row>) {
+				self.list = list
+				self.rowBuilder = rowBuilder
+			}
+			@Instantiated public let list: List
+			@Instantiated(fulfilledByType: "Shelf") public let rowBuilder: ErasedInstantiator<(), any Row>
+		}
+		// module: Shops package: shop
+		import Plans
+		\(shelfMakesItsOwn ? "@Instantiable\npublic final class Pit: Instantiable, \(protocolName) {\n\tpublic init() {}\n}" : "")
+		@Instantiable(fulfillingAdditionalTypes: [(any Row).self])
+		public final class Shelf: Instantiable, Row {
+			public init(screenBuilder: Instantiator<Screen>\(shelfMakesItsOwn ? ", den: any \(protocolName)" : "")) {
+				self.screenBuilder = screenBuilder
+				\(shelfMakesItsOwn ? "self.den = den" : "")
+			}
+			@Instantiated public let screenBuilder: Instantiator<Screen>
+			\(shelfMakesItsOwn ? "@Instantiated(fulfilledByType: \"Pit\") public let den: any \(protocolName)" : "")
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Shop: Instantiable {
+			public init(den: any \(protocolName), screen: Screen) {
+				self.den = den
+				self.screen = screen
+			}
+			@Received public let den: any \(protocolName)
+			@Instantiated public let screen: Screen
+		}
+		// module: App package: shop
+		import Plans
+		import Shops
+		\(declarationOfDen(.class, isOneModule: isOneModule))
+		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+		public final class Sticker: Instantiable, Badge {
+			public init(den: \(den)) { self.den = den }
+			@Received public let den: \(den)
 		}
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
