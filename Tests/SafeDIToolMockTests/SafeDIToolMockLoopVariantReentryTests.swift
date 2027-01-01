@@ -4978,6 +4978,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// (`hashingFormsOfSeamWays`) is hashed once, however often the set of known forms grows. What lies on every way round to
 				// a type is found once for the type, each time over the calls of the whole loop (`findingSeamReentrySteps`). What the
 				// loop declares is listed once for each of its types (`collectingDeclarationsOfACycle`), and every call shares the list.
+				// What is kept of each label (`keepingFormsOfSeamWays`) is kept once per way, until a place’s fields are read per declaring
+				// type, in a small release after 2.4.7. The ways stay as many as the types’ square.
 				[
 					.answeringReadsFromAbove: [236, 614, 1_802],
 					.collectingCycleReentriesFromFacts: [144, 576, 2_304],
@@ -4989,6 +4991,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.findingValuesOfLaterRounds: [1_156, 9_224, 73_744],
 					.foldingPromotionRecordFacts: [582, 1_734, 5_766],
 					.hashingFormsOfSeamWays: [657, 10_935, 101_907],
+					.keepingFormsOfSeamWays: [1_860, 14_376, 79_872],
 					.listingPlacesInTrees: [1_212, 8_328, 61_008],
 					.makingDeclarationsPlacesLack: [247, 925, 3_577],
 					.orderingRowsOfTypeBodies: [126, 396, 1_368],
@@ -5008,6 +5011,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.findingSeamWays: [169, 625, 2_401],
 					.findingValuesOfLaterRounds: [300, 1_176, 4_656],
 					.foldingPromotionRecordFacts: [1_017, 3_165, 10_917],
+					.keepingFormsOfSeamWays: [2_354, 16_226, 69_556],
 					.listingPlacesInTrees: [588, 2_328, 9_264],
 					.makingDeclarationsPlacesLack: [336, 1_248, 4_800],
 					.orderingRowsOfTypeBodies: [242, 770, 2_690],

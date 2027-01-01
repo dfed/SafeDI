@@ -26,8 +26,22 @@ extension DependencyTreeGenerator {
 		let types = Dictionary(declarations.instantiables.values.lazy.map { ($0.concreteInstantiable.asSource, $0) }) { first, second in
 			(second.moduleName ?? "", second.sourceFilePath ?? "") < (first.moduleName ?? "", first.sourceFilePath ?? "") ? second : first
 		}
+		// Only an error about a type of another module's own asks for these, since the type's declaration isn't among those that the app can build.
+		let typeByFulfilledName = followed.wrongValues.contains(where: \.isOfOtherTypeOfItsName) ? Dictionary(declarations.instantiables.lazy.map { (BodySteps.Dependency.typeBuilt(of: $0.key).asSource, $0.value.concreteInstantiable) }, uniquingKeysWith: min) : [:]
 		var search = MoveSearch(generator: self, declarations: declarations)
 		return followed.wrongValues.map { value in
+			guard !value.isOfOtherTypeOfItsName else {
+				return .valueHandedWrongly(DependencyTreeGeneratorError.ValueHandedWrongly(
+					value: value,
+					property: nil,
+					fulfillingType: typeByFulfilledName[value.valueType],
+					location: nil,
+					moduleName: types[value.type]?.moduleName,
+					moduleNamesToList: [],
+					move: nil,
+					missingImport: nil,
+				))
+			}
 			let dependency = types[value.type]?.dependencies.first { $0.property.label == value.label }
 			// A type of a module's own, which the app tells apart by the module's name (`LoopValueWalk`).
 			let moduleOfFulfillingType = value.kind == .emptyPlace ? value.declaringType.flatMap { types[$0]?.moduleName } : nil
@@ -208,7 +222,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		let fulfillingType: TypeDescription?
 		let location: Dependency.DeclarationLocation?
 		/// The module that declares the type, which the error names where it has no location: a module’s file leaves those out of what it copies
-		/// of the modules beneath it.
+		/// of the modules beneath it. Where the type is another one than the app’s type of its name, the module that declares that one.
 		let moduleName: String?
 		/// The modules that the app's own list leaves out, one of which may be on the way to a place that stays empty.
 		let moduleNamesToList: [String]
@@ -225,7 +239,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			let type = "`\(value.type)`"
 			let property = "`\(property?.asSource ?? value.label)`"
 			let way = "on some way to \(type) through a library type of another module"
-			let typeWithModule = if location == nil, let moduleName {
+			let typeWithModule = if value.isOfOtherTypeOfItsName {
+				type
+			} else if location == nil, let moduleName {
 				"\(type) of module `\(moduleName)`"
 			} else {
 				type
@@ -239,7 +255,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				"SafeDI cannot build \(property) of \(typeWithModule) everywhere: \(way), it would be `nil`, although `\(fulfillingType?.asSource ?? value.valueType)` fulfills it."
 			}
 			let listing = moduleNamesToList.isEmpty ? nil : " This module doesn’t list \(moduleNamesToList.count == 1 ? "module" : "modules") \(moduleNamesToList.map { "`\($0)`" }.joinedAsList). First list every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."
-			let remedy = listing ?? move.map { move in
+			let renaming = value.isOfOtherTypeOfItsName ? " This \(type) isn’t the one that module `\(moduleName ?? "")` declares, but another type of that name, and SafeDI doesn’t tell the two apart everywhere. First rename one of them." : nil
+			let remedy = renaming ?? listing ?? move.map { move in
 				let names = move.types
 				let list = names.count > 2 ? "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")" : names.joined(separator: " and ")
 				return " One way to fix this is to move \(list) to module `\(move.moduleName)`, so that the code of that module builds \(names.count > 1 ? "them" : "it")."

@@ -146,7 +146,7 @@ extension DependencyTreeGenerator {
 		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || !hasOtherErrors && (bodies.takesSomeValueFromOutsideLoop || rootCount > 0 && (seams.modulesNotListed != nil || Self.isAnyValueMadeOnTwoWays(among: typeDescriptionToFulfillingInstantiableMap))) else { return followed }
 		// Each library type of the app's module calls the same functions that take the value, with what its own caller hands it.
 		let countToFollow = bodies.takesSomeValueFromOutsideLoop ? bodies.roots.count : rootCount
-		let libraries: (records: [BodySteps], moduleNames: [String], typesWithoutPlaces: Set<String>)
+		let libraries: (records: [BodySteps], moduleNames: [String], libraryByCalledType: [[String: LoopValueWalk.CalledLibrary]])
 		do {
 			libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
 		} catch let error as MissingBodySteps {
@@ -171,7 +171,7 @@ extension DependencyTreeGenerator {
 				records: libraries.records,
 				namesOfOtherTypes: namesOfOtherTypes(in: libraries.records, ofModules: libraries.moduleNames, among: declarationsOfApp),
 				typesToldApart: libraries.moduleNames.enumerated().map { index, moduleName in index == 0 ? [] : Set((typesToldApart[moduleName] ?? []).map(\.asSource)) },
-				librariesWithoutPlaces: libraries.typesWithoutPlaces,
+				libraryByCalledType: libraries.libraryByCalledType,
 				notesOrder: !refusedRoots.isEmpty,
 				valuesOfCallers: Dictionary(refusedRoots.union(0..<countToFollow).lazy.filter { $0 >= rootCount }.map { (bodies.roots[$0], bodies.bodies[bodies.roots[$0]].forwarded) }) { first, _ in first },
 				typesBuilt: { Set(declarationsOfApp.instantiables.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
@@ -232,11 +232,12 @@ extension DependencyTreeGenerator {
 
 	/// The steps of the app's own bodies, `ownSteps`, followed by those of each library module that they call, by themselves or through another
 	/// one, in the order in which the calls meet them. A run that reads two library types of one name reports them as an error before this.
-	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], moduleNames: [String], typesWithoutPlaces: Set<String>) {
+	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], moduleNames: [String], libraryByCalledType: [[String: LoopValueWalk.CalledLibrary]]) {
 		var records = [ownSteps]
 		var moduleNames = [seams.currentModule.moduleName ?? ""]
-		var typesWithoutPlaces = Set<String>()
-		var modulesMet = Set<String>()
+		var libraryByModuleName: [String: LoopValueWalk.CalledLibrary] = [moduleNames[0]: .record(0)]
+		// For each record, the module of each library type that its bodies call.
+		var moduleNameByCalledType = [[String: String]]()
 		// The library types that each module's code sees, which name the module of each one that it calls.
 		var librariesToLookIn = [seams.foreignSeams]
 		var next = 0
@@ -245,14 +246,18 @@ extension DependencyTreeGenerator {
 			// A type may call another library type of its own module.
 			let ownTypes = Set(records[next].roots.keys.lazy.map { records[next].names[$0] })
 			let foreignTypes = Set(typesCalled).subtracting(ownTypes)
+			moduleNameByCalledType.append(Dictionary(ownTypes.intersection(typesCalled).lazy.map { ($0, moduleNames[next]) }) { first, _ in first })
 			let libraries = librariesToLookIn[next].filter { foreignTypes.contains($0.key.asSource) }
-			for (_, library) in libraries.sorted(by: { $0.key < $1.key }) {
+			for (type, library) in libraries.sorted(by: { $0.key < $1.key }) {
 				// The walk doesn't follow a call into a module without a name, and says so.
-				guard let moduleName = library.declaringModule.moduleName, modulesMet.insert(moduleName).inserted else { continue }
+				guard let moduleName = library.declaringModule.moduleName else { continue }
+				moduleNameByCalledType[next][type.asSource] = moduleName
+				guard libraryByModuleName[moduleName] == nil else { continue }
+				libraryByModuleName[moduleName] = .record(records.count)
 				let declared = librariesToLookIn[next].filter { $0.value.declaringModule.moduleName == moduleName }
 				let stored = try library.storedBodySteps?()
 				if stored == StoredBodySteps.none {
-					typesWithoutPlaces.formUnion(declared.keys.lazy.map(\.asSource))
+					libraryByModuleName[moduleName] = .moduleWithoutPlaces
 				} else if let stored {
 					let steps = try stored.steps()
 					GenerationWork.record(steps.bodies.count, by: .followingValuesThroughLoops)
@@ -269,7 +274,7 @@ extension DependencyTreeGenerator {
 			}
 			next += 1
 		}
-		return (records, moduleNames, typesWithoutPlaces)
+		return (records, moduleNames, moduleNameByCalledType.map { $0.compactMapValues { libraryByModuleName[$0] } })
 	}
 
 	/// By module, the types that several modules declare something for and that the app tells apart by the module's name.
