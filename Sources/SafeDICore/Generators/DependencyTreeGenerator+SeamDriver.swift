@@ -540,7 +540,12 @@ extension DependencyTreeGenerator {
 		let judgements = hasRefusedFills ? fillJudgements(in: world) : [FillFindingsFromFacts.Recorded?](repeating: nil, count: world.roots.count)
 		let (generatedSeams, rootScopesToGenerate, rootTypes, roots, placeWays) = (world.generatedSeams, world.rootScopesToGenerate, world.rootTypes, world.roots, world.placeWays)
 		// Made once the places left `nil` are known, since only the code written reads them.
-		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
+		func typeBodies(takingValuesFromOutsideLoops: Bool) throws -> TypeBodies {
+			try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, takesValuesFromOutsideLoops: takingValuesFromOutsideLoops, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
+		}
+		// Only a value whose type has the name of a library's is taken so, and only the values of an app's roots are followed, which is
+		// what shows that a value taken from outside a loop is the right one.
+		var bodies = try typeBodies(takingValuesFromOutsideLoops: !rootScopesToGenerate.rootScopes.isEmpty && generatedSeams.isEmpty && hiddenNames?.hidesTypeOfAnotherModule(among: declaredTypeNames) == true)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })
@@ -552,7 +557,13 @@ extension DependencyTreeGenerator {
 			guard judgements[index]?.findings.allSatisfy(\.isOfValueThatLoopWalkCanProveRight) == true else { return false }
 			return roots[index].ownSeamRoot?.signature.holes.isEmpty ?? true
 		})
-		let followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
+		var followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
+		if bodies.takesSomeValueFromOutsideLoop, !followedValues.areAllRight {
+			// Some round may have a value of its own. Each then reads the library's, which is an error where a type of this module takes its
+			// own type.
+			bodies = try typeBodies(takingValuesFromOutsideLoops: false)
+			followedValues = try await followValues(ofRoots: appRoots.count, refusedRoots: refusedRoots, hasOtherErrors: !valuesTiersOmit.isEmpty || roots.indices.contains { judgements[$0] != nil && !refusedRoots.contains($0) }, in: bodies, of: world.declarations, foreignSeamRoots: foreignSeamRoots)
+		}
 		for (index, root) in roots.enumerated() {
 			guard let recorded = judgements[index], !followedValues.rootsProvenRight.contains(index) else { continue }
 			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))

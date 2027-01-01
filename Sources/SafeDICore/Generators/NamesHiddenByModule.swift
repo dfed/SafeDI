@@ -49,6 +49,11 @@ public struct NamesHiddenByModule: Sendable {
 		names.contains(where: self.names.contains)
 	}
 
+	/// Whether another module declares a type of one of the names, as `declaredTypeNames` lists them. Reads each name once.
+	func hidesTypeOfAnotherModule(among declaredTypeNames: DeclaredTypeNames) -> Bool {
+		names.contains { declaredTypeNames.isDeclared($0, outsideModuleNamed: moduleName) }
+	}
+
 	/// `type`, which another module writes, with each name that the module hides marked.
 	public func marked(_ type: TypeDescription) -> TypeDescription {
 		markedIfAny(type) ?? type

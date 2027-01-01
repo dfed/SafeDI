@@ -119,6 +119,8 @@ extension DependencyTreeGenerator {
 		var wrongValues = [LoopValueWalk.WrongValue]()
 		/// The roots, by their positions, whose values weren't followed to the end, each with why. The run warns about them.
 		var rootsNotFollowed = [Int: LoopValueWalk.ReasonNotFollowed]()
+		/// Whether no value of any root can be wrong: each was followed to the end, or none has another value to be confused with.
+		var areAllRight = false
 	}
 
 	/// Follows the values of the app's roots, which are the first `rootCount` of the bodies' roots, through the bodies of the app and of the
@@ -133,7 +135,11 @@ extension DependencyTreeGenerator {
 	///   computing both.
 	func followValues(ofRoots rootCount: Int, refusedRoots: Set<Int>, hasOtherErrors: Bool, in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> FollowedValues {
 		var followed = FollowedValues()
-		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors && isAnyValueMadeOnTwoWays() else { return followed }
+		guard !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || rootCount > 0 && !hasOtherErrors else { return followed }
+		guard !refusedRoots.isEmpty || isAnyValueMadeOnTwoWays() else {
+			followed.areAllRight = true
+			return followed
+		}
 		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
 		let typesToldApart = typesToldApartByModule()
 		let walk = LoopValueWalk(
@@ -164,6 +170,7 @@ extension DependencyTreeGenerator {
 		if let outcomeOfEveryRoot, provesRefusedRootsRight || refusedRoots.isEmpty {
 			followed.wrongValues = outcomeOfEveryRoot.wrongValues
 			followed.rootsNotFollowed = outcomeOfEveryRoot.rootsNotFollowed
+			followed.areAllRight = outcomeOfEveryRoot.wrongValues.isEmpty && outcomeOfEveryRoot.rootsNotFollowed.isEmpty
 		}
 		return followed
 	}

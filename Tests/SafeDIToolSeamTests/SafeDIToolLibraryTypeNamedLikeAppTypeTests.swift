@@ -164,9 +164,37 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		])
 	}
 
+	/// The library’s `Screen` opens itself again and holds the app’s `Den` as `any Den`, its own protocol. No type on the way
+	/// makes a `den` of its own, so `Sticker`, which takes the app’s class, gets the app’s value in each round.
+	@Test(arguments: [HandsValueOn.insideItsOwnLoop, .insideLoopThroughAnotherType])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibrarysLoopHandsOnAppsValueToReaderOfAppType(handsOn: HandsValueOn) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfSticker(handsOn: handsOn, isOneModule: $0) }, probe: "Root()")
+	}
+
+	/// The app’s `Den` is the library’s protocol by a typealias, so `Sticker` takes the library’s value too. `Hallway` makes a
+	/// `den` of its own before it opens the screen again, and `Sticker` gets that one in each later round.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibrarysLoopMakesValueAndAppTypeIsTypealiasOfItsProtocol() async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfSticker(ownType: .typealiasOfProtocol, handsOn: .insideLoopThatMakesItsOwn, isOneModule: $0) }, probe: "Root()")
+	}
+
+	/// Whether a round of the library’s loop can have another `den` is read once from each place that the loop leads to, so twice
+	/// the rooms with a place of their own take twice the steps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWhatLoopHandsOnInProportionToItsPlaces_whenRoomsOfLibraryGrow() async throws {
+		var steps = [Int]()
+		for roomCount in [4, 8, 16, 32] {
+			try await steps.append(stepCount(of: .findingLibraryLevelsReachedAgain, inTextOfApp: Self.textOfSticker(handsOn: .insideItsOwnLoop, roomCount: roomCount), dependsOnlyOnImports: true))
+		}
+		#expect(steps == [33, 57, 105, 201])
+	}
+
 	/// The library’s `Screen` hands `Sticker` a value that it holds as `any Den`, its own protocol, and `Sticker` takes the app’s
 	/// class, which Swift converts it to nowhere. Where a third module declares a type of the name too, the message names no module.
-	@Test(arguments: HandsValueOn.allCases, [false, true])
+	@Test(arguments: [HandsValueOn.insideLoopThatMakesItsOwn, .receivedFromTheApp], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsNamingBothTypes_whenLibraryHandsItsOwnTypeToReaderOfAppTypeOfThatName(handsOn: HandsValueOn, isDeclaredByThirdModule: Bool) async throws {
 		let app = Self.app(text: Self.textOfSticker(handsOn: handsOn, isDeclaredByThirdModule: isDeclaredByThirdModule))
@@ -185,7 +213,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach(isModuleForEach: Bool) async throws {
 		var steps = [Int]()
 		for doorCount in [4, 8, 16] {
-			try await steps.append(stepsOfMarking(inTextOfApp: Self.textOfDoors(count: doorCount, isModuleForEach: isModuleForEach), dependsOnlyOnImports: true))
+			try await steps.append(stepCount(of: .markingHiddenNames, inTextOfApp: Self.textOfDoors(count: doorCount, isModuleForEach: isModuleForEach), dependsOnlyOnImports: true))
 		}
 		#expect(steps == [4, 8, 16])
 	}
@@ -193,8 +221,13 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	// MARK: Private
 
 	/// How the library’s `Screen` comes by the value that it hands to what fills its place.
-	enum HandsValueOn: CaseIterable {
+	enum HandsValueOn {
+		/// `Screen` opens itself, and the app alone makes the value.
 		case insideItsOwnLoop
+		/// The same, where a type of the library opens `Screen` again and receives no value.
+		case insideLoopThroughAnotherType
+		/// That type makes a value of its own, which the screen that it opens then has.
+		case insideLoopThatMakesItsOwn
 		case receivedFromTheApp
 	}
 
@@ -229,9 +262,9 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		}
 	}
 
-	/// The steps that marking the hidden names takes while the modules of `text` are generated.
+	/// How often `step` is taken while the modules of `text` are generated.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func stepsOfMarking(inTextOfApp text: String, dependsOnlyOnImports: Bool) async throws -> Int {
+	private mutating func stepCount(of step: GenerationWork.Step, inTextOfApp text: String, dependsOnlyOnImports: Bool) async throws -> Int {
 		var app = Self.app(text: text)
 		app.dependsOnlyOnImports = dependsOnlyOnImports
 		let modules = app.modules(reversed: false)
@@ -241,7 +274,7 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
-		return work.recorded.reduce(0) { $1.step == .markingHiddenNames ? $0 + $1.elementCount : $0 }
+		return work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 	}
 
 	private static func app(text: String) -> LibraryOwnTreeApp {
@@ -374,50 +407,100 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		"""
 	}
 
-	private static func textOfSticker(handsOn: HandsValueOn, isDeclaredByThirdModule: Bool) -> String {
-		let property = switch handsOn {
-		case .insideItsOwnLoop: (attribute: "@Instantiated", declaration: "screenBuilder: Instantiator<Screen>", label: "screenBuilder")
-		case .receivedFromTheApp: (attribute: "@Received", declaration: "den: any Den", label: "den")
+	private static func textOfSticker(ownType: OwnType = .class, handsOn: HandsValueOn, isDeclaredByThirdModule: Bool = false, isOneModule: Bool = false, roomCount: Int = 0) -> String {
+		let protocolName = isOneModule ? "Denning" : "Den"
+		let libraryDen = "any \(protocolName)"
+		let isExistential = switch ownType {
+		case .actor, .class, .struct: false
+		case .protocol, .typealiasOfProtocol: true
+		}
+		let den = isOneModule || isExistential ? libraryDen : "Den"
+		let (property, typesOfLoop) = switch handsOn {
+		case .insideItsOwnLoop:
+			((attribute: "@Instantiated", label: "screenBuilder", type: "Instantiator<Screen>"), "")
+		case .insideLoopThroughAnotherType:
+			((attribute: "@Instantiated", label: "hallway", type: "Hallway"), """
+			@Instantiable
+			public final class Hallway: Instantiable {
+				public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+				@Instantiated public let screenBuilder: Instantiator<Screen>
+			}
+			""")
+		case .insideLoopThatMakesItsOwn:
+			((attribute: "@Instantiated", label: "hallway", type: "Hallway"), """
+			@Instantiable
+			public final class Pit: Instantiable, \(protocolName) {
+				public init() {}
+			}
+			@Instantiable
+			public final class Hallway: Instantiable {
+				public init(den: \(libraryDen), screenBuilder: Instantiator<Screen>) {
+					self.den = den
+					self.screenBuilder = screenBuilder
+				}
+				@Instantiated(fulfilledByType: "Pit") public let den: \(libraryDen)
+				@Instantiated public let screenBuilder: Instantiator<Screen>
+			}
+			""")
+		case .receivedFromTheApp:
+			((attribute: "@Received", label: "den", type: libraryDen), "")
+		}
+		// Each room opens the next one, and the screen the first.
+		let room = { (index: Int) in
+			index < roomCount ? (parameter: ", room: Room\(index)", assignment: "self.room = room", declaration: "@Instantiated public let room: Room\(index)") : (parameter: "", assignment: "", declaration: "")
 		}
 		return """
 		// module: Plans package: shop
-		public protocol Den {}
+		public protocol \(protocolName) {}
 		public protocol Badge {}
 		@Instantiable
 		public final class Door: Instantiable {
-			public init(den: any Den) { self.den = den }
-			@Received public let den: any Den
+			public init(den: \(libraryDen)) { self.den = den }
+			@Received public let den: \(libraryDen)
 		}
+		\(typesOfLoop)
+		\((0..<roomCount).map { index in
+			"""
+			@Instantiable
+			public final class Room\(index): Instantiable {
+				public init(badge: any Badge\(room(index + 1).parameter)) {
+					self.badge = badge
+					\(room(index + 1).assignment)
+				}
+				@Instantiated public let badge: any Badge
+				\(room(index + 1).declaration)
+			}
+			"""
+		}.joined(separator: "\n"))
 		@Instantiable(generateDependencyTree: true)
 		public final class Screen: Instantiable {
-			public init(door: Door, badge: any Badge, \(property.declaration)) {
+			public init(door: Door, badge: any Badge, \(property.label): \(property.type)\(room(0).parameter)) {
 				self.door = door
 				self.badge = badge
+				\(room(0).assignment)
 				self.\(property.label) = \(property.label)
 			}
 			@Instantiated public let door: Door
 			@Instantiated public let badge: any Badge
-			\(property.attribute) public let \(property.declaration)
+			\(room(0).declaration)
+			\(property.attribute) public let \(property.label): \(property.type)
 		}
 		\(isDeclaredByThirdModule ? "// module: Sites package: shop\npublic struct Den: Sendable {}\n@Instantiable\npublic final class Site: Instantiable {\n\tpublic init(den: Den) { self.den = den }\n\t@Forwarded public let den: Den\n}" : "")
 		// module: App package: shop
 		import Plans
-		@Instantiable
-		public final class Den: Instantiable, Plans.Den {
-			public init() {}
-		}
+		\(declarationOfDen(ownType, isOneModule: isOneModule))
 		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
 		public final class Sticker: Instantiable, Badge {
-			public init(den: Den) { self.den = den }
-			@Received public let den: Den
+			public init(den: \(den)) { self.den = den }
+			@Received public let den: \(den)
 		}
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
-			public init(den: Den, screenBuilder: Instantiator<Screen>) {
+			public init(den: \(den), screenBuilder: Instantiator<Screen>) {
 				self.den = den
 				self.screenBuilder = screenBuilder
 			}
-			@Instantiated public let den: Den
+			@Instantiated public let den: \(den)
 			@Instantiated public let screenBuilder: Instantiator<Screen>
 		}
 		"""
