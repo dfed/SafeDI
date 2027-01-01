@@ -53,10 +53,11 @@ extension BinaryWriter {
 	/// Writes `numbers`, leaving out what earlier ones foretell.
 	mutating func writeNumbersByRepetition(_ numbers: [Int]) {
 		writeUnsigned(UInt64(numbers.count))
+		var search = RepetitionSearch(in: numbers)
 		var firstUnwritten = 0
 		var position = 0
 		while position < numbers.count {
-			if let repetition = NumberRepetition(at: position, in: numbers) {
+			if let repetition = search.repetition(at: position) {
 				writeEach(of: numbers[firstUnwritten..<position])
 				writeHeader(repetition.isCountingOn ? .countingOn : .repeated, count: repetition.count)
 				writeUnsigned(UInt64(repetition.distance))
@@ -296,31 +297,10 @@ private struct SmallNumberPair {
 
 /// Numbers that the ones a fixed distance before foretell: as their repetition, or as what comes next where those go on counting.
 private struct NumberRepetition {
-	/// The longest repetition that starts at `position`, or `nil` where none is worth its bytes.
-	///
-	/// It looks no farther back than `mostDistance`, and no farther once one is long enough. So the work grows like the numbers.
-	init?(at position: Int, in numbers: [Int]) {
-		var longest = (count: 0, distance: 0, isCountingOn: false)
-		var distance = 1
-		while distance <= min(position, Self.mostDistance), longest.count < Self.longEnough {
-			let repeated = Self.count(from: position, in: numbers) { numbers[$0 - distance] }
-			if repeated > longest.count {
-				longest = (repeated, distance, false)
-			}
-			if 2 * distance <= position {
-				let countingOn = Self.count(from: position, in: numbers) { Self.nextNumber(after: numbers[$0 - distance], following: numbers[$0 - 2 * distance]) }
-				if countingOn > longest.count {
-					longest = (countingOn, distance, true)
-				}
-			}
-			distance += 1
-		}
-		guard longest.count >= Self.fewest else { return nil }
-		(count, self.distance, isCountingOn) = longest
-	}
-
 	/// The most numbers of one repetition. A longer one goes on as the next.
 	static let most = 4_096
+	/// The fewest that are worth the bytes of a repetition.
+	static let fewest = 4
 
 	let count: Int
 	let distance: Int
@@ -331,14 +311,90 @@ private struct NumberRepetition {
 	static func nextNumber(after number: Int, following earlier: Int) -> Int {
 		number &+ (number &- earlier)
 	}
+}
 
-	private static let fewest = 4
-	private static let mostDistance = 256
+/// Finds the repetitions of some numbers, asked for from the first position to the last.
+///
+/// At each position it tries a fixed number of distances at most, and no more once one is long enough. So the work grows like the numbers.
+private struct RepetitionSearch {
+	init(in numbers: [Int]) {
+		self.numbers = numbers
+		positionBefore = [Int](repeating: -1, count: numbers.count)
+	}
+
+	/// The longest repetition found that starts at `position`, or `nil` where none is worth its bytes.
+	mutating func repetition(at position: Int) -> NumberRepetition? {
+		noteStarts(before: position)
+		guard position + NumberRepetition.fewest <= numbers.count else { return nil }
+		var longest = NumberRepetition(count: NumberRepetition.fewest - 1, distance: 0, isCountingOn: false)
+		// The same numbers stood where a start with their hash is.
+		var start = latestStarts[hashOfStart(at: position)]
+		for _ in 0..<Self.mostStarts where start >= 0 && longest.count < Self.longEnough {
+			let distance = position - start
+			let count = count(from: position) { numbers[$0 - distance] }
+			if count > longest.count {
+				longest = NumberRepetition(count: count, distance: distance, isCountingOn: false)
+			}
+			start = positionBefore[start]
+		}
+		// Names count on a few numbers after another, and a body as far after another as the last repetitions did.
+		for distance in 1...Self.mostShortDistance {
+			tryCountingOn(from: position, distance: distance, longest: &longest)
+		}
+		for distance in latestDistances {
+			tryCountingOn(from: position, distance: distance, longest: &longest)
+		}
+		guard longest.count >= NumberRepetition.fewest else { return nil }
+		if longest.distance > Self.mostShortDistance, !latestDistances.contains(longest.distance) {
+			latestDistances.insert(longest.distance, at: 0)
+			latestDistances = Array(latestDistances.prefix(Self.mostLatestDistances))
+		}
+		return longest
+	}
+
+	private let numbers: [Int]
+	/// The latest start before the position asked for, by the hash of the numbers there, and for each start the one before it with its hash.
+	private var latestStarts = [Int](repeating: -1, count: 1_024)
+	private var positionBefore: [Int]
+	private var firstUnnoted = 0
+	/// The distances of the last repetitions beyond the short ones, no two of them the same.
+	private var latestDistances = [Int]()
+
+	private static let mostShortDistance = 32
+	private static let mostLatestDistances = 8
+	private static let mostStarts = 8
 	private static let longEnough = 256
 
-	private static func count(from position: Int, in numbers: [Int], foretold: (Int) -> Int) -> Int {
+	private func tryCountingOn(from position: Int, distance: Int, longest: inout NumberRepetition) {
+		guard 2 * distance <= position, longest.count < Self.longEnough else { return }
+		let count = count(from: position) { NumberRepetition.nextNumber(after: numbers[$0 - distance], following: numbers[$0 - 2 * distance]) }
+		if count > longest.count {
+			longest = NumberRepetition(count: count, distance: distance, isCountingOn: true)
+		}
+	}
+
+	private mutating func noteStarts(before position: Int) {
+		while firstUnnoted < position, firstUnnoted + NumberRepetition.fewest <= numbers.count {
+			let hash = hashOfStart(at: firstUnnoted)
+			positionBefore[firstUnnoted] = latestStarts[hash]
+			latestStarts[hash] = firstUnnoted
+			firstUnnoted += 1
+		}
+	}
+
+	/// A hash of the fewest numbers from `position` on that a repetition takes, below the count of `latestStarts`.
+	private func hashOfStart(at position: Int) -> Int {
+		var hash = UInt64(0)
+		for number in numbers[position..<(position + NumberRepetition.fewest)] {
+			hash = (hash ^ UInt64(bitPattern: Int64(number))) &* 0x9E3779B97F4A7C15
+			hash ^= hash >> 32
+		}
+		return Int(hash >> 54)
+	}
+
+	private func count(from position: Int, foretold: (Int) -> Int) -> Int {
 		var end = position
-		while end < numbers.count, end - position < most, foretold(end) == numbers[end] {
+		while end < numbers.count, end - position < NumberRepetition.most, foretold(end) == numbers[end] {
 			end += 1
 		}
 		return end - position
