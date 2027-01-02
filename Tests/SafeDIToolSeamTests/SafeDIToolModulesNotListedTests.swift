@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import Foundation
 import SafeDICore
 import Testing
@@ -268,7 +267,9 @@ struct SafeDIToolModulesNotListedTests: ~Copyable {
 		leavesOut: [String],
 		reversed: Bool = false,
 	) -> [ModuleFixture] {
-		func inOrder(_ declarations: [String]) -> [String] { reversed ? declarations.reversed() : declarations }
+		func inOrder(_ declarations: [String]) -> [String] {
+			reversed ? declarations.reversed() : declarations
+		}
 		let deep = room == nil ? [] : ["Deep"]
 		var pageType = type(named: "Page", isSeam: isPageSeam, declarations: inOrder(page))
 		if let pageAttribute {
