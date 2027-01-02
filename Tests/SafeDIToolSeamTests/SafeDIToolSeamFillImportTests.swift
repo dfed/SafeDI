@@ -190,6 +190,135 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 		"""], "Unexpected output \(generatedFiles)")
 	}
 
+	@Test(arguments: [
+		(MultiModuleIntegration.moduleInfo, ["Core", "InnerSeamModule", "OuterSeamModule"]),
+		(.swiftPackagePlugin, ["Core", "InnerSeamModule", "OuterSeamModule"]),
+		(.swiftPackagePlugin, ["Core", "OuterSeamModule"]),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_importsModuleOfLibraryTypeADispatcherNames_whenNoFileReadImportsThatModule(integration: MultiModuleIntegration, appDependencies: [String]) async throws {
+		// `OuterSeam` holds `InnerSeam` as `any Plotter`, by its name, so not even `OuterSeamModule` imports the module of it.
+		// `App`'s dispatcher names `InnerSeam`'s level, so the generated file imports `InnerSeamModule`.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesOfSeamHeldByName(appDependencies: appDependencies, appImports: ["Core", "OuterSeamModule"]),
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+		let generatedFiles = try #require(output.modules["App"]?.generatedFiles)
+		#expect(generatedFiles == [Self.fileName(integration: integration): generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(InnerSeamModule)
+		import InnerSeamModule
+		#endif
+		#if canImport(OuterSeamModule)
+		import OuterSeamModule
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(plotter: __safeDI_plotter())
+		        }
+		        func __safeDI_plotter() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { AppTracker() })
+		        }
+		        func __safeDI_outerSeam() -> OuterSeam {
+		            _ = OuterSeam.__safeDI_OuterSeam_552E611EDDDAD8A3.self\(integration.seamCallComment(type: "OuterSeam", declaringModule: "OuterSeamModule"))
+		            return OuterSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
+		        }
+		        let outerSeam: OuterSeam = __safeDI_outerSeam()
+		        self.init(outerSeam: outerSeam)
+		    }
+		}
+		"""], "Unexpected output \(generatedFiles)")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_importsModuleOfLibraryTypeADispatcherNames_whenFileReadImportsOnlyThatTypeByItself(integration: MultiModuleIntegration) async throws {
+		// An import of `InnerSeam` by itself doesn’t bring in the type alias that the dispatcher names it through.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesOfSeamHeldByName(appDependencies: ["Core", "InnerSeamModule", "OuterSeamModule"], appImports: ["Core", "struct InnerSeamModule.InnerSeam", "OuterSeamModule"]),
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+		let generatedFiles = try #require(output.modules["App"]?.generatedFiles)
+		#expect(generatedFiles == [Self.fileName(integration: integration): generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(InnerSeamModule)
+		import InnerSeamModule
+		#endif
+		#if canImport(InnerSeamModule)
+		import struct InnerSeamModule.InnerSeam
+		#endif
+		#if canImport(OuterSeamModule)
+		import OuterSeamModule
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(plotter: __safeDI_plotter())
+		        }
+		        func __safeDI_plotter() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { AppTracker() })
+		        }
+		        func __safeDI_outerSeam() -> OuterSeam {
+		            _ = OuterSeam.__safeDI_OuterSeam_552E611EDDDAD8A3.self\(integration.seamCallComment(type: "OuterSeam", declaringModule: "OuterSeamModule"))
+		            return OuterSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
+		        }
+		        let outerSeam: OuterSeam = __safeDI_outerSeam()
+		        self.init(outerSeam: outerSeam)
+		    }
+		}
+		"""], "Unexpected output \(generatedFiles)")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_importsModuleOfLibraryTypeADispatcherNames_whenTypeInExtensionHasNoAliasAndNoFileReadImportsThatModule(integration: MultiModuleIntegration) async throws {
+		// `InnerSeam` stands in an extension of `Core`’s `Plans`, where SafeDI declares no type alias for it, so the dispatcher names it as
+		// `Plans.InnerSeam`, which only an import of the extension’s module makes visible.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesOfSeamHeldByName(appDependencies: ["Core", "InnerSeamModule", "OuterSeamModule"], appImports: ["Core", "OuterSeamModule"], innerSeamIsInExtension: true),
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+		let generatedFiles = try #require(output.modules["App"]?.generatedFiles)
+		#expect(generatedFiles == [Self.fileName(integration: integration): generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(InnerSeamModule)
+		import InnerSeamModule
+		#endif
+		#if canImport(OuterSeamModule)
+		import OuterSeamModule
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(plotter: __safeDI_plotter())
+		        }
+		        func __safeDI_plotter() -> Plans.InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { AppTracker() })
+		        }
+		        func __safeDI_outerSeam() -> OuterSeam {
+		            _ = OuterSeam.__safeDI_OuterSeam_DFA82A741730A187.self\(integration.seamCallComment(type: "OuterSeam", declaringModule: "OuterSeamModule"))
+		            return OuterSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
+		        }
+		        let outerSeam: OuterSeam = __safeDI_outerSeam()
+		        self.init(outerSeam: outerSeam)
+		    }
+		}
+		"""], "Unexpected output \(generatedFiles)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -205,6 +334,36 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 			ModuleFixture(name: "Sub", packageName: "Base", swiftFileContent: ["import Impl\n\n" + seamFixtureType(named: "SubThing", declarations: [])], dependencies: ["Impl"]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Core\nimport OuterSeamModule\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let outerSeam: OuterSeam"])], dependencies: appDependencies),
 		]
+	}
+
+	/// `OuterSeam` holds `InnerSeam` by its name as `any Plotter`, and no file of `OuterSeamModule` imports `InnerSeamModule`.
+	/// `InnerSeam` stands in an extension of `Core`’s `Plans` where `innerSeamIsInExtension`.
+	/// `App`, whose file spells `appImports`, fills the hole of `any Tracker` that `InnerSeam` holds.
+	private static func modulesOfSeamHeldByName(appDependencies: [String], appImports: [String], innerSeamIsInExtension: Bool = false) -> [ModuleFixture] {
+		let innerSeam = seamFixtureType(named: "InnerSeam", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"], conformances: ", Plotter")
+		return [
+			ModuleFixture(name: "Core", packageName: "Base", swiftFileContent: ["public enum Plans {}\npublic protocol Plotter {}\npublic protocol Tracker {}\n"]),
+			ModuleFixture(name: "InnerSeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + (innerSeamIsInExtension ? "extension Plans {\n" + innerSeam + "}\n" : innerSeam)], dependencies: ["Core"]),
+			ModuleFixture(name: "OuterSeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "OuterSeam", isSeam: true, declarations: ["@Instantiated(fulfilledByType: \"\(innerSeamIsInExtension ? "Plans." : "")InnerSeam\") let plotter: any Plotter"])], dependencies: ["Core", "InnerSeamModule"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+				appImports.map { "import \($0)\n" }.joined() + "\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let outerSeam: OuterSeam"]) + """
+
+
+				@Instantiable(fulfillingAdditionalTypes: [Tracker.self])
+				public struct AppTracker: Instantiable, Tracker {
+				    public init() {}
+				}
+				""",
+			], dependencies: appDependencies),
+		]
+	}
+
+	/// The name of the file generated for `App`’s only root.
+	private static func fileName(integration: MultiModuleIntegration) -> String {
+		switch integration {
+		case .moduleInfo: "App.swift"
+		case .swiftPackagePlugin: "Root+SafeDI.swift"
+		}
 	}
 
 	/// `TrackerImpl`, which fulfills `Tracker`.

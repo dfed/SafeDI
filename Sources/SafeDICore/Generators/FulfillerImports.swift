@@ -22,7 +22,8 @@
 ///
 /// A `fulfilledByType:` string or a `fulfillingAdditionalTypes:` entry lets a module build a type of a module that none of
 /// its files imports, and generated code then names that type, and a `mockOnly` declaration in a third module lets a mock
-/// call a method none of the module's files can see. Every other import of a generated file repeats what the files SafeDI
+/// call a method none of the module's files can see. A function that fills a library's places names each library type that
+/// the places stand in, which may be declared in a module beneath the ones the files import. Every other import of a generated file repeats what the files SafeDI
 /// read import, so nothing else imports those modules. A file gains the import only when its own trees build such a type
 /// (a root's world or a mock's, `TypeFactsImports`) or its mock's parameters default to one
 /// (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`), and no import that a file SafeDI read spells makes the
@@ -111,6 +112,16 @@ public enum FulfillerImports {
 			importKind = kind
 		}
 
+		/// The type alias through which generated code names a library type of the module named `moduleName`
+		/// (`ReservedName.seamTypeAliasName(ofSeamType:inModuleNamed:)`). An import of the library type by itself brings no alias
+		/// in, and no type of the importing module’s own has the alias’s name, so the file needs the whole module.
+		init(namingLibraryTypeThroughAliasOfModuleNamed moduleName: String) {
+			self.moduleName = moduleName.spelledWithoutBackticks
+			outermostTypeName = ""
+			isMadeVisibleByImportOfItsType = false
+			importKind = nil
+		}
+
 		/// The declaration whose hand-written mock a mock calls, when a declaration in another module than the one that
 		/// declares `instantiable` writes that mock (`Instantiable.mergedWithMockProvider`).
 		private init?(mergedMockOf instantiable: Instantiable) {
@@ -141,11 +152,13 @@ public enum FulfillerImports {
 		/// The module of the declaration, without backticks.
 		let moduleName: String
 
-		/// The name of the type, or of the outermost type enclosing it, without backticks.
+		/// The name of the type, or of the outermost type enclosing it, without backticks; empty for the type alias of a library
+		/// type, which no type of the importing module’s own hides.
 		fileprivate let outermostTypeName: String
 
 		/// Whether an import of the type by itself gives generated code what it needs of this module: it does for the module
-		/// that declares the type, and not for one that writes a mock of it, whose method such an import does not bring in.
+		/// that declares the type, and not for one that writes a mock of it, whose method such an import does not bring in, nor for
+		/// one whose alias the code names.
 		fileprivate let isMadeVisibleByImportOfItsType: Bool
 
 		/// The word the type is imported by itself with (`import class Module.Type`), or `nil` where the file needs the

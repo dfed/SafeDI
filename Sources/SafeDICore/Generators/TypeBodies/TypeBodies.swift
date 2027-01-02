@@ -1815,6 +1815,14 @@ struct TypeBodies: Sendable {
 				spelledBuiltType
 			}
 			bodies[index].carrierType = typesOfHeldLevelsByCall[calls.widest.declaration, default: TypesOfHeldLevels()].type(of: ([key] + levelsHeldAtPlaces)[...], building: builtType) { places.enumsByKey[$0]?.type }
+			// The carrier is named through the library type of each level it holds, whose modules may be any beneath the called one.
+			for level in [key] + levelsHeldAtPlaces {
+				if let moduleName = places.enumsByKey[level]?.moduleNameOfSeamTypeAlias {
+					bodies[index].fulfillers.insert(FulfillerImports.Fulfiller(namingLibraryTypeThroughAliasOfModuleNamed: moduleName))
+				} else if let fulfiller = instantiables[level.seamType].flatMap(FulfillerImports.Fulfiller.init(instantiable:)) {
+					bodies[index].fulfillers.insert(fulfiller)
+				}
+			}
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				let fields = enumCase.values?.fields ?? []
