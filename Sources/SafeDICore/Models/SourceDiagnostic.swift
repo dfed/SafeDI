@@ -160,6 +160,13 @@ extension SourceLocatedError {
 	}
 }
 
+/// An error that can come from a list of modules that lacks some on the way to a library's place.
+public protocol ErrorAtPlacesOfModulesNotListed: SourceLocatedError {
+	/// The modules that the error says to list so that a place on the way through them gets the value that a type this run knows of would
+	/// give it, each once. Empty where the error is about anything else.
+	var moduleNamesToListToFillPlaces: [String] { get }
+}
+
 extension Dependency.DeclarationLocation: Comparable {
 	/// Orders locations by file, then by position where both hold one, and otherwise by order, which ranks the locations
 	/// of one file as their positions do (`Dependency.DeclarationLocation.order`).

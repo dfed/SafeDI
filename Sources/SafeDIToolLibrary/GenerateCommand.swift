@@ -279,7 +279,7 @@ public struct Generate: AsyncParsableCommand {
 		// would print the lines of a file that has changed since.
 		var locatorInputs: DiagnosticLocator.Inputs?
 		do {
-			var output = try await generateReadingStoredBlocksFirst(buildLog: buildLog, readsStoredBlocks: true, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
+			var output = try await generateReadingStoredBlocksFirst(buildLog: buildLog, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
 			var locator = DiagnosticLocator(inputs: locatorInputs)
 			output.warnings = warningsMayBeReplayedFromCache ? output.warnings : locator.locating(output.warnings)
 			return output
@@ -289,10 +289,10 @@ public struct Generate: AsyncParsableCommand {
 		}
 	}
 
-	/// See `generate(buildLog:)`: the run that reads the seam signatures and public mock plans module infos carry, where
-	/// `readsStoredBlocks`, and that computes them where it throws, recording what it threw in
-	/// `errorOfDiscardedRunThatReadStoredBlocks`, which the output carries.
-	private func generateReadingStoredBlocksFirst(buildLog: BuildLog, readsStoredBlocks: Bool, errorOfDiscardedRunThatReadStoredBlocks: inout (any Error)?, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
+	/// See `generate(buildLog:)`: runs until one run returns or nothing is left to read another way. Each run that throws says what the next
+	/// one reads (`RunReading`), and no two runs read the same way, so a module runs four times at most, and once where its first run returns.
+	/// What the last run that read a stored block threw goes to `errorOfDiscardedRunThatReadStoredBlocks`, which the output carries.
+	private func generateReadingStoredBlocksFirst(buildLog: BuildLog, errorOfDiscardedRunThatReadStoredBlocks: inout (any Error)?, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
 		// A module info carries the signatures of its module's seams without positions, which the code a run generates
 		// never reads. An error can: one about a declaration inside another module's seam is located only where this run
 		// reads that declaration from its module's own file. So a run that read a stored signature and then throws runs
@@ -303,42 +303,76 @@ public struct Generate: AsyncParsableCommand {
 		// reading the stored blocks, and, like a run that read a stored block, where it or that second run throws anything
 		// else, since an error can name a declaration only the file holds. Where the selection of the modules beneath needs more, the run
 		// goes on with the files itself, with all it parsed and read (`moduleInfoFilesIncludingThoseBeneath`).
-		var readStoredSeamSignatures = false
-		var readModuleProjections = false
-		do {
-			var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: moduleProjectionsBesideModuleInfo, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
-			output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
-			return output
-		} catch is ModuleProjectionInsufficiency {
+		// A run that can't fill a library's place only because its list lacks modules on the way runs again and reads those modules from the
+		// copies that the listed files carry, as if the list named them. So the code is the one that a list of every module gives. Where that
+		// run throws too, such a list doesn't help, and the error is the one of the app's own list.
+		var reading = RunReading(storedBlocks: true, moduleProjections: moduleProjectionsBesideModuleInfo, modulesNotListed: false)
+		var followsDiscardedRunThatReadProjections = false
+		var gap: (error: any Error, moduleNamesToList: [String], readStoredBlocks: Bool)?
+		while true {
+			var readStoredSeamSignatures = false
+			var readModuleProjections = false
 			do {
-				var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
+				var output = try await generate(buildLog: buildLog, reading: reading, readStoredSeamSignatures: &readStoredSeamSignatures, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
 				output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
-				output.followsDiscardedRunThatReadProjections = true
+				output.followsDiscardedRunThatReadProjections = followsDiscardedRunThatReadProjections
+				if reading.modulesNotListed, let gap {
+					output.warnings.insert(Self.warning(ofModulesReadWithoutBeingListed: gap.moduleNamesToList), at: 0)
+				}
 				return output
+			} catch is ModuleProjectionInsufficiency where reading.moduleProjections {
+				reading.moduleProjections = false
+				followsDiscardedRunThatReadProjections = true
 			} catch {
-				return try await generateComputingEverySignature(buildLog: buildLog, afterDiscarding: error, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
+				let readStoredBlocks = readStoredSeamSignatures || readModuleProjections
+				// Under Bazel a run reads every module beneath that its trees need, so there is none that it could add.
+				let moduleNamesToList = transitiveModuleInfoFilePath == nil ? (error as? any ErrorAtPlacesOfModulesNotListed)?.moduleNamesToListToFillPlaces ?? [] : []
+				if gap == nil, !moduleNamesToList.isEmpty {
+					gap = (error, moduleNamesToList, readStoredBlocks)
+					reading.modulesNotListed = true
+				} else if readStoredBlocks {
+					errorOfDiscardedRunThatReadStoredBlocks = error
+					GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
+					reading.storedBlocks = false
+					reading.moduleProjections = false
+				} else if reading.modulesNotListed, let gap {
+					guard gap.readStoredBlocks else { throw gap.error }
+					errorOfDiscardedRunThatReadStoredBlocks = gap.error
+					GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
+					reading = RunReading(storedBlocks: false, moduleProjections: false, modulesNotListed: false)
+				} else {
+					throw error
+				}
 			}
-		} catch where readStoredSeamSignatures || readModuleProjections {
-			return try await generateComputingEverySignature(buildLog: buildLog, afterDiscarding: error, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
 		}
 	}
 
-	/// The run that reads no stored block and no projection, after a run that read one threw `error`.
-	private func generateComputingEverySignature(buildLog: BuildLog, afterDiscarding error: any Error, errorOfDiscardedRunThatReadStoredBlocks: inout (any Error)?, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
-		errorOfDiscardedRunThatReadStoredBlocks = error
-		GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
-		var readStoredSeamSignatures = false
-		var readModuleProjections = false
-		var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: false, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
-		output.errorOfDiscardedRunThatReadStoredBlocks = error
-		return output
+	/// What a run of `generate` reads of the modules beneath its own.
+	private struct RunReading {
+		/// Whether it reads the seam signatures and public mock plans that module infos carry, which a run that doesn't computes.
+		var storedBlocks: Bool
+		/// Whether it reads the projections beside the files beneath, in place of the files.
+		var moduleProjections: Bool
+		/// Whether it reads the modules that its list lacks and that the listed files carry copies of, as if the list named them.
+		var modulesNotListed: Bool
 	}
 
-	/// See `generate(buildLog:)`. Reads the seam signatures module infos carry when `readsStoredSeamSignatures`, and sets
-	/// `readStoredSeamSignatures` once it reads one; reads the projections beside the files beneath when
-	/// `readsModuleProjections`, and sets `readModuleProjections` once it reads one; and sets `locatorInputs` once it has
+	/// The warning of a run that read `moduleNames`, which its module doesn't list, to fill a library's place. It says why the module
+	/// generates its code twice, and it's the only word of such a list: a library takes a second type that fits its place from a module that
+	/// isn't listed, where a list of every module stops with an error that names both.
+	private static func warning(ofModulesReadWithoutBeingListed moduleNames: [String]) -> SourceDiagnostic {
+		let modules = "\(moduleNames.count == 1 ? "module" : "modules") \(moduleNames.map { "`\($0)`" }.joined(separator: ", "))"
+		return SourceDiagnostic(
+			severity: .warning,
+			location: nil,
+			message: "This module doesn’t list \(modules), so SafeDI ran twice to fill a place on the way through \(moduleNames.count == 1 ? "it" : "them"). List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
+		)
+	}
+
+	/// See `generate(buildLog:)`. Reads what `reading` says; sets `readStoredSeamSignatures` once it reads a seam signature that a
+	/// module info carries, and `readModuleProjections` once it reads a projection; and sets `locatorInputs` once it has
 	/// read the module info files whose declarations its diagnostics can name.
-	private func generate(buildLog: BuildLog, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool, readsModuleProjections: Bool, readModuleProjections: inout Bool, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
+	private func generate(buildLog: BuildLog, reading: RunReading, readStoredSeamSignatures: inout Bool, readModuleProjections: inout Bool, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
 		if swiftSourcesFilePath == nil, include.isEmpty {
 			throw ValidationError("Must provide 'swift-sources-file-path' or '--include'.")
 		}
@@ -457,7 +491,7 @@ public struct Generate: AsyncParsableCommand {
 		// each generated import's level from every module that declares a type it names (`GeneratedImportAccess`).
 		let referenceResolver = ModuleReferenceResolver(
 			transitiveModuleInfoListPath: transitiveModuleInfoFilePath,
-			readsProjections: readsModuleProjections
+			readsProjections: reading.moduleProjections
 				&& moduleName != nil
 				&& !(parsed.module.moduleInfo.imports + parsed.module.moduleInfo.mockImports).contains { $0.accessLevel != nil }
 				// Every library above one that leaves a place open would open each projection beneath it and then each file, so a
@@ -520,7 +554,7 @@ public struct Generate: AsyncParsableCommand {
 		} else {
 			parsedModuleInfo = initialModule
 		}
-		let dependentModuleInfoFiles: [(file: ModuleInfoFile, path: String)]
+		var dependentModuleInfoFiles: [(file: ModuleInfoFile, path: String)]
 		let references: ResolvedModuleReferences
 		let pathsBeneathOpened: [String]
 		do {
@@ -546,6 +580,16 @@ public struct Generate: AsyncParsableCommand {
 				referenceResolver: referenceResolver,
 			)
 		}
+		let filesOfModulesNotListed = if reading.modulesNotListed {
+			try MergedModuleInfoView(
+				directModules: dependentModuleInfoFiles,
+				ownModuleDeclaresSeamOrPublicMock: false,
+				references: references,
+			).filesOfModulesNotListed
+		} else {
+			[(file: ModuleInfoFile, path: String)]()
+		}
+		dependentModuleInfoFiles += filesOfModulesNotListed
 		locatorInputs = DiagnosticLocator.Inputs(moduleInfoFiles: dependentModuleInfoFiles.map(\.file), evaluator: evaluator, inputFilePaths: inputFilePaths)
 		// Each declaration with the module that declares its file, as the build system tells this run, if it does. The
 		// modules whose module info this run reads are ones this module depends on, directly as the build system lists
@@ -573,7 +617,7 @@ public struct Generate: AsyncParsableCommand {
 			dependentModuleInfo: dependentModuleInfo,
 			references: references,
 			pathsBeneathOpened: pathsBeneathOpened,
-			listedModuleInfoFiles: listedModuleInfoFiles,
+			listedModuleInfoFiles: listedModuleInfoFiles + filesOfModulesNotListed,
 			listedModuleInfoPaths: listedModuleInfoPaths,
 			referenceResolver: referenceResolver,
 			membership: membership,
@@ -591,7 +635,7 @@ public struct Generate: AsyncParsableCommand {
 			readsScanCache: initialModuleIsFromCache,
 		)
 		guard let resolvedSwiftManifest, GenerateSkip.isAdmitted(by: self, manifest: manifest), let toolIdentity = GenerateSkip.settings?.toolIdentity else {
-			return try await generate(from: inputs, ownFilesReadLog: nil, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures)
+			return try await generate(from: inputs, ownFilesReadLog: nil, readsStoredSeamSignatures: reading.storedBlocks, readStoredSeamSignatures: &readStoredSeamSignatures)
 		}
 		let recordPath = GenerateSkip.recordPath(forManifestPath: resolvedSwiftManifest)
 		let digest = GenerateSkip.Digest(of: inputs, command: self, toolIdentity: toolIdentity)
@@ -611,7 +655,7 @@ public struct Generate: AsyncParsableCommand {
 		// A run that fails, or is stopped, from here on leaves no record, so the run after it generates.
 		GenerateSkip.Record.remove(atPath: recordPath)
 		let ownFilesReadLog = GenerateSkip.OwnFilesReadLog()
-		let output = try await generate(from: inputs, ownFilesReadLog: ownFilesReadLog, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures)
+		let output = try await generate(from: inputs, ownFilesReadLog: ownFilesReadLog, readsStoredSeamSignatures: reading.storedBlocks, readStoredSeamSignatures: &readStoredSeamSignatures)
 		if let writtenOutputs = output.writtenOutputs {
 			// Written last, once every output is.
 			await GenerateSkip.Record(

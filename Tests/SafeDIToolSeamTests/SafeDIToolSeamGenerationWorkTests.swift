@@ -68,6 +68,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolLibraryValuesTakenTests` counts it.
 		// Marking names that a module hides runs only where the module declares a type of the name another module’s type has:
 		// `SafeDIToolLibraryTypeNamedLikeAppTypeTests` counts it.
+		// Reading a module that the list lacks runs only where a place behind such a module would stay empty:
+		// `SafeDIToolModulesNotListedTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
@@ -174,6 +176,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.readingFillTrees,
 			.passingOptionalReads,
 			.readingMockRootBuiltNodes,
+			.readingModuleNotListed,
 			.readingForwardedValuesOfOverrides,
 			.readingParameterLabelsOfFacts,
 			.recordingConfigurationsOfMockTypes,
