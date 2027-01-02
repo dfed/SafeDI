@@ -122,9 +122,9 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		}
 		// Too few labels for the forms that are kept: `generate_keepsNoMoreFormsForEachFurtherLayer_whenTheLabelsFillABlock` asks for them.
 		#expect(stepsAddingMore.filter { $0 != .keepingFormsOfSeamWays } == [.comparingFormsOfSeamWays])
-		// Which loops and fills come again beneath each type, joined along each call once: 96 for each two further
+		// Which loops and fills come again beneath each type, joined along each call once: 48 for each two further
 		// layers.
-		#expect(workByStep.map { $0[.joiningWhatSeamSitesReach, default: 0] } == [324, 420, 516])
+		#expect(workByStep.map { $0[.joiningWhatSeamSitesReach, default: 0] } == [180, 228, 276])
 		// The plan comes from the walk that lists a library's places. With twice the layers, twice as many types are walked, and
 		// each compares the labels of twice as many layers above it, so the comparison grows no faster than their square.
 		let comparisons = workByStep.map { $0[.comparingFormsOfSeamWays, default: 0] }
@@ -155,7 +155,7 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		for stepCount in [8, 16, 32] {
 			try await visits.append(work(at: .walkingTreeForBuilders, in: [Self.chainReceivingLabelsAsOtherTypes(stepCount: stepCount)]))
 		}
-		#expect(visits == [358, 1_222, 4_486])
+		#expect(visits == [375, 1_255, 4_551])
 		#expect(visits[2] <= 4 * visits[1])
 	}
 

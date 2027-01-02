@@ -106,6 +106,15 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		#expect(work == [4: 116, 6: 419, 8: 1_352])
 	}
 
+	@Test(arguments: [(false, [4: 161, 8: 661, 12: 1_495, 16: 2_657]), (true, [4: 218, 8: 851, 12: 1_914, 16: 3_354])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_followsNoWayForReceivesBoundAgain_whenEveryLabelHasOneForm(receivesMark: Bool, expectedWork: [Int: Int]) async throws {
+		// Whether the mock can bind a receive again is asked of each declaration once, and no label here has two forms. With every
+		// way to a type followed to find such receives, 16 types took 9,008 and 14,494 steps.
+		let work = try await work(of: .walkingTreeForBuilders, memberCounts: [4, 8, 12, 16], receivesMark: receivesMark)
+		#expect(work == expectedWork)
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_shapesBuildersOnce_whenNoParameterHasBuildersLabel() async throws {
