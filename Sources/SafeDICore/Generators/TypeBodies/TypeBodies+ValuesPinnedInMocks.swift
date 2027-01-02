@@ -20,16 +20,23 @@
 
 /// Which reads only if available of a mock’s tree get `nil`, because every app that holds the tree gives them `nil` too.
 extension TypeBodies {
+	/// The bodies that hold a row that what else a tree declares or requires may leave `nil` (`isPinnable(_:)`). Most mocks hold
+	/// none, so nothing more is asked of their calls.
+	func bodiesWithPinnableRows() -> Set<Int> {
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.rows.count }, by: .answeringReadsFromAbove)
+		return Set(bodies.indices.filter { bodies[$0].rows.contains(where: isPinnable) })
+	}
+
 	/// The calls’ answers that a declaration of the calling type hides in every form (`isHidden(_:byDeclarations:)`).
-	func answersHiddenByDeclarations() -> [(body: Int, call: Int, row: Int)] {
-		guard readsOnlyIfAvailable else { return [] }
+	func answersHiddenByDeclarations(bodiesWithPinnableRows: Set<Int>) -> [(body: Int, call: Int, row: Int)] {
+		guard !bodiesWithPinnableRows.isEmpty else { return [] }
 		var answers = [(body: Int, call: Int, row: Int)]()
 		for (index, body) in bodies.enumerated() {
 			let dependencies = body.scope.instantiable.dependencies
 			guard !body.calls.isEmpty else { continue }
 			let declaredByType = [String: [Property]](grouping: dependencies.lazy.filter { !$0.source.isReceived }.map(\.property), by: \.label)
 			guard !declaredByType.isEmpty else { continue }
-			for (call, called) in body.calls.enumerated() where body.isInstantiatedByType(atSpot: called.spot) {
+			for (call, called) in body.calls.enumerated() where bodiesWithPinnableRows.contains(Int(called.body)) && body.isInstantiatedByType(atSpot: called.spot) {
 				let rows = bodies[Int(called.body)].rows
 				GenerationWork.record(called.answers.count, by: .findingReadsPinnedInMocks)
 				for (row, answer) in called.answers.enumerated() where isPinnable(rows[row]) && body.origin(of: answer)?.isNearerThanReadsOfType != true {
@@ -77,13 +84,14 @@ extension TypeBodies {
 	/// place above the tree that could declare the label: another type of the tree requires the label in a form that no
 	/// declaration gives both, or the mocked type is a root, above which nothing stands. The mocked type’s own tree and the
 	/// tree of each dependency it receives are judged apart, since an app builds them in different places.
-	func answersPinnedInTreesOfMocks() -> [(body: Int, call: Int, row: Int)] {
-		guard readsOnlyIfAvailable else { return [] }
+	func answersPinnedInTreesOfMocks(bodiesWithPinnableRows: Set<Int>) -> [(body: Int, call: Int, row: Int)] {
 		var answers = [(body: Int, call: Int, row: Int)]()
 		for root in roots {
 			let body = bodies[root]
+			let calls = body.calls.enumerated().filter { bodiesWithPinnableRows.contains(Int($0.element.body)) }
+			guard !calls.isEmpty else { continue }
 			let neededByOwnTree = neededByTree(ofRoot: body)
-			for (call, called) in body.calls.enumerated() {
+			for (call, called) in calls {
 				let isInOwnTree = body.isInstantiatedByType(atSpot: called.spot)
 				var needed = neededByOwnTree
 				if !isInOwnTree {
@@ -107,14 +115,17 @@ extension TypeBodies {
 		var reads = [(root: Int, read: Int)]()
 		for root in roots {
 			let body = bodies[root]
-			let dependencies = body.scope.instantiable.dependencies
-			let needed = neededByTree(ofRoot: body)
-			guard !needed.isEmpty || body.scope.instantiable.isRoot else { continue }
+			let dependenciesOnlyIfAvailable = Set(body.scope.instantiable.dependencies.enumerated().lazy.filter { $0.element.source == .received(onlyIfAvailable: true) }.map { Int32($0.offset) })
+			guard !dependenciesOnlyIfAvailable.isEmpty else { continue }
 			GenerationWork.record(body.reads.count, by: .findingReadsPinnedInMocks)
-			for (index, read) in body.reads.enumerated() where !read.isRequired && !read.isUnprovided && dependencies.indices.contains(Int(read.dependency)) && dependencies[Int(read.dependency)].source.isReceived && read.answer != .nothing {
-				if body.scope.instantiable.isRoot || Self.isHidden(values[Int(read.value)], by: needed) {
-					reads.append((root, index))
-				}
+			let readsOnlyIfAvailable = body.reads.indices.filter { index in
+				let read = body.reads[index]
+				return dependenciesOnlyIfAvailable.contains(read.dependency) && !read.isRequired && !read.isUnprovided && read.answer != .nothing
+			}
+			guard !readsOnlyIfAvailable.isEmpty else { continue }
+			let needed = neededByTree(ofRoot: body)
+			for index in readsOnlyIfAvailable where body.scope.instantiable.isRoot || Self.isHidden(values[Int(body.reads[index].value)], by: needed) {
+				reads.append((root, index))
 			}
 		}
 		return reads

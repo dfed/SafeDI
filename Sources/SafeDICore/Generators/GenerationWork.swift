@@ -410,9 +410,11 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
-		/// Finding the reads only if available of mocks’ trees that get `nil` in every app too (`TypeBodies.answersHiddenByDeclarations()`,
-		/// `TypeBodies.answersPinnedInTreesOfMocks()`): each answer of each body’s calls, and for each mock each answer of its root’s
-		/// calls and each read of the mocked type.
+		/// Finding the reads only if available of mocks’ trees that get `nil` in every app too
+		/// (`TypeBodies.answersHiddenByDeclarations(bodiesWithPinnableRows:)`,
+		/// `TypeBodies.answersPinnedInTreesOfMocks(bodiesWithPinnableRows:)`): each answer of each call of a body that holds such
+		/// a read, for each mock that makes such a call each answer of its root’s calls, and each read of a mocked type that
+		/// receives a value only if available.
 		case findingReadsPinnedInMocks
 		/// The nodes and edges read to find what the functions of a loop hand on to the calls of other modules' public mocks
 		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that

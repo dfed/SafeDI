@@ -4981,7 +4981,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// What is kept of each label (`keepingFormsOfSeamWays`) is kept once per way, until a place’s fields are read per declaring
 				// type, in a small release after 2.4.7. The ways stay as many as the types’ square.
 				[
-					.answeringReadsFromAbove: [236, 614, 1_802],
+					.answeringReadsFromAbove: [200, 542, 1_658],
 					.collectingCycleReentriesFromFacts: [144, 576, 2_304],
 					.collectingDeclarationsOfACycle: [120, 528, 2_208],
 					.comparingFormsOfSeamWays: [7_427, 57_479, 451_343],
@@ -5002,7 +5002,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// Each type the hub builds leads back to the hub and from there to every other, so there are as many ways as in a ring
 				// entered at every type, and as much to compare.
 				[
-					.answeringReadsFromAbove: [332, 944, 3_032],
+					.answeringReadsFromAbove: [307, 895, 2_935],
 					.collectingCycleReentriesFromFacts: [313, 1_201, 4_705],
 					.collectingDeclarationsOfACycle: [145, 577, 2_305],
 					.comparingFormsOfSeamWays: [7_769, 51_533, 371_477],

@@ -34,7 +34,7 @@ struct MockParameterPins {
 	init(graph: OrderedGraph<TypeFactsDeclaration>, roots: [Int], edgeIsFill: [Bool], receives receivesFromAbove: TypeFactsReceives, properties: [Property], declaredProperties: (TypeFactsDeclaration) -> [Property]) {
 		let nodes = graph.nodes
 		let reads = nodes.map { node in
-			node.key.leaf == .none ? DependencyTreeGenerator.mockRootPinReads(of: node.scope) : (required: [], onlyIfAvailable: [], declaredProperties: [], declaredLabels: [])
+			node.key.leaf == .none ? DependencyTreeGenerator.mockRootPinReads(of: node.scope) : (required: [], onlyIfAvailable: [], neverPinned: [], declaredProperties: [], declaredLabels: [])
 		}
 
 		// The required read sets and the receives only if available of each label, each once.
@@ -55,8 +55,8 @@ struct MockParameterPins {
 			}
 		}
 		var ownReceives = reads.map { read in
-			read.onlyIfAvailable.map { receive -> Int32 in
-				let ownReceive = Receive(property: receive.property, propertiesRead: DependencyTreeGenerator.propertiesRead(byReceiveOf: receive.dependency))
+			(read.onlyIfAvailable.map { ($0, true) } + read.neverPinned.map { ($0, false) }).map { receive, isPinnable -> Int32 in
+				let ownReceive = Receive(property: receive.property, propertiesRead: DependencyTreeGenerator.propertiesRead(byReceiveOf: receive.dependency), isPinnable: isPinnable)
 				guard let id = receivesByReceive[ownReceive] else {
 					let id = Int32(receives.count)
 					receives.append(ownReceive)
@@ -255,12 +255,13 @@ struct MockParameterPins {
 			receivesOfLabelByRequired = required.map { receivesByLabel[$0.label] ?? 0..<0 }
 			labelByRequired = required.map(\.label)
 			labelByReceive = receives.map(\.property.label)
+			isPinnable = receives.map(\.isPinnable)
 		}
 
 		/// Whether a required receive pins any receive.
 		func pinsAny(_ requiredReceive: Int32) -> Bool {
 			let left = leftByRequired[Int(requiredReceive)]
-			return receivesOfLabelByRequired[Int(requiredReceive)].contains { !left.contains($0) }
+			return receivesOfLabelByRequired[Int(requiredReceive)].contains { isPinnable[Int($0)] && !left.contains($0) }
 		}
 
 		/// Whether a declaration of `property` hides every form that some receive of `receives`, those of its label, reads.
@@ -281,7 +282,7 @@ struct MockParameterPins {
 			fileprivate let requiredByLabel: [String: [Int32]]
 
 			func contains(_ receive: Int32) -> Bool {
-				requiredByLabel[pins.labelByReceive[Int(receive)]]?.contains { !pins.leftByRequired[Int($0)].contains(receive) } ?? false
+				pins.isPinnable[Int(receive)] && requiredByLabel[pins.labelByReceive[Int(receive)], default: []].contains { !pins.leftByRequired[Int($0)].contains(receive) }
 			}
 		}
 
@@ -292,11 +293,15 @@ struct MockParameterPins {
 		private let receivesOfLabelByRequired: [Range<Int32>]
 		private let labelByRequired: [String]
 		private let labelByReceive: [String]
+		private let isPinnable: [Bool]
 	}
 
 	/// A receive only if available: the property it receives from above, and the properties it reads.
 	private struct Receive: Hashable {
 		let property: Property
 		let propertiesRead: Set<Property>
+		/// Whether a required receive of the label may pin it: nothing pins what a called public mock builds itself where it is
+		/// handed `nil`.
+		let isPinnable: Bool
 	}
 }

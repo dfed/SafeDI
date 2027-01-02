@@ -4398,7 +4398,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			"""
 		}.joined()
 		return """
-		@Instantiable(isRoot: true, generateMock: true) public final class Root: Instantiable {
+		@Instantiable(generateMock: true) public final class Root: Instantiable {
 		    @Instantiated let v3: T3
 		    @Instantiated let v1: LazilyInstantiated<T1>
 		    public init(v3: T3, v1: LazilyInstantiated<T1>) { self.v3 = v3; self.v1 = v1 }

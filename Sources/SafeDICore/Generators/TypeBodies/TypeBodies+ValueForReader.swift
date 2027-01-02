@@ -95,7 +95,7 @@ extension TypeBody {
 
 /// Which value of a label a reader gets, where the types beneath a mock ask for the label in several forms. Everything that
 /// decides it is here, the order in which a read tries the values a body binds (`valuesInOrder`), and beside it which reads made
-/// only if available get `nil` because the tree needs the label in another form (`answersPinnedInTreesOfMocks()`).
+/// only if available get `nil` because the tree needs the label in another form (`answersPinnedInTreesOfMocks(bodiesWithPinnableRows:)`).
 /// Whether a `@Sendable` function may capture an override is another question (`MockUnprovidedValues`).
 extension TypeBodies {
 	/// The bindings of one label in the order a read of `value` tries them. An app's type binds a label once. A mock root may

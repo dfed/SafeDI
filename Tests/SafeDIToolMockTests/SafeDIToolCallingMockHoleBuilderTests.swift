@@ -188,7 +188,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 
 	@Test
 	mutating func mock_rebindsReceiveNamedApartUnderItsLabelInsideCallsBuilderFunction_whenCallFillsBuilderAndMockPromotesLabelInTwoForms() async throws {
-		// `F` receives `user: User` and its sibling `G` receives `user: Draft`, so `Root.mock()` promotes both, named apart, and
+		// `F` receives `user: User`, and `G`, which `Root` receives from above, receives `user: Draft`, so `Root.mock()` promotes both, named apart, and
 		// the call of `F`’s public mock, which fills `api` and so is made in a builder function of its own, binds `user` again
 		// there from `user_User`, as the leaf receives it.
 		let modules = [
@@ -254,7 +254,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 				    }
 
 				    @Instantiated let f: F
-				    @Instantiated let g: G
+				    @Received let g: G
 				}
 				""",
 			], dependencies: ["Base", "Feat"]),

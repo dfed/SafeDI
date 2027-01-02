@@ -2365,21 +2365,19 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				"""
 				@Instantiable(isRoot: true, mockAttributes: "@MainActor", generateMock: .public)
 				public struct Root: Instantiable {
-				    public init(child: Child) {
+				    init(child: Child, token: Token? = nil) {
 				        self.child = child
+				        self.token = token
 				    }
 
 				    @Instantiated let child: Child
+				    let token: Token?
 				}
 				""",
 				"""
 				@Instantiable
 				public struct Child: Instantiable {
-				    init(token: Token?) {
-				        self.token = token
-				    }
-
-				    @Instantiated(onlyIfAvailable: true) let token: Token?
+				    public init() {}
 				}
 				""",
 				"struct Token {}",
@@ -2391,7 +2389,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
-			        let child = Child(token: nil)
+			        let child = Child()
 			        self.init(child: child)
 			    }
 			}
@@ -2401,32 +2399,26 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			extension Root {
 			    /// Overrides for the mock dependency tree.
 			    nonisolated public struct SafeDIOverrides {
-			        public init() {
-			            __safeDI_storage = __safeDI_Storage(
-			                child: nil
-			            )
-			        }
-
-			        init(
-			            child: ((Token?) -> Child)? = nil
+			        public init(
+			            child: (() -> Child)? = nil
 			        ) {
 			            __safeDI_storage = __safeDI_Storage(
 			                child: child
 			            )
 			        }
 
-			        var child: ((Token?) -> Child)? { __safeDI_storage.child }
+			        public var child: (() -> Child)? { __safeDI_storage.child }
 
 			        private let __safeDI_storage: __safeDI_Storage
 
 			        private final class __safeDI_Storage {
 			            init(
-			                child: ((Token?) -> Child)?
+			                child: (() -> Child)?
 			            ) {
 			                self.child = child
 			            }
 
-			            let child: ((Token?) -> Child)?
+			            let child: (() -> Child)?
 			        }
 			    }
 
@@ -2440,13 +2432,28 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			    @MainActor public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(nil) } else { Child(token: nil) }
-			        return Root(child: child)
+			        Root.__safeDI_mock(token: nil, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    @MainActor static func mock(
+			        token: Token? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        Root.__safeDI_mock(token: token, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    @MainActor static func __safeDI_mock(
+			        token: Token? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder() } else { Child() }
+			        return Root(child: child, token: token)
 			    }
 			}
 
 			extension Root {
-			    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+			    public enum __safeDI_Root_mock_C173F970333E7425 {}
 			}
 			#endif
 			""",

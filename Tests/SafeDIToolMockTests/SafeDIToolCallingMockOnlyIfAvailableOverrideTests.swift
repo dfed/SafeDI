@@ -1110,7 +1110,7 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        self.reader = reader
 		    }
 
-		    @Instantiated let cache: Cache
+		    @Received let cache: Cache
 		    @Instantiated let reader: Reader
 		}
 
@@ -1142,34 +1142,34 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            cache: Cache.SafeDIOverrides = .init(),
 		            reader: ((Marker) -> Reader)? = nil,
+		            cache: Cache.SafeDIOverrides = .init(),
 		            filter_FilterProtocol: (any FilterProtocol)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                cache: cache,
-		                reader: reader
+		                reader: reader,
+		                cache: cache
 		            )
 		            self.filter_FilterProtocol = filter_FilterProtocol
 		        }
 
-		        var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
 		        var reader: ((Marker) -> Reader)? { __safeDI_storage.reader }
+		        var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
 		        let filter_FilterProtocol: (any FilterProtocol)?
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                cache: Cache.SafeDIOverrides,
-		                reader: ((Marker) -> Reader)?
+		                reader: ((Marker) -> Reader)?,
+		                cache: Cache.SafeDIOverrides
 		            ) {
-		                self.cache = cache
 		                self.reader = reader
+		                self.cache = cache
 		            }
 
-		            let cache: Cache.SafeDIOverrides
 		            let reader: ((Marker) -> Reader)?
+		            let cache: Cache.SafeDIOverrides
 		        }
 		    }
 
@@ -1178,12 +1178,12 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let filter_FilterProtocol: (any FilterProtocol)? = safeDIOverrides.filter_FilterProtocol
+		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(filter) } else { Reader(filter: filter) }
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Cache.__safeDI_mock(filter: filter_FilterProtocol, safeDIOverrides: safeDIOverrides)
 		        }
 		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
-		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(filter) } else { Reader(filter: filter) }
 		        return Screen(cache: cache, reader: reader)
 		    }
 		}
@@ -2083,28 +2083,12 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesNilToCall_whenPublicMockReceivesLabelCallReadsAsLazyWrapperOfAnotherType() async throws {
-		// `Screen`’s public mock takes `session: LazilyInstantiated<Session>?`, and the call of `Cache`’s public mock reads
-		// `session` as `Mark?`. The mock’s own parameter of that label holds another type, so the call is passed `nil`, as
-		// 2.4.5 passes it, and `Screen`’s mock is laid out from node records. The mock binds the `session_Mark` it promotes for
-		// the call and reads it nowhere, as 2.4.5’s mock does, so the generated code draws that one warning, checked below.
+	mutating func mock_passesValueToCall_whenPublicMockReceivesLabelCallReadsAsLazyWrapperOfAnotherType() async throws {
+		// `Screen`’s public mock takes `session: LazilyInstantiated<Session>?`, and the call of `Cache`’s public mock takes the
+		// `Mark?` that `Entry` beneath requires under the same label. The mock’s own parameter of that label holds another type,
+		// so the call is passed the `session_Mark` the mock promotes for it, and what a test sets there reaches `Entry`.
 		let modules = Self.lazyWrapperOfAnotherTypeModules
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		if compileVerificationIsEnabled {
-			let compilation = try #require(output.compilation)
-			#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
-			// The diagnostic group that ends the message is spelled `[#no-usage]` by Swift 6.2 and `[#NoUsage]` by later
-			// compilers, so the comparison drops it.
-			#expect(compilation.modules.map { module in
-				module.generatedCodeWarnings.map { warning in
-					let message = warning.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? warning
-					return message.range(of: " [#", options: .backwards).map { String(message[..<$0.lowerBound]) } ?? message
-				}
-			} == [
-				[],
-				["immutable value 'session_Mark' was never used; consider replacing with '_' or removing it"],
-			])
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
@@ -2119,37 +2103,37 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    nonisolated public struct SafeDIOverrides {
 		        public init(
+		            session_Mark: (() -> Mark)? = nil,
 		            cache: Cache.SafeDIOverrides = .init(),
-		            session_Session: (() -> Session)? = nil,
-		            session_Mark: (() -> Mark)? = nil
+		            session_Session: (() -> Session)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
+		                session_Mark: session_Mark,
 		                cache: cache,
-		                session_Session: session_Session,
-		                session_Mark: session_Mark
+		                session_Session: session_Session
 		            )
 		        }
 
+		        public var session_Mark: (() -> Mark)? { __safeDI_storage.session_Mark }
 		        public var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
 		        public var session_Session: (() -> Session)? { __safeDI_storage.session_Session }
-		        public var session_Mark: (() -> Mark)? { __safeDI_storage.session_Mark }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
+		                session_Mark: (() -> Mark)?,
 		                cache: Cache.SafeDIOverrides,
-		                session_Session: (() -> Session)?,
-		                session_Mark: (() -> Mark)?
+		                session_Session: (() -> Session)?
 		            ) {
+		                self.session_Mark = session_Mark
 		                self.cache = cache
 		                self.session_Session = session_Session
-		                self.session_Mark = session_Mark
 		            }
 
+		            let session_Mark: (() -> Mark)?
 		            let cache: Cache.SafeDIOverrides
 		            let session_Session: (() -> Session)?
-		            let session_Mark: (() -> Mark)?
 		        }
 		    }
 
@@ -2167,9 +2151,10 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        session_Mark: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
+		        let session_Mark: Mark? = if let session_Mark { session_Mark } else { if let safeDIBuilder = safeDIOverrides.session_Mark { safeDIBuilder() } else { Mark() } }
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_D1CA4FC7F5515D8E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Cache.__safeDI_mock(session: nil, safeDIOverrides: safeDIOverrides)
+		            return Cache.__safeDI_mock(session: session_Mark, safeDIOverrides: safeDIOverrides)
 		        }
 		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
 		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
@@ -2178,7 +2163,6 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        let session_Session = if let session { session } else { LazilyInstantiated<Session> {
 		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_Session)
 		        } }
-		        let session_Mark: Mark? = if let session_Mark { session_Mark } else { if let safeDIBuilder = safeDIOverrides.session_Mark { safeDIBuilder() } else { Mark() } }
 		        return Screen(session: session_Session, cache: cache)
 		    }
 		}
@@ -2399,9 +2383,9 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_offersValueNothingReads_whenTypesInLoopReadItBesideCallOfPublicMockThatTakesBuilder() async throws {
-		// `Page` reads `page` beneath a builder of that label, so nothing reads the override. 2.4.6 offers it beside a call that
-		// takes a builder, and a test that names the label must keep compiling.
+	mutating func mock_offersNoValueNothingReads_whenTypesInLoopReadItBesideCallOfPublicMockThatTakesBuilder() async throws {
+		// `Page` reads `page` beneath a required builder of that label, which an app's types hand on, so nothing would read an
+		// override of it: the mock offers none, also beside a call that takes a builder.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Library", packageName: "shop", swiftFileContent: [
@@ -2454,21 +2438,18 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        init(
 		            player: ((@escaping () -> any Engine) -> Player)? = nil,
 		            page: Page.SafeDIMockConfiguration = .init(),
-		            link: ((Instantiator<Page>) -> Link)? = nil,
-		            page_Title: (any Title)? = nil
+		            link: ((Instantiator<Page>) -> Link)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                player: player,
 		                page: page,
 		                link: link
 		            )
-		            self.page_Title = page_Title
 		        }
 
 		        var player: ((@escaping () -> any Engine) -> Player)? { __safeDI_storage.player }
 		        var page: Page.SafeDIMockConfiguration { __safeDI_storage.page }
 		        var link: ((Instantiator<Page>) -> Link)? { __safeDI_storage.link }
-		        let page_Title: (any Title)?
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -2556,7 +2537,7 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_offersValueNothingReads_whenTypesInLoopReadItInMockOfTypeWithOpenPlace() async throws {
+	mutating func mock_offersNoValueNothingReads_whenTypesInLoopReadItInMockOfTypeWithOpenPlace() async throws {
 		// As beside a call that takes a builder: here `Screen`’s own mock takes one, for its open place `engine`.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
@@ -2630,19 +2611,16 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    struct SafeDIOverrides {
 		        init(
 		            page: Page.SafeDIMockConfiguration = .init(),
-		            link: ((Instantiator<Page>) -> Link)? = nil,
-		            page_Title: (any Title)? = nil
+		            link: ((Instantiator<Page>) -> Link)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                page: page,
 		                link: link
 		            )
-		            self.page_Title = page_Title
 		        }
 
 		        var page: Page.SafeDIMockConfiguration { __safeDI_storage.page }
 		        var link: ((Instantiator<Page>) -> Link)? { __safeDI_storage.link }
-		        let page_Title: (any Title)?
 
 		        private let __safeDI_storage: __safeDI_Storage
 

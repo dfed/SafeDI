@@ -946,18 +946,19 @@ extension DependencyTreeGenerator {
 	static func declaredLabelsAndReceivesFromAbove(of instantiable: Instantiable, publicMockCall: PublicMockCall?) -> (declaredLabels: Set<String>, receives: [HidingReceive]) {
 		let scopeType = instantiable.concreteInstantiable
 		let declaredLabels = Set(instantiable.dependencies.lazy.filter { !$0.source.isReceived }.map(\.property.label))
-		let receives = instantiable.dependencies.compactMap { dependency -> HidingReceive? in
-			guard !(publicMockCall?.passesUpBuilder(receivedAs: dependency.property) ?? false) else { return nil }
-			return Self.propertyReceivedFromAbove(byReceiveOf: dependency, onTypeDeclaring: declaredLabels).map {
+		func hidingReceive(of dependency: Dependency, onTypeDeclaring declaredLabels: Set<String>) -> HidingReceive? {
+			propertyReceivedFromAbove(byReceiveOf: dependency, onTypeDeclaring: declaredLabels).map {
 				HidingReceive(dependency: dependency, property: $0.property, isRequired: $0.isRequired, hidingType: scopeType)
 			}
 		}
-		// What the type of a called mock requires from above it, the leaf that makes the call may receive only if available.
-		return (declaredLabels, (publicMockCall?.dependenciesRequiredFromAbove ?? []).compactMap { dependency in
-			Self.propertyReceivedFromAbove(byReceiveOf: dependency, onTypeDeclaring: []).map {
-				HidingReceive(dependency: dependency, property: $0.property, isRequired: $0.isRequired, hidingType: scopeType)
-			}
-		} + receives)
+		// The leaf that calls a public mock receives only if available what the mock builds where it is handed `nil`, for its
+		// type or for a dependency that an app builds above the type. What the type itself requires counts in its place.
+		let propertiesBuiltWhenNil = publicMockCall?.propertiesBuiltWhenNil ?? []
+		let receives = instantiable.dependencies.compactMap { dependency -> HidingReceive? in
+			guard !(publicMockCall?.passesUpBuilder(receivedAs: dependency.property) ?? false), !propertiesBuiltWhenNil.contains(dependency.property) else { return nil }
+			return hidingReceive(of: dependency, onTypeDeclaring: declaredLabels)
+		}
+		return (declaredLabels, (publicMockCall?.dependenciesRequiredFromAbove ?? []).compactMap { hidingReceive(of: $0, onTypeDeclaring: []) } + receives)
 	}
 
 	/// The dependencies that the type `instantiable` declares requires from above it.
@@ -1139,7 +1140,8 @@ extension DependencyTreeGenerator {
 	/// What a mock root's pins read of the type of `scope` (`TypeFactsMockRootPins`), from one walk of its dependencies:
 	/// `propertiesReadByRequiredReceivesFromAbove(of:publicMockCall:)`, `onlyIfAvailableReceivesFromAbove(of:)` and the
 	/// properties it declares for the types it builds, with their labels.
-	static func mockRootPinReads(of scope: ConstructionScope) -> (required: [(label: String, propertiesRead: Set<Property>)], onlyIfAvailable: [(property: Property, dependency: Dependency)], declaredProperties: [Property], declaredLabels: Set<String>) {
+	/// The receives of a called public mock that no other receive pins, which `onlyIfAvailable` leaves out, are `neverPinned`.
+	static func mockRootPinReads(of scope: ConstructionScope) -> (required: [(label: String, propertiesRead: Set<Property>)], onlyIfAvailable: [(property: Property, dependency: Dependency)], neverPinned: [(property: Property, dependency: Dependency)], declaredProperties: [Property], declaredLabels: Set<String>) {
 		let (declaredLabels, receives) = declaredLabelsAndReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
 		var required = [(label: String, propertiesRead: Set<Property>)]()
 		var onlyIfAvailable = [(property: Property, dependency: Dependency)]()
@@ -1150,7 +1152,9 @@ extension DependencyTreeGenerator {
 				onlyIfAvailable.append((receive.property, receive.dependency))
 			}
 		}
-		return (required, onlyIfAvailable, scope.instantiable.dependencies.filter { !$0.source.isReceived }.map(\.property), declaredLabels)
+		let propertiesBuiltWhenNil = scope.publicMockCall?.propertiesBuiltWhenNil ?? []
+		let neverPinned = scope.instantiable.dependencies.lazy.filter { propertiesBuiltWhenNil.contains($0.property) }.map { (property: $0.property, dependency: $0) }
+		return (required, onlyIfAvailable, Array(neverPinned), scope.instantiable.dependencies.filter { !$0.source.isReceived }.map(\.property), declaredLabels)
 	}
 
 	/// Whether a required receive that reads `requiredReceivePropertiesRead` pins the declaration a receive only if

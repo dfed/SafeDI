@@ -374,7 +374,7 @@ struct SafeDIToolMockValuesNoAppGivesTests: ~Copyable {
 				"""
 				@Instantiable(generateMock: true)
 				public final class Home: Instantiable {
-				    public init(user: User, card: Card) {}
+				    public init(user: User, card: Card) { self.user = user; self.card = card }
 				    @Instantiated let user: User
 				    @Received let card: Card
 				}
@@ -382,7 +382,7 @@ struct SafeDIToolMockValuesNoAppGivesTests: ~Copyable {
 				"""
 				@Instantiable
 				public final class Card: Instantiable {
-				    public init(user: User?) {}
+				    public init(user: User?) { self.user = user }
 				    @Received let user: User?
 				}
 				""",

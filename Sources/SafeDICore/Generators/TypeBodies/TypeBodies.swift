@@ -387,10 +387,11 @@ struct TypeBodies: Sendable {
 				bodies[root].calls[call].answers[row] = wrapper
 				bodies[root].calls[call].forms[row] = form
 			}
-			let pinned = answersPinnedInTreesOfMocks()
+			let bodiesWithPinnableRows = self.bodiesWithPinnableRows()
+			let pinned = answersPinnedInTreesOfMocks(bodiesWithPinnableRows: bodiesWithPinnableRows)
 			let pinnedReads = readsPinnedInTreesOfMocks()
 			noteReadersPassedNil(byAnswers: pinned, andReads: pinnedReads)
-			let withoutValue = answersHiddenByDeclarations() + pinned
+			let withoutValue = answersHiddenByDeclarations(bodiesWithPinnableRows: bodiesWithPinnableRows) + pinned
 			let rowsNotHandedOn = withoutValue.compactMap { answer -> RowOfBody? in
 				guard case let .row(above) = bodies[answer.body].calls[answer.call].answers[answer.row] else { return nil }
 				return RowOfBody(body: answer.body, row: Int(above))
