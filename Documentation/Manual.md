@@ -240,19 +240,19 @@ public final class Container<T> {
 @Instantiable
 extension Container: Instantiable {
     public static func instantiate() -> Container<Bool> {
-        Container(false)
+        .init(false)
     }
 
     public static func instantiate() -> Container<Int> {
-        Container(0)
+        .init(0)
     }
 
     public static func instantiate() -> Container<String> {
-        Container("")
+        .init("")
     }
 
     public static func instantiate() -> Container<URL?> {
-        Container(nil)
+        .init(nil)
     }
 }
 ```
@@ -269,7 +269,7 @@ public enum MyEnum {
 @Instantiable(conformsElsewhere: true)
 extension Container {
     public static func instantiate() -> Container<MyEnum> {
-        Container(.defaultValue)
+        .init(.defaultValue)
     }
 }
 ```
