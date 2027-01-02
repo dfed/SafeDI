@@ -380,32 +380,58 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 
 	/// Whether a name at any depth is `.hidden`.
 	var holdsHiddenName: Bool {
-		switch self {
-		case .hidden:
+		holdsType { type in
+			if case .hidden = type {
+				true
+			} else {
+				false
+			}
+		}
+	}
+
+	/// Whether the type writes `any` before a `.hidden` name that the module generated code is written for gives a concrete type,
+	/// as `any Theme` beside that module’s own `class Theme`, which Swift refuses. A class may stand in a composition after `any`.
+	func writesAnyBeforeHiddenName(ofConcreteTypeIn declaredTypeNames: DeclaredTypeNames) -> Bool {
+		holdsType { type in
+			if case let .any(.hidden(.simple(name, _))) = type {
+				declaredTypeNames.isConcreteByNameOfEmittingModule[name] == true
+			} else {
+				false
+			}
+		}
+	}
+
+	/// Whether `predicate` holds for the type or one it is made of, at any depth.
+	private func holdsType(where predicate: (TypeDescription) -> Bool) -> Bool {
+		if predicate(self) {
 			true
-		case .unknown, .void:
-			false
-		case let .simple(_, generics):
-			generics.contains(where: \.holdsHiddenName)
-		case let .nested(_, parentType, generics):
-			parentType.holdsHiddenName || generics.contains(where: \.holdsHiddenName)
-		case let .composition(types):
-			types.contains(where: \.holdsHiddenName)
-		case let .optional(type),
-		     let .implicitlyUnwrappedOptional(type),
-		     let .some(type),
-		     let .any(type),
-		     let .metatype(type, _),
-		     let .attributed(type, _, _),
-		     let .array(type),
-		     let .variadic(type):
-			type.holdsHiddenName
-		case let .dictionary(key, value):
-			key.holdsHiddenName || value.holdsHiddenName
-		case let .tuple(elements):
-			elements.contains(where: \.typeDescription.holdsHiddenName)
-		case let .closure(arguments, _, _, thrownType, returnType):
-			arguments.contains(where: \.holdsHiddenName) || thrownType?.holdsHiddenName == true || returnType.holdsHiddenName
+		} else {
+			switch self {
+			case .unknown, .void:
+				false
+			case let .simple(_, generics):
+				generics.contains { $0.holdsType(where: predicate) }
+			case let .nested(_, parentType, generics):
+				parentType.holdsType(where: predicate) || generics.contains { $0.holdsType(where: predicate) }
+			case let .composition(types):
+				types.contains { $0.holdsType(where: predicate) }
+			case let .optional(type),
+			     let .implicitlyUnwrappedOptional(type),
+			     let .some(type),
+			     let .any(type),
+			     let .metatype(type, _),
+			     let .attributed(type, _, _),
+			     let .array(type),
+			     let .hidden(type),
+			     let .variadic(type):
+				type.holdsType(where: predicate)
+			case let .dictionary(key, value):
+				key.holdsType(where: predicate) || value.holdsType(where: predicate)
+			case let .tuple(elements):
+				elements.contains { $0.typeDescription.holdsType(where: predicate) }
+			case let .closure(arguments, _, _, thrownType, returnType):
+				arguments.contains { $0.holdsType(where: predicate) } || thrownType?.holdsType(where: predicate) == true || returnType.holdsType(where: predicate)
+			}
 		}
 	}
 

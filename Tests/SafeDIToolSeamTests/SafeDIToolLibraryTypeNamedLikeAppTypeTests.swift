@@ -237,6 +237,38 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		#expect(message == "error: `den: Den` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
 	}
 
+	/// A library type of the app’s module asks its callers for a `den` that the loop makes of the app’s class. Its initializer would
+	/// write `any Den`, which Swift refuses beside that class.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingBothTypes_whenLibraryTypeOfModuleThatHasTheNameTakesTheLibrarysValue(reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfHouse)
+		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let message = try #require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last)
+		#expect(message == "error: `den: Den?` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
+	}
+
+	/// The same, where the library type’s place is handed the loop’s `den` in a struct.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingBothTypes_whenLibraryTypeOfModuleThatHasTheNameHandsTheLibrarysValueToItsPlace(reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfHouseWithOpenPlace(builder: "SendableInstantiator", isOneModule: false))
+		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let message = try #require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last)
+		#expect(message == "error: `den: Den?` on `Shelf` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
+	}
+
+	/// Without a `@Sendable` function, the library type’s interface names the app’s class alone.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryTypeOfModuleThatHasTheNameHandsItsOwnValueToItsPlace() async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfHouseWithOpenPlace(builder: "Instantiator", isOneModule: $0) }, probe: "Root()")
+	}
+
 	/// A library that writes its protocol as the app writes its class, without `any`, hands the app’s value on in the same way.
 	@Test(arguments: LibraryTypeOfOwn.allCases, [HandsValueOn.insideItsOwnLoop, .insideLoopThroughAnotherType])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1093,6 +1125,121 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 				self.shop = shop
 			}
 			@Instantiated public let den: \(den)
+			@Instantiated public let shop: Shop
+		}
+		"""
+	}
+
+	/// The app’s `Shelf` makes a `den` and opens the `List` of `Plans`, which hands it on to a further `House`. The app’s own library
+	/// type, `Shop`, opens the first `House`, for which nothing makes a `den`.
+	private static let textOfHouse = """
+	// module: Plans package: shop
+	public protocol Den: Sendable {}
+	public protocol Row: Sendable {}
+	public protocol Badge: Sendable {}
+	@Instantiable(generateDependencyTree: true)
+	public final class House: Instantiable, Sendable {
+		public init(row: any Row, den: (any Den)?) {
+			self.row = row
+			self.den = den
+		}
+		@Instantiated public let row: any Row
+		@Received(onlyIfAvailable: true) public let den: (any Den)?
+	}
+	@Instantiable(generateDependencyTree: true)
+	public final class List: Instantiable, Sendable {
+		public init(badge: any Badge, den: any Den, house: House) {
+			self.badge = badge
+			self.den = den
+			self.house = house
+		}
+		@Instantiated public let badge: any Badge
+		@Received public let den: any Den
+		@Instantiated public let house: House
+	}
+	// module: App package: shop
+	import Plans
+	@Instantiable
+	public final class Den: Instantiable, Plans.Den { public init() {} }
+	@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+	public final class Sticker: Instantiable, Badge {
+		public init(den: Den?) { self.den = den }
+		@Received(onlyIfAvailable: true) public let den: Den?
+	}
+	@Instantiable(fulfillingAdditionalTypes: [(any Row).self])
+	public final class Shelf: Instantiable, Row {
+		public init(den: Den, listBuilder: SendableInstantiator<List>) {
+			self.den = den
+			self.listBuilder = listBuilder
+		}
+		@Instantiated public let den: Den
+		@Instantiated public let listBuilder: SendableInstantiator<List>
+	}
+	@Instantiable(generateDependencyTree: true)
+	public final class Shop: Instantiable {
+		public init(house: House) { self.house = house }
+		@Instantiated public let house: House
+	}
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shop: Shop) { self.shop = shop }
+		@Instantiated public let shop: Shop
+	}
+	"""
+
+	/// The app’s own library type, `Shop`, makes a `den` and opens the `House` of `Plans`, whose place is filled by a type that leaves a
+	/// place to another module and opens the next `House` with `builder`.
+	private static func textOfHouseWithOpenPlace(builder: String, isOneModule: Bool) -> String {
+		let protocolName = isOneModule ? "Denning" : "Den"
+		let den = isOneModule ? "any Denning" : "Den"
+		let denOfReader = isOneModule ? "(any Denning)?" : "Den?"
+		let isSendable = builder == "SendableInstantiator"
+		let sendable = isSendable ? ": Sendable" : ""
+		return """
+		// module: Plans package: shop
+		public protocol \(protocolName)\(sendable) {}
+		public protocol Row\(sendable) {}
+		public protocol Badge\(sendable) {}
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable\(isSendable ? ", Sendable" : "") {
+			public init(row: any Row, den: (any \(protocolName))?) {
+				self.row = row
+				self.den = den
+			}
+			@Instantiated public let row: any Row
+			@Received(onlyIfAvailable: true) public let den: (any \(protocolName))?
+		}
+		// module: App package: shop
+		import Plans
+		\(declarationOfDen(.class, isOneModule: isOneModule))
+		@Instantiable(fulfillingAdditionalTypes: [(any Row).self])
+		public final class Shelf: Instantiable, Row {
+			public init(den: \(denOfReader), badge: any Badge, houseBuilder: \(builder)<House>) {
+				self.den = den
+				self.badge = badge
+				self.houseBuilder = houseBuilder
+			}
+			@Received(onlyIfAvailable: true) public let den: \(denOfReader)
+			@Instantiated public let badge: any Badge
+			@Instantiated public let houseBuilder: \(builder)<House>
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Shop: Instantiable {
+			public init(den: \(den), house: House) {
+				self.den = den
+				self.house = house
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let house: House
+		}
+		// module: Top package: shop
+		import Plans
+		import App
+		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+		public final class Sticker: Instantiable, Badge { public init() {} }
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(shop: Shop) { self.shop = shop }
 			@Instantiated public let shop: Shop
 		}
 		"""

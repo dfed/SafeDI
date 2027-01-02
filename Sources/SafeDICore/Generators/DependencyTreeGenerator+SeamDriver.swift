@@ -517,6 +517,16 @@ extension DependencyTreeGenerator {
 		Dependency.DeclarationLocation.precedesInSourceOrder(leftLocation, rightLocation)
 	}
 
+	/// Whether the interface of `libraryType`, of this module, whose signature is `signature`, writes `any` before the name of a class, struct, actor or
+	/// enum of this module, where it means another module’s type of that name: a parameter of its initializer, or a value it hands to
+	/// what fills its places.
+	private func writesAnyBeforeOwnConcreteType(in signature: SeamSignature, of libraryType: TypeDescription) -> Bool {
+		let fields = signature.scopeEnums.lazy.filter { $0.key.seamType == libraryType }.flatMap(\.cases).flatMap { $0.values?.fields ?? [] }
+		GenerationWork.record(signature.parameters.count + fields.count, by: .markingHiddenNames)
+		return signature.parameters.contains { $0.property.typeDescription.writesAnyBeforeHiddenName(ofConcreteTypeIn: declaredTypeNames) }
+			|| fields.contains { $0.property.typeDescription.writesAnyBeforeHiddenName(ofConcreteTypeIn: declaredTypeNames) }
+	}
+
 	/// The generators of the trees this module generates, in a world where every reach of a seam calls its generated
 	/// initializer: the roots of the dependency tree, then the seams this module generates, each with its signature; and
 	/// the roots another module declares, in type order.
@@ -546,6 +556,11 @@ extension DependencyTreeGenerator {
 		// Only a value whose type has the name of a library's is taken so. Following the values shows that one taken from outside a loop
 		// is the right one.
 		var bodies = try typeBodies(takingValuesFromOutsideLoops: hiddenNames != nil)
+		if bodies.takesSomeValueFromOutsideLoop, roots.contains(where: { root in root.ownSeamRoot.map { writesAnyBeforeOwnConcreteType(in: $0.signature, of: root.typeDescription) } == true }) {
+			// Swift refuses the library type’s interface, whatever its body takes. So each round reads the library’s value, which is an
+			// error where a type of this module takes its own type, and that error says what to rename.
+			bodies = try typeBodies(takingValuesFromOutsideLoops: false)
+		}
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })
