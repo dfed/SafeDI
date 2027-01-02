@@ -273,7 +273,11 @@ extension MockLowering {
 	/// reads rather than the node's `Instantiable`, so a configuration record copies two references, not a declaration.
 	struct BuilderParameters: Sendable, Equatable {
 		init(of instantiable: Instantiable, usesMockInitializer: Bool) {
-			arguments = (usesMockInitializer ? instantiable.mockInitializer : instantiable.initializer)?.arguments ?? []
+			let constructionArguments = (usesMockInitializer ? instantiable.mockInitializer : instantiable.initializer)?.arguments ?? []
+			// A closure takes a `Db??` as the type does, whichever form the run reads its receive in.
+			arguments = instantiable.writtenTypesReadAsOptional.map { writtenTypes in
+				constructionArguments.map { argument in writtenTypes[argument.innerLabel].map(argument.withUpdatedTypeDescription) ?? argument }
+			} ?? constructionArguments
 			dependencies = instantiable.dependencies
 			holderOfArguments = HolderOfValue(ofArgumentsBuilding: instantiable, usesMockInitializer: usesMockInitializer)
 			isolation = MockBuilderIsolation.attributes(of: instantiable)

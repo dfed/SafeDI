@@ -414,6 +414,9 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that
 		/// holds such a call, and a loop's own again for each value its calls receive and it declares.
 		case findingReceivesHandedOnInLoops
+		/// Finding the receives of `Db??` that a run reads as `Db?`
+		/// (`Dictionary.readReceivesOfSeveralOptionalsAsOptional()`): each dependency the run’s types declare, once per run.
+		case findingReceivesOfSeveralOptionals
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:hasRoot:recordFacts:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs

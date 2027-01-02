@@ -20,7 +20,7 @@
 
 extension [TypeDescription: Instantiable] {
 	/// Reads each receive only if available of `Db??` as one of `Db?`, in every declaration that holds one
-	/// (`Instantiable.labelsReadAsOptional`).
+	/// (`Instantiable.writtenTypesReadAsOptional`).
 	///
 	/// Such a receive asks for what one of `Db?` asks for, and Swift adds the layer where the value is passed. A generator that
 	/// took only one layer off would look for a `Db?` and miss a `Db`, so every declaration is read this way before anything else
@@ -31,6 +31,9 @@ extension [TypeDescription: Instantiable] {
 	/// `Db?` can be empty, so where the run declares none of the label, each `nil` handed to such a receive stays `nil`
 	/// (`Instantiable.labelsWhoseNilIsNotAvailable`). Takes one step for each dependency declared.
 	mutating func readReceivesOfSeveralOptionalsAsOptional() {
+		GenerationWork.record(values.reduce(0) { $0 + $1.dependencies.count }, by: .findingReceivesOfSeveralOptionals)
+		let receivers = filter { $0.value.dependencies.contains(where: \.isReceiveOfSeveralOptionals) }
+		guard !receivers.isEmpty else { return }
 		// The optional types that each label is declared as, a lazy wrapper by what it makes.
 		var typesByLabel = [String: Set<TypeDescription>]()
 		for instantiable in values {
@@ -41,23 +44,57 @@ extension [TypeDescription: Instantiable] {
 				}
 			}
 		}
-		for (type, instantiable) in self {
+		for (type, instantiable) in receivers {
 			let receives = instantiable.dependencies.filter { dependency in
 				let received = dependency.propertyReceivedFromAbove
-				return dependency.isReceivedOnlyIfAvailable
-					&& received.typeDescription.beneathSeveralOptionals != nil
-					&& typesByLabel[received.label]?.contains(received.typeDescription) != true
+				return dependency.isReceiveOfSeveralOptionals && typesByLabel[received.label]?.contains(received.typeDescription) != true
 			}
-			if !receives.isEmpty {
-				self[type] = instantiable.readingAsOptional(
-					receivesLabeled: Set(receives.map(\.property.label)),
-					whoseNilIsNotAvailable: Set(receives.lazy.filter { dependency in
-						let received = dependency.propertyReceivedFromAbove
-						return typesByLabel[received.label]?.contains(received.typeDescription.withOneOptionalOfSeveral) != true
-					}.map(\.property.label)),
-				)
-			}
+			guard !receives.isEmpty else { continue }
+			self[type] = instantiable.readingAsOptional(
+				receivesLabeled: Set(receives.map(\.property.label)),
+				whoseNilIsNotAvailable: Set(receives.lazy.filter { dependency in
+					let received = dependency.propertyReceivedFromAbove
+					return typesByLabel[received.label]?.contains(received.typeDescription.withOneOptionalOfSeveral) != true
+				}.map(\.property.label)),
+			)
 		}
+	}
+}
+
+extension Instantiable {
+	/// Returns a copy of this Instantiable whose receives labeled by one of `labels`, and what its initializers take for them,
+	/// spell `Db?` in place of `Db??`.
+	/// A `nil` handed to those that `labelsWhoseNilIsNotAvailable` holds stays `nil`.
+	fileprivate func readingAsOptional(receivesLabeled labels: Set<String>, whoseNilIsNotAvailable labelsWhoseNilIsNotAvailable: Set<String>) -> Instantiable {
+		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
+			labels.contains(argument.innerLabel) ? argument.withUpdatedTypeDescription(argument.typeDescription.withOneOptionalOfSeveral) : argument
+		}
+		func withOneOptional(_ property: Property) -> Property {
+			property.withUpdatedTypeDescription(property.typeDescription.withOneOptionalOfSeveral)
+		}
+		var instantiable = self
+		instantiable.dependencies = dependencies.map { dependency in
+			guard labels.contains(dependency.property.label) else { return dependency }
+			let source: Dependency.Source = switch dependency.source {
+			case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):
+				.aliased(fulfillingProperty: withOneOptional(fulfillingProperty), erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable)
+			case .received, .instantiated, .forwarded:
+				dependency.source
+			}
+			return Dependency(
+				property: withOneOptional(dependency.property),
+				source: source,
+				declarationLocation: dependency.declarationLocation,
+				identifierRange: dependency.identifierRange,
+				typeAnnotationRange: dependency.typeAnnotationRange,
+				bareAttributeRange: dependency.bareAttributeRange,
+			)
+		}
+		instantiable.initializer = initializer?.mapArguments(replacedArgument)
+		instantiable.mockInitializer = mockInitializer?.mapArguments(replacedArgument)
+		instantiable.writtenTypesReadAsOptional = Dictionary(dependencies.lazy.filter { labels.contains($0.property.label) }.map { ($0.property.label, $0.property.typeDescription) }, uniquingKeysWith: { first, _ in first })
+		instantiable.labelsWhoseNilIsNotAvailable = labelsWhoseNilIsNotAvailable
+		return instantiable
 	}
 }
 
@@ -70,6 +107,11 @@ extension Dependency {
 		case .instantiated, .forwarded:
 			false
 		}
+	}
+
+	/// Whether the dependency is received only if available, with more than one optional.
+	fileprivate var isReceiveOfSeveralOptionals: Bool {
+		isReceivedOnlyIfAvailable && propertyReceivedFromAbove.typeDescription.beneathSeveralOptionals != nil
 	}
 
 	/// The property that the dependency asks for above its type: the one that fulfills it, where it’s received by another name.
@@ -85,7 +127,7 @@ extension Dependency {
 
 extension TypeDescription {
 	/// `Db` for a `Db??`, or with more layers, and `nil` for a type with one layer or none.
-	var beneathSeveralOptionals: TypeDescription? {
+	fileprivate var beneathSeveralOptionals: TypeDescription? {
 		guard case let .optional(.optional(wrapped)) = self else { return nil }
 		var innermost = wrapped
 		while case let .optional(wrapped) = innermost {
@@ -95,7 +137,7 @@ extension TypeDescription {
 	}
 
 	/// `Db?` for a `Db??`, or with more layers, and every other type as it is.
-	var withOneOptionalOfSeveral: TypeDescription {
+	fileprivate var withOneOptionalOfSeveral: TypeDescription {
 		beneathSeveralOptionals.map { .optional($0) } ?? self
 	}
 }

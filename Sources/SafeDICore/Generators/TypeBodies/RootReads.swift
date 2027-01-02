@@ -638,7 +638,7 @@ struct RootReads {
 	}
 
 	/// The property of the root's value `value`, counted as `Row.capturedValue` is: `nil` for a level, which has none.
-	private func property(ofRootValue value: Int) -> Property? {
+	func property(ofRootValue value: Int) -> Property? {
 		let root = bodies[functions[0].body]
 		return if value < root.items.count {
 			root.items[value].property

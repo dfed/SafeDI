@@ -1467,7 +1467,7 @@ struct RootCode {
 		switch argument {
 		case let .read(label, read):
 			let source = source(read)
-			return TypeConstruction.Argument(label: label, value: body.reads[Int(read)].keepsNil && source.form.contains(.mayBeNil) ? keepingNil(source.value) : source.value)
+			return TypeConstruction.Argument(label: label, value: body.reads[Int(read)].keepsNil && source.form.contains(.mayBeNil) && !source.isCapturedValue ? keepingNil(source.value) : source.value)
 		case let .levelWithoutScope(label, read):
 			return TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(source(read).value))", valueInItsPlace: source(read).value)
 		case let .bound(label, value):
@@ -2274,6 +2274,8 @@ struct RootCode {
 		var closureReturningWrapper: String?
 		/// Where the value is a lazy wrapper that carries what creates its value for every thread, what reads that.
 		var sharedLazyValue: String?
+		/// Whether the function captures a value declared as no optional, in place of taking it as an optional parameter.
+		var isCapturedValue = false
 
 		/// What a function that takes `row` is handed: what the wrapper carries, where the function takes that.
 		func handed(to row: RootReads.Row) -> Source {
@@ -2332,6 +2334,7 @@ struct RootCode {
 			expression: taken.isReadByClosureForActor || taken.isWrapperReturnedByClosure ? "\(name)()" : name,
 			form: reads.form(of: answer, given: form, in: function),
 			closureReturningWrapper: taken.isWrapperReturnedByClosure ? name : nil,
+			isCapturedValue: !taken.form.contains(.isLazy) && (taken.isReadWhereBound || taken.capturedValue.flatMap(reads.property(ofRootValue:))?.typeDescription.isOptional == false),
 		)
 	}
 

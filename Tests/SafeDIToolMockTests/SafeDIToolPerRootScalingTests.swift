@@ -403,6 +403,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// tree" under "Listed growth debt". `SafeDIToolMockLibraryTypesGrowthTests` holds what it adds per mock and type.
 		.foldingReceivesBeneathOwnLabel: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingReceivesHandedOnInLoops: Unit(of: .world, asserting: .noInteraction),
+		// Each dependency that the run’s types declare is asked once, before the graph that every root reads is built.
+		.findingReceivesOfSeveralOptionals: Unit(of: .module, asserting: .flatInRoots),
 		.askingWhetherFileIsOwn: Unit(of: .record, asserting: .flatInRoots),
 		.sharingFillFieldsAsPrefixes: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesSendableBuildersFill: Unit(of: .world, asserting: .noInteraction),

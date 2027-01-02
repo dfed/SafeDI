@@ -161,7 +161,7 @@ struct TypeFactsReceives: Sendable {
 	let onlyIfAvailableUnwrapped: BitRows
 	/// Of what each node's subtree receives only if available, unwrapped, with the receives inside fills counted, what some
 	/// receive reads in the form its type is written in: a read of another property is made only by receives that are written
-	/// `Db??` and read as `Db?` (`Instantiable.labelsReadAsOptional`). `nil` in a world with no such receive.
+	/// `Db??` and read as `Db?` (`Instantiable.writtenTypesReadAsOptional`). `nil` in a world with no such receive.
 	let onlyIfAvailableUnwrappedAsWritten: BitRows?
 	let requiredAliasFulfilling: BitRows
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
@@ -281,7 +281,7 @@ enum SiblingOrder {
 			return result
 		}
 		// A loop is ordered as one unit, named by its first member, whose members follow in declaration order, renames last.
-		let unitByIndex = children.indices.map { loops[$0] >= 0 ? loops[$0] : $0 }
+		let unitByIndex = units(ofLoops: loops)
 		var membersByUnit = [Int: [Int]]()
 		for index in children.indices where loops[index] >= 0 && !children[index].isAlias {
 			membersByUnit[unitByIndex[index], default: []].append(index)
@@ -291,13 +291,7 @@ enum SiblingOrder {
 		}
 		var dependencies = graph.dependencies
 		if !membersByUnit.isEmpty {
-			var unitDependencies = children.indices.map { _ in Set<Int>() }
-			for index in children.indices {
-				for dependency in dependencies[index] where unitByIndex[dependency] != unitByIndex[index] {
-					unitDependencies[unitByIndex[index]].insert(unitByIndex[dependency])
-				}
-			}
-			dependencies = unitDependencies
+			dependencies = unitDependencies(of: dependencies, unitByIndex: unitByIndex)
 		}
 		let listedStartIndices = children.indices.map { unitByIndex[$0] }
 		if children.contains(where: \.isCarrier) {
@@ -314,6 +308,22 @@ enum SiblingOrder {
 			result.orderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		}
 		return result
+	}
+
+	/// For each child, the unit it is ordered in: the first member of its loop of builders, or itself.
+	private static func units(ofLoops loops: [Int]) -> [Int] {
+		loops.indices.map { loops[$0] >= 0 ? loops[$0] : $0 }
+	}
+
+	/// What each unit waits on, by the units’ names: what its members wait on outside it.
+	private static func unitDependencies(of dependencies: [Set<Int>], unitByIndex: [Int]) -> [Set<Int>] {
+		var unitDependencies = [Set<Int>](repeating: [], count: dependencies.count)
+		for index in dependencies.indices {
+			for dependency in dependencies[index] where unitByIndex[dependency] != unitByIndex[index] {
+				unitDependencies[unitByIndex[index]].insert(unitByIndex[dependency])
+			}
+		}
+		return unitDependencies
 	}
 
 	/// The children's indices in build order: from each of `startIndices` in turn, each unit after the units it depends on.
@@ -381,12 +391,23 @@ enum SiblingOrder {
 		// them those first that the order without them fulfills already: none takes a value from a receive that has one.
 		GenerationWork.record(children.count, by: .orderingSiblings)
 		var placeByIndex = [Int](repeating: 0, count: children.count)
-		for (place, index) in order(of: children, in: graph, facts: facts).orderedIndices.enumerated() {
+		let orderWithoutThem = order(of: children, in: graph, facts: facts)
+		for (place, index) in orderWithoutThem.orderedIndices.enumerated() {
 			placeByIndex[index] = place
 		}
+		// The builders of a loop are built together, so what one of them waits for can’t wait for another.
+		let unitByIndex = units(ofLoops: orderWithoutThem.loopByChild)
+		var dependenciesOfUnits = unitDependencies(of: graph.dependencies, unitByIndex: unitByIndex)
 		for isFulfilledAlready in [true, false] {
 			for (receiver, sibling) in graph.receivesOfSeveralOptionals where (placeByIndex[sibling] < placeByIndex[receiver]) == isFulfilledAlready {
-				graph.wait(childAt: receiver, on: sibling)
+				if unitByIndex[receiver] == unitByIndex[sibling] {
+					graph.wait(childAt: receiver, on: sibling)
+				} else if reaches(unitByIndex[receiver], from: unitByIndex[sibling], dependenciesOfUnits) {
+					graph.receivesLeftNil.append((receiver: receiver, sibling: sibling))
+				} else {
+					graph.dependencies[receiver].insert(sibling)
+					dependenciesOfUnits[unitByIndex[receiver]].insert(unitByIndex[sibling])
+				}
 			}
 		}
 		return graph

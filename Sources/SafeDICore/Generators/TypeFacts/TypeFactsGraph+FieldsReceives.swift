@@ -150,7 +150,7 @@ extension TypeFactsGraph {
 		var ownRequired = [[Int32]]()
 		var ownOnlyIfAvailable = [[Int32]]()
 		var ownOnlyIfAvailableUnwrapped = [[Int32]]()
-		// Those of them written with one optional or none, and whether any was written with more (`Instantiable.labelsReadAsOptional`).
+		// Those of them written with one optional or none, and whether any was written with more (`Instantiable.writtenTypesReadAsOptional`).
 		var ownOnlyIfAvailableUnwrappedAsWritten = [[Int32]]()
 		var readsSeveralOptionals = false
 		// Each node's own receives only if available with the dependency that makes each, which the mock root's pins judge.
@@ -172,7 +172,7 @@ extension TypeFactsGraph {
 			func readOnlyIfAvailable(_ property: Property, by dependency: Property?) {
 				let unwrapped = ids.id(of: property.asUnwrappedProperty)
 				onlyIfAvailableUnwrapped.append(unwrapped)
-				if let dependency, node.scope.instantiable.labelsReadAsOptional?.contains(dependency.label) == true {
+				if let dependency, node.scope.instantiable.writtenTypesReadAsOptional?[dependency.label] != nil {
 					readsSeveralOptionals = true
 				} else {
 					onlyIfAvailableUnwrappedAsWritten.append(unwrapped)
