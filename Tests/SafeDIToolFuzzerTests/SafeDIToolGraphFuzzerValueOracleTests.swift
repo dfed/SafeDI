@@ -885,6 +885,26 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_holdNothing_whenTheTypeIsNestedThroughAPackageExtension() {
+		let fixture = Self.fixture([
+			"package extension S1_Dock {\n\t@Instantiable\n\tfinal class S1_Pin: Instantiable {\n\t\tinit() {}\n\t}\n}\n",
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_Dock.S1_Pin") == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_spellTheWayToTheType_whenItIsPublicInAPackageExtension() {
+		let fixture = Self.fixture([
+			"package extension S1_Dock {\n\t@Instantiable\n\tpublic final class S1_Pin: Instantiable {\n\t\tpublic init() {}\n\t}\n}\n",
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_Dock.S1_Pin") == "differentialValueSample(S1_Dock.S1_Pin())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func sampleValues_callTheTypesOwnInitializer_whenTwoModulesInstantiateItInAnExtension() {
 		let instantiation = "@Instantiable(conformsElsewhere: true)\nextension S1_Session {\n\tpublic static func instantiate() -> S1_Session {\n\t\tS1_Session()\n\t}\n}\n"
 		let fixture = Self.fixture([

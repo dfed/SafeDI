@@ -1205,13 +1205,23 @@ enum GraphFuzzerReleaseAcceptance {
 	private static func messages(_ lines: [String], notIn others: [String]) -> [String] {
 		var remaining = [String: Int]()
 		for other in others {
-			remaining[other, default: 0] += 1
+			remaining[wordingAlikeForEveryUnusedValue(other), default: 0] += 1
 		}
 		return lines.filter { line in
-			guard let count = remaining[line], count > 0 else { return true }
-			remaining[line] = count - 1
+			let message = wordingAlikeForEveryUnusedValue(line)
+			guard let count = remaining[message], count > 0 else { return true }
+			remaining[message] = count - 1
 			return false
 		}
+	}
+
+	/// `message` in the words the compiler uses for a value that is never used and whose declaration spells its type. Swift 6.2
+	/// words the warning for one that spells none another way ("initialization of immutable value …"), and a release may spell
+	/// the type of a value where another doesn’t.
+	private static func wordingAlikeForEveryUnusedValue(_ message: String) -> String {
+		message
+			.replacingOccurrences(of: "initialization of immutable value '", with: "immutable value '")
+			.replacingOccurrences(of: "' was never used; consider replacing with assignment to '_' or removing it", with: "' was never used; consider replacing with '_' or removing it")
 	}
 
 	/// A tool warning's message: without the location before `warning: ` where a release's executable printed it, and

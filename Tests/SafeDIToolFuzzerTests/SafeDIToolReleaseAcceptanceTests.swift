@@ -1011,6 +1011,22 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
+	func classify_sharesTheWarningOfAnUnusedValue_whenOnlyOneReleaseSpellsItsType() {
+		let older = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/Generated/S0_Root0+SafeDIMock.swift:12:7: warning: initialization of immutable value 't7Builder' was never used; consider replacing with assignment to '_' or removing it [#no-usage]")
+		let current = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/Generated/S0_Root0+SafeDIMock.swift:15:7: warning: immutable value 't7Builder' was never used; consider replacing with '_' or removing it [#no-usage]")
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: older, current: current, probes: Self.noProbes)
+		#expect(classification == .comparesValues(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, annotations: [.sharedGeneratedWarning]), probes: []))
+	}
+
+	@Test
+	func classify_reportsCurrentDrawsNewGeneratedWarning_whenAnotherValueIsUnusedInTheOlderRelease() {
+		let older = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/Generated/S0_Root0+SafeDIMock.swift:12:7: warning: initialization of immutable value 't6Builder' was never used; consider replacing with assignment to '_' or removing it [#no-usage]")
+		let current = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/Generated/S0_Root0+SafeDIMock.swift:15:7: warning: immutable value 't7Builder' was never used; consider replacing with '_' or removing it [#no-usage]")
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: older, current: current, probes: Self.noProbes)
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "immutable value 't7Builder' was never used; consider replacing with '_' or removing it [#no-usage]")))
+	}
+
+	@Test
 	func classify_reportsCurrentDrawsNewGeneratedWarning_whenWarningIsAtFixtureLineASourceLocationDirectiveAttributesGeneratedCodeTo() {
 		let current = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/SourceLocation/S0_T1.swift:6:3: warning: variable 't3' was never mutated")
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, probes: Self.noProbes)
