@@ -96,9 +96,9 @@ extension TypeBody {
 }
 
 extension MockTypeCodeForm {
-	/// The names `mock()` calls its builders by.
+	/// The names `mock()` calls its builders and closures by.
 	var namesRead: Set<String> {
-		Set(builders.values.map(\.name))
+		namesBoundBeforeTypes.union(builders.values.map(\.name))
 	}
 
 	/// The called mock's builder is formed from the one `mock()` takes for the same places, where a test passes one.
