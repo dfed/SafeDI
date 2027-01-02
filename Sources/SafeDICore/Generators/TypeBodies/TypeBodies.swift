@@ -4056,16 +4056,24 @@ struct TypeBodies: Sendable {
 		!isRequired && body.members.indices.contains(Int(spot)) && body.members[Int(spot)].labelBeingMade == value.property.label
 	}
 
-	/// The form `declared` gives `value` in, or `nil` where it does not give it.
+	/// The form `declared` gives `value` in, or `nil` where it does not give it. A read of `Db??` asks for the value `Db?`, which
+	/// a declaration of `Db` gives too, as it gives a read of `Db?`: Swift wraps it at the read.
 	static func form(of value: TypeBody.ReadValue, givenBy declared: Property) -> ReadForm? {
 		let type = declared.typeDescription
-		if type == value.property.typeDescription {
+		let typeBeneathOptional: TypeDescription? = if value.acceptsOptional, case let .optional(wrapped) = value.property.typeDescription {
+			wrapped
+		} else {
+			nil
+		}
+		if type == value.property.typeDescription || type == typeBeneathOptional {
 			return declared.propertyType.isSendable ? [.exists] : [.exists, .isNotSendableWrapper]
 		} else if value.acceptsOptional, type.isOptional, declared.asUnwrappedProperty.typeDescription == value.property.typeDescription {
 			return [.exists, .mayBeNil, .isNotSendableWrapper]
 		} else {
 			// A wrapper that may be `nil`, or whose instance may be, is received only as the wrapper.
-			guard !value.isTakenForItself, type.lazilyInstantiatedInstanceType == value.property.typeDescription else { return nil }
+			guard !value.isTakenForItself, let instanceType = type.lazilyInstantiatedInstanceType,
+			      instanceType == value.property.typeDescription || instanceType == typeBeneathOptional
+			else { return nil }
 			return declared.propertyType.isSendable ? [.exists, .isLazy] : [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]
 		}
 	}

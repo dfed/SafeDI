@@ -434,6 +434,10 @@ enum SiblingOrder {
 				var positions = Set<Int>()
 				for property in receives.onlyIfAvailableUnwrapped.columns(inRow: node) {
 					positions.formUnion(siblingPositionsByReadProperty[property, default: []])
+					// A receive of `Db??` reads `Db?`, which a sibling declared as either `Db?` or `Db` gives.
+					if facts.isOptional[Int(property)] {
+						positions.formUnion(siblingPositionsByReadProperty[facts.unwrapped[Int(property)], default: []])
+					}
 				}
 				GenerationWork.record(1 + positions.count, by: .orderingSiblings)
 				for sibling in positions.sorted().map({ graph.siblings[$0] }) {
