@@ -92,7 +92,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		for cellarCount in [16, 32, 64] {
 			try await steps.append(self.steps([.hashingFormsOfSeamWays], in: Self.placeOpenedAgainByManyTypes(cellarCount)))
 		}
-		#expect(steps == [[2_144], [8_384], [33_152]])
+		#expect(steps == [[2_112], [8_320], [33_024]])
 	}
 
 	/// What the types on a way to a place bind is told with each way. The places beneath one level share those declarations, and

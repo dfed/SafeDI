@@ -76,7 +76,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
-			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
+			"joiningWhatSeamSitesReach": 12, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 30, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 			"makingDeclarationsPlacesLack": 42, // it makes what each of those places can’t be handed, once for all ways to it
@@ -110,7 +110,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
-			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
+			"joiningWhatSeamSitesReach": 12, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 30, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 			"makingDeclarationsPlacesLack": 42, // it makes what each of those places can’t be handed, once for all ways to it
@@ -292,8 +292,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
-		// A module whose files store blocks that don’t read as its run computes them starts again: at most once.
+		// A module whose files store blocks that don’t read as its run computes them starts again: at most twice.
 		.generatingAgainWithoutStoredBlocks: Unit(of: .module, asserting: .flatInRoots),
+		// A module whose list lacks modules beneath reads each of them once, whatever number of roots it declares.
+		.readingModuleNotListed: Unit(of: .module, asserting: .flatInRoots),
 		.comparingListsOfLibraryLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingValuesDeclaredInLibrary: Unit(of: .seam, asserting: .noInteraction),
 		.joiningFieldsOfACase: Unit(of: .tree, asserting: .noInteraction),
@@ -403,6 +405,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// tree" under "Listed growth debt". `SafeDIToolMockLibraryTypesGrowthTests` holds what it adds per mock and type.
 		.foldingReceivesBeneathOwnLabel: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingReceivesHandedOnInLoops: Unit(of: .world, asserting: .noInteraction),
+		// Each dependency that the run’s types declare is asked once, before the graph that every root reads is built.
+		.findingReceivesOfSeveralOptionals: Unit(of: .module, asserting: .flatInRoots),
 		.askingWhetherFileIsOwn: Unit(of: .record, asserting: .flatInRoots),
 		.sharingFillFieldsAsPrefixes: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesSendableBuildersFill: Unit(of: .world, asserting: .noInteraction),

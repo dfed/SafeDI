@@ -625,9 +625,47 @@ struct MergedModuleInfoView {
 
 	/// The declarations the views carry of modules whose files the run was not given, sorted by module name.
 	var viewOnlyDeclarations: [ViewedModule] {
-		declarationsByModuleName.values
-			.filter { !directModuleNames.contains($0.moduleName) }
-			.sorted { Array($0.moduleName.utf8).lexicographicallyPrecedes(Array($1.moduleName.utf8)) }
+		declarationsByModuleName.keys
+			.filter { !directModuleNames.contains($0) }
+			.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+			.compactMap { declarationsByModuleName[$0] }
+	}
+
+	/// Each of `viewOnlyDeclarations` as the file of its module, for a run that reads those modules as if its list named them, each with its
+	/// module's name in place of the path that no file has. A copy lacks what only a module's own run reads.
+	/// - Throws: `ModuleNotCarriedError` where the files name a module without carrying its declarations: it could have a type that the
+	///   code would use, or that another one clashes with, and a run can't say so.
+	var filesOfModulesNotListed: [(file: ModuleInfoFile, path: String)] {
+		get throws(ModuleNotCarriedError) {
+			if let moduleName = identitiesByModuleName.keys.filter({ declarationsByModuleName[$0] == nil }).min() {
+				throw ModuleNotCarriedError(moduleName: moduleName)
+			}
+			let viewed = viewOnlyDeclarations
+			GenerationWork.record(viewed.count, by: .readingModuleNotListed)
+			return viewed.map { viewed in
+				let identity = identitiesByModuleName[viewed.moduleName]
+				return (
+					file: ModuleInfoFile(
+						moduleName: viewed.moduleName,
+						packageName: identity?.packageName,
+						dependencyModuleNames: identity?.dependencyModuleNames ?? [],
+						imports: viewed.imports,
+						mockImports: viewed.mockImports,
+						instantiables: viewed.instantiables,
+						configurations: [SafeDIConfiguration(additionalImportedModules: [], additionalDirectoriesToInclude: [], mockConditionalCompilation: identity?.mockConditionalCompilation)],
+						filesWithUnexpectedNodes: nil,
+						conditionalCompilationDecisions: [],
+						instantiableTypeNamesInAnyClause: [],
+						plainTypeDeclarations: viewed.plainTypeDeclarations,
+						seamSignatures: viewed.seamSignatures,
+						publicMockPlans: viewed.publicMockPlans,
+						bodySteps: viewed.bodySteps,
+						view: ModuleInfoView(moduleGraph: [], declarations: []),
+					),
+					path: viewed.moduleName,
+				)
+			}
+		}
 	}
 
 	/// Of the modules `copiedModuleNames`, those with a library type of the name of a library type of another of `entries`.
@@ -654,6 +692,12 @@ struct MergedModuleInfoView {
 		writer.write(value)
 		return writer.bytes
 	}
+}
+
+/// The files that a run was given name a module, and none of them carries its declarations, so the run can't read every module beneath its own.
+/// `Generate` reports what the run before this one threw instead.
+struct ModuleNotCarriedError: Error {
+	let moduleName: String
 }
 
 /// Two module info files describe one module differently: a stale file beside a current one, or two builds of one
@@ -962,7 +1006,7 @@ struct ModulePublicMockPlans: Sendable {
 			case let .decoded(plans, _):
 				plans
 			case let .encoded(encoding):
-				try Self.plans(decodingFrom: encoding)
+				try Self.plans(decodingFrom: encoding).map(StoredPublicMockPlan.init)
 			}
 		}
 	}
@@ -971,7 +1015,7 @@ struct ModulePublicMockPlans: Sendable {
 	/// the encoding, so only a SafeDITool that wrote a malformed one makes the read throw, never trap; a run that throws
 	/// after it was handed a stored plan runs again computing every plan (`Generate.generate(buildLog:)`).
 	var stored: StoredPublicMockPlans {
-		StoredPublicMockPlans(compilesGeneratedMocks: compilesGeneratedMocks) { try StoredBlockDecodeObservation.reading(.publicMockPlans) { () throws(BinaryDecodingError) in try decoded } }
+		StoredPublicMockPlans(compilesGeneratedMocks: compilesGeneratedMocks) { try StoredBlockDecodeObservation.reading(.publicMockPlans) { () throws(BinaryDecodingError) in try Self.plans(decodingFrom: encoding(writingPositionsAsAbsent: true)) } }
 	}
 
 	/// The encoding the file holds: the bytes read, written back unchanged, or the plans encoded each type description
@@ -1011,13 +1055,13 @@ struct ModulePublicMockPlans: Sendable {
 		return (writer.encoded, writer.isNestedTooDeeply)
 	}
 
-	private static func plans(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredPublicMockPlan] {
+	private static func plans(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredPublicMockPlan.InFile] {
 		// `withUnsafeBytes` rethrows untyped, so the read is carried out of it as a result.
 		try encoding.withUnsafeBytes { bytes in
 			Result { () throws(BinaryDecodingError) in
 				var reader = try BinaryReader(bytes: bytes)
 				let plans = try reader.readSharingSignatureValues { reader throws(BinaryDecodingError) in
-					try reader.read() as [StoredPublicMockPlan]
+					try reader.read() as [StoredPublicMockPlan.InFile]
 				}
 				try reader.finish()
 				return plans

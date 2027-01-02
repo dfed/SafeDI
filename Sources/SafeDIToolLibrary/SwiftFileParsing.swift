@@ -851,13 +851,27 @@ extension [ReservedTypeNameDeclaration] {
 extension [ImportStatement] {
 	/// These imports, each listed once, in an order that depends only on the imports themselves.
 	fileprivate func sortedWithoutDuplicates() -> [ImportStatement] {
-		Set(self).sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) }
+		// A module's imports are sorted again each time it is copied with other declarations, nearly always in order already.
+		if indices.dropFirst().allSatisfy({ self[$0 - 1].precedes(self[$0]) }) {
+			self
+		} else {
+			Set(self).sorted { $0.precedes($1) }
+		}
 	}
 }
 
 extension ImportStatement {
+	/// Whether this import stands before `other` in the order of `sortKey`, which two imports of different modules needn't spell out.
+	fileprivate func precedes(_ other: ImportStatement) -> Bool {
+		if moduleName == other.moduleName {
+			sortKey.lexicographicallyPrecedes(other.sortKey)
+		} else {
+			moduleName < other.moduleName
+		}
+	}
+
 	/// What orders imports: every field, so that the order depends only on the imports themselves.
-	fileprivate var sortKey: [String] {
+	private var sortKey: [String] {
 		let accessLevel: String = accessLevel?.spelling ?? ""
 		let sourceFilePath: String = sourceFilePath ?? ""
 		return [moduleName, type, kind, attribute, accessLevel, sourceFilePath]

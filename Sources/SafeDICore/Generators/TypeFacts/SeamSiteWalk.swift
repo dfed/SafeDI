@@ -165,6 +165,36 @@ struct SeamRouteKey: Hashable, Sendable {
 	}
 }
 
+extension SeamRouteKey {
+	/// The fill of `fillsTakenAbove` that `identity` tells from the others.
+	func fillTaken(_ identity: TypeFactsTakenFill) -> FillTaken? {
+		let index = fillsTakenAbove.firstIndex(notBefore: identity, by: \.identity)
+		return index < fillsTakenAbove.endIndex && fillsTakenAbove[index].identity == identity ? fillsTakenAbove[index] : nil
+	}
+
+	/// Whether a fill above builds `cycle`, of the identities that recur beneath the scope.
+	func isBuiltByFillAbove(_ cycle: CycleID) -> Bool {
+		let index = fillCyclesAbove.firstIndex(notBefore: cycle, by: \.self)
+		return index < fillCyclesAbove.endIndex && fillCyclesAbove[index] == cycle
+	}
+}
+
+extension Array {
+	/// The index of the first element whose `key` isn't ordered before `value`, in an array sorted by it.
+	fileprivate func firstIndex<Key: Comparable>(notBefore value: Key, by key: (Element) -> Key) -> Int {
+		var range = indices
+		while !range.isEmpty {
+			let middle = range.lowerBound + range.count / 2
+			if key(self[middle]) < value {
+				range = (middle + 1)..<range.upperBound
+			} else {
+				range = range.lowerBound..<middle
+			}
+		}
+		return range.lowerBound
+	}
+}
+
 /// One edge of a key's scope as the seam's tree takes it, in build order (`SeamSiteWalk.children(of:)`).
 struct SeamRouteChild: Sendable {
 	/// The edge's index among the scope's declaration's edges.
@@ -378,10 +408,10 @@ struct SeamSiteWalk {
 		var scopes = [SeamRouteGraph.Scope]()
 		var firstReachedThrough = [(scope: Int, child: Int)?]()
 		var callerCounts = [Int]()
-		var numberByScope = [SeamRouteScope: Int]()
+		var numberByScope = TableByKey<SeamRouteScope, Int>()
 		var fromTheLeavesUp = [Int]()
 		func add(_ key: SeamRouteKey, as scope: SeamRouteScope, reachedThrough: (scope: Int, child: Int)?) -> Int {
-			numberByScope[scope] = scopes.count
+			numberByScope.setValue(scopes.count, for: scope)
 			scopes.append(SeamRouteGraph.Scope(key: key, isInSendableFunction: scope.isInSendableFunction))
 			firstReachedThrough.append(reachedThrough)
 			callerCounts.append(0)
@@ -569,14 +599,13 @@ struct SeamSiteWalk {
 	mutating func reenteredFills(of key: SeamRouteKey) -> [(reusedFill: Int32, place: ReenteredPlace)] {
 		guard key.fillEdge < 0 else { return [] }
 		let declaration = world.declaration(of: key.variant)
-		let above = RouteAbove(key)
 		var reentered = [(reusedFill: Int32, place: ReenteredPlace)]()
 		let edges = world.edgeFacts(from: declaration)
 		let callees = world.calls(of: key.variant)
 		for index in 0..<edges.countBeside(callees) where edges.edge(at: index).isFill {
 			let edge = edges.edge(at: index)
 			let callee = callees[callees.startIndex + index]
-			guard let reused = takenAbove(above, fillAtEdge: Int32(index), of: declaration) ?? fillClosedOn(byEdge: Int32(index), of: key.variant, callee: callee, isCallEdge: edge.isCallEdge, above: above), leadsOn[Int(reused.variant)] else { continue }
+			guard let reused = takenAbove(key, fillAtEdge: Int32(index), of: declaration) ?? fillClosedOn(byEdge: Int32(index), of: key.variant, callee: callee, isCallEdge: edge.isCallEdge, above: key), leadsOn[Int(reused.variant)] else { continue }
 			let level = SeamPlacesLevelID(variant: key.variant, edge: Int32(index))
 			reentered.append((reused.fill, ReenteredPlace(hole: filledHole(ofEdge: level), level: level)))
 		}
@@ -685,19 +714,24 @@ struct SeamSiteWalk {
 	}
 
 	/// The site path to `hole`, a `.place` event's step, with the route the walk holds at that event: the properties from
-	/// the seam's root to the hole's property, as `SeamSignature.Hole.Site.path` holds them.
-	func sitePath(to hole: SeamSiteWalkStep) -> [Property] {
-		route.flatMap(sitePathSegment(of:)) + sitePathSegment(of: hole)
+	/// the seam's root to the hole's property, as `SeamSignature.Hole.Site.path` holds them. Asked of the route alone, since a
+	/// closure that captures a walk copies it for each method it calls on it.
+	static func sitePath(along route: [SeamSiteWalkStep], to hole: SeamSiteWalkStep, in world: TypeFactsGraph) -> [Property] {
+		route.flatMap { sitePathSegment(of: $0, in: world) } + sitePathSegment(of: hole, in: world)
 	}
 
 	/// The properties a step adds to the site path: its property, or for `.fill` the filled hole's path before its
 	/// property in its fill (`SeamSignature.Hole.pathBeforePropertyInItsFill`).
 	func sitePathSegment(of step: SeamSiteWalkStep) -> [Property] {
+		Self.sitePathSegment(of: step, in: world)
+	}
+
+	private static func sitePathSegment(of step: SeamSiteWalkStep, in world: TypeFactsGraph) -> [Property] {
 		switch step.kind {
 		case .property, .filled:
-			Self.propertyBuilt(by: step, in: world).map { [$0] } ?? []
+			propertyBuilt(by: step, in: world).map { [$0] } ?? []
 		case .fill:
-			filledHole(ofEdge: step.level).map(\.pathBeforePropertyInItsFill) ?? []
+			filledHole(ofEdge: step.level, in: world).map(\.pathBeforePropertyInItsFill) ?? []
 		}
 	}
 
@@ -914,7 +948,7 @@ struct SeamSiteWalk {
 		/// filled hole carries.
 		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 		/// What the cycles of the seam's tree hand the site's owner when they build it again
-		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`).
+		/// (`SeamAssembledPlaces.cycleReentries(along:to:answers:labelsLostByLevelsMadeAnew:memo:)`).
 		var cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
 		/// The labels of those of `cycleReentryDeclarations` that only a level made anew loses.
 		var labelsLostByLevelsMadeAnew = Set<String>()
@@ -961,7 +995,7 @@ struct SeamSiteWalk {
 			/// The call's place for the fill, whose fields the call passes; `nil` where the call need pass none.
 			let place: SeamPlacesLevelID?
 		}
-		var numberByReenteredFill = [ReenteredFill: Int]()
+		var numberByReenteredFill = TableByKey<ReenteredFill, Int>()
 		/// By the number of the reentered fill, the levels whose every label `outsideReenteredFills` has or the call passes. Where
 		/// a fill's own calls enter all the fills beside it, as many routes as triples of fills end in such a call, nearly all of
 		/// them through these levels only.
@@ -973,7 +1007,7 @@ struct SeamSiteWalk {
 			if let number = numberByReenteredFill[fill] {
 				return number
 			} else {
-				numberByReenteredFill[fill] = levelsTold.count
+				numberByReenteredFill.setValue(levelsTold.count, for: fill)
 				levelsTold.append([])
 				scopesTold.append([])
 				return levelsTold.count - 1
@@ -1135,7 +1169,7 @@ struct SeamSiteWalk {
 			for (position, step) in route.enumerated().dropFirst(outermostFill).reversed() {
 				switch step.kind {
 				case let .fill(fill, _):
-					let filledHole = walk.filledHole(ofEdge: step.level)
+					let filledHole = filledHole(ofEdge: step.level, in: world)
 					if let filledHole, filledHole.property.propertyType.isSendable {
 						isSendableFunctionBeneath = true
 					}
@@ -1162,7 +1196,7 @@ struct SeamSiteWalk {
 		var buildableTreesOutsideLevelsMadeAnew = [(site: Int, label: String, child: ChildOfScope)]()
 		/// The declarations of each level on the path to a call: a cycle's calls present places at many routes through the same
 		/// levels, which the walk would otherwise order again at each.
-		var boundInDeclarationOrder = [LevelOnPath: [SeamSignature.Places.Declaration]]()
+		var boundInDeclarationOrder = TableByKey<LevelOnPath, [SeamSignature.Places.Declaration]>()
 		/// `level` on the walk's route. A route holds one level per scope it reaches, and the scope at `position` past the root is
 		/// the one its step before enters.
 		func levelOnPath(_ level: Int, ofScopeAt position: Int, filling variantFilled: VariantID?) -> LevelOnPath {
@@ -1202,7 +1236,7 @@ struct SeamSiteWalk {
 					let secondRank = rankByLabel[second.element.field.property.label] ?? dependencies.count
 					return firstRank != secondRank ? firstRank < secondRank : first.offset < second.offset
 				}.map(\.element)
-				boundInDeclarationOrder[level] = ordered
+				boundInDeclarationOrder.setValue(ordered, for: level)
 				return ordered
 			}
 		}
@@ -1210,7 +1244,7 @@ struct SeamSiteWalk {
 		var sitesReadNow = [SiteRead?]()
 		// The declaration each answer is, made once: every way through a level tells of the same ones. The graph's declaration
 		// isn't kept beside it: a copy for each answer was nearly half of a wide library's memory.
-		var uncarriedByAnswer = [UncarriedAnswer: (uncarried: SeamSignature.Hole.UncarriedDeclaration, level: Int)]()
+		var uncarriedByAnswer = TableByKey<UncarriedAnswer, (uncarried: SeamSignature.Hole.UncarriedDeclaration, level: Int)>()
 		/// What is bound above a scope that a loop comes back to in a `@Sendable` function, for the sites beneath it.
 		struct AboveLoop {
 			let route: SeamSignature.Places.Route
@@ -1258,13 +1292,13 @@ struct SeamSiteWalk {
 				}
 				guard case let .fill(fill, _) = step.kind else { continue }
 				let fillInScope = NumberPair(scopesOnRoute[levelCount], fill)
-				if !step.opensSendableFunction, plainFillsAsked.insert(fillInScope).inserted, let filledHole = walk.filledHole(ofEdge: step.level) {
+				if !step.opensSendableFunction, plainFillsAsked.insert(fillInScope).inserted, let filledHole = filledHole(ofEdge: step.level, in: world) {
 					noteLabelsSomeWayLacks(toPlace: filledHole, filledBy: fill, at: step.level, above: position)
 				}
 				guard step.opensSendableFunction || step.isInSendableFunction else { continue }
 				let labelsAskedFurtherOut = fillFurtherOut.flatMap { labelsAskedByFill[$0] } ?? []
 				fillFurtherOut = fillInScope
-				guard labelsAskedByFill[fillInScope] == nil, let filledHole = walk.filledHole(ofEdge: step.level) else { continue }
+				guard labelsAskedByFill[fillInScope] == nil, let filledHole = filledHole(ofEdge: step.level, in: world) else { continue }
 				let labelsSomeWayLacks = reentryMemo.labelsTold(onWaysTo: filledHole).ofFieldsSomeWayLacks
 				labelsAskedByFill[fillInScope] = labelsAskedFurtherOut.union(labelsSomeWayLacks)
 				if step.opensSendableFunction, !labelsSomeWayLacks.isEmpty {
@@ -1435,7 +1469,7 @@ struct SeamSiteWalk {
 				let cycleParametersAtPosition = places.cycleParametersAtPosition(along: walk.route, to: hole.level)
 				let cycleParameterLabelsAtPosition = cycleParametersAtPosition?.map(\.labels)
 				let positionsOfLaterRounds = Set((cycleParametersAtPosition ?? []).indices.filter { cycleParametersAtPosition?[$0].isOfLaterRound == true })
-				let pathOnRoute = walk.sitePath(to: hole)
+				let pathOnRoute = sitePath(along: walk.route, to: hole, in: world)
 				let firstSite = ways.flatMap { siteByPlace[NumberPair($0.scope(ofVisit: walk.visit), hole.level.edge)] }
 				let sitePath = firstSite.map { sites[$0].placed.path } ?? pathOnRoute
 				if firstSite == nil, let ways {
@@ -1505,7 +1539,7 @@ struct SeamSiteWalk {
 							(uncarried, level) = known
 						} else {
 							(uncarried, level) = query.uncarriedDeclarationAndLevel(of: answer, among: answers)
-							uncarriedByAnswer[key] = (uncarried, level)
+							uncarriedByAnswer.setValue((uncarried, level), for: key)
 						}
 						// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
 						// scope of the answer's level declares it.
@@ -1537,7 +1571,7 @@ struct SeamSiteWalk {
 				var contents = siteRead?.contents
 				if let siteRead {
 					var labelsLostByLevelsMadeAnew = Set<String>()
-					contents?.cycleReentryDeclarations = places.cycleReentries(of: walk, to: hole, answers: siteRead.bound, labels: &labelNumbers, labelsLostByLevelsMadeAnew: &labelsLostByLevelsMadeAnew, memo: &reentryMemo)
+					contents?.cycleReentryDeclarations = places.cycleReentries(along: walk.route, to: hole, answers: siteRead.bound, labels: &labelNumbers, labelsLostByLevelsMadeAnew: &labelsLostByLevelsMadeAnew, memo: &reentryMemo)
 					contents?.labelsLostByLevelsMadeAnew = labelsLostByLevelsMadeAnew
 					if !siteRead.buildableTrees.isEmpty {
 						buildableTreesBySite[sites.count] = siteRead.buildableTrees
@@ -1676,14 +1710,13 @@ struct SeamSiteWalk {
 		// copies inside it leave uncarried of a label nothing on the way reads, nor `placeFields`, by label in order.
 		func copiesInsideFills(_ contexts: [FillContext], placeFields: [SeamSignature.Hole.Field]) -> [SeamSignature.Hole.UncarriedDeclaration] {
 			var copies = [SeamSignature.Hole.UncarriedDeclaration]()
+			let labelsOfPlaceFields = Set(placeFields.map(\.property.label))
 			for context in contexts {
 				guard let hidden = hiddenCopiesByFill[context.fill] else { continue }
-				var labelsReadElsewhere = context.declaredLabels.union(placeFields.map(\.property.label))
-				if let hole = context.hole {
-					labelsReadElsewhere.formUnion(hole.labelsTold.onEveryWay)
-				}
-				for label in hidden.keys.sorted() where !labelsReadElsewhere.contains(label) {
-					copies += hidden[label] ?? []
+				// Asked of each set in turn: a union made for each fill around each place took longer than all else here.
+				let labelsTold = context.hole.map { reentryMemo.labelsTold(onWaysTo: $0).onEveryWay } ?? []
+				for (label, declarations) in hidden.sorted(by: { $0.key < $1.key }) where !context.declaredLabels.contains(label) && !labelsTold.contains(label) && !labelsOfPlaceFields.contains(label) {
+					copies += declarations
 				}
 			}
 			return copies
@@ -1724,14 +1757,14 @@ struct SeamSiteWalk {
 			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 			var properties = PropertiesByLabel()
 			/// The levels and the place's copies whose declarations are among `properties`: the paths to many calls lead through one.
-			var levels = Set<LevelOnPath>()
+			var levels = TableByKey<LevelOnPath, Void>()
 			var copies = Set<ObjectIdentifier>()
 		}
 		var presentedBySitePath = [[Property]: PresentedDeclarations]()
 		for call in presentingCalls.sorted(by: { $0.order.lexicographicallyPrecedes($1.order) }) {
 			var added = presentedBySitePath.removeValue(forKey: call.hole.site.path) ?? PresentedDeclarations()
 			let reason = SeamSignature.Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam(seam: seamType, module: seamModule, place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(call.hole))
-			for level in call.levelsOnPath where added.levels.insert(level).inserted {
+			for level in call.levelsOnPath where added.levels.insert(level) {
 				for declaration in boundDeclarationsInDeclarationOrder(of: level) where added.properties.insert(declaration.field.property) {
 					added.declarations.append(SeamSignature.Hole.UncarriedDeclaration(
 						property: declaration.field.property,
@@ -1758,7 +1791,7 @@ struct SeamSiteWalk {
 		for (site, label, child) in buildableTreesOutsideLevelsMadeAnew {
 			outsideLevelsMadeAnew[site]?[label]?.placesInTree = placesInTree(of: child)
 		}
-		var declarationsInTrees = [DeclarationInTree: SeamSignature.Hole.UncarriedDeclaration]()
+		var declarationsInTrees = TableByKey<DeclarationInTree, SeamSignature.Hole.UncarriedDeclaration>()
 		/// `declaration` with the places of `list`, those in the tree that it builds, made once for all ways that tell of it with
 		/// the same places.
 		func declaration(_ declaration: SeamSignature.Hole.UncarriedDeclaration, holdingPlacesOf list: Int) -> SeamSignature.Hole.UncarriedDeclaration {
@@ -1768,7 +1801,7 @@ struct SeamSiteWalk {
 			}
 			var declarationInTree = declaration
 			declarationInTree.placesInTree = placesByNode.lists[list]
-			declarationsInTrees[key] = declarationInTree
+			declarationsInTrees.setValue(declarationInTree, for: key)
 			return declarationInTree
 		}
 		/// The declarations of `lists` of properties that none of `existing` has. One list may tell of a property more than once.
@@ -1829,7 +1862,7 @@ struct SeamSiteWalk {
 				labelsLeftOut: placed.labelsLeftOut,
 			)
 		}
-		GenerationWork.record(uncarriedByAnswer.count + declarationsInTrees.count, by: .makingDeclarationsPlacesLack)
+		GenerationWork.record(uncarriedByAnswer.keys.count + declarationsInTrees.keys.count, by: .makingDeclarationsPlacesLack)
 		givenWalk.sitesRead = keepsFirstReading ? .read(sitesReadNow) : .readOnce
 		guard !outsideReenteredFills.isEmpty || !outsideLevelsMadeAnew.isEmpty || !labelsSomeWayLacksByFill.isEmpty || sites.contains(where: { $0.contents?.labelsLostByLevelsMadeAnew.isEmpty == false }) else { return placedSites }
 		let waysByFirstSite = Dictionary(grouping: placedSites.indices) { placedSites[$0].firstSite ?? $0 }
@@ -2117,11 +2150,19 @@ struct SeamSiteWalk {
 		fill(atEdge: edgeIndex, of: declaration).flatMap { above.fillsTakenAbove[world.takenFill(world.fills[Int($0)])] }
 	}
 
+	/// The same above the scope of `key`, whose fills are looked up in their order: a table of them, made for each scope the walk
+	/// enters, took longer than all the scope's look-ups.
+	private func takenAbove(_ key: SeamRouteKey, fillAtEdge edgeIndex: Int32, of declaration: DeclarationID) -> (fill: Int32, variant: VariantID)? {
+		fill(atEdge: edgeIndex, of: declaration).flatMap { fill in
+			key.fillTaken(world.takenFill(world.fills[Int(fill)])).map { ($0.fill, $0.variant) }
+		}
+	}
+
 	/// The fill whose function the fill at `edgeIndex` of the call `variant` leads back into, where it builds a type that a
 	/// fill above builds already for another place: `nil` where it builds the type itself.
-	private func fillClosedOn(byEdge edgeIndex: Int32, of variant: VariantID, callee: VariantID, isCallEdge: Bool, above: RouteAbove) -> (fill: Int32, variant: VariantID)? {
+	private func fillClosedOn(byEdge edgeIndex: Int32, of variant: VariantID, callee: VariantID, isCallEdge: Bool, above: SeamRouteKey) -> (fill: Int32, variant: VariantID)? {
 		let cycle = world.cycle(of: world.declaration(of: callee))
-		guard isCallEdge, above.someFills.contains(cycle) || !buildsInLine[world.variants.callOffset(of: Int(variant)) + Int(edgeIndex)] else { return nil }
+		guard isCallEdge, above.isBuiltByFillAbove(cycle) || !buildsInLine[world.variants.callOffset(of: Int(variant)) + Int(edgeIndex)] else { return nil }
 		return reach.firstFillBuiltInLineByCycle[cycle].map { ($0, callee) }
 	}
 
@@ -2169,6 +2210,10 @@ struct SeamSiteWalk {
 
 	/// The hole the fill edge at `level` fills, read from the call's scope: only text reads it.
 	func filledHole(ofEdge level: SeamPlacesLevelID) -> SeamSignature.Hole? {
+		Self.filledHole(ofEdge: level, in: world)
+	}
+
+	static func filledHole(ofEdge level: SeamPlacesLevelID, in world: TypeFactsGraph) -> SeamSignature.Hole? {
 		let declaration = world.declaration(of: level.variant)
 		// The scope's fill edges follow its property edges, which hold each property once (`TypeFactsDeclaration.edges`).
 		return world.graph.nodes[Int(declaration)].scope.hole(ofFillBeforeLast: world.edges(from: declaration).count - 1 - Int(level.edge))

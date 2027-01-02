@@ -4986,7 +4986,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.collectingDeclarationsOfACycle: [120, 528, 2_208],
 					.comparingFormsOfSeamWays: [7_427, 57_479, 451_343],
 					.findingSeamReentrySteps: [864, 3_456, 13_824],
-					.findingSeamRouteChildren: [600, 2_352, 9_312],
+					.findingSeamRouteChildren: [300, 1_176, 4_656],
 					.findingSeamWays: [144, 576, 2_304],
 					.findingValuesOfLaterRounds: [1_156, 9_224, 73_744],
 					.foldingPromotionRecordFacts: [582, 1_734, 5_766],
@@ -4996,7 +4996,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.makingDeclarationsPlacesLack: [247, 925, 3_577],
 					.orderingRowsOfTypeBodies: [126, 396, 1_368],
 					.readingPlacesOfEveryHoleType: [145, 577, 2_305],
-					.walkingTreeForBuilders: [1_312, 5_212, 20_788],
+					.walkingTreeForBuilders: [1_192, 4_684, 18_580],
 				]
 			case .hub:
 				// Each type the hub builds leads back to the hub and from there to every other, so there are as many ways as in a ring
@@ -5007,7 +5007,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.collectingDeclarationsOfACycle: [145, 577, 2_305],
 					.comparingFormsOfSeamWays: [7_769, 51_533, 371_477],
 					.findingSeamReentrySteps: [1_216, 4_456, 16_984],
-					.findingSeamRouteChildren: [962, 3_650, 14_210],
+					.findingSeamRouteChildren: [481, 1_825, 7_105],
 					.findingSeamWays: [169, 625, 2_401],
 					.findingValuesOfLaterRounds: [300, 1_176, 4_656],
 					.foldingPromotionRecordFacts: [1_017, 3_165, 10_917],
@@ -5016,7 +5016,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.makingDeclarationsPlacesLack: [336, 1_248, 4_800],
 					.orderingRowsOfTypeBodies: [242, 770, 2_690],
 					.readingPlacesOfEveryHoleType: [170, 626, 2_402],
-					.walkingTreeForBuilders: [1_655, 6_179, 23_867],
+					.walkingTreeForBuilders: [1_511, 5_603, 21_563],
 				]
 			case .ringForwardingMoreClosures, .mocksThatShareRing, .separateRings:
 				[:]

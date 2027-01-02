@@ -235,10 +235,59 @@ public struct StoredPublicMockPlan: Sendable {
 	}
 }
 
+extension StoredPublicMockPlan {
+	/// The plan as a module's file holds it, before its places are worked out of its record. A module's file holds the plans of all
+	/// its public mocks together, and a caller mostly calls one of them: only of that one are the places worked out.
+	public struct InFile: Sendable {
+		public init(
+			mockedType: TypeDescription,
+			parameters: [Parameter],
+			noTierParameters: [Parameter],
+			tiers: [AccessLevel],
+			guardTypeName: String,
+			levelsRecord: LevelsRecord,
+			receivers: [Receiver],
+			typesDeclaredEscaping: [TypeDescription],
+		) {
+			self.mockedType = mockedType
+			self.parameters = parameters
+			self.noTierParameters = noTierParameters
+			self.tiers = tiers
+			self.guardTypeName = guardTypeName
+			self.levelsRecord = levelsRecord
+			self.receivers = receivers
+			self.typesDeclaredEscaping = typesDeclaredEscaping
+		}
+
+		public let mockedType: TypeDescription
+		public let parameters: [Parameter]
+		public let noTierParameters: [Parameter]
+		public let tiers: [AccessLevel]
+		public let guardTypeName: String
+		public let levelsRecord: LevelsRecord
+		public let receivers: [Receiver]
+		public let typesDeclaredEscaping: [TypeDescription]
+	}
+
+	/// What a module's file holds of the plan.
+	public var inFile: InFile {
+		InFile(
+			mockedType: mockedType,
+			parameters: parameters,
+			noTierParameters: noTierParameters,
+			tiers: tiers,
+			guardTypeName: guardTypeName,
+			levelsRecord: levelsRecord,
+			receivers: receivers,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+		)
+	}
+}
+
 extension StoredPublicMockPlan: Codable {
 	public init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
-		try self.init(
+		try self.init(InFile(
 			mockedType: container.decode(TypeDescription.self, forKey: .mockedType),
 			parameters: container.decode([Parameter].self, forKey: .parameters),
 			noTierParameters: container.decode([Parameter].self, forKey: .noTierParameters),
@@ -247,7 +296,7 @@ extension StoredPublicMockPlan: Codable {
 			levelsRecord: container.decode(LevelsRecord.self, forKey: .levelsRecord),
 			receivers: container.decode([Receiver].self, forKey: .receivers),
 			typesDeclaredEscaping: container.decode([TypeDescription].self, forKey: .typesDeclaredEscaping),
-		)
+		))
 	}
 
 	public func encode(to encoder: any Encoder) throws {
@@ -278,7 +327,7 @@ extension StoredPublicMockPlan: Codable {
 /// The plans a module info file carries of the public mocks its module declares, read when a run first calls one of
 /// them.
 public struct StoredPublicMockPlans: Sendable {
-	public init(compilesGeneratedMocks: Bool, read: @escaping @Sendable () throws -> [StoredPublicMockPlan]) {
+	public init(compilesGeneratedMocks: Bool, read: @escaping @Sendable () throws -> [StoredPublicMockPlan.InFile]) {
 		self.compilesGeneratedMocks = compilesGeneratedMocks
 		self.read = read
 	}
@@ -287,5 +336,5 @@ public struct StoredPublicMockPlans: Sendable {
 	/// differs in it computes the plans itself.
 	public let compilesGeneratedMocks: Bool
 	/// Decodes the plans, which throws only for a file a SafeDITool wrote malformed.
-	public let read: @Sendable () throws -> [StoredPublicMockPlan]
+	public let read: @Sendable () throws -> [StoredPublicMockPlan.InFile]
 }

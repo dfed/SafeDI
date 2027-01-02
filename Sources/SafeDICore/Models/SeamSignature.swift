@@ -189,11 +189,23 @@ public struct SeamSignature: Sendable {
 			/// `SendableLazilyInstantiated<T>` when a `@Sendable` function inside the seam's tree reads it, or a nested seam
 			/// takes it so.
 			case deferred(isSendable: Bool)
+			/// Of a field alone, no parameter: a value that a function of the seam's tree takes from above, which its level hands
+			/// on in a `SendableLazilyInstantiated`, so that only a fill that reads the value makes it. What the field satisfies
+			/// is the value.
+			case handedLazily
+
+			/// Whether the parameter is taken as an `@autoclosure`.
+			var isDeferred: Bool {
+				switch self {
+				case .deferred: true
+				case .none, .handedLazily: false
+				}
+			}
 		}
 
 		/// Whether the initializer only generated code calls takes the parameter in a lazy wrapper.
 		public var isDeferred: Bool {
-			deferral != .none
+			deferral.isDeferred
 		}
 
 		/// The parameter as a tier's plain initializer declares it: by value, under its label alone. An underscored name
@@ -433,7 +445,7 @@ public struct SeamSignature: Sendable {
 
 			/// Whether the field is bound from a deferred parameter (`SeamSignature.Parameter.isDeferred`).
 			public var isDeferredParameter: Bool {
-				deferral != .none
+				deferral.isDeferred
 			}
 
 			/// The type of the `LazilyInstantiated` (or `SendableLazilyInstantiated`) a deferred parameter's field holds,
@@ -441,6 +453,17 @@ public struct SeamSignature: Sendable {
 			public var memoType: TypeDescription? {
 				guard case let .deferred(isSendable) = deferral else { return nil }
 				return .simple(name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [property.typeDescription])
+			}
+
+			/// The type in which a level hands the value on in a lazy wrapper: the memo's of a deferred parameter
+			/// (`memoType`), or a `SendableLazilyInstantiated` of the value (`Parameter.Deferral.handedLazily`). `nil` for a value
+			/// handed as it is.
+			var wrapperTypeHanded: TypeDescription? {
+				switch deferral {
+				case .none: nil
+				case .deferred: memoType
+				case .handedLazily: .simple(name: Dependency.sendableLazilyInstantiatedType, generics: [property.typeDescription])
+				}
 			}
 
 			/// The name of the stored property that holds a deferred parameter's memo inside the struct, beside the field's
@@ -3618,11 +3641,11 @@ struct CalledBuilders: Sendable {
 		for builder in builders {
 			builderKeysByHoleType[builder.enumKey.holeType, default: []].append(builder.enumKey)
 		}
-		var builderKeyByReachedPlace = [ReachedPlace: SeamSignature.ScopeEnum.Key]()
+		var builderKeyByReachedPlace = TableByKey<ReachedPlace, SeamSignature.ScopeEnum.Key>()
 		for (index, hole) in holes.enumerated() {
 			let place = ReachedPlace(site: hole.site, holeType: hole.holeType)
 			if builderKeyByReachedPlace[place] == nil, let key = builderKeysByHoleType[hole.holeType]?.first(where: { reach.reaches(holeAt: index, from: $0) }) {
-				builderKeyByReachedPlace[place] = key
+				builderKeyByReachedPlace.setValue(key, for: place)
 			}
 		}
 		self.builderKeyByReachedPlace = builderKeyByReachedPlace
@@ -3736,7 +3759,7 @@ struct CalledBuilders: Sendable {
 	}
 
 	/// Each site and hole type, the enum key of the first builder of the hole type, in builder order, whose enum reaches it.
-	private let builderKeyByReachedPlace: [ReachedPlace: SeamSignature.ScopeEnum.Key]
+	private let builderKeyByReachedPlace: TableByKey<ReachedPlace, SeamSignature.ScopeEnum.Key>
 
 	/// The holes of `builder`'s hole type whose sites its enum reaches (`SeamSignature.ScopeEnum.sitesReached(from:in:)` over
 	/// `enumsByKey`), in hole order: a bit test per hole, never a walk.
@@ -3921,15 +3944,15 @@ struct CalledBuilders: Sendable {
 			// only the other family's builder builds. A loop with a plain and a `@Sendable` way back holds a hole of each family
 			// at one site, and each family's routes reach that site. Keyed by the seam and the family that builds the place, so
 			// the root key of any builder finds exactly its own, and a seam with no place of a family leaves out nothing.
-			var builtBitsBySeamFamily = [SeamFamily: SiteBits]()
+			var builtBitsBySeamFamily = TableByKey<SeamFamily, SiteBits>()
 			for (index, hole) in holes.enumerated() {
 				if let enumPlace = hole.enumPlace {
 					builtBitsBySeamFamily[SeamFamily(seamType: hole.scopeSeamType, isBuiltBySendableBuilder: enumPlace.isBuiltBySendableBuilder), default: SiteBits(count: sites.count)].insert(siteNumberByHoleIndex[index])
 				}
 			}
-			var offRoutesBitsBySeamFamily = [SeamFamily: SiteBits](minimumCapacity: builtBitsBySeamFamily.count)
-			for (family, builtBits) in builtBitsBySeamFamily {
-				offRoutesBitsBySeamFamily[family] = builtBits.subtracting(builtBitsBySeamFamily[family.other] ?? noSites)
+			var offRoutesBitsBySeamFamily = TableByKey<SeamFamily, SiteBits>()
+			for (family, builtBits) in zip(builtBitsBySeamFamily.keys, builtBitsBySeamFamily.values) {
+				offRoutesBitsBySeamFamily.setValue(builtBits.subtracting(builtBitsBySeamFamily[family.other] ?? noSites), for: family)
 			}
 			self.offRoutesBitsBySeamFamily = offRoutesBitsBySeamFamily
 			self.builtBitsBySeamFamily = builtBitsBySeamFamily
@@ -4008,9 +4031,9 @@ struct CalledBuilders: Sendable {
 		private let noSites: SiteBits
 		/// The sites of a seam's own that each family's builder builds: a site in both stands in a loop with a plain and a
 		/// `@Sendable` way back.
-		private let builtBitsBySeamFamily: [SeamFamily: SiteBits]
+		private let builtBitsBySeamFamily: TableByKey<SeamFamily, SiteBits>
 		/// The sites of a seam's own that each family's builder alone builds.
-		private let offRoutesBitsBySeamFamily: [SeamFamily: SiteBits]
+		private let offRoutesBitsBySeamFamily: TableByKey<SeamFamily, SiteBits>
 	}
 
 	/// Each hole by its site, the first of `holes` at a site: found once for the call, never once for each builder whose
@@ -4111,7 +4134,7 @@ public struct SeamResolution: Sendable {
 	/// A type another module declares with `generateMock: .public`, whose `mock()` that module's run of `generate`
 	/// generated, and which a mock tree of this module calls where it cannot build the type's tree itself.
 	public struct ForeignPublicMock: Sendable {
-		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition, storedPlans: StoredPublicMockPlans? = nil) {
+		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition, storedPlans: StoredPublicMockPlans? = nil, moduleNamesRead: @escaping @Sendable () -> Set<String> = { [] }) {
 			self.declaringModule = declaringModule
 			self.visibleDeclarations = {
 				GenerationWork.record(1, by: .resolvingWhatAPublicMocksModuleSees)
@@ -4120,6 +4143,7 @@ public struct SeamResolution: Sendable {
 			self.callComment = callComment
 			self.declaringModuleMockCondition = declaringModuleMockCondition
 			self.storedPlans = storedPlans
+			self.moduleNamesRead = moduleNamesRead
 		}
 
 		/// The module that declares the type, whose name is known: a type whose module is unknown is built inline.
@@ -4138,6 +4162,9 @@ public struct SeamResolution: Sendable {
 		/// read the module's files, under the SwiftPM plugin's target graph. Every public mock of one module holds the
 		/// same.
 		public let storedPlans: StoredPublicMockPlans?
+		/// The modules whose declarations the declaring module's run read from module info, its own among them: every declaration of
+		/// theirs that it can name is one it sees. None under the target graph, where only `visibleDeclarations` tells.
+		public let moduleNamesRead: @Sendable () -> Set<String>
 	}
 
 	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, moduleNamesBeneath: @escaping @Sendable (_ moduleName: String) -> Set<String> = { [$0] }, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false, modulesNotListed: ModulesNotListed? = nil) {

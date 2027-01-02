@@ -894,6 +894,8 @@ extension DependencyTreeGenerator {
 		let receivingType: TypeDescription?
 		/// Where that receive is declared.
 		let declarationLocation: Dependency.DeclarationLocation?
+		/// How the level hands the value on.
+		var deferral = SeamSignature.Parameter.Deferral.none
 	}
 
 	/// The parameters of the builder function a lazy cycle closes on (`CycleParameter`) that any build of each type in the
@@ -1124,6 +1126,86 @@ extension DependencyTreeGenerator {
 		return propertiesByType
 	}
 
+	/// Whether a build of a public mock's tree could bind a receive again (`receivesBoundAgainOfAnyBuild`), asked of each
+	/// declaration of `tree` once, without following the ways to it: whether some receive can't be read from some form in which
+	/// the tree declares its label, or names apart alone bind a label.
+	///
+	/// A build declares what its type forwards, its children and the parameters of its function, and each is asked for here in
+	/// every form it takes at any place. So where this says no, no build binds a receive again. It can say yes where a receive
+	/// is never beneath the declaration that it can't be read from.
+	static func mayBindReceivesAgain(in tree: TypeFactsTree, of world: TypeFactsGraph, rootFields: [Property], namesApartAtRoot: PublicMockRootLevel.NamesApart, cycleParameters: SeamPlacesCycleParameters) -> Bool {
+		guard namesApartAtRoot.labels.isEmpty else { return true }
+		var forms = FormsInTree(declarations: rootFields)
+		// A child that the mock’s root binds unwrapped (`mockRootBinding(ofChild:of:)`) is asked for as it is declared. The value
+		// bound gives every form that an optional of one layer does. An optional of an optional gives one form more than its
+		// bound value, and this question doesn’t tell the two apart.
+		for declaration in tree.declarations where declaration != world.declaration(of: tree.rootVariant) {
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
+			let node = world.graph.nodes[Int(declaration)]
+			if let property = node.property {
+				forms.declare(property)
+			}
+			for property in cycleParameters.solved?.parameterPropertiesByDeclaration[declaration] ?? [] {
+				forms.declare(property)
+			}
+			guard node.key.leaf == .none else { continue }
+			for dependency in node.scope.instantiable.dependencies {
+				switch dependency.source {
+				case .forwarded:
+					forms.declare(dependency.property)
+				case let .received(onlyIfAvailable):
+					forms.receive(dependency.property, onlyIfAvailable: onlyIfAvailable)
+				case .instantiated, .aliased:
+					break
+				}
+			}
+		}
+		let valuesTaken = SeamPlacesValuesTaken(world: world, tree: tree)
+		for variant in tree.variants {
+			for value in valuesTaken.values(atVariant: variant) {
+				forms.declare(value.property)
+			}
+		}
+		return !forms.labelsWithSeveralForms.isEmpty
+	}
+
+	/// The forms in which the types of a public mock's tree declare and receive each label.
+	struct FormsInTree {
+		init(declarations: some Sequence<Property>) {
+			for declaration in declarations {
+				declare(declaration)
+			}
+		}
+
+		mutating func declare(_ property: Property) {
+			declarationsByLabel[property.label, default: []].insert(property)
+		}
+
+		mutating func receive(_ property: Property, onlyIfAvailable: Bool) {
+			receivesByLabel[property.label, default: []].insert(Receive(property: property, onlyIfAvailable: onlyIfAvailable))
+		}
+
+		/// The labels of which some receive can't be read from some declaration
+		/// (`mockBindsAgain(receiving:onlyIfAvailable:beneath:)`): no build binds a receive of any other label again.
+		var labelsWithSeveralForms: Set<String> {
+			Set(receivesByLabel.lazy.filter { label, receives in
+				let declarations = declarationsByLabel[label, default: []]
+				return receives.contains { receive in
+					declarations.contains { mockBindsAgain(receiving: receive.property, onlyIfAvailable: receive.onlyIfAvailable, beneath: $0) }
+				}
+			}.map(\.key))
+		}
+
+		/// A receive as `mockBindsAgain(receiving:onlyIfAvailable:beneath:)` reads it.
+		struct Receive: Hashable {
+			let property: Property
+			let onlyIfAvailable: Bool
+		}
+
+		private(set) var declarationsByLabel = [String: Set<Property>]()
+		private(set) var receivesByLabel = [String: Set<Receive>]()
+	}
+
 	/// A receive that some build of a type binds again.
 	private struct BoundReceive: Hashable {
 		let type: TypeDescription
@@ -1171,33 +1253,19 @@ extension DependencyTreeGenerator {
 		/// The labels of which some receive in the tree can't be read from some declaration there or among `rootDeclarations`
 		/// (`mockBindsAgain(receiving:onlyIfAvailable:beneath:)`): no build binds a receive of any other label again.
 		func labelsWithSeveralForms(besides rootDeclarations: [String: Property]) -> Set<String> {
-			var declarationsByLabel = rootDeclarations.mapValues { Set([$0]) }
+			var forms = FormsInTree(declarations: rootDeclarations.values)
 			for build in builds {
-				for (label, property) in build.declaredBeforeReceives {
-					declarationsByLabel[label, default: []].insert(property)
+				for property in build.declaredBeforeReceives.values {
+					forms.declare(property)
 				}
-				for (label, property) in build.declaredByChildren {
-					declarationsByLabel[label, default: []].insert(property)
+				for property in build.declaredByChildren.values {
+					forms.declare(property)
+				}
+				for receive in build.receives.values {
+					forms.receive(receive.property, onlyIfAvailable: receive.onlyIfAvailable)
 				}
 			}
-			var receivesByLabel = [String: Set<Receive>]()
-			for build in builds {
-				for (label, receive) in build.receives {
-					receivesByLabel[label, default: []].insert(receive)
-				}
-			}
-			return Set(receivesByLabel.lazy.filter { label, receives in
-				let declarations = declarationsByLabel[label, default: []]
-				return receives.contains { receive in
-					declarations.contains { mockBindsAgain(receiving: receive.property, onlyIfAvailable: receive.onlyIfAvailable, beneath: $0) }
-				}
-			}.map(\.key))
-		}
-
-		/// A receive as `mockBindsAgain(receiving:onlyIfAvailable:beneath:)` reads it.
-		struct Receive: Hashable {
-			let property: Property
-			let onlyIfAvailable: Bool
+			return forms.labelsWithSeveralForms
 		}
 
 		struct Build {
@@ -1209,7 +1277,7 @@ extension DependencyTreeGenerator {
 				declaredBeforeReceives = Self.lastByLabel(dependencies.filter { $0.source == .forwarded }.map(\.property) + node.levelCycleParameters.map(\.property))
 				receives = Dictionary(dependencies.lazy.compactMap { dependency in
 					guard case let .received(onlyIfAvailable) = dependency.source else { return nil }
-					return (dependency.property.label, Receive(property: dependency.property, onlyIfAvailable: onlyIfAvailable))
+					return (dependency.property.label, FormsInTree.Receive(property: dependency.property, onlyIfAvailable: onlyIfAvailable))
 				}) { $1 }
 				declaredByChildren = Self.lastByLabel(children.compactMap(\.property))
 				self.children = childBuilds
@@ -1220,7 +1288,7 @@ extension DependencyTreeGenerator {
 			/// What the build declares before its receives are bound: its forwarded properties, then its builder function's cycle
 			/// parameters.
 			let declaredBeforeReceives: [String: Property]
-			let receives: [String: Receive]
+			let receives: [String: FormsInTree.Receive]
 			let declaredByChildren: [String: Property]
 			let children: [Int]
 
@@ -1245,10 +1313,10 @@ extension DependencyTreeGenerator {
 			bindsReceivesAgain: Bool,
 			namesApartAtRoot: PublicMockRootLevel.NamesApart,
 		) {
-			var holeTypeByOwnedProperty = [SeamDeclarationGraph.TypeAndProperty: SeamSignature.HoleType]()
+			var holeTypeByOwnedProperty = TableByKey<SeamDeclarationGraph.TypeAndProperty, SeamSignature.HoleType>()
 			// Every site of one declaration builds one hole type.
 			for hole in holes where hole.innerSeamType == nil {
-				holeTypeByOwnedProperty[SeamDeclarationGraph.TypeAndProperty(type: hole.ownerType, property: hole.property)] = hole.holeType
+				holeTypeByOwnedProperty.setValue(hole.holeType, for: SeamDeclarationGraph.TypeAndProperty(type: hole.ownerType, property: hole.property))
 			}
 			self.holeTypeByOwnedProperty = holeTypeByOwnedProperty
 			cycleParametersOfAnyBuild = DependencyTreeGenerator.cycleParametersOfAnyBuild(inTreeRootedAt: generator)
@@ -1480,7 +1548,7 @@ extension DependencyTreeGenerator {
 		}
 
 		/// The hole type of each place, by its owner and property.
-		private let holeTypeByOwnedProperty: [SeamDeclarationGraph.TypeAndProperty: SeamSignature.HoleType]
+		private let holeTypeByOwnedProperty: TableByKey<SeamDeclarationGraph.TypeAndProperty, SeamSignature.HoleType>
 		/// Whether a call that fills a place and is filled itself has a level, as in a seam's enums.
 		private let fulfillersHaveLevels: Bool
 		private var placesOfEveryHoleType: SeamDeclarationGraph.PlacesOfEveryHoleType<Node>?
@@ -1622,6 +1690,7 @@ extension DependencyTreeGenerator {
 					accessCause: access.cause,
 					declaringType: receivingType,
 					declarationLocation: parameter.declarationLocation,
+					deferral: parameter.deferral,
 				))
 			}
 			for property in reboundProperties {

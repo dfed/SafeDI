@@ -127,7 +127,7 @@ extension SeamSignature.Hole {
 			// Most ways of a loop tell a label with the very declarations that an earlier way told it with.
 			if let identity = IdentityOfFacts(facts) {
 				if let firstIdentityCompared {
-					guard identity != firstIdentityCompared, identitiesCompared.insert(identity).inserted else { return false }
+					guard identity != firstIdentityCompared, identitiesCompared.insert(identity) else { return false }
 				} else {
 					firstIdentityCompared = identity
 				}
@@ -158,7 +158,7 @@ extension SeamSignature.Hole {
 		private var hashedForms = Set<HashedForm>()
 		/// The first identity is held apart, since most places are led to in two ways, of which only the second is compared.
 		private var firstIdentityCompared: IdentityOfFacts?
-		private var identitiesCompared = Set<IdentityOfFacts>()
+		private var identitiesCompared = TableByKey<IdentityOfFacts, Void>()
 	}
 
 	/// The lists of a label's declarations by the values they share, not by what these tell: facts of one identity are equal, and
@@ -1012,8 +1012,11 @@ extension SeamSignature.Hole {
 		for declaration in cycleReentryDeclarations where labels?.contains(declaration.property.label) != false {
 			facts[index(of: declaration.property.label)].cycleReentryDeclarations.append(declaration)
 		}
-		for declaration in reenteringCallDeclarations where labels?.contains(declaration.property.label) != false {
-			facts[index(of: declaration.property.label)].reenteringCallDeclarations.append(declaration)
+		// Looked through in place: a way tells of few of the many labels that the calls of a large loop bind, and each declaration
+		// taken out of the list is copied.
+		let reenteringCallDeclarations = reenteringCallDeclarations
+		for position in reenteringCallDeclarations.indices where labels?.contains(reenteringCallDeclarations[position].property.label) != false {
+			facts[index(of: reenteringCallDeclarations[position].property.label)].reenteringCallDeclarations.append(reenteringCallDeclarations[position])
 		}
 		for (label, fields) in listsOfLabels.byLabel(reenteringPlaceFields) where labels?.contains(label) != false {
 			facts[index(of: label)].reenteringPlaceFields = fields

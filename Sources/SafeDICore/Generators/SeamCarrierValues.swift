@@ -347,7 +347,7 @@ struct SeamCarrierValues: Sendable {
 			let field = fields[index]
 			guard let hops = hops(toFieldAt: index) else { return SeamHoles.argumentRead(of: field, inPayloadNamed: payloadName, bindingMemo: bindingMemo) }
 			let path = payloadName + String(repeating: ".\(SeamCarrierValues.previousName)", count: hops) + "." + field.property.label.spelledAsMemberReference
-			return field.isDeferredParameter && !bindingMemo ? "\(path).\(Dependency.lazilyInstantiatedInstancePropertyName)" : path
+			return field.wrapperTypeHanded != nil && !bindingMemo ? "\(path).\(Dependency.lazilyInstantiatedInstancePropertyName)" : path
 		}
 
 		/// How many runs before the struct's own hold the value at `index`, or `nil` where the member takes it positionally:
@@ -391,9 +391,9 @@ struct SeamCarrierValues: Sendable {
 					parameters.append("\(Self.previousName): \(previous.asSource)")
 				}
 				for field in fields {
-					let type = field.memoType ?? field.property.typeDescription
+					let type = field.wrapperTypeHanded ?? field.property.typeDescription
 					lines.append("\(memberIndent)\(AccessLevel.normalized(field.access).spelling) let \(field.property.label.spelledAsMemberDeclarationName): \(type.asSource)")
-					parameters.append("\(field.property.label.spelledAsAssigningParameter(labeled: field.property.label)): \((field.memoType ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource)")
+					parameters.append("\(field.property.label.spelledAsAssigningParameter(labeled: field.property.label)): \((field.wrapperTypeHanded ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource)")
 				}
 				lines.append("")
 				lines.append("\(memberIndent)init(\(parameters.joined(separator: ", "))) {")

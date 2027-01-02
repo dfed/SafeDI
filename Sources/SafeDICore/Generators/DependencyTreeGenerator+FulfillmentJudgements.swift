@@ -34,6 +34,17 @@ extension DependencyTreeGenerator {
 		/// non-optional form too, and an `onlyIfAvailable` alias reads the optional form of its fulfilling property too, as
 		/// `nil` where it is.
 		let acceptedProperties: Set<Property>
+
+		/// Whether the read takes a `Db??` where `declaration` provides a `Db`, by itself or as the instance of a lazy wrapper.
+		/// Generated code would hand such a read `nil`, although the value is there. Most receives that spell a `Db??` are read as
+		/// ones of `Db?`, which a `Db` answers (`readReceivesOfSeveralOptionalsAsOptional()`).
+		func losesValue(declaredAs declaration: FulfillmentForms) -> Bool {
+			acceptedProperties.contains { property in
+				property.typeDescription.beneathSeveralOptionals.map { type in
+					type == declaration.property.typeDescription || type == declaration.lazilyInstantiatedInstanceProperty?.typeDescription
+				} ?? false
+			}
+		}
 	}
 
 	/// What a declaration provides, by value: its property and, where it is lazily instantiated and offers one, the
@@ -76,11 +87,12 @@ extension DependencyTreeGenerator {
 	/// Whether the nearest declaration of a receive's label hides the receive: it provides no form the receive accepts,
 	/// and is passed in its place. That is the hidden-label error where a scope above provides the receive, required or
 	/// only if available. Where none does, production passes `nil` for a receive only if available and reports a required
-	/// one as unfulfillable (`requiredReceiveIsUnfulfillable(nonOptionalForm:rootBindsEveryReceive:)`).
+	/// one as unfulfillable (`requiredReceiveIsUnfulfillable(nonOptionalForm:rootBindsEveryReceive:)`), except that a receive
+	/// of `Db??` beneath a `Db`, which would lose the value, is hidden wherever it stands.
 	/// - Parameter rootBindsEveryReceive: Whether the tree is a mock's, whose root declares every received dependency,
 	///   above every hiding declaration, so the receive is provided whatever the scopes above provide.
 	static func receiveIsHidden(_ read: FulfillmentRead, answeredWith answer: DeclaredLabelAnswer, rootBindsEveryReceive: Bool) -> Bool {
-		!answer.nearest.answers(read) && (rootBindsEveryReceive || answer.isProvidedAbove)
+		!answer.nearest.answers(read) && (rootBindsEveryReceive || answer.isProvidedAbove || read.losesValue(declaredAs: answer.nearest))
 	}
 
 	/// Whether a receive in a tree a cycle builds again is newly hidden on that lap: it is hidden as the lap answers it,

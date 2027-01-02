@@ -626,8 +626,8 @@ struct RootCode {
 				}
 				let areBoundOrMade = sources.allSatisfy { isBoundOrMade($0.answer, given: $0.form, before: item, firstItemsReading: firstItemsReading, in: function) }
 				guard isReadInPlace || areBoundOrMade else { break }
-				let values = zip(fields[positions], sources).map { field, read in
-					"\(field.property.label.spelledAsArgumentLabel): \(source(of: read.answer, given: read.form, in: function).value)"
+				let values = zip(fields[positions], use.fields[positions]).map { field, read in
+					"\(field.property.label.spelledAsArgumentLabel): \(value(of: field, readAs: body.reads[Int(read)], in: function))"
 				}
 				if let binding {
 					guard binding.previous == previous?.name, binding.values == values else { break }
@@ -700,7 +700,7 @@ struct RootCode {
 		}
 		// What the member of a level is handed is read where the function asks for the level, for an item that it makes.
 		for use in body.levelUses where body.items[Int(use.spot)].property.propertyType.isConstant && !use.isMadeInClosure && !use.isSentToActor && use.valuesOfFunction == 0 {
-			for read in use.fields {
+			for read in use.fields where !body.reads[Int(read)].isHandedLazily {
 				record(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, at: Int(use.spot))
 			}
 		}
@@ -1434,7 +1434,7 @@ struct RootCode {
 			if case let .read(label, read) = argument, let lazyType = lazyTypeByLabel[module.values[Int(body.reads[Int(read)].value)].property.label] {
 				TypeConstruction.Argument(label: label, value: lazyValue(ofRead: body.reads[Int(read)], of: lazyType, in: index))
 			} else {
-				Self.constructionArgument(argument) { read in
+				Self.constructionArgument(argument, of: body) { read in
 					source(ofRead: body.reads[Int(read)], in: index)
 				}
 			}
@@ -1494,17 +1494,23 @@ struct RootCode {
 		return mayBeNil ? .optional(value) : value
 	}
 
-	/// How a call spells `argument`, each read of its body handed what `source` finds. A closure that `mock()` takes for a
+	/// How a call spells `argument` of `body`, each read of the body handed what `source` finds. A closure that `mock()` takes for a
 	/// public mock's places is wrapped where the mock is called, and handed as it is to a closure in place of the call.
-	private static func constructionArgument(_ argument: TypeBody.ConstructionArgument, reading source: (_ read: Int32) -> Source) -> TypeConstruction.Argument {
+	private static func constructionArgument(_ argument: TypeBody.ConstructionArgument, of body: TypeBody, reading source: (_ read: Int32) -> Source) -> TypeConstruction.Argument {
 		switch argument {
 		case let .read(label, read):
-			TypeConstruction.Argument(label: label, value: source(read).value)
+			let source = source(read)
+			return TypeConstruction.Argument(label: label, value: body.reads[Int(read)].keepsNil && source.form.contains(.mayBeNil) && !source.isCapturedValue ? keepingNil(source.value) : source.value)
 		case let .levelWithoutScope(label, read):
-			TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(source(read).value))", valueInItsPlace: source(read).value)
+			return TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(source(read).value))", valueInItsPlace: source(read).value)
 		case let .bound(label, value):
-			TypeConstruction.Argument(label: label, value: value)
+			return TypeConstruction.Argument(label: label, value: value)
 		}
+	}
+
+	/// What hands `value`, a `Db?`, to a `Db??` so that its `nil` stays `nil`: Swift makes `.some(nil)` of it on its own.
+	static func keepingNil(_ value: String) -> String {
+		"\(value).map { $0 }"
 	}
 
 	/// The call that builds what the one place of `builder` holds, a builder of the library call `function` makes, from the
@@ -1867,11 +1873,11 @@ struct RootCode {
 		guard case let .level(key) = body.kind, let calledBuilders = body.scope.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else { return ("\(valuesNames[function])_\(body.members[Int(member)].fields[Int(field)].label)", nil) }
 		if Self.takesPayloadStruct(carrier.cases[Int(member)], of: carrier) {
 			// A struct of values holds each field as the case spells it, and a deferred value's wrapper beside it.
-			let member = readsWrapper && fields[Int(field)].isDeferredParameter ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference
+			let member = readsWrapper && fields[Int(field)].wrapperTypeHanded != nil ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference
 			return ("\(valuesNames[function]).\(member)", "\(valuesNames[function])_\(member)".spelledAsJoinedIdentifier)
 		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, fields: fields) {
 			let nameInsideClosure = use.hops(toFieldAt: Int(field)).map { hops in
-				"\(valuesNames[function])\(hops > 0 ? String(hops) : "")\(fields[Int(field)].isDeferredParameter && !readsWrapper ? "Instance" : "")_\(fields[Int(field)].property.label.spelledAsMemberReference)".spelledAsJoinedIdentifier
+				"\(valuesNames[function])\(hops > 0 ? String(hops) : "")\(fields[Int(field)].wrapperTypeHanded != nil && !readsWrapper ? "Instance" : "")_\(fields[Int(field)].property.label.spelledAsMemberReference)".spelledAsJoinedIdentifier
 			}
 			return (use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: valuesNames[function], bindingMemo: readsWrapper), nameInsideClosure)
 		} else {
@@ -1884,10 +1890,14 @@ struct RootCode {
 	/// handed as it is.
 	private func handedWrapper(ofField field: Int32, ofMember member: Int32, in function: Int) -> Bool? {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .level(key) = body.kind, let carrier = body.scope.calledBuilders?.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count, case let .deferred(isSendable) = fields[Int(field)].deferral else {
+		guard case let .level(key) = body.kind, let carrier = body.scope.calledBuilders?.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else {
 			return nil
 		}
-		return isSendable
+		return switch fields[Int(field)].deferral {
+		case .none: nil
+		case let .deferred(isSendable): isSendable
+		case .handedLazily: true
+		}
 	}
 
 	/// Whether the member of `enumCase` takes the case's values as one struct: a builder struct's member whose case names a
@@ -2143,7 +2153,7 @@ struct RootCode {
 			.initializer(instantiable.concreteInstantiable)
 		}
 		let arguments = body.arguments.map { argument in
-			Self.constructionArgument(argument, reading: source)
+			Self.constructionArgument(argument, of: body, reading: source)
 		}
 		return TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
 	}
@@ -2301,6 +2311,8 @@ struct RootCode {
 		var closureReturningWrapper: String?
 		/// Where the value is a lazy wrapper that carries what creates its value for every thread, what reads that.
 		var sharedLazyValue: String?
+		/// Whether the function captures a value declared as no optional, in place of taking it as an optional parameter.
+		var isCapturedValue = false
 
 		/// What a function that takes `row` is handed: what the wrapper carries, where the function takes that.
 		func handed(to row: RootReads.Row) -> Source {
@@ -2359,6 +2371,7 @@ struct RootCode {
 			expression: taken.isReadByClosureForActor || taken.isWrapperReturnedByClosure ? "\(name)()" : name,
 			form: reads.form(of: answer, given: form, in: function),
 			closureReturningWrapper: taken.isWrapperReturnedByClosure ? name : nil,
+			isCapturedValue: !taken.form.contains(.isLazy) && (taken.isReadWhereBound || taken.capturedValue.flatMap(reads.property(ofRootValue:))?.typeDescription.isOptional == false),
 		)
 	}
 
@@ -2441,8 +2454,7 @@ struct RootCode {
 		}
 		let values = zip(fields, use.fields).map { field, read in
 			let read = body.reads[Int(read)]
-			let source = source(of: read.answer, given: read.form, in: function)
-			return (label: field.property.label.spelledAsArgumentLabel, value: source.value)
+			return (label: field.property.label.spelledAsArgumentLabel, value: value(of: field, readAs: read, in: function))
 		}
 		if isCarrier {
 			var arguments = [String]()
@@ -2461,6 +2473,18 @@ struct RootCode {
 			return "\(member)(\(arguments.joined(separator: ", ")))"
 		} else {
 			return "\(member)(\(Self.payload(of: enumCase, in: scopeEnum, holding: values.map { "\($0.label): \($0.value)" }, writtenIn: body.library)))"
+		}
+	}
+
+	/// What a member is handed for `field`, which the function reads as `read`: the value, or a lazy wrapper of it where the level
+	/// hands it on lazily: the one the function holds, where that is of the type the member takes.
+	private func value(of field: SeamSignature.Hole.Field, readAs read: TypeBody.Read, in function: Int) -> String {
+		let source = source(of: read.answer, given: read.form, in: function)
+		guard read.isHandedLazily, let wrapperType = field.wrapperTypeHanded else { return source.value }
+		return if source.form.isSuperset(of: [.exists, .isLazy]), source.form.isDisjoint(with: [.isNotSendableWrapper, .isGeneratedWrapper]), source.form.contains(.mayBeNil) == field.property.typeDescription.isOptional {
+			source.expression
+		} else {
+			ScopeGenerator.wrapperClosure(of: wrapperType.asSource, calling: source.value, onOneLine: true)
 		}
 	}
 

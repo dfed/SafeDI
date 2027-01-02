@@ -36,9 +36,10 @@ extension LevelsRecord {
 		var moduleNames = [TypeDescription: String]()
 		var takingTypes = [LoopParameter: TypeDescription]()
 		var labelsNotHanded = [BuiltPlace: LabelsNotHanded]()
+		var numbers = DeclarationNumbers()
 		for hole in holes {
 			places[hole.site] = hole
-			labelsNotHanded[hole.builtPlace, default: LabelsNotHanded()].add(hole)
+			labelsNotHanded[hole.builtPlace, default: LabelsNotHanded()].add(hole, numberingDeclarationsIn: &numbers)
 			for type in hole.typesToOwner where moduleNames[type.type] == nil {
 				moduleNames[type.type] = type.moduleName
 			}
@@ -49,8 +50,13 @@ extension LevelsRecord {
 			}
 		}
 		var labelsWithheldByType = [TypeDescription: Set<String>]()
-		for notHanded in labelsNotHanded.values {
-			labelsWithheldByType.merge(notHanded.withheldByType) { $0.union($1) }
+		for number in labelsNotHanded.values.reduce(into: Set<Int>(), { $0.formUnion($1.declarationsWithheld) }) {
+			let declaration = numbers.declarations[number]
+			labelsWithheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
+		}
+		let numbersInOrder = numbers.declarations.indices.sorted {
+			let (first, second) = (numbers.declarations[$0], numbers.declarations[$1])
+			return (first.property, first.declaringType) < (second.property, second.declaringType)
 		}
 		let record = Self(
 			builders: builders,
@@ -93,10 +99,10 @@ extension LevelsRecord {
 					},
 				)
 			},
-			declarationsNotHanded: labelsNotHanded.values.reduce(into: Set()) { $0.formUnion($1.declarations) }.sorted { ($0.property, $0.declaringType) < ($1.property, $1.declaringType) },
+			declarationsNotHanded: numbersInOrder.map { numbers.declarations[$0] },
 		)
 		var reader = WaysReader(record)
-		let listing = record.listing(labelsNotHanded, reader: &reader)
+		let listing = record.listing(labelsNotHanded, numbers: numbers, numbersInOrder: numbersInOrder, reader: &reader)
 		reader.read(listing)
 		return (listing, reader)
 	}
@@ -122,39 +128,47 @@ extension LevelsRecord {
 	}
 
 	/// The record with the labels of `labelsNotHanded` that no level on a way to the place says, listed at the place.
-	private func listing(_ labelsNotHanded: [BuiltPlace: LabelsNotHanded], reader: inout WaysReader) -> Self {
-		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.boundAbove.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
-		let remaining = reader.labelsNotSaid(
-			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce($0.withheldByFiles) { $0.isEmpty ? $1 : $0.union($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, boundAbove: $0.boundAbove, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
-		)
+	/// - Parameters:
+	///   - numbers: The numbers that `labelsNotHanded` gives the declarations.
+	///   - numbersInOrder: The number of each of the record's `declarationsNotHanded`.
+	private func listing(_ labelsNotHanded: [BuiltPlace: LabelsNotHanded], numbers: DeclarationNumbers, numbersInOrder: [Int], reader: inout WaysReader) -> Self {
+		guard labelsNotHanded.contains(where: { !$0.value.saysNothingToList }) else { return self }
+		let remaining = reader.labelsNotSaid(of: labelsNotHanded.mapValues { $0.labelsOutOfReach(numbers: numbers) })
+		var indexByNumber = numbersInOrder
 		// Most labels have one declaration, which each place that is not handed the label is not handed.
-		let indicesOfSharedLabels = Dictionary(grouping: declarationsNotHanded.indices) { declarationsNotHanded[$0].property.label }.filter { $0.value.count > 1 }
-		let indexByDeclaration = indicesOfSharedLabels.isEmpty ? [:] : Dictionary(zip(declarationsNotHanded, declarationsNotHanded.indices), uniquingKeysWith: { first, _ in first })
-		let sharedDeclarationsByType = Dictionary(grouping: indicesOfSharedLabels.isEmpty ? [] : declarationsNotHanded.filter { indicesOfSharedLabels[$0.property.label] != nil }, by: \.declaringType)
+		var indicesByLabelNumber = [[Int]](repeating: [], count: numbers.labels.count)
+		for (index, number) in numbersInOrder.enumerated() {
+			indexByNumber[number] = index
+			indicesByLabelNumber[numbers.labelNumbers[number]].append(index)
+		}
+		let labelNumberByIndex = numbersInOrder.map { numbers.labelNumbers[$0] }
+		let indicesOfSharedLabels = declarationsNotHanded.indices.filter { indicesByLabelNumber[labelNumberByIndex[$0]].count > 1 }
+		let sharedIndicesByType = Dictionary(grouping: indicesOfSharedLabels) { declarationsNotHanded[$0].declaringType }
 		/// Whether the place binds what its way declares, and otherwise what it binds of the labels it binds something of, or what it
 		/// does not where that is less.
 		func declarationsBound(at labels: LabelsNotHanded, place: BuiltPlace) -> (areThoseOfItsWay: Bool, typesOffItsWay: [TypeDescription], indicesBound: [Int], indicesNotBound: [Int]) {
 			guard !indicesOfSharedLabels.isEmpty else { return (false, [], [], []) }
 			let declarationsBound = labels.declarations
-			let boundByLabel = Dictionary(grouping: declarationsBound.lazy.filter { indicesOfSharedLabels[$0.property.label] != nil }, by: \.property.label)
-			GenerationWork.record(declarationsBound.count, by: .readingLevelsRecords)
-			guard boundByLabel.contains(where: { $0.value.count < (indicesOfSharedLabels[$0.key] ?? []).count }) else { return (false, [], [], []) }
-			if let way = labels.shortestWay, way.declares(boundByLabel, inTypesDeclaring: sharedDeclarationsByType) {
-				return (true, reader.typesOffShortestWay(to: place, declaring: boundByLabel, amongTypesOnWay: way.typesDeclaringOnWay), [], [])
+			var bound = DeclarationsOfSharedLabels(labelNumberByIndex: labelNumberByIndex)
+			for number in declarationsBound where indicesByLabelNumber[numbers.labelNumbers[number]].count > 1 {
+				bound.insert(indexByNumber[number])
 			}
-			var bound = [Int]()
-			var notBound = [Int]()
-			for (label, declarations) in boundByLabel {
-				let indicesOfLabel = indicesOfSharedLabels[label] ?? []
-				let indicesBound = declarations.compactMap { indexByDeclaration[$0] }
+			GenerationWork.record(declarationsBound.count, by: .readingLevelsRecords)
+			guard bound.indicesByLabelNumber.contains(where: { $0.value.count < indicesByLabelNumber[$0.key].count }) else { return (false, [], [], []) }
+			if let way = labels.shortestWay, way.declares(bound, of: declarationsNotHanded, inTypesDeclaring: sharedIndicesByType) {
+				return (true, reader.typesOffShortestWay(to: place, declaring: bound, amongTypesOnWay: way.typesDeclaringOnWay), [], [])
+			}
+			var indicesToList = [Int]()
+			var indicesToListAsNotBound = [Int]()
+			for (labelNumber, indicesBound) in bound.indicesByLabelNumber {
+				let indicesOfLabel = indicesByLabelNumber[labelNumber]
 				if indicesBound.count <= indicesOfLabel.count / 2 {
-					bound += indicesBound
+					indicesToList += indicesBound
 				} else if indicesBound.count < indicesOfLabel.count {
-					let indicesBound = Set(indicesBound)
-					notBound += GenerationWork.taking(indicesOfLabel, by: .readingLevelsRecords).filter { !indicesBound.contains($0) }
+					indicesToListAsNotBound += GenerationWork.taking(indicesOfLabel, by: .readingLevelsRecords).filter { !bound.indices.contains($0) }
 				}
 			}
-			return (false, [], bound.sorted(), notBound.sorted())
+			return (false, [], indicesToList.sorted(), indicesToListAsNotBound.sorted())
 		}
 		return Self(
 			builders: builders,
@@ -168,7 +182,7 @@ extension LevelsRecord {
 						return Place.NotHanded(
 							labelsWithheld: labels.withheld.sorted(),
 							labelsReplaced: labels.replaced.sorted(),
-							labelsBoundAbove: labelsOfPlace.boundAbove.sorted(),
+							labelsBoundAbove: numbers.labels(numbered: labelsOfPlace.boundAbove).sorted(),
 							wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(),
 							boundFromCallersArgument: labelsOfPlace.boundFromCallersArgument.sorted(),
 							bindsWhatItsWayDeclares: declarationsBound.areThoseOfItsWay,
@@ -176,7 +190,7 @@ extension LevelsRecord {
 							indicesBound: declarationsBound.indicesBound,
 							indicesNotBound: declarationsBound.indicesNotBound,
 							labelsNotOnWay: [],
-							indicesNotWithheld: labelsOfPlace.declarationsReplacedBesideOthersUncarried.compactMap { indexByDeclaration[$0] }.sorted(),
+							indicesNotWithheld: labelsOfPlace.declarationsReplacedBesideOthersUncarried(numbers: numbers).map { indexByNumber[$0] }.sorted(),
 						)
 					}
 					return place.listing(notHandedByPlainBuilder: notHanded(isSendable: false), notHandedBySendableBuilder: notHanded(isSendable: true))
@@ -186,41 +200,97 @@ extension LevelsRecord {
 		)
 	}
 
-	/// The labels a place's ways declare that its fill cannot read from the place, whatever the reason.
+	/// A number for each declaration that the ways to a plan's places withhold, and for each label of one. A declaration is hashed
+	/// where a way tells of it, which reads its type's whole name, and what the ways to a place tell is then told apart by number.
+	/// Held while one plan's record is made, or compared with the plan.
+	fileprivate struct DeclarationNumbers {
+		private(set) var declarations = [DeclarationNotHanded]()
+		private(set) var labelNumbers = [Int]()
+		private(set) var labels = [String]()
+
+		mutating func number(of declaration: DeclarationNotHanded) -> Int {
+			if let number = numberByDeclaration[declaration] {
+				return number
+			} else {
+				let label = declaration.property.label
+				let labelNumber = numberByLabel[label] ?? labels.count
+				if labelNumber == labels.count {
+					labels.append(label)
+					numberByLabel[label] = labelNumber
+				}
+				numberByDeclaration[declaration] = declarations.count
+				declarations.append(declaration)
+				labelNumbers.append(labelNumber)
+				return declarations.count - 1
+			}
+		}
+
+		/// The labels of the declarations that `numbers` stand for.
+		func labels(of numbers: Set<Int>) -> Set<String> {
+			labels(numbered: Set(numbers.lazy.map { labelNumbers[$0] }))
+		}
+
+		/// The labels that `labelNumbers` stand for.
+		func labels(numbered labelNumbers: Set<Int>) -> Set<String> {
+			Set(labelNumbers.lazy.map { labels[$0] })
+		}
+
+		private var numberByDeclaration = [DeclarationNotHanded: Int]()
+		private var numberByLabel = [String: Int]()
+	}
+
+	/// The labels a place's ways declare that its fill cannot read from the place, whatever the reason. Declarations and labels
+	/// stand as the numbers that `DeclarationNumbers` gives them.
 	private struct LabelsNotHanded {
-		/// By the type that declares each, those that a way to the place doesn’t carry as declared.
-		private(set) var withheldByType = [TypeDescription: Set<String>]()
-		/// Those that another module's file says, of which nothing names the type that declares them.
-		private(set) var withheldByFiles = Set<String>()
-		/// Those that the place itself carries no value under on a way that withholds them, by the root level of the builder
+		/// The declarations that a way to the place doesn’t carry as declared, of which it names the type that declares them.
+		private(set) var declarationsWithheld = Set<Int>()
+		/// The labels that another module's file says, of which nothing names the type that declares them.
+		private var withheldByFiles = Set<Int>()
+		/// The labels that the place itself carries no value under on a way that withholds them, by the root level of the builder
 		/// that builds the place on that way.
-		private(set) var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<String>]()
-		private(set) var replaced = Set<String>()
-		/// Those that the place carries a value under whose property a type farther up a way to it binds too.
-		private(set) var boundAbove = Set<String>()
+		private var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<Int>]()
+		private var replaced = Set<Int>()
+		/// The labels that the place carries a value under whose property a type farther up a way to it binds too.
+		private(set) var boundAbove = Set<Int>()
 		/// The shortest way to the place, where one builder leads there: the one whose types a module that reads the record goes by.
 		var shortestWay: SeamSignature.Hole? {
 			placesAdded.count == 1 ? placesAdded[0] : nil
 		}
 
+		/// Whether a place has nothing to list of these, whatever its levels say.
+		var saysNothingToList: Bool {
+			declarationsWithheld.isEmpty && withheldByFiles.isEmpty && boundAbove.isEmpty && replaced.isEmpty && wrappersHiddenByFields.isEmpty
+		}
+
+		/// The labels by name.
+		func labelsOutOfReach(numbers: DeclarationNumbers) -> LabelsOutOfReach {
+			LabelsOutOfReach(
+				withheld: numbers.labels(numbered: withheldByFiles.union(declarationsWithheld.lazy.map { numbers.labelNumbers[$0] })),
+				withheldWithoutField: withheldWithoutField.mapValues(numbers.labels(numbered:)),
+				replaced: numbers.labels(numbered: replaced),
+				boundAbove: numbers.labels(numbered: boundAbove),
+				wrappersHiddenByFields: wrappersHiddenByFields,
+			)
+		}
+
 		private var placesAdded = [SeamSignature.Hole]()
 		/// The declarations of all of those labels.
-		var declarations: Set<DeclarationNotHanded> {
+		var declarations: Set<Int> {
 			declarationsReplaced.isEmpty ? declarationsUncarried : declarationsUncarried.union(declarationsReplaced)
 		}
 
 		/// The declarations that the ways bind and replace again, of labels of which they withhold others: a module that reads the
 		/// record withholds each declaration that the place binds of a label it is not handed, but for those that the place lists.
-		var declarationsReplacedBesideOthersUncarried: [DeclarationNotHanded] {
+		func declarationsReplacedBesideOthersUncarried(numbers: DeclarationNumbers) -> [Int] {
 			let declarationsReplacedAlone = declarationsReplaced.subtracting(declarationsUncarried)
 			guard !declarationsReplacedAlone.isEmpty else { return [] }
-			let labelsUncarried = Set(declarationsUncarried.lazy.map(\.property.label))
+			let labelsUncarried = Set(declarationsUncarried.lazy.map { numbers.labelNumbers[$0] })
 			GenerationWork.record(declarationsUncarried.count + declarationsReplacedAlone.count, by: .readingLevelsRecords)
-			return declarationsReplacedAlone.filter { labelsUncarried.contains($0.property.label) }
+			return declarationsReplacedAlone.filter { labelsUncarried.contains(numbers.labelNumbers[$0]) }
 		}
 
-		private var declarationsUncarried = Set<DeclarationNotHanded>()
-		private var declarationsReplaced = Set<DeclarationNotHanded>()
+		private var declarationsUncarried = Set<Int>()
+		private var declarationsReplaced = Set<Int>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
 		/// Those withheld that a public mock binds from its caller's argument on some way.
 		private var boundFromArgumentOnSomeWay = Set<Property>()
@@ -237,16 +307,15 @@ extension LevelsRecord {
 		}
 
 		/// Adds what every way to `hole` says.
-		mutating func add(_ hole: SeamSignature.Hole) {
+		mutating func add(_ hole: SeamSignature.Hole, numberingDeclarationsIn numbers: inout DeclarationNumbers) {
 			placesAdded.append(hole)
-			add(ofWaysTo: hole, builder: SeamSignature.ScopeEnum.rootKey(of: hole))
+			add(ofWaysTo: hole, builder: SeamSignature.ScopeEnum.rootKey(of: hole), numberingDeclarationsIn: &numbers)
 		}
 
 		/// Adds what the ways to `hole` say, each label as each way tells of it: the hole's own way of all labels, and each of its
 		/// further facts of one, so that no list is copied into a way.
-		private mutating func add(ofWaysTo hole: SeamSignature.Hole, builder: SeamSignature.ScopeEnum.Key) {
+		private mutating func add(ofWaysTo hole: SeamSignature.Hole, builder: SeamSignature.ScopeEnum.Key, numberingDeclarationsIn numbers: inout DeclarationNumbers) {
 			let fieldsByLabel = Dictionary(hole.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
-			// A set that grows hashes each declaration again, which reads its types' whole names.
 			declarationsUncarried.reserveCapacity(declarationsUncarried.count + hole.uncarriedDeclarations.count + hole.factsOfOtherWays.count)
 			add(
 				hole.uncarriedDeclarations,
@@ -257,6 +326,7 @@ extension LevelsRecord {
 				reenteringCalls: hole.reenteringCallDeclarations,
 				reenteringPlaces: hole.reenteringPlaceFields,
 				hiddenByFields: hole.declarationsHiddenByFields,
+				numberingDeclarationsIn: &numbers,
 			)
 			for facts in hole.factsOfOtherWays {
 				let field = facts.fields.first
@@ -269,6 +339,7 @@ extension LevelsRecord {
 					reenteringCalls: facts.reenteringCallDeclarations,
 					reenteringPlaces: facts.reenteringPlaceFields,
 					hiddenByFields: facts.declarationsHiddenByFields,
+					numberingDeclarationsIn: &numbers,
 				)
 			}
 		}
@@ -283,17 +354,20 @@ extension LevelsRecord {
 			reenteringCalls: [SeamSignature.Hole.ReenteringCallDeclaration],
 			reenteringPlaces: [SeamSignature.Hole.ReenteringPlaceField],
 			hiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField],
+			numberingDeclarationsIn numbers: inout DeclarationNumbers,
 		) {
 			for declaration in uncarriedDeclarations {
-				declarationsUncarried.insert(DeclarationNotHanded(property: declaration.property, declaringType: declaration.declaringType))
+				let number = numbers.number(of: DeclarationNotHanded(property: declaration.property, declaringType: declaration.declaringType))
+				let labelNumber = numbers.labelNumbers[number]
+				declarationsUncarried.insert(number)
 				let field = carried(declaration.property.label)
 				if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: hole) {
-					replaced.insert(declaration.property.label)
+					replaced.insert(labelNumber)
 				} else if field?.property != declaration.property {
 					if declaration.isReadFromRecord {
-						withheldByFiles.insert(declaration.property.label)
+						withheldByFiles.insert(labelNumber)
 					} else {
-						withheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
+						declarationsWithheld.insert(number)
 					}
 					if declaration.isBoundFromCallersArgument {
 						boundFromArgumentOnSomeWay.insert(declaration.property)
@@ -301,32 +375,33 @@ extension LevelsRecord {
 						labelsBoundOtherwise.append(declaration.property.label)
 					}
 					if field == nil {
-						withheldWithoutField[builder, default: []].insert(declaration.property.label)
+						withheldWithoutField[builder, default: []].insert(labelNumber)
 					}
 					if case .boundByPassingUpSeam = declaration.reason, field?.isSeamParameter == true {
 						addHidden(declaration.property)
 					}
 				} else {
-					boundAbove.insert(declaration.property.label)
+					boundAbove.insert(labelNumber)
 				}
 			}
 			for declaration in rebound {
-				addReplaced(declaration.property, declaredBy: declaration.declaringType)
+				addReplaced(declaration.property, declaredBy: declaration.declaringType, numberingDeclarationsIn: &numbers)
 			}
 			for declaration in reenteringCalls {
-				addReplaced(declaration.property, declaredBy: declaration.declaringType)
+				addReplaced(declaration.property, declaredBy: declaration.declaringType, numberingDeclarationsIn: &numbers)
 			}
 			for field in reenteringPlaces {
-				addReplaced(field.carried.field.property, declaredBy: field.carried.field.declaringType)
+				addReplaced(field.carried.field.property, declaredBy: field.carried.field.declaringType, numberingDeclarationsIn: &numbers)
 			}
 			for declaration in hiddenByFields {
 				addHidden(declaration.property)
 			}
 		}
 
-		private mutating func addReplaced(_ property: Property, declaredBy type: TypeDescription) {
-			replaced.insert(property.label)
-			declarationsReplaced.insert(DeclarationNotHanded(property: property, declaringType: type))
+		private mutating func addReplaced(_ property: Property, declaredBy type: TypeDescription, numberingDeclarationsIn numbers: inout DeclarationNumbers) {
+			let number = numbers.number(of: DeclarationNotHanded(property: property, declaringType: type))
+			replaced.insert(numbers.labelNumbers[number])
+			declarationsReplaced.insert(number)
 		}
 
 		/// Adds `property`, whose declaration a parameter of the library that opens the place hides, where it is a wrapper: a
@@ -347,20 +422,20 @@ extension LevelsRecord {
 
 extension StoredPublicMockPlan {
 	/// The plan of `mockedType`'s public mock as its module's file holds it: `levelsRecord` says which places its builders reach.
-	public init(mockedType: TypeDescription, parameters: [Parameter], noTierParameters: [Parameter], tiers: [AccessLevel], guardTypeName: String, levelsRecord: LevelsRecord, receivers: [Receiver], typesDeclaredEscaping: [TypeDescription]) {
-		let (holes, scopeEnums) = levelsRecord.placesHandedToCallers()
+	public init(_ plan: InFile) {
+		let (holes, scopeEnums) = plan.levelsRecord.placesHandedToCallers()
 		self.init(
-			mockedType: mockedType,
-			parameters: parameters,
-			noTierParameters: noTierParameters,
-			tiers: tiers,
-			guardTypeName: guardTypeName,
+			mockedType: plan.mockedType,
+			parameters: plan.parameters,
+			noTierParameters: plan.noTierParameters,
+			tiers: plan.tiers,
+			guardTypeName: plan.guardTypeName,
 			holes: holes,
-			builders: levelsRecord.builders,
+			builders: plan.levelsRecord.builders,
 			scopeEnums: scopeEnums,
-			receivers: receivers,
-			typesDeclaredEscaping: typesDeclaredEscaping,
-			recordInFile: levelsRecord,
+			receivers: plan.receivers,
+			typesDeclaredEscaping: plan.typesDeclaredEscaping,
+			recordInFile: plan.levelsRecord,
 		)
 	}
 
@@ -474,40 +549,6 @@ extension StoredPublicMockPlan {
 		return corrections
 	}
 
-	/// A number for each declaration that the ways to a plan's places withhold, and for each label of one. A declaration is hashed
-	/// where a way tells of it, which reads its type's whole name, and what the ways to a place tell is then compared by number.
-	/// Held while one record is compared with its plan.
-	private struct DeclarationNumbers {
-		private(set) var declarations = [LevelsRecord.DeclarationNotHanded]()
-		private(set) var labelNumbers = [Int]()
-		private(set) var labels = [String]()
-
-		mutating func number(of declaration: LevelsRecord.DeclarationNotHanded) -> Int {
-			if let number = numberByDeclaration[declaration] {
-				return number
-			} else {
-				let label = declaration.property.label
-				let labelNumber = numberByLabel[label] ?? labels.count
-				if labelNumber == labels.count {
-					labels.append(label)
-					numberByLabel[label] = labelNumber
-				}
-				numberByDeclaration[declaration] = declarations.count
-				declarations.append(declaration)
-				labelNumbers.append(labelNumber)
-				return declarations.count - 1
-			}
-		}
-
-		/// The labels of the declarations that `numbers` stand for.
-		func labels(of numbers: Set<Int>) -> Set<String> {
-			Set(Set(numbers.lazy.map { labelNumbers[$0] }).lazy.map { labels[$0] })
-		}
-
-		private var numberByDeclaration = [LevelsRecord.DeclarationNotHanded: Int]()
-		private var numberByLabel = [String: Int]()
-	}
-
 	/// What a plan's ways hand its places, each place's values read once however often a record of it is corrected.
 	private struct ValuesInPlan {
 		init(waysByPlace: [LevelsRecord.BuiltPlace: [SeamSignature.Hole]]) {
@@ -516,7 +557,7 @@ extension StoredPublicMockPlan {
 
 		let waysByPlace: [LevelsRecord.BuiltPlace: [SeamSignature.Hole]]
 		/// The numbers of the declarations that the plan's places withhold, and of those that its record's do.
-		var numbers = DeclarationNumbers()
+		var numbers = LevelsRecord.DeclarationNumbers()
 
 		/// The values of `place`, whose declarations `numbers` holds.
 		mutating func values(of place: LevelsRecord.BuiltPlace) -> ValuesToldApart {
@@ -536,7 +577,7 @@ extension StoredPublicMockPlan {
 	/// Neither why a value is out of reach nor where it is declared counts, which only an error names.
 	private struct ValuesToldApart: Equatable {
 		/// The values of all `ways` of one builder to a place.
-		init(on ways: [SeamSignature.Hole], numberingDeclarationsIn numbers: inout DeclarationNumbers) {
+		init(on ways: [SeamSignature.Hole], numberingDeclarationsIn numbers: inout LevelsRecord.DeclarationNumbers) {
 			var fields = Set<Property>()
 			for way in ways {
 				let fieldsOfEveryWay = way.fieldsOfEveryWay
@@ -562,7 +603,7 @@ extension StoredPublicMockPlan {
 
 		/// What a record of which these values are read has to list for `values` to be read of it, or `nil` where they hand the place
 		/// other values, or differ in what no list tells.
-		func correction(toSay values: Self, numbers: DeclarationNumbers) -> Correction? {
+		func correction(toSay values: Self, numbers: LevelsRecord.DeclarationNumbers) -> Correction? {
 			let labelsSaid = values.labelsSaid(numbers: numbers)
 			GenerationWork.record(fields.count + declarationsNotHanded.count, by: .readingLevelsRecords)
 			let declarationsWithheld = values.declarationsNotHanded.subtracting(declarationsNotHanded)
@@ -579,7 +620,7 @@ extension StoredPublicMockPlan {
 		}
 
 		/// The labels under which some way hands the place a value or binds one that it does not hand.
-		private func labelsSaid(numbers: DeclarationNumbers) -> Set<String> {
+		private func labelsSaid(numbers: LevelsRecord.DeclarationNumbers) -> Set<String> {
 			numbers.labels(of: declarationsNotHanded).union(fields.lazy.map(\.label))
 		}
 	}
@@ -672,21 +713,22 @@ extension SeamSignature.Hole {
 		(passedUpRoute + declaredSitePath).compactMap(\.declaringType) + [ownerType]
 	}
 
-	/// Whether `declarations`, by label, are those of their labels that the types on the way to the place declare, but for those
-	/// whose values the place carries. The way is read from the place on, and no farther than to a type that tells them apart.
-	fileprivate func declares(_ declarations: [String: [LevelsRecord.DeclarationNotHanded]], inTypesDeclaring declarationsByType: [TypeDescription: [LevelsRecord.DeclarationNotHanded]]) -> Bool {
+	/// Whether `bound`, indices of `declarations`, are those of their labels that the types on the way to the place declare, but for
+	/// those whose values the place carries. The way is read from the place on, and no farther than to a type that tells them apart.
+	fileprivate func declares(_ bound: LevelsRecord.DeclarationsOfSharedLabels, of declarations: [LevelsRecord.DeclarationNotHanded], inTypesDeclaring indicesByType: [TypeDescription: [Int]]) -> Bool {
 		let fieldsByLabel = Dictionary(grouping: fields, by: \.property.label)
 		var typesRead = Set<TypeDescription>()
 		var declaredOnWayCount = 0
 		for type in typesDeclaringOnWay.reversed() where typesRead.insert(type).inserted {
 			GenerationWork.record(1, by: .readingLevelsRecords)
-			for declaration in declarationsByType[type] ?? [] {
-				guard let ofLabel = declarations[declaration.property.label], fieldsByLabel[declaration.property.label]?.contains(where: { $0.property == declaration.property && $0.declaringType == declaration.declaringType }) != true else { continue }
-				guard ofLabel.contains(declaration) else { return false }
+			for index in indicesByType[type] ?? [] where bound.bindsLabel(ofDeclarationAt: index) {
+				let declaration = declarations[index]
+				guard fieldsByLabel[declaration.property.label]?.contains(where: { $0.property == declaration.property && $0.declaringType == declaration.declaringType }) != true else { continue }
+				guard bound.indices.contains(index) else { return false }
 				declaredOnWayCount += 1
 			}
 		}
-		return declaredOnWayCount == declarations.values.reduce(0) { $0 + $1.count }
+		return declaredOnWayCount == bound.indices.count
 	}
 
 	/// Whether the lists of both places alone tell that a fill is handed the same at each: one way leads to each, on which they say
@@ -695,11 +737,31 @@ extension SeamSignature.Hole {
 		guard hasOneWay, place.hasOneWay, property == place.property else { return false }
 		GenerationWork.record(fields.count, by: .readingLevelsRecords)
 		return fields.elementsEqual(place.fields) { $0.property == $1.property }
-			&& cycleReentryDeclarations.elementsEqual(place.cycleReentryDeclarations) { $0.property == $1.property }
 			&& reenteringCallDeclarations.elementsEqual(place.reenteringCallDeclarations) { $0.property == $1.property }
 			&& reenteringPlaceFields.elementsEqual(place.reenteringPlaceFields) { $0.carried.field.property == $1.carried.field.property }
 			&& declarationsHiddenByFields.elementsEqual(place.declarationsHiddenByFields) { $0.property == $1.property }
 			&& withholds(theDeclarationsOf: place)
+			&& loopsBind(whatThoseOnTheWayTo: place)
+	}
+
+	/// Whether loops on the one way to the place bind what those on the way to `place` do, for places that are handed and withhold
+	/// the same. A record names what each type on the way makes anew, and a plan what each round does, so that one can name a value
+	/// more that its way binds outside the loop too: no fill can tell, as long as the loops bind something of the same labels.
+	private func loopsBind(whatThoseOnTheWayTo place: Self) -> Bool {
+		guard !cycleReentryDeclarations.elementsEqual(place.cycleReentryDeclarations, by: { $0.property == $1.property }) else { return true }
+		GenerationWork.record(cycleReentryDeclarations.count + place.cycleReentryDeclarations.count, by: .readingLevelsRecords)
+		let propertiesBound = Set(cycleReentryDeclarations.lazy.map(\.property))
+		let propertiesBoundOfPlace = Set(place.cycleReentryDeclarations.lazy.map(\.property))
+		var propertiesOfOne = propertiesBound.symmetricDifference(propertiesBoundOfPlace)
+		// The place's own property tells where a loop leaves it `nil` (`declarationLeavingNil`).
+		guard !propertiesOfOne.contains(property) else { return false }
+		let labelsOfBoth = Set(propertiesBound.intersection(propertiesBoundOfPlace).lazy.map(\.label))
+		guard propertiesOfOne.allSatisfy({ labelsOfBoth.contains($0.label) }) else { return false }
+		for declaration in uncarriedDeclarations where !propertiesOfOne.isEmpty {
+			GenerationWork.record(1, by: .readingLevelsRecords)
+			propertiesOfOne.remove(declaration.property)
+		}
+		return propertiesOfOne.isEmpty
 	}
 
 	/// Whether the place's one way withholds the declarations of `place`'s, in whatever order. A record lists them sorted and a plan by

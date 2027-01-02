@@ -240,19 +240,19 @@ public final class Container<T> {
 @Instantiable
 extension Container: Instantiable {
     public static func instantiate() -> Container<Bool> {
-        Container(false)
+        .init(false)
     }
 
     public static func instantiate() -> Container<Int> {
-        Container(0)
+        .init(0)
     }
 
     public static func instantiate() -> Container<String> {
-        Container("")
+        .init("")
     }
 
     public static func instantiate() -> Container<URL?> {
-        Container(nil)
+        .init(nil)
     }
 }
 ```
@@ -269,7 +269,7 @@ public enum MyEnum {
 @Instantiable(conformsElsewhere: true)
 extension Container {
     public static func instantiate() -> Container<MyEnum> {
-        Container(.defaultValue)
+        .init(.defaultValue)
     }
 }
 ```
@@ -825,6 +825,8 @@ public struct Parent: Instantiable {
 An instantiator received only if available is `nil` only where no instantiator of that name is declared above the receiver, or where a property that is not an instantiator is waiting in the same circle. A type the instantiator builds, and an instantiator beside it that it receives and that receives it back, get the instantiator, as [Dependency cycles](#dependency-cycles) describes.
 
 A renamed dependency follows the same rules; see [Renaming and retyping dependencies](#renaming-and-retyping-dependencies).
+
+A property spelled with two optionals, `User??`, receives what one of type `User?` would, and is `nil` where no parent made a `User`. Where it and another property receive each other, the other one gets its value. A type can’t receive it both beneath a parent that makes a `User` and beneath one that is forwarded a `User??` of the same name, so SafeDI reports that as an error: spell the property `User?`, and forward a `User?`.
 
 ## Conditionally instantiating dependencies
 
@@ -1910,7 +1912,7 @@ Below, a module is beneath another when the other depends on it, directly or thr
 | Declares a root | Under Bazel, nothing more: the rule hands it the `.safedi` files of every module beneath it, and the generated code imports the modules it uses, so your files need not. Under Tuist, every module beneath it. |
 | Declares a seam | Under Bazel, nothing more. Under Tuist, each module beneath it whose types the seam’s tree should build: a type from a module it does not list is a [hole](#generating-a-dependency-tree-per-module), which the seam’s initializer takes as a builder. |
 | Declares neither, but lists a module that declares a root | Also the modules whose types that root’s tree builds, since a run checks the roots of the modules it reads. |
-| Calls another module’s seam or public mock | Nothing more for the call: each `.safedi` carries what a module needs to make it. Under Tuist, a module that also declares a root still lists every module beneath it, including those only the seam it calls uses. If it leaves out one that declares an `onlyIfAvailable: true` hole for which this module declares a type, SafeDI can’t fill the hole, and reports it with the module to list. |
+| Calls another module’s seam or public mock | Nothing more for the call: each `.safedi` carries what a module needs to make it. Under Tuist, a module that also declares a root still lists every module beneath it, including those only the seam it calls uses. If it leaves out one on the way to a hole for which this module declares a type, SafeDI runs twice to fill the hole, and a warning names the module to list. Where it can’t fill the hole that way, it reports an error that names the module. |
 
 A custom build lists modules as under Tuist, or passes `--transitive-module-info-file-path` a file naming the `.safedi` of every module beneath, as the Bazel rule does.
 

@@ -2263,17 +2263,14 @@ GROWTH_ROWS = {
     "SP-public-mocks-with-places-over-shared-chain": (lambda mocks: shape_public_mocks_with_places(mocks, shared=60), (100, 200), {"time": 2.4, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "CP-chain-of-public-mocks-with-places": (lambda mocks: shape_public_mocks_with_places(mocks), (25, 50), {"time": 5.5, "memory": 2.6, "size": 11.0, "code": 4.3}),
     "LP-loop-of-public-mocks-with-places": (lambda mocks: shape_public_mocks_with_places(mocks, closes=True), (25, 50), {"time": 8.5, "memory": 5.0, "size": 12.0, "code": 4.4}),
-    # A public mock's builder holds a place for each route through a loop, in memory and in its `.safedi` file, so these two
-    # grow by a factor with each type of the loop. DP 0.054 s and 0.424 s (7.83), 43.2 MB and 71.3 MB (1.65), 12,939 and
-    # 556,491 bytes of `.safedi` (43.01), 35,671 and 71,936 bytes of code (2.02, which is each type's builders of every
-    # other), 0.291 and 3.341 billion instructions (11.47); RP 0.077 s and 0.363 s (4.73), 45.4 MB and 71.6 MB (1.58),
-    # 51,564 and 510,273 bytes of `.safedi` (9.90), 51,082 and 73,582 bytes of code (1.44), 0.518 and 2.934 billion
-    # instructions (5.67). A tool that solves the loop's parameters twice for each mock root, also where no type of the loop
-    # receives a label, grows 12.66 and 6.24 times in time, 20.10 and 8.21 in instructions. The
-    # maintainer allowed this growth for 2.4.7 (`Documentation/Design/growth-debt.md`); a public mock
-    # that keeps one hole per case removes these limits.
-    "DP-public-mock-over-dense-loop": (lambda members: shape_public_mock_over_loop(members), (4, 6), {"time": 10.5, "size": 47.0, "code": 2.3, "instructions": 12.5}),
-    "RP-public-mock-over-ring": (lambda members: shape_public_mock_over_loop(members, links=2), (8, 12), {"time": 6.0, "size": 11.0, "instructions": 6.2}),
+    # A public mock over a loop whose types declare and receive no label of one another. In RP the work grows with the calls of the
+    # loop and with the places that each type's level holds: 0.12 s and 0.20 s (1.74), 0.313 and 0.955 billion instructions
+    # (3.05), 67,304 and 134,480 bytes of code (2.00). A tool that follows every route through the loop to find which
+    # receives the mock binds again grows 55 times in time and 18.7 times in memory. In DP every type opens every other, so
+    # the calls grow with the square of the types: 0.160 and 0.390 billion instructions (2.44), 31,165 and 65,364 bytes of
+    # code (2.10). `Documentation/Design/growth-debt.md` says what still grows with the routes.
+    "DP-public-mock-over-dense-loop": (lambda members: shape_public_mock_over_loop(members), (4, 6), {"time": 2.7, "code": 2.3, "instructions": 2.6}),
+    "RP-public-mock-over-ring": (lambda members: shape_public_mock_over_loop(members, links=2), (12, 24), {"time": 2.5, "code": 2.1, "instructions": 3.3}),
     "Q-seam-own-module-paths": (lambda layers: shape_q(layers), 9, {}),
     # These two start at few layers because more take minutes today. Once a row's growth is removed, give it more
     # layers with its limits' removal: from two layers to four, work that grows with the graph doubles.

@@ -116,12 +116,12 @@ public struct GenerationWork: Sendable {
 		/// The calls beneath a level share its list: with a list for each call, it grew with the calls times what is declared
 		/// above them.
 		case listingDeclarationsOnTheWayToCalls
-		/// Collecting what a cycle's scopes declare from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`):
+		/// Collecting what a cycle's scopes declare from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(along:to:answers:labelsLostByLevelsMadeAnew:memo:)`):
 		/// each type of the loop beneath a place a cycle closes on, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
 		/// Finding the types that a seam's tree builds between a place a cycle closes on and the calls that close it
-		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`): each call of each type of a loop, when the types built
+		/// (`SeamAssembledPlaces.cycleReentries(along:to:answers:labelsLostByLevelsMadeAnew:memo:)`): each call of each type of a loop, when the types built
 		/// above a place are taken out of it one after another and once more for the place itself. A loop without one of its types is
 		/// read once, whatever the places beneath, and no way around a loop is walked.
 		case findingSeamReentrySteps
@@ -414,6 +414,11 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that
 		/// holds such a call, and a loop's own again for each value its calls receive and it declares.
 		case findingReceivesHandedOnInLoops
+		/// Finding the receives of `Db??` that a run reads as `Db?`
+		/// (`Dictionary.readReceivesOfSeveralOptionalsAsOptional()`): each dependency the run’s types declare, once
+		/// per run, and those that another module sees, once per module whose signatures the run computes. Where one
+		/// declares a `Db??` that a receive spells, each dependency of the types beneath is visited once more.
+		case findingReceivesOfSeveralOptionals
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:hasRoot:recordFacts:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
@@ -889,9 +894,12 @@ public struct GenerationWork: Sendable {
 		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
 		case findingValuesTakenIntoFills
 		/// Generating a module a second time, computing every library type's signature and public mock's plan, after a run that read
-		/// one of them from another module's file threw (`Generate.generateComputingEverySignature`): one for each such run. Only a
+		/// one of them from another module's file threw (`Generate.generateReadingStoredBlocksFirst`): one for each such run, two at most. Only a
 		/// module that is refused needs one, to say what the files leave out.
 		case generatingAgainWithoutStoredBlocks
+		/// Reading a module from the copy that a listed module's file carries, as if the run's list named it
+		/// (`MergedModuleInfoView.filesOfModulesNotListed`): one for each such module, and none in a run that no place behind such a module stops.
+		case readingModuleNotListed
 		/// Ordering the levels that a type’s function makes one after another where making them can create an object
 		/// (`TypeBodies.orderLevelsHandedLazyValues()`), once per module: each use of a level by a body with several, and, where
 		/// two such levels are made at one place, each item and each row a call hands over of the bodies beneath, once however

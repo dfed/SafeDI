@@ -159,6 +159,10 @@ struct TypeFactsReceives: Sendable {
 	/// edges as `requiredIncludingFills` folds them, which `receivedIncludingFills(inRow:)` reads.
 	let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 	let onlyIfAvailableUnwrapped: BitRows
+	/// Of what each node's subtree receives only if available, unwrapped, with the receives inside fills counted, what some
+	/// receive reads in the form its type is written in: a read of another property is made only by receives that are written
+	/// `Db??` and read as `Db?` (`Instantiable.writtenTypesReadAsOptional`). `nil` in a world with no such receive.
+	let onlyIfAvailableUnwrappedAsWritten: BitRows?
 	let requiredAliasFulfilling: BitRows
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
 	/// world that calls no public mock.
@@ -185,7 +189,7 @@ struct TypeFactsReceives: Sendable {
 	}
 
 	var wordCount: Int {
-		received.wordCount + required.wordCount + requiredIncludingFills.wordCount + (fillRows.map { $0.bound.wordCount + $0.hiddenFromCaller.wordCount + $0.onlyIfAvailableIncludingFills.wordCount } ?? 0) + onlyIfAvailableUnwrapped.wordCount + requiredAliasFulfilling.wordCount
+		received.wordCount + required.wordCount + requiredIncludingFills.wordCount + (fillRows.map { $0.bound.wordCount + $0.hiddenFromCaller.wordCount + $0.onlyIfAvailableIncludingFills.wordCount } ?? 0) + onlyIfAvailableUnwrapped.wordCount + (onlyIfAvailableUnwrappedAsWritten?.wordCount ?? 0) + requiredAliasFulfilling.wordCount
 	}
 }
 
@@ -258,8 +262,12 @@ enum SiblingOrder {
 	}
 
 	static func order(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Result {
+		order(of: children, in: siblingGraph(of: children, receives: receives, facts: facts), facts: facts)
+	}
+
+	/// The order that `graph` gives `children`.
+	private static func order(of children: [Child], in graph: Graph, facts: TypeFactsPropertyFacts) -> Result {
 		var result = Result()
-		let graph = siblingGraph(of: children, receives: receives, facts: facts)
 		let found = loops(of: children, graph: graph, facts: facts)
 		let loops = found.loopByChild
 		result.loopByChild = loops
@@ -273,7 +281,7 @@ enum SiblingOrder {
 			return result
 		}
 		// A loop is ordered as one unit, named by its first member, whose members follow in declaration order, renames last.
-		let unitByIndex = children.indices.map { loops[$0] >= 0 ? loops[$0] : $0 }
+		let unitByIndex = units(ofLoops: loops)
 		var membersByUnit = [Int: [Int]]()
 		for index in children.indices where loops[index] >= 0 && !children[index].isAlias {
 			membersByUnit[unitByIndex[index], default: []].append(index)
@@ -283,13 +291,7 @@ enum SiblingOrder {
 		}
 		var dependencies = graph.dependencies
 		if !membersByUnit.isEmpty {
-			var unitDependencies = children.indices.map { _ in Set<Int>() }
-			for index in children.indices {
-				for dependency in dependencies[index] where unitByIndex[dependency] != unitByIndex[index] {
-					unitDependencies[unitByIndex[index]].insert(unitByIndex[dependency])
-				}
-			}
-			dependencies = unitDependencies
+			dependencies = unitDependencies(of: dependencies, unitByIndex: unitByIndex)
 		}
 		let listedStartIndices = children.indices.map { unitByIndex[$0] }
 		if children.contains(where: \.isCarrier) {
@@ -306,6 +308,22 @@ enum SiblingOrder {
 			result.orderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		}
 		return result
+	}
+
+	/// For each child, the unit it is ordered in: the first member of its loop of builders, or itself.
+	private static func units(ofLoops loops: [Int]) -> [Int] {
+		loops.indices.map { loops[$0] >= 0 ? loops[$0] : $0 }
+	}
+
+	/// What each unit waits on, by the units’ names: what its members wait on outside it.
+	private static func unitDependencies(of dependencies: [Set<Int>], unitByIndex: [Int]) -> [Set<Int>] {
+		var unitDependencies = [Set<Int>](repeating: [], count: dependencies.count)
+		for index in dependencies.indices {
+			for dependency in dependencies[index] where unitByIndex[dependency] != unitByIndex[index] {
+				unitDependencies[unitByIndex[index]].insert(unitByIndex[dependency])
+			}
+		}
+		return unitDependencies
 	}
 
 	/// The children's indices in build order: from each of `startIndices` in turn, each unit after the units it depends on.
@@ -351,10 +369,52 @@ enum SiblingOrder {
 		var dependencies = [Set<Int>]()
 		var receivesLeftNil = [(receiver: Int, sibling: Int)]()
 		var childrenRequiringThemselves = Set<Int>()
+		/// What only receives of `Db??` read of a sibling (`TypeFactsReceives.onlyIfAvailableUnwrappedAsWritten`), which wait
+		/// last.
+		var receivesOfSeveralOptionals = [(receiver: Int, sibling: Int)]()
+
+		/// Makes the child at `index` wait on `sibling`, unless `sibling` waits on it.
+		mutating func wait(childAt index: Int, on sibling: Int) {
+			if reaches(index, from: sibling, dependencies) {
+				receivesLeftNil.append((receiver: index, sibling: sibling))
+			} else {
+				dependencies[index].insert(sibling)
+			}
+		}
 	}
 
 	/// `ScopeGenerator.siblingGraph(of:requiredOnlyIfAvailableAliasProperties:)`, from the children's union facts.
 	static func siblingGraph(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Graph {
+		var graph = siblingGraphBeforeReceivesOfSeveralOptionals(of: children, receives: receives, facts: facts)
+		guard !graph.receivesOfSeveralOptionals.isEmpty else { return graph }
+		// Where siblings receive each other, only one gets the other’s value. So these wait after every other receive, and of
+		// them those first that the order without them fulfills already: none takes a value from a receive that has one.
+		GenerationWork.record(children.count, by: .orderingSiblings)
+		var placeByIndex = [Int](repeating: 0, count: children.count)
+		let orderWithoutThem = order(of: children, in: graph, facts: facts)
+		for (place, index) in orderWithoutThem.orderedIndices.enumerated() {
+			placeByIndex[index] = place
+		}
+		// The builders of a loop are built together, so what one of them waits for can’t wait for another.
+		let unitByIndex = units(ofLoops: orderWithoutThem.loopByChild)
+		var dependenciesOfUnits = unitDependencies(of: graph.dependencies, unitByIndex: unitByIndex)
+		for isFulfilledAlready in [true, false] {
+			for (receiver, sibling) in graph.receivesOfSeveralOptionals where (placeByIndex[sibling] < placeByIndex[receiver]) == isFulfilledAlready {
+				if unitByIndex[receiver] == unitByIndex[sibling] {
+					graph.wait(childAt: receiver, on: sibling)
+				} else if reaches(unitByIndex[receiver], from: unitByIndex[sibling], dependenciesOfUnits) {
+					graph.receivesLeftNil.append((receiver: receiver, sibling: sibling))
+				} else {
+					graph.dependencies[receiver].insert(sibling)
+					dependenciesOfUnits[unitByIndex[receiver]].insert(unitByIndex[sibling])
+				}
+			}
+		}
+		return graph
+	}
+
+	/// The same without the waits for what only receives of `Db??` read, which it lists in `receivesOfSeveralOptionals`.
+	private static func siblingGraphBeforeReceivesOfSeveralOptionals(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Graph {
 		var graph = Graph()
 		graph.siblings.reserveCapacity(children.count)
 		var siblingIndexByProperty = [Int32: Int](minimumCapacity: children.count)
@@ -432,17 +492,21 @@ enum SiblingOrder {
 			for (index, child) in children.enumerated() where (child.onlyIfAvailableAliasFulfilling >= 0) == considersAliases {
 				let node = Int(child.node)
 				var positions = Set<Int>()
+				var positionsReadBySeveralOptionals = Set<Int>()
 				for property in receives.onlyIfAvailableUnwrapped.columns(inRow: node) {
-					positions.formUnion(siblingPositionsByReadProperty[property, default: []])
-				}
-				GenerationWork.record(1 + positions.count, by: .orderingSiblings)
-				for sibling in positions.sorted().map({ graph.siblings[$0] }) {
-					if reaches(index, from: sibling.index, graph.dependencies) {
-						graph.receivesLeftNil.append((receiver: index, sibling: sibling.index))
+					let positionsRead = siblingPositionsByReadProperty[property, default: []]
+					if receives.onlyIfAvailableUnwrappedAsWritten?.contains(property, inRow: node) == false {
+						positionsReadBySeveralOptionals.formUnion(positionsRead)
 					} else {
-						graph.dependencies[index].insert(sibling.index)
+						positions.formUnion(positionsRead)
 					}
 				}
+				positionsReadBySeveralOptionals.subtract(positions)
+				GenerationWork.record(1 + positions.count + positionsReadBySeveralOptionals.count, by: .orderingSiblings)
+				for position in positions.sorted() {
+					graph.wait(childAt: index, on: graph.siblings[position].index)
+				}
+				graph.receivesOfSeveralOptionals += positionsReadBySeveralOptionals.sorted().map { (index, graph.siblings[$0].index) }
 			}
 		}
 		return graph

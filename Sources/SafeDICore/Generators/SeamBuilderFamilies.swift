@@ -1163,7 +1163,7 @@ extension DependencyTreeGenerator {
 		func leadsOn(_ child: Node) -> Bool {
 			child.containsBuildSite || child.passesUpBuilder || (child.holdsCallReenteringEnclosingFill && !reenteredFillsByKey.isEmpty)
 		}
-		var settingsEntered = Set<SettingOfScope>()
+		var settingsEntered = TableByKey<SettingOfScope, Void>()
 		/// Whether the walk goes on to the scope of `generator`, asked before anything is made of the scope: many scopes can lead
 		/// to one that many others are built in.
 		func enters(_ generator: Node, isInSendableFunction: Bool, isInsideFill: Bool, isBeneathFulfillersLevel: Bool, siteNode: Int?) -> Bool {
@@ -1173,7 +1173,7 @@ extension DependencyTreeGenerator {
 				isInSendableFunction: isInSendableFunction,
 				isInsideFill: isInsideFill,
 				isBeneathFulfillersLevel: isBeneathFulfillersLevel,
-			)).inserted
+			))
 			return isMetFirst || siteNode != nil
 		}
 		var reached = [PlaceOrCall<Node>]()

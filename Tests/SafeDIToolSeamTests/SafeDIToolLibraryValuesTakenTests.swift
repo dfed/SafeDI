@@ -348,12 +348,22 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		)
 	}
 
+	/// `Home` holds its account lazily and `Settings`, which its `Detail` opens, receives it, so the function of the next `Detail` takes
+	/// the account. Opening a `Detail` makes the account only where the app’s `Panel`, which fills the place beneath, receives it.
+	@Test(arguments: LazyAccountMakers.allCases, [[], ["@Received(onlyIfAvailable: true) let account: Account?"]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesLazyAccountOnlyForPanelThatReceivesIt_whenDetailOpensItselfAgain(makers: LazyAccountMakers, panelReceives: [String]) async throws {
+		for reversed in [false, true] {
+			try await compareWithOneModule(makers.app(panelReceives: panelReceives), reversed: reversed)
+		}
+	}
+
 	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
 	/// function takes is read where a level lists it.
-	@Test
+	@Test(arguments: ["Key", "SendableLazilyInstantiated<Key>"])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_collectsWhatTheTypesDeclareOnce_whenMoreTypesBuiltInSendableFunctionsReceiveTheKey() async throws {
-		let collected = try await collectedForMoreCellars(cellarReceives: "@Received let key: Key", paneReceives: "@Received let key: Key")
+	mutating func generate_collectsWhatTheTypesDeclareOnce_whenMoreTypesBuiltInSendableFunctionsReceiveTheKey(key: String) async throws {
+		let collected = try await collectedForMoreCellars(hallMakes: "@Instantiated let key: \(key)", cellarReceives: "@Received let key: \(key)", paneReceives: "@Received let key: Key")
 		#expect(collected[0] > 0)
 		#expect(collected[2] - collected[1] == collected[1] - collected[0])
 	}
@@ -371,16 +381,67 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		#expect(collected[2] - collected[1] == collected[1] - collected[0])
 	}
 
+	/// Which types of the library open a `Detail`, and what each makes of the account that `Settings` receives.
+	enum LazyAccountMakers: CaseIterable {
+		/// `Home` alone, which holds the account lazily.
+		case home
+		/// `Home`, beside whose lazy account `Other` makes one of its own.
+		case homeBesideOther
+		/// `Home` and `Side`, which makes its account at once.
+		case homeAndSide
+		/// The same two, with `Side` first in the file, so that the ways to `Detail` are followed from the account it makes at once.
+		case sideAndHome
+		/// `Home` and `Side`, which makes none.
+		case homeAndSideWithoutAccount
+
+		func app(panelReceives: [String]) -> LibraryOwnTreeApp {
+			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+			let detail = "@Instantiated let detail: SendableInstantiator<Detail>"
+			let (other, side): ([String], [String]?) = switch self {
+			case .home: ([], nil)
+			case .homeBesideOther: (["@Instantiated let other: Other"], nil)
+			case .homeAndSide, .sideAndHome: ([], [detail, "@Instantiated let account: Account"])
+			case .homeAndSideWithoutAccount: ([], [detail])
+			}
+			let makers = [
+				type.type("Home", [detail, "@Instantiated let account: SendableLazilyInstantiated<Account>"] + other),
+				type.type("Side", side ?? []),
+			]
+			return LibraryOwnTreeApp(
+				name: "lazy-account-\(self)",
+				text: """
+				// module: Screens package: shop
+				public protocol Clock: AnyObject, Sendable {}
+				\(type.type("Account", []))
+				\(type.type("Other", ["@Instantiated let account: Account"]))
+				\(type.type("Settings", ["@Instantiated let detail: SendableInstantiator<Detail>", "@Received(onlyIfAvailable: true) let account: Account?"]))
+				\(type.type("Detail", ["@Instantiated let settings: SendableInstantiator<Settings>", "@Instantiated let clock: any Clock"]))
+				\((self == .sideAndHome ? makers.reversed() : makers).joined(separator: "\n"))
+				\(type.type("Top", isLibraryType: true, ["@Instantiated let home: Home"] + (side == nil ? [] : ["@Instantiated let side: Side"])))
+				// module: App package: shop
+				import Screens
+				\(type.type("Panel", conformance: "Clock", fulfilling: "(any Clock)", panelReceives))
+				\(type.type("Root", isRoot: true, ["@Instantiated let top: Top"]))
+				""",
+				openAsWrittenUntil: nil,
+				openReversedUntil: nil,
+				rejection: nil,
+				reversedRejection: nil,
+				stampsCreation: true,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
 	/// What collecting the values that functions take counts for 4, 8 and 12 cellars.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func collectedForMoreCellars(cellarReceives: String, paneReceives: String) async throws -> [Int] {
+	private mutating func collectedForMoreCellars(hallMakes: String = "@Instantiated let key: Key", cellarReceives: String, paneReceives: String) async throws -> [Int] {
 		var collected = [Int]()
 		for count in [4, 8, 12] {
-			let app = Self.loopThroughCellars(cellarReceives: [cellarReceives], cellarCount: count, paneReceives: [paneReceives])
+			let app = Self.loopThroughCellars(hallMakes: hallMakes, cellarReceives: [cellarReceives], cellarCount: count, paneReceives: [paneReceives])
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			_ = try await GenerationWork.$observer.withValue(work.observer) {

@@ -177,7 +177,7 @@ struct SeamLevelsOfSteps {
 		var toVisit = scopeEnums.filter { $0.key.seamType == seamType && $0.key.isSendable }.map(\.key)
 		var keysReadInSendableFunctions = Set(toVisit)
 		var levelsReadInSendableFunctions = [LeveledType: [SeamSignature.ScopeEnum.Key]]()
-		var levelsByCase = [LevelCase: [SeamSignature.ScopeEnum.Key]]()
+		var levelsByCase = TableByKey<LevelCase, [SeamSignature.ScopeEnum.Key]>()
 		var stepsToPlainLevels = [SeamSignature.HoleType: Set<Step>]()
 		while let key = toVisit.popLast() {
 			guard let scopeEnum = enumsByKey[key] else { continue }
@@ -217,9 +217,8 @@ struct SeamLevelsOfSteps {
 		self.labelsHandedByRoot = labelsHandedByRoot
 		self.typesWithSendableLevel = typesWithSendableLevel
 		self.typesWithPlainLevel = typesWithPlainLevel
-		var firstPlaceByWays = [WaysToPlace: SeamSignature.HoleType]()
+		var firstPlaceByWays = TableByKey<WaysToPlace, SeamSignature.HoleType>()
 		var placesWithSameWays = [SeamSignature.HoleType: SeamSignature.HoleType]()
-		var firstPlaces = [SeamSignature.HoleType]()
 		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType && placesWithSameWays[scopeEnum.key.holeType] == nil {
 			let holeType = scopeEnum.key.holeType
 			let ways = WaysToPlace(
@@ -234,13 +233,11 @@ struct SeamLevelsOfSteps {
 				labelsTakenByEveryLevel: labelsTakenByEveryLevel[holeType, default: [:]],
 			)
 			let first = firstPlaceByWays[ways] ?? holeType
-			if firstPlaceByWays.updateValue(first, forKey: ways) == nil {
-				firstPlaces.append(first)
-			}
+			firstPlaceByWays.setValue(first, for: ways)
 			placesWithSameWays[holeType] = first
 		}
 		firstPlaceWithSameWays = placesWithSameWays
-		self.firstPlaces = firstPlaces
+		firstPlaces = firstPlaceByWays.values
 	}
 
 	/// What the types of the seam's tree have on the way to a kind of place, whichever kind it is. Many kinds of place mostly share
@@ -522,7 +519,7 @@ struct SeamLevelsOfSteps {
 	/// they are.
 	private let levelsReadInSendableFunctions: [LeveledType: [SeamSignature.ScopeEnum.Key]]
 	/// What each case of those levels holds: nothing where the case is a place.
-	private let levelsByCase: [LevelCase: [SeamSignature.ScopeEnum.Key]]
+	private let levelsByCase: TableByKey<LevelCase, [SeamSignature.ScopeEnum.Key]>
 	/// The steps for which one of those levels leads to one that isn’t `Sendable`.
 	private let stepsToPlainLevelsInSendableFunctions: [SeamSignature.HoleType: Set<Step>]
 	private let firstPlaceWithSameWays: [SeamSignature.HoleType: SeamSignature.HoleType]

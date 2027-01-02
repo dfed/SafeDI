@@ -310,44 +310,22 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorNamingModuleToList_whenRootsModuleFulfillsHoleButDoesNotListModuleOfSeamThatHoldsIt() async {
-		// `App` declares `DefaultUserService`, but the walk from its root stops at `Service`, whose module it does not list,
-		// so the declaration is never reached: the listing is the whole fix, and nothing tells it to add a declaration.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Root.swift"]):10:5: error: `DefaultUserService` fulfills `UserService`, which @Instantiated property `userService: any UserService` instantiates in chain: Root -> Shell -> Service -> Profile, but SafeDI cannot follow that chain, because module `App` does not list `Feature`. A module that declares a root lists every module beneath it: \(Self.listModuleRemedy)
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: Self.canonicalFeature),
-					ModuleFixture(name: "Mid", packageName: "Other", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated let service: Service"])], dependencies: ["Feature"]),
-					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-						"import Feature\nimport Mid\n\n" + Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"]),
-						"import Feature\nimport Mid\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
-					], dependencies: ["Mid"]),
-				],
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+	mutating func generate_fillsHoleAsIfListed_whenRootsModuleDoesNotListModuleOfSeamThatHoldsIt() async throws {
+		// The walk from `App`'s root stops at `Service`, whose module `App` does not list, so a second run reads that module too.
+		let listed = try await executeSafeDIToolMultiModuleTest(modules: Self.oneSeamModules(appDependencies: ["Feature", "Mid"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.oneSeamModules(appDependencies: ["Mid"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: Module `App` doesn’t list module `Feature`, so SafeDI ran twice to fill a place on the way through it. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorNamingModuleOfHolesOwner_whenRootsModuleFulfillsHoleAndListsSeamsModuleButNotOwnersModule() async {
+	mutating func generate_fillsHoleAsIfListed_whenRootsModuleListsSeamsModuleButNotOwnersModule() async throws {
 		// `App` lists `Service`'s module, but `Profile`, which owns the hole, is in `Deep`, which it does not list.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Root.swift"]):10:5: error: `DefaultUserService` fulfills `UserService`, which @Instantiated property `userService: any UserService` instantiates in chain: Root -> Service -> Profile, but SafeDI cannot follow that chain, because module `App` does not list `Deep`. A module that declares a root lists every module beneath it: \(Self.listModuleRemedy)
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.deepOwnerModules(appFulfillers: [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"])]),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+		let listed = try await executeSafeDIToolMultiModuleTest(modules: Self.deepOwnerModules(appFulfillers: [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"])], appDependencies: ["Deep", "Feature"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.deepOwnerModules(appFulfillers: [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"])]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: Module `App` doesn’t list module `Deep`, so SafeDI ran twice to fill a place on the way through it. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
 	}
 
 	@Test
@@ -370,16 +348,17 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorNamingEveryUnlistedModuleInChainOrder_whenRootsModuleFulfillsHolePassedUpThroughSeamsOfUnlistedModules() async {
+	mutating func generate_throwsErrorNamingEveryUnlistedModuleInChainOrder_whenRootsModuleFulfillsHolePassedUpThroughSeamsOfUnlistedModulesButReceivesValueNothingMakes() async {
 		// The walk stops at the first module `App` does not list and would stop at the next, so `App` needs both, named in
-		// chain order: `Mid` comes before `Feature`, which sorts first.
+		// chain order: `Mid` comes before `Feature`, which sorts first. With both listed `DefaultUserService` still lacks its `token`, so the
+		// run that reads them from their copies throws too.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["Root.swift"]):11:5: error: `DefaultUserService` fulfills `UserService`, which @Instantiated property `userService: any UserService` instantiates in chain: Root -> Top -> Shell -> Service -> Profile, but SafeDI cannot follow that chain, because module `App` does not list `Mid` or `Feature`. A module that declares a root lists every module beneath it: for each, \(Self.listModuleRemedy)
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.twoSeamModules(appDependencies: ["Outer"]),
+				modules: Self.twoSeamModules(appDependencies: ["Outer"], serviceReceives: ["@Received let token: Token"]),
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
@@ -436,38 +415,22 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorNamingFulfillingTypeOfUnlistedModule_whenModuleRootDoesNotListDeclaresFulfillingTypeOfPassedUpHole() async {
+	mutating func generate_fillsHoleAsIfListed_whenModuleRootDoesNotListDeclaresFulfillingTypeOfPassedUpHole() async throws {
 		// `Mid` declares `DefaultUserService`, but passes the hole up, since it need not list `Deep`, which holds `Profile`.
-		// `App` does not list `Mid`, so listing it is the whole fix, and nothing tells `App` to write a declaration.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Root.swift"]):9:5: error: `DefaultUserService` fulfills `UserService`, which @Instantiated property `userService: any UserService` instantiates in chain: Root -> Top -> Shell -> Service -> Profile, but SafeDI cannot follow that chain, because module `App` does not list `Mid`. A module that declares a root lists every module beneath it: \(Self.listModuleRemedy)
-			\(fixtures["Deep"]!["Profile.swift"]):7:5: note: `Profile` instantiates `userService: any UserService` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Deep", "Feature", "Outer"]),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+		let listed = try await executeSafeDIToolMultiModuleTest(modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Deep", "Feature", "Mid", "Outer"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Deep", "Feature", "Outer"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: Module `App` doesn’t list module `Mid`, so SafeDI ran twice to fill a place on the way through it. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorNamingFulfillingTypeOfUnlistedModule_whenRootsModuleListsOnlyOutermostSeamsModule() async {
-		// `App` lists `Outer` alone, so `Mid`'s declaration reaches it in a view only, and all three modules must be listed.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Root.swift"]):9:5: error: `DefaultUserService` fulfills `UserService`, which @Instantiated property `userService: any UserService` instantiates in chain: Root -> Top -> Shell -> Service -> Profile, but SafeDI cannot follow that chain, because module `App` does not list `Mid`, `Feature`, or `Deep`. A module that declares a root lists every module beneath it: for each, \(Self.listModuleRemedy)
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Outer"]),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+	mutating func generate_fillsHoleAsIfListed_whenRootsModuleListsOnlyOutermostSeamsModule() async throws {
+		// `App` lists `Outer` alone, so `Mid`'s declaration reaches it in a view only. The warning names the modules in chain order.
+		let listed = try await executeSafeDIToolMultiModuleTest(modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Deep", "Feature", "Mid", "Outer"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Outer"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: Module `App` doesn’t list modules `Mid`, `Feature`, `Deep`, so SafeDI ran twice to fill a place on the way through them. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
 	}
 
 	@Test
@@ -7001,7 +6964,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	/// `Deep`, which declares the canonical hole's owner, `Feature`, which depends on it and declares the seam, and `App`,
 	/// which lists only `Feature`, with `appFulfillers`.
-	private static func deepOwnerModules(appFulfillers: [String]) -> [ModuleFixture] {
+	private static func deepOwnerModules(appFulfillers: [String], appDependencies: [String] = ["Feature"]) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Deep", packageName: "Shop", swiftFileContent: [
 				seamFixtureType(named: "Analytics", declarations: []),
@@ -7009,19 +6972,34 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 				userServiceProtocol,
 			]),
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Deep\n\n" + seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let profile: Profile"])], dependencies: ["Deep"]),
-			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: (appFulfillers + [canonicalRoot]).map { "import Deep\nimport Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: (appFulfillers + [canonicalRoot]).map { "import Deep\nimport Feature\n\n" + $0 }, dependencies: appDependencies),
+		]
+	}
+
+	/// The canonical hole's `Feature`, `Mid`, whose seam `Shell` calls `Service`, and `App`, which declares `DefaultUserService` and a root that
+	/// instantiates `shell`, listing `appDependencies`.
+	private static func oneSeamModules(appDependencies: [String]) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: canonicalFeature),
+			ModuleFixture(name: "Mid", packageName: "Other", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated let service: Service"])], dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\nimport Mid\n\n" + fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"]),
+				"import Feature\nimport Mid\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
+			], dependencies: appDependencies),
 		]
 	}
 
 	/// The canonical hole's `Feature`, `Mid`, whose seam `Shell` calls `Service`, `Outer`, whose seam `Top` calls `Shell`, and
-	/// `App`, which declares `DefaultUserService` and a root that instantiates `top`, listing `appDependencies`.
-	private static func twoSeamModules(appDependencies: [String]) -> [ModuleFixture] {
+	/// `App`, which declares `DefaultUserService`, a `Token` that nothing makes, and a root that instantiates `top`, listing
+	/// `appDependencies`.
+	private static func twoSeamModules(appDependencies: [String], serviceReceives: [String] = ["@Received let analytics: Analytics"]) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: canonicalFeature),
 			ModuleFixture(name: "Mid", packageName: "Other", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated let service: Service"])], dependencies: ["Feature"]),
 			ModuleFixture(name: "Outer", packageName: "Other", swiftFileContent: ["import Feature\nimport Mid\n\n" + seamFixtureType(named: "Top", isSeam: true, declarations: ["@Instantiated let shell: Shell"])], dependencies: ["Feature", "Mid"]),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-				"import Feature\nimport Mid\nimport Outer\n\n" + fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"]),
+				"import Feature\nimport Mid\nimport Outer\n\n" + fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: serviceReceives),
+				seamFixtureType(named: "Token", declarations: []),
 				"import Feature\nimport Mid\nimport Outer\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let top: Top"]),
 			], dependencies: appDependencies),
 		]

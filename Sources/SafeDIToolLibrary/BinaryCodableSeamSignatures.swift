@@ -1583,7 +1583,7 @@ extension SeamSignature.Parameter.Deferral: BinarySchemaMember {
 	static var binaryLayout: BinaryLayout<Self> {
 		.enumeration(writtenAs: Tag.self) { tag in
 			switch tag {
-			case .none: []
+			case .none, .handedLazily: []
 			case .deferred: [.init("isSendable", Bool.self)]
 			}
 		}
@@ -1595,6 +1595,8 @@ extension SeamSignature.Parameter.Deferral: BinarySchemaMember {
 			.none
 		case .deferred:
 			try .deferred(isSendable: reader.read())
+		case .handedLazily:
+			.handedLazily
 		}
 	}
 
@@ -1605,12 +1607,15 @@ extension SeamSignature.Parameter.Deferral: BinarySchemaMember {
 		case let .deferred(isSendable):
 			writer.writeTag(Tag.deferred)
 			writer.write(isSendable)
+		case .handedLazily:
+			writer.writeTag(Tag.handedLazily)
 		}
 	}
 
 	enum Tag: UInt8, BinaryTag {
 		case none
 		case deferred
+		case handedLazily
 	}
 }
 

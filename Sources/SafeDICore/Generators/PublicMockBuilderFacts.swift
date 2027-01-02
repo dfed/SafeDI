@@ -91,11 +91,21 @@ extension DependencyTreeGenerator {
 			context: publicMockContext,
 		)
 		let factsView = SeamFactsView(world: world, tree: tree)
-		// Made once, for the root's node and its own sites' holes: a copy shares its tables, and the closings found for one are the other’s too.
-		var siteWalk = SeamSiteWalk(view: factsView)
 		let cycleParameters = places.cycleParameters
-		let factsRoot = SeamFactsNode.root(of: factsView, walk: &siteWalk, cycleParameters: cycleParameters)
 		let rootFields = rootLevel.parameters.map(\.property)
+		// Few mocks bind a receive again, and following every way to each type to find out which ones took most of the time of a
+		// mock over a loop.
+		let receivesBoundAgainByType: [TypeDescription: [Property]]
+		if Self.mayBindReceivesAgain(in: tree, of: world, rootFields: rootFields, namesApartAtRoot: rootLevel.namesApart, cycleParameters: cycleParameters) {
+			var siteWalk = SeamSiteWalk(view: factsView)
+			receivesBoundAgainByType = Self.receivesBoundAgainOfAnyBuild(
+				inTreeRootedAt: SeamFactsNode.root(of: factsView, walk: &siteWalk, cycleParameters: cycleParameters),
+				rootFields: rootFields,
+				namesApartAtRoot: rootLevel.namesApart,
+			)
+		} else {
+			receivesBoundAgainByType = [:]
+		}
 		let assembledPlaces = SeamPlacesDrafts(world: world, tree: tree).assembledPlaces(
 			parameters: rootLevel.parameters,
 			access: SeamPlacesFieldAccess(
@@ -105,7 +115,7 @@ extension DependencyTreeGenerator {
 				publicMockRoot: SeamPlacesPublicMockRoot(
 					receiversByField: rootLevel.receiversByField,
 					labelsNoRootChildDeclares: rootLevel.namesApart.labels.union(rootFields.map(\.label)),
-					receivesBoundAgainByType: Self.receivesBoundAgainOfAnyBuild(inTreeRootedAt: factsRoot, rootFields: rootFields, namesApartAtRoot: rootLevel.namesApart),
+					receivesBoundAgainByType: receivesBoundAgainByType,
 				),
 			),
 			cycleParameters: cycleParameters,
@@ -130,6 +140,7 @@ extension DependencyTreeGenerator {
 				proof: publicMockContext.proof,
 				instantiables: typeDescriptionToFulfillingInstantiableMap,
 				refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) },
+				holesOnceShaped: { _, _ in nil },
 			)
 			SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes)
 			return holes

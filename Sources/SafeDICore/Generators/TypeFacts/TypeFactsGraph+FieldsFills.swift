@@ -163,15 +163,15 @@ extension TypeFactsGraph {
 /// whose path's entries any scope of the world is built as walks nothing.
 private struct FillPathEntries {
 	init(of graph: OrderedGraph<TypeFactsDeclaration>) {
-		var idByEntry = [Entry: Int32]()
+		var idByEntry = TableByKey<Entry, Int32>()
 		entryOfNode = graph.nodes.map { declaration in
 			guard declaration.key.leaf == .none, let property = declaration.property else { return -1 }
 			let entry = Entry(label: property.label, concreteType: declaration.scope.instantiable.concreteInstantiable)
 			if let id = idByEntry[entry] {
 				return id
 			} else {
-				let id = Int32(idByEntry.count)
-				idByEntry[entry] = id
+				let id = Int32(idByEntry.keys.count)
+				idByEntry.setValue(id, for: entry)
 				return id
 			}
 		}
@@ -213,7 +213,7 @@ private struct FillPathEntries {
 
 	/// Each node's entry, or -1 for a node no scope builds as a property: a root, an alias or a hole.
 	private let entryOfNode: [Int32]
-	private let idByEntry: [Entry: Int32]
+	private let idByEntry: TableByKey<Entry, Int32>
 	/// The edge of the last fill whose walk reached each node, so that one column serves every fill's walk.
 	private var visitedByFill: [Int]
 }

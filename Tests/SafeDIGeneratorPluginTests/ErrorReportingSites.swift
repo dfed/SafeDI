@@ -77,10 +77,10 @@ extension ErrorReportingSite {
 		"MalformedBodySteps": .runsAgainWithoutStoredBlocks,
 	]
 
-	/// Discarded with the run that read stored blocks.
+	/// Discarded with the run that read stored blocks. The reason can be used up only once: every run after it reads no stored block, so none throws them.
 	static let runsAgainWithoutStoredBlocks = ErrorReportingSite(
 		path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
-		code: "catch where readStoredSeamSignatures || readModuleProjections",
+		code: "} else if readStoredBlocks, reasonsLeft.remove(.errorAfterReadingStoredBlocks) != nil {",
 	)
 
 	/// Caught by each validation of roots and joined with the errors of the roots validated beside it.

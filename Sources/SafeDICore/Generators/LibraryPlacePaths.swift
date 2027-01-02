@@ -44,11 +44,11 @@ struct LibraryPlacePaths {
 			return positions[property.label] ?? positions.count
 		} else {
 			let positions = Dictionary((instantiables.declaration(of: type)?.dependencies ?? []).enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
-			positionsByLabelAndType[type] = positions
+			positionsByLabelAndType.setValue(positions, for: type)
 			return positions[property.label] ?? positions.count
 		}
 	}
 
 	/// The position of each dependency of a library's type among the type's own, by label, of the types on the way to a place.
-	private var positionsByLabelAndType = [SeamSignature.Hole.PathType: [String: Int]]()
+	private var positionsByLabelAndType = TableByKey<SeamSignature.Hole.PathType, [String: Int]>()
 }

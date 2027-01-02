@@ -556,7 +556,7 @@ struct TypeBodies: Sendable {
 
 	/// The groups of levels the module's calls reach, each once, and the calls that reach each.
 	private var groups = [(facts: LibraryLevelGroup, calls: CallsOfLibraryLevelGroup)]()
-	private var indexByGroup = [LibraryLevelGroup: Int]()
+	private var indexByGroup = TableByKey<LibraryLevelGroup, Int>()
 
 	/// The labels of the wrappers that are not `Sendable` which a library beneath a called one receives only if available and hands
 	/// its places.
@@ -664,10 +664,10 @@ struct TypeBodies: Sendable {
 	/// The hole types of the places built only if available that a later round of a loop finds empty, whatever the library’s caller
 	/// builds for them, by the library.
 	private(set) var holeTypesEmptyInLaterRounds = [TypeDescription: Set<SeamSignature.HoleType>]()
-	private var indexByValue = [TypeBody.ReadValue: Int32]()
+	private var indexByValue = TableByKey<TypeBody.ReadValue, Int32>()
 	/// By library.
 	private var typesOfHeldLevels = [TypeDescription: TypesOfHeldLevels]()
-	private var indexBySpelling = [Spelling: Int32]()
+	private var indexBySpelling = TableByKey<Spelling, Int32>()
 
 	/// Where a body binds a label: its items, in build order, then what it is forwarded.
 	enum Binding {
@@ -896,7 +896,7 @@ struct TypeBodies: Sendable {
 		if let index = indexByValue[value] {
 			return index
 		} else {
-			indexByValue[value] = Int32(values.count)
+			indexByValue.setValue(Int32(values.count), for: value)
 			values.append(value)
 			return Int32(values.count - 1)
 		}
@@ -914,7 +914,7 @@ struct TypeBodies: Sendable {
 		let spelling = Spelling(value: value, type: property.typeDescription.asSource, holdsHiddenName: property.typeDescription.holdsHiddenName)
 		let index = indexBySpelling[spelling] ?? Int32(spellings.count)
 		if Int(index) == spellings.count {
-			indexBySpelling[spelling] = index
+			indexBySpelling.setValue(index, for: spelling)
 			spellings.append(property)
 		}
 		return index
@@ -942,7 +942,7 @@ struct TypeBodies: Sendable {
 		if let index = indexBySpelling[spelling] {
 			return index
 		} else {
-			indexBySpelling[spelling] = Int32(spellings.count)
+			indexBySpelling.setValue(Int32(spellings.count), for: spelling)
 			spellings.append(values[Int(value)].property)
 			return Int32(spellings.count - 1)
 		}
@@ -999,8 +999,9 @@ struct TypeBodies: Sendable {
 			// it (`TypeBody.Level.forwarded`).
 			for field in isSendable ? [] : member.scopeEnum.cases[member.position].values?.fields ?? [] {
 				use.fields.append(Int32(body.reads.count))
-				var read = read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency)
+				var read = read(field.memoProperty ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency)
 				read.isHandedToPlace = true
+				read.isHandedLazily = field.deferral == .handedLazily
 				body.reads.append(read)
 			}
 			return use
@@ -1260,12 +1261,15 @@ struct TypeBodies: Sendable {
 			case .aliased, .forwarded:
 				nil
 			}
+			let keepsNil = instantiable.labelsWhoseNilIsNotAvailable?.contains(dependency.property.label) == true
 			guard let onlyIfAvailable, let position = dependencyByLabel[dependency.property.label] else {
-				body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.source.spelled))
+				body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: keepsNil ? RootCode.keepingNil(argument.source.spelled) : argument.source.spelled))
 				continue
 			}
 			body.arguments.append(.read(label: argument.label.spelledAsArgumentLabel, read: Int32(body.reads.count)))
-			body.reads.append(read(dependency.property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: position))
+			var read = read(dependency.property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: position)
+			read.keepsNil = keepsNil
+			body.reads.append(read)
 		}
 	}
 
@@ -1513,7 +1517,7 @@ struct TypeBodies: Sendable {
 			let group = LibraryLevelGroup(factsByLevel: factsByLevel)
 			let index = indexByGroup[group] ?? groups.count
 			if index == groups.count {
-				indexByGroup[group] = index
+				indexByGroup.setValue(index, for: group)
 				groups.append((group, CallsOfLibraryLevelGroup(widest: places.reach, narrowest: places.reach, loopParametersByLevel: loopParametersByLevel)))
 			} else {
 				if places.reach.isWider(than: groups[index].calls.widest) {
@@ -2962,7 +2966,7 @@ struct TypeBodies: Sendable {
 		//
 		// What tells two levels apart is only worked out for a body that asks for two around one innermost level. Reading the levels
 		// that each library publishes costs their keys, which in a chain of libraries are as many as the square of its length.
-		var firstLevelsAskedFor = [InnermostLevelAskedFor: (row: Int32, level: TypeBody.Level)]()
+		var firstLevelsAskedFor = TableByKey<InnermostLevelAskedFor, (row: Int32, level: TypeBody.Level)>()
 		var rowsByLevelAskedFor = [LevelAskedForInVain: Int32]()
 		var rowsWaiting = [(body: Int, row: Int32)]()
 		var isMadeInVain = false
@@ -2979,7 +2983,7 @@ struct TypeBodies: Sendable {
 		func isFirst(row: Int32, toAskFor level: TypeBody.Level, ofBody body: Int) -> Bool {
 			let innermostLevel = InnermostLevelAskedFor(level, at: body)
 			guard let first = firstLevelsAskedFor[innermostLevel] else {
-				firstLevelsAskedFor[innermostLevel] = (row, level)
+				firstLevelsAskedFor.setValue((row, level), for: innermostLevel)
 				return true
 			}
 			guard first.row != row else { return true }
@@ -5017,7 +5021,7 @@ struct TypeBodies: Sendable {
 	/// Whether SafeDI knows that what `member` is handed for `field`, whose type the library of the member’s level spells, is
 	/// `Sendable`: a `Sendable` wrapper, or a type whose own declaration says so.
 	private func isKnownToBeSendable(_ field: SeamSignature.Hole.Field, takenBy member: TypeBody.LevelStep, readingFrom sendableDeclarations: inout SendableDeclarations) -> Bool {
-		let type = field.memoType ?? field.property.typeDescription
+		let type = field.wrapperTypeHanded ?? field.property.typeDescription
 		let propertyType = Property(label: field.property.label, typeDescription: type).propertyType
 		return if let instantiable = instantiables[type.unwrapped], propertyType.isConstant {
 			instantiables[member.scopeEnum.key.seamType].map { sendableDeclarations.contains(instantiable, as: type.unwrapped, mentionedBy: $0) } ?? false

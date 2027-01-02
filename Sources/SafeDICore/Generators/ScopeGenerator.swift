@@ -604,26 +604,26 @@ actor ScopeGenerator: Sendable {
 		guard !fields.isEmpty else { return "\(declarationPrefix) \(name) {}" }
 		let memberIndent = "\(indent)\(standardIndent)"
 		let fieldDeclarations = fields.map { field in
-			if field.isDeferredParameter {
+			if field.wrapperTypeHanded != nil {
 				"\(memberIndent)\(field.access.spelledOnGeneratedDeclaration) var \(field.property.label.spelledAsMemberDeclarationName): \(field.property.typeDescription.asSource) { \(field.memoName).\(Dependency.lazilyInstantiatedInstancePropertyName) }"
 			} else {
 				"\(memberIndent)\(field.access.spelledOnGeneratedDeclaration) let \(field.property.label.spelledAsMemberDeclarationName): \(field.property.typeDescription.asSource)"
 			}
 		}
-		let memoFields = fields.filter(\.isDeferredParameter)
+		let memoFields = fields.filter { $0.wrapperTypeHanded != nil }
 		guard !memoFields.isEmpty else {
 			return (["\(declarationPrefix) \(name) {"] + fieldDeclarations + ["\(indent)}"]).joined(separator: "\n")
 		}
 		let memoDeclarations = memoFields.compactMap { field in
 			// The memo is as visible as its field, so a fill in another module binds it and reads its instance where its tree
 			// reads the value.
-			field.memoType.map { "\(memberIndent)\(field.access.spelledOnGeneratedDeclaration) let \(field.memoName): \($0.asSource)" }
+			field.wrapperTypeHanded.map { "\(memberIndent)\(field.access.spelledOnGeneratedDeclaration) let \(field.memoName): \($0.asSource)" }
 		}
 		let initializerParameters = fields.map { field in
-			"\(field.property.label.spelledAsArgumentLabel): \((field.memoType ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource)"
+			"\(field.property.label.spelledAsArgumentLabel): \((field.wrapperTypeHanded ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource)"
 		}
 		let initializerAssignments = fields.map { field in
-			if field.isDeferredParameter {
+			if field.wrapperTypeHanded != nil {
 				"\(memberIndent)\(standardIndent)\(field.memoName) = \(field.property.label)"
 			} else {
 				"\(memberIndent)\(standardIndent)self.\(field.property.label.spelledAsMemberReference) = \(field.property.label)"
@@ -799,7 +799,7 @@ actor ScopeGenerator: Sendable {
 				let use = carrierValues.use(ofEnum: scopeEnum.type, fields: fields)
 				var parameters = use?.structType(qualifiedBy: nil).map { [$0.asSource] } ?? []
 				parameters += fields[(use?.extras ?? 0..<fields.count)].map { field in
-					(field.memoType ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource
+					(field.wrapperTypeHanded ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource
 				}
 				if isLet {
 					// A level the member hands no value, outside every loop of levels: the carrier holds the child carrier itself,
@@ -2301,16 +2301,16 @@ actor ScopeGenerator: Sendable {
 		// How many entries share each label and suffix at each position, and the suffixes of the entries keeping their
 		// names, found once for every entry to look up: scanning every entry for every entry grew with the square of the
 		// entries, which a seam with a place at thousands of sites has.
-		var entryCounts = [LabeledSuffix: Int]()
+		var entryCounts = TableByKey<LabeledSuffix, Int>()
 		for (entry, suffixes) in zip(entries, suffixesPerEntry) {
 			for (position, suffix) in suffixes.enumerated() {
 				entryCounts[LabeledSuffix(label: entry.label, position: position, suffix: suffix), default: 0] += 1
 			}
 		}
-		var suffixesKeepingTheirNames = Set<LabeledSuffix>()
+		var suffixesKeepingTheirNames = TableByKey<LabeledSuffix, Void>()
 		for entry in entriesKeepingTheirNames {
 			for (position, suffixType) in entry.suffixTypes.enumerated() {
-				suffixesKeepingTheirNames.insert(LabeledSuffix(label: entry.label, position: position, suffix: suffixType.asIdentifier))
+				suffixesKeepingTheirNames.setValue((), for: LabeledSuffix(label: entry.label, position: position, suffix: suffixType.asIdentifier))
 			}
 		}
 		GenerationWork.record(suffixesPerEntry.joined().count + entriesKeepingTheirNames.map(\.suffixTypes.count).reduce(0, +), by: step)
@@ -2324,7 +2324,7 @@ actor ScopeGenerator: Sendable {
 				let suffixesOfEntriesKeepingTheirNames = GenerationWork.taking(sharedSuffixesKeepingTheirNames, by: step)
 				let labeledSuffix = LabeledSuffix(label: entries[index].label, position: position, suffix: suffixes[position])
 				// The entry itself is the one entry with its label and suffix at this position.
-				return entryCountBySuffix[labeledSuffix, default: 0] == 1 && !suffixesOfEntriesKeepingTheirNames.contains(labeledSuffix)
+				return entryCountBySuffix[labeledSuffix, default: 0] == 1 && suffixesOfEntriesKeepingTheirNames[labeledSuffix] == nil
 			}.map { suffixes[$0] } ?? suffixes[suffixes.count - 1]
 			var name = "\(entries[index].label)_\(suffix)".spelledAsJoinedIdentifier
 			while takenNames.contains(name) {

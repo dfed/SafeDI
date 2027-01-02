@@ -57,8 +57,8 @@ extension LevelsRecord {
 
 		/// Those of `types`, the types on the way that a mock's plan tells of first, that the shortest way to `place` doesn't go
 		/// through, and that declare what a module which goes by that way alone would not find withheld there. `declarations` are
-		/// those of labels that several types declare, by label, that the plan says the place is not handed.
-		mutating func typesOffShortestWay(to place: BuiltPlace, declaring declarations: [String: [DeclarationNotHanded]], amongTypesOnWay types: [TypeDescription]) -> [TypeDescription] {
+		/// those of labels that several types declare that the plan says the place is not handed.
+		mutating func typesOffShortestWay(to place: BuiltPlace, declaring declarations: DeclarationsOfSharedLabels, amongTypesOnWay types: [TypeDescription]) -> [TypeDescription] {
 			reader.typesOffShortestWay(to: place, declaring: declarations, amongTypesOnWay: types)
 		}
 
@@ -74,6 +74,29 @@ extension LevelsRecord {
 	struct BuiltPlace: Hashable {
 		let caseKey: String
 		let isSendable: Bool
+	}
+
+	/// Declarations that a place isn't handed, each of a label that several types declare, as indices of the record's
+	/// `declarationsNotHanded`.
+	struct DeclarationsOfSharedLabels {
+		/// - Parameter labelNumberByIndex: A number for the label of each of the record's `declarationsNotHanded`.
+		init(labelNumberByIndex: [Int]) {
+			self.labelNumberByIndex = labelNumberByIndex
+		}
+
+		let labelNumberByIndex: [Int]
+		private(set) var indices = Set<Int>()
+		private(set) var indicesByLabelNumber = [Int: [Int]]()
+
+		mutating func insert(_ index: Int) {
+			indices.insert(index)
+			indicesByLabelNumber[labelNumberByIndex[index], default: []].append(index)
+		}
+
+		/// Whether any of the declarations has the label of the one at `index`.
+		func bindsLabel(ofDeclarationAt index: Int) -> Bool {
+			indicesByLabelNumber[labelNumberByIndex[index]] != nil
+		}
 	}
 
 	/// The labels a place's ways declare that a fill of it cannot read: those no way hands on, and those of which a way hands
@@ -167,7 +190,7 @@ private struct LevelsRecordReader {
 	}
 
 	/// See `LevelsRecord.WaysReader.typesOffShortestWay(to:declaring:amongTypesOnWay:)`.
-	mutating func typesOffShortestWay(to place: LevelsRecord.BuiltPlace, declaring declarations: [String: [LevelsRecord.DeclarationNotHanded]], amongTypesOnWay types: [TypeDescription]) -> [TypeDescription] {
+	mutating func typesOffShortestWay(to place: LevelsRecord.BuiltPlace, declaring declarations: LevelsRecord.DeclarationsOfSharedLabels, amongTypesOnWay types: [TypeDescription]) -> [TypeDescription] {
 		let reached = reachedFromBuilders()
 		guard let (index, position) = firstPlaces(in: reached)[place], case let .place(ofRecord?) = record.levels[reached.levels[index].opening.level].members[position].kind else { return [] }
 		let typesOnWayToLevel = typesOnWaysToLevels(of: reached)[index]
@@ -178,24 +201,24 @@ private struct LevelsRecordReader {
 		fieldsReadOfPlace[index, default: [:]][position] = fields
 		// Whether a type on the shortest way declares a label too, in a value that the place isn't handed: one look at the
 		// declarations of it that the plan names, and none for a label asked of again.
-		var isToldOnWayByLabel = [String: Bool]()
-		func isToldOnWay(_ label: String) -> Bool {
-			if let isTold = isToldOnWayByLabel[label] {
+		var isToldOnWayByLabelNumber = [Int: Bool]()
+		func isToldOnWay(_ labelNumber: Int) -> Bool {
+			if let isTold = isToldOnWayByLabelNumber[labelNumber] {
 				return isTold
 			} else {
-				let isTold = GenerationWork.taking(declarations[label] ?? [], by: .readingLevelsRecords).contains { declaration in
-					(typesOnWayToLevel.contains(declaration.declaringType) || declaration.declaringType == ofRecord.ownerType)
+				let isTold = GenerationWork.taking(declarations.indicesByLabelNumber[labelNumber] ?? [], by: .readingLevelsRecords).contains { index in
+					let declaration = record.declarationsNotHanded[index]
+					return (typesOnWayToLevel.contains(declaration.declaringType) || declaration.declaringType == ofRecord.ownerType)
 						&& !fields.contains { $0.property == declaration.property && $0.declaringType == declaration.declaringType }
 				}
-				isToldOnWayByLabel[label] = isTold
+				isToldOnWayByLabelNumber[labelNumber] = isTold
 				return isTold
 			}
 		}
 		return typesOffWay.filter { type in
 			(declarationsOfSharedLabelsByType[type] ?? []).contains { index in
-				let declaration = record.declarationsNotHanded[index]
 				GenerationWork.record(1, by: .readingLevelsRecords)
-				return declarations[declaration.property.label]?.contains(declaration) == true && isToldOnWay(declaration.property.label)
+				return declarations.indices.contains(index) && isToldOnWay(declarations.labelNumberByIndex[index])
 			}
 		}.sorted()
 	}
