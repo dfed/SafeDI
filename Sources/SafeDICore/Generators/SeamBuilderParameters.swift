@@ -161,10 +161,9 @@ extension DependencyTreeGenerator {
 	///   - fulfillersHaveLevels: Whether a call that fills a place and is filled itself has a level of its own, as in a seam's
 	///     enums and not in a public mock's.
 	///   - refusal: Why `seam`, or the public mock of it, is not laid out where its facts don't give its places.
-	///   - shapesFirst: Whether `isReplacedOnceShaped` is asked.
-	///   - isReplacedOnceShaped: Shapes the seam's builders from the holes as their first ways alone tell of them, which is all that
-	///     the shapes read, and says whether the places are read again. What the other ways tell then is left out of the holes
-	///     returned: joining the ways of a loop's places can take as long as walking them.
+	///   - holesOnceShaped: Shapes the seam's builders from the holes as their first ways alone tell of them, which is all that the
+	///     shapes read, and returns those holes where the places are read again. What the other ways tell is left out then: joining
+	///     the ways of a loop's places can take as long as walking them. It returns `nil` where the ways are to be joined.
 	/// - Throws: `DependencyTreeGeneratorError.notLaidOut`, with the `refusal`: the facts hold no contents for a site,
 	///   no declaration of its owner, no dependency of its owner that instantiates its property, or no route to a call; or the
 	///   fold of a fill around a site closes a cycle, or the fill's hole is not found.
@@ -181,8 +180,7 @@ extension DependencyTreeGenerator {
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
 		refusal: (SeamOwnRootTreeReason) -> TreeFallback,
-		shapesFirst: Bool = false,
-		isReplacedOnceShaped: (inout SeamSiteWalk, [SeamSignature.Hole]) -> Bool = { _, _ in false },
+		holesOnceShaped: (inout SeamSiteWalk, () -> [SeamSignature.Hole]) -> [SeamSignature.Hole]?,
 	) throws -> [SeamSignature.Hole] {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
 		var hidden = HiddenInsideFills(world: factsView.world, fillKeySets: siteWalk.fillKeySets, fulfillersHaveLevels: fulfillersHaveLevels, fillingModule: seamModule)
@@ -463,11 +461,8 @@ extension DependencyTreeGenerator {
 			return order.map { holes[$0] }
 		}
 		let holesOfFirstWays = waysBySite.enumerated().map { index, ways in ways.prefix(1).map { hole(at: index, along: $0) } }
-		if shapesFirst {
-			let holes = inOrder(holesOfFirstWays.flatMap { $0.map(\.hole) })
-			if isReplacedOnceShaped(&siteWalk, holes) {
-				return holes
-			}
+		if let holes = holesOnceShaped(&siteWalk, { inOrder(holesOfFirstWays.flatMap { $0.map(\.hole) }) }) {
+			return holes
 		}
 		var holesOfOwnSites = [SeamSignature.Hole]()
 		for (index, ways) in waysBySite.enumerated() {
