@@ -148,6 +148,7 @@ extension DependencyTreeGenerator {
 								receiver.isNoTier = true
 								receiver.noTierCallTier = seamCall?.tier
 								receiver.nestedSeamCall = nestedSeamCall
+								receiver.omittedAccessCause = omitted.accessCause
 								keep(receiver)
 							}
 						} else if let parameter = seamCall?.parameters.first(where: { $0.property == dependency.property }) {

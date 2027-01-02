@@ -189,6 +189,51 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		try await compareWithOneModule(Self.feedWithPanel(tintAccess: "public"), reversed: reversed)
 	}
 
+	/// The app’s root makes the tint itself, which the initializer of the other package’s panel can’t take. That module can’t name the tint, so
+	/// the library beneath it says what keeps the tint from being `public`, also through a second library in between.
+	@Test(arguments: [(false, false), (false, true), (true, false), (true, true)], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatSaysToMakeTypePublic_whenRootMakesValueThatLibraryOfAnotherPackageCannotName(_ shape: (hasPanelInBetween: Bool, reversed: Bool), integration: MultiModuleIntegration) async {
+		let hasPanelInBetween = shape.hasPanelInBetween
+		let top = hasPanelInBetween ? "Wall" : "Panel"
+		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "Shell", in: fixtures, integration)):\(shape.reversed ? 8 : 7):2: error: `Root` provides `tint: Tint`, but no initializer SafeDI generated for `\(top)` takes it: `\(top)`’s dependency tree calls the `public` initializer SafeDI generated for `\(hasPanelInBetween ? "Panel" : "Badge")` in module `\(hasPanelInBetween ? "PanelKit" : "BadgeKit")`, the narrowest one module `\(top)Kit` can call, which takes `tint` \(hasPanelInBetween ? "on none of its initializers" : "only on its `package` initializer"), so calling it would pass `nil` to `Mark`, which the tree would hand `tint` were it built inline. `Tint`’s own `@Instantiable` declaration is `package`. Declare `Tint` `public`, or stop providing `tint` on this path.
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):8:2: note: `Mark` receives `tint: Tint?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.rootWithPanel(tintAccess: "package", hasPanelInBetween: hasPanelInBetween).modules(reversed: shape.reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsBadgeTheTintOfTheRoot_whenTypeIsPublicAsErrorSays(hasPanelInBetween: Bool, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.rootWithPanel(tintAccess: "public", hasPanelInBetween: hasPanelInBetween), reversed: reversed)
+	}
+
+	/// The badge’s library takes the tint as a protocol, whose declaration the error names and offers to change.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWithPublicFixItAtProtocol_whenRootMakesValueThatLibraryOfAnotherPackageCannotName(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "Shell", in: fixtures, integration)):\(reversed ? 7 : 6):2: error: `Root` provides `tint: any Shade`, but no initializer SafeDI generated for `Panel` takes it: `Panel`’s dependency tree calls the `public` initializer SafeDI generated for `Badge` in module `BadgeKit`, the narrowest one module `PanelKit` can call, which takes `tint` only on its `package` initializer, so calling it would pass `nil` to `Mark`, which the tree would hand `tint` were it built inline. `Shade` is declared `package`. Declare `Shade` `public`, or stop providing `tint` on this path.
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):1:1: note: `Shade` is declared `package` here.
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):1:1-1:8: fixit: public
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):9:2: note: `Mark` receives `tint: (any Shade)?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.rootWithShade(shadeAccess: "package").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsBadgeTheShadeOfTheRoot_whenProtocolIsPublicAsFixItSays(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.rootWithShade(shadeAccess: "public"), reversed: reversed)
+	}
+
 	/// SafeDI finds an error about a value beneath the app’s other root, and takes it back once following the values shows that every one there is
 	/// right. That says nothing of the feed, whose badges would find no theme.
 	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
@@ -596,6 +641,68 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(type("HouseRoot", isRoot: true, ["@Instantiated let house: House"]))
 		""")
 	}()
+
+	/// The same library of badges in an app whose root makes the tint and holds the panel, or a wall with the panel on it, without a place.
+	private static func rootWithPanel(tintAccess: String, hasPanelInBetween: Bool) -> LibraryOwnTreeApp {
+		let top = hasPanelInBetween ? "Wall" : "Panel"
+		return app("a root makes a \(tintAccess) tint for the badge in another package’s \(top)", """
+		// module: BadgeKit package: kit
+		@Instantiable
+		\(tintAccess) final class Tint: Instantiable, Sendable {
+			\(tintAccess) init() {}
+		}
+		@Instantiable
+		public final class Mark: Instantiable, Sendable {
+			\(tintAccess) init(tint: Tint?) { self.tint = tint }
+			@Received(onlyIfAvailable: true) \(tintAccess) let tint: Tint?
+		}
+		\(type("Badge", isLibraryType: true, ["@Instantiated let mark: Mark"]))
+		// module: PanelKit package: other
+		import BadgeKit
+		\(type("Panel", isLibraryType: true, ["@Instantiated let badge: Badge"]))
+		\(hasPanelInBetween ? "// module: WallKit package: other\nimport PanelKit\n\(type("Wall", isLibraryType: true, ["@Instantiated let panel: Panel"]))" : "")
+		// module: Shell package: kit
+		import BadgeKit
+		import PanelKit
+		\(hasPanelInBetween ? "import WallKit" : "")
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			\(tintAccess) init(tint: Tint, panel: \(top)) { self.tint = tint; self.panel = panel }
+			@Instantiated \(tintAccess) let tint: Tint
+			@Instantiated public let panel: \(top)
+		}
+		""")
+	}
+
+	/// The same app, whose badge takes the tint as a protocol.
+	private static func rootWithShade(shadeAccess: String) -> LibraryOwnTreeApp {
+		app("a root makes a tint for the badge in another package’s panel, which takes it as a \(shadeAccess) protocol", """
+		// module: BadgeKit package: kit
+		\(shadeAccess) protocol Shade: AnyObject, Sendable {}
+		@Instantiable(fulfillingAdditionalTypes: [Shade.self])
+		public final class Tint: Shade, Instantiable, Sendable {
+			public init() {}
+		}
+		@Instantiable
+		public final class Mark: Instantiable, Sendable {
+			\(shadeAccess) init(tint: (any Shade)?) { self.tint = tint }
+			@Received(onlyIfAvailable: true) \(shadeAccess) let tint: (any Shade)?
+		}
+		\(type("Badge", isLibraryType: true, ["@Instantiated let mark: Mark"]))
+		// module: PanelKit package: other
+		import BadgeKit
+		\(type("Panel", isLibraryType: true, ["@Instantiated let badge: Badge"]))
+		// module: Shell package: kit
+		import BadgeKit
+		import PanelKit
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			\(shadeAccess) init(tint: any Shade, panel: Panel) { self.tint = tint; self.panel = panel }
+			@Instantiated \(shadeAccess) let tint: any Shade
+			@Instantiated public let panel: Panel
+		}
+		""")
+	}
 
 	/// An app and its badges in one package, with the panels and screens of another package between them.
 	private static func feedWithPanel(tintAccess: String) -> LibraryOwnTreeApp {
