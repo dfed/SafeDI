@@ -87,6 +87,31 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: { Self.textOfScreen(isOneModule: $0) }, probe: "Root()")
 	}
 
+	/// The app’s own `Hall` hands the library’s `Screen` a value that neither needs at once, which the app’s `Lamp` receives as the
+	/// app’s class. A lazy value of the class isn’t one of the library’s protocol, so the screen takes a new one around it.
+	/// Left out is the library that writes its protocol without `any`: with `Hall`’s builders in one order, the run throws
+	/// `LibraryValueReadAsOwnTypeError`.
+	@Test(arguments: LazyValueOfHall.all.filter { !$0.isMadeByHall && $0.isSpelledWithAny })
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenAppHandsLibraryLazyValueOfAppTypesName(value: LazyValueOfHall) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfHall(value, isOneModule: $0) }, probe: "Root()")
+	}
+
+	/// The app’s `Hall` declares the lazy value of its class itself, and the library’s `Door` takes the instance it holds.
+	@Test(arguments: LazyValueOfHall.all.filter(\.isMadeByHall), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsLibraryTheInstance_whenAppTypeDeclaresLazyValueOfAppTypesName(value: LazyValueOfHall, reversed: Bool) async throws {
+		let modules = Self.app(text: Self.textOfHall(value, isOneModule: false)).modules(reversed: reversed)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+		let hall = Root().hall
+		let door = hall.screenBuilder.instantiate().doorBuilder.instantiate()
+		print(door.den as? AnyObject === hall.den.instance, hall.lampBuilder.instantiate().den === hall.den.instance)
+		""", filesToDelete: &filesToDelete)
+		guard let printed else { return }
+		#expect(printed == "true true\n")
+	}
+
 	/// The one function that builds the door for `One` and `Two` takes the value as the app’s own type, which the app alone makes.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -862,6 +887,83 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			@Instantiated public let one: One
 			@Instantiated public let two: Two
+		}
+		"""
+	}
+
+	/// How `Hall` comes by the value that it hands the library, and how the library’s `Door` and the app’s `Lamp` take it.
+	struct LazyValueOfHall: CustomTestStringConvertible {
+		let isMadeByHall: Bool
+		let isReceivedOnlyIfAvailable: Bool
+		let isSendable: Bool
+		/// Whether the library writes its protocol with `any`. Without it, both modules write the same name.
+		let isSpelledWithAny: Bool
+
+		static let all = [false, true].flatMap { isMadeByHall in
+			[false, true].flatMap { isReceivedOnlyIfAvailable in
+				[false, true].flatMap { isSendable in
+					[false, true].map { LazyValueOfHall(isMadeByHall: isMadeByHall, isReceivedOnlyIfAvailable: isReceivedOnlyIfAvailable, isSendable: isSendable, isSpelledWithAny: $0) }
+				}
+			}
+		}
+
+		var testDescription: String {
+			"\(isMadeByHall ? "made by the hall" : "received")\(isReceivedOnlyIfAvailable ? " only if available" : "")\(isSendable ? ", Sendable" : "")\(isSpelledWithAny ? "" : ", without any")"
+		}
+	}
+
+	private static func textOfHall(_ value: LazyValueOfHall, isOneModule: Bool) -> String {
+		let den = isOneModule ? "any Denning" : "Den"
+		let library = isOneModule ? "Denning" : "Den"
+		let libraryType = "\(value.isSpelledWithAny ? "any " : "")\(library)"
+		let sendable = value.isSendable ? "Sendable" : ""
+		let conformance = value.isSendable ? ", @unchecked Sendable" : ""
+		func receive(_ type: String) -> String {
+			value.isReceivedOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let den: (\(type))?" : "@Received public let den: \(type)"
+		}
+		func parameter(_ type: String) -> String {
+			value.isReceivedOnlyIfAvailable ? "(\(type))?" : type
+		}
+		return """
+		// module: Plans package: shop
+		public protocol \(library)\(value.isSendable ? ": Sendable" : "") {}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(den: \(parameter(libraryType))) { self.den = den }
+			\(receive(libraryType))
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable {
+			public init(doorBuilder: \(sendable)Instantiator<Door>) { self.doorBuilder = doorBuilder }
+			@Instantiated public let doorBuilder: \(sendable)Instantiator<Door>
+		}
+		// module: App package: shop
+		import Plans
+		\(declarationOfDen(.class, isOneModule: isOneModule).replacingOccurrences(of: ": Instantiable", with: ": Instantiable\(conformance)"))
+		@Instantiable
+		public final class Lamp: Instantiable {
+			public init(den: \(parameter(den))) { self.den = den }
+			\(receive(den))
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Hall: Instantiable {
+			public init(\(value.isMadeByHall ? "den: \(sendable)LazilyInstantiated<\(den)>, " : "")lampBuilder: \(sendable)Instantiator<Lamp>, screenBuilder: Instantiator<Screen>) {
+				\(value.isMadeByHall ? "self.den = den" : "")
+				self.lampBuilder = lampBuilder
+				self.screenBuilder = screenBuilder
+			}
+			\(value.isMadeByHall ? "@Instantiated public let den: \(sendable)LazilyInstantiated<\(den)>" : "")
+			@Instantiated public let lampBuilder: \(sendable)Instantiator<Lamp>
+			@Instantiated public let screenBuilder: Instantiator<Screen>
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(den: \(den), hall: Hall) {
+				self.den = den
+				self.hall = hall
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let hall: Hall
 		}
 		"""
 	}

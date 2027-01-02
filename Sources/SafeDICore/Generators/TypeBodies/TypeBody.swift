@@ -369,6 +369,14 @@ struct TypeBody: Sendable {
 				false
 			}
 		}
+
+		var isField: Bool {
+			if case .field = self {
+				true
+			} else {
+				false
+			}
+		}
 	}
 
 	/// A read, with what answers it.
