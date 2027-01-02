@@ -53,7 +53,7 @@ struct SeamCycleReentryMemo {
 	}
 
 	/// The same for each loop through a fill, with the loop, whose identity is its own only while it is held.
-	private var declarationsOnLoops = [SeamLoopsThroughFills.Loop.IdentityOfDeclarations: (loop: SeamLoopsThroughFills.Loop, declarations: DeclarationsOnLoop)]()
+	private var declarationsOnLoops = TableByKey<SeamLoopsThroughFills.Loop.IdentityOfDeclarations, (loop: SeamLoopsThroughFills.Loop, declarations: DeclarationsOnLoop)>()
 
 	/// What a loop through a fill binds on its way round, with the number of each label.
 	fileprivate struct DeclarationsOnLoop {
@@ -63,7 +63,7 @@ struct SeamCycleReentryMemo {
 
 	/// What the places are told of the declarations in each of these lists, by where the list’s elements stand, and with the list,
 	/// so that no other can stand there. Many ways tell a place of the same declaration, and ways are compared by what they share.
-	private var reentriesByList = [UnsafeRawPointer: (list: [SeamCycleReentryBetween], reentries: [ReentryOfList: SeamSignature.Hole.CycleReentryDeclaration])]()
+	private var reentriesByList = [UnsafeRawPointer: (list: [SeamCycleReentryBetween], reentries: TableByKey<ReentryOfList, SeamSignature.Hole.CycleReentryDeclaration>)]()
 
 	/// What tells one place of a declaration otherwise than another.
 	fileprivate struct ReentryOfList: Hashable {
@@ -82,7 +82,7 @@ struct SeamCycleReentryMemo {
 			return known
 		} else {
 			let made = makeReentry()
-			reentriesByList[address, default: (list, [:])].reentries[reentry] = made
+			reentriesByList[address, default: (list, TableByKey())].reentries.setValue(made, for: reentry)
 			return made
 		}
 	}
@@ -95,7 +95,7 @@ struct SeamCycleReentryMemo {
 		} else {
 			let list = loop.declarationsBetween()
 			let declarations = DeclarationsOnLoop(list: list, labels: list.map { labelNumbers.number(of: $0.property.label) })
-			declarationsOnLoops[identity] = (loop, declarations)
+			declarationsOnLoops.setValue((loop, declarations), for: identity)
 			return declarations
 		}
 	}
@@ -713,13 +713,13 @@ struct SeamCycleReentryMemo {
 	/// label that every round hands refuses nothing.
 	static func leaveOutLabelsRefusedInSomeRound(ofPlaces holes: inout [SeamSignature.Hole]) {
 		/// A place, by the type that declares it and its label there, whichever way leads to that type.
-		var labelsOfRoundsByPlace = [PlaceOfType: Set<String>]()
+		var labelsOfRoundsByPlace = TableByKey<PlaceOfType, Set<String>>()
 		for hole in holes where hole.innerSeamType == nil {
 			let declarations = hole.cycleReentryDeclarations + hole.factsOfOtherWays.flatMap(\.cycleReentryDeclarations)
 			guard !declarations.isEmpty else { continue }
 			labelsOfRoundsByPlace[PlaceOfType(hole), default: []].formUnion(GenerationWork.taking(declarations, by: .findingValuesOfLaterRounds).lazy.map(\.property.label))
 		}
-		guard !labelsOfRoundsByPlace.isEmpty else { return }
+		guard !labelsOfRoundsByPlace.keys.isEmpty else { return }
 		for position in holes.indices where holes[position].innerSeamType == nil {
 			guard let labelsOfRounds = labelsOfRoundsByPlace[PlaceOfType(holes[position])] else { continue }
 			func declarationsLeft(of declarations: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
@@ -769,12 +769,12 @@ struct SeamCycleReentryMemo {
 	/// label where it is made.
 	static func tellLabelsOfWaysWithoutPlace(to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, among sites: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum], in world: TypeFactsGraph) {
 		var levels: SeamLevelsOfSteps?
-		var positionsByPlace = [PlaceOfType: [Int]]()
+		var positionsByPlace = TableByKey<PlaceOfType, [Int]>()
 		for (position, hole) in holes.enumerated() where hole.innerSeamType == nil {
 			positionsByPlace[PlaceOfType(hole), default: []].append(position)
 		}
 		let namedSites = Set(holes.map(\.site))
-		var labelsHeldByPlace = [PlaceOfType: Set<String>]()
+		var labelsHeldByPlace = TableByKey<PlaceOfType, Set<String>>()
 		for site in sites where site.innerSeamType == nil && !namedSites.contains(site.site) {
 			let place = PlaceOfType(site)
 			guard let positions = positionsByPlace[place] else { continue }

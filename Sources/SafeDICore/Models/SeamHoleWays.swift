@@ -127,7 +127,7 @@ extension SeamSignature.Hole {
 			// Most ways of a loop tell a label with the very declarations that an earlier way told it with.
 			if let identity = IdentityOfFacts(facts) {
 				if let firstIdentityCompared {
-					guard identity != firstIdentityCompared, identitiesCompared.insert(identity).inserted else { return false }
+					guard identity != firstIdentityCompared, identitiesCompared.insert(identity) else { return false }
 				} else {
 					firstIdentityCompared = identity
 				}
@@ -158,7 +158,7 @@ extension SeamSignature.Hole {
 		private var hashedForms = Set<HashedForm>()
 		/// The first identity is held apart, since most places are led to in two ways, of which only the second is compared.
 		private var firstIdentityCompared: IdentityOfFacts?
-		private var identitiesCompared = Set<IdentityOfFacts>()
+		private var identitiesCompared = TableByKey<IdentityOfFacts, Void>()
 	}
 
 	/// The lists of a label's declarations by the values they share, not by what these tell: facts of one identity are equal, and

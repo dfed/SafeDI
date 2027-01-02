@@ -418,7 +418,7 @@ struct SeamValuesLeftOutOfLevels {
 			for place in places(ofFillStep: step.step, among: declarationsOnLoops) {
 				changes.append(changeOnWays(to: place, throughLevel: step.isThroughLevel))
 			}
-			changesOnWaysByFillStep[step] = changes
+			changesOnWaysByFillStep.setValue(changes, for: step)
 			return changes
 		}
 	}
@@ -615,7 +615,7 @@ struct SeamValuesLeftOutOfLevels {
 	private var stepsByLevel: [[Step]]
 	/// Of each level that is handed on around a loop, a bit for each label: what the caller’s function for it holds is an earlier value.
 	private var valuesHeldByLevel = [Int: [Int: UInt64]]()
-	private var changesOnWaysByFillStep = [FillStep: [Change]]()
+	private var changesOnWaysByFillStep = TableByKey<FillStep, [Change]>()
 	private var work = 0
 	private var labelsSettled = 0
 }

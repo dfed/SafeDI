@@ -364,7 +364,7 @@ struct SeamPlaceWays {
 				declarations = found
 			} else {
 				declarations = self.declarations(above: hole, filledBy: type, onCycle: component, besides: aboveOnFirstWay)
-				declarationsByFilledPlace[filledPlace] = declarations
+				declarationsByFilledPlace.setValue(declarations, for: filledPlace)
 			}
 			guard !declarations.isEmpty else { return hole }
 			var told = hole
@@ -381,7 +381,7 @@ struct SeamPlaceWays {
 
 		/// The ways, with what the walks so far found of the public mocks they lead through.
 		private(set) var ways: SeamPlaceWays
-		private var declarationsByFilledPlace = [FilledPlace: [ScopeGenerator.BuiltDeclaration]]()
+		private var declarationsByFilledPlace = TableByKey<FilledPlace, [ScopeGenerator.BuiltDeclaration]>()
 		/// The strongly connected component of each type a fill looked at so far leads to, in the graph of what each instantiates.
 		private var componentByType = [TypeDescription: Int]()
 		private var componentCount = 0

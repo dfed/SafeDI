@@ -303,7 +303,7 @@ extension SeamSiteWalk {
 			})
 		}.sorted { $0.order.lexicographicallyPrecedes($1.order) }.map(\.reentry)
 		// By call and place, what the types on the way to the place are forwarded.
-		var forwardedByPlace = [ForwardedToPlace: [SeamSignature.Hole.UncarriedDeclaration]]()
+		var forwardedByPlace = TableByKey<ForwardedToPlace, [SeamSignature.Hole.UncarriedDeclaration]>()
 		/// What the types from the one that `call` builds to `hole`, a place of that call, are forwarded, but for what
 		/// `hole` tells of itself: a type leaves out what it’s forwarded where a `@Sendable` function stands before its place.
 		/// Without `call`, what the types beneath the one that the call builds are.
@@ -319,7 +319,7 @@ extension SeamSiteWalk {
 					let labelsTold = Set(hole.fields.filter { !$0.isSeamParameter }.map(\.property.label) + hole.uncarriedDeclarations.map(\.property.label))
 					forwarded.removeAll { labelsTold.contains($0.property.label) }
 				}
-				forwardedByPlace[key] = forwarded
+				forwardedByPlace.setValue(forwarded, for: key)
 				return forwarded
 			}
 		}

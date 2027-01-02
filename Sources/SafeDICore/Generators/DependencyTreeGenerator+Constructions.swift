@@ -402,7 +402,7 @@ extension DependencyTreeGenerator {
 		///     each module's in the order of its files and, within a file, in source order.
 		init(instantiables: [TypeDescription: Instantiable], plainTypeDeclarations: [PlainTypeDeclaration]) {
 			self.instantiables = instantiables
-			var plainTypeDeclarationsByModuleAndType = [ModuleAndType: [PlainTypeDeclaration]]()
+			var plainTypeDeclarationsByModuleAndType = TableByKey<ModuleAndType, [PlainTypeDeclaration]>()
 			for plainTypeDeclaration in plainTypeDeclarations {
 				// A declaration whose module SafeDITool does not know bounds no extension's types, as an `@Instantiable`
 				// declaration of the extended type does not.
@@ -475,7 +475,7 @@ extension DependencyTreeGenerator {
 			let typeKey: String
 		}
 
-		private let plainTypeDeclarationsByModuleAndType: [ModuleAndType: [PlainTypeDeclaration]]
+		private let plainTypeDeclarationsByModuleAndType: TableByKey<ModuleAndType, [PlainTypeDeclaration]>
 	}
 }
 

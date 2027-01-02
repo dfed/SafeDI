@@ -195,7 +195,7 @@ extension TypeFactsGraph {
 		fileprivate var fillKeyByText = [String: Int]()
 		fileprivate var pathEntriesByFillKey = [String: Set<PathEntry>]()
 		fileprivate var stateKeys = [StateKey]()
-		fileprivate var stateByKey = [StateKey: Int]()
+		fileprivate var stateByKey = TableByKey<StateKey, Int>()
 		fileprivate var stepsByState = [[Step]?]()
 		fileprivate var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		fileprivate var fillDeclarationsByCall = [DeclarationID: [String: [Int]]]()
@@ -293,7 +293,7 @@ extension TypeFactsGraph {
 			} else {
 				states.stateKeys.append(key)
 				states.stepsByState.append(nil)
-				states.stateByKey[key] = states.stateKeys.count - 1
+				states.stateByKey.setValue(states.stateKeys.count - 1, for: key)
 				return states.stateKeys.count - 1
 			}
 		}

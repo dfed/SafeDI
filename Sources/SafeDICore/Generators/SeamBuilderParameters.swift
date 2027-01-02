@@ -313,7 +313,7 @@ extension DependencyTreeGenerator {
 		/// The sites with a place of one property of one type, which one fill serves. The order of the properties decides whether two
 		/// ways lead to one of them or to two.
 		let sitesByPlace = Dictionary(grouping: ownSites.indices) { OwnedProperty(owner: ownSites[$0].owner.concreteInstantiable, property: ownSites[$0].property) }
-		var labelsCarriedByPlace = [OwnedProperty: LabelsCarried]()
+		var labelsCarriedByPlace = TableByKey<OwnedProperty, LabelsCarried>()
 		/// What the ways to the places that share a fill with `place` carry, gathered once.
 		///
 		/// The work grows with the fills around those ways, with what they carry, and with what their lists hold.
@@ -360,7 +360,7 @@ extension DependencyTreeGenerator {
 						}
 					}
 				}
-				labelsCarriedByPlace[place] = labelsCarried
+				labelsCarriedByPlace.setValue(labelsCarried, for: place)
 				return labelsCarried
 			}
 		}
@@ -923,8 +923,8 @@ extension DependencyTreeGenerator {
 				if wayOn == nil || wayOn != levelsRead[level].wayOn {
 					levelsRead[level].wayOn = wayOn
 					levelsRead[level].numberOfWayOn = wayOn.map { wayOn in
-						let number = numbersOfWaysOn[wayOn] ?? numbersOfWaysOn.count
-						numbersOfWaysOn[wayOn] = number
+						let number = numbersOfWaysOn[wayOn] ?? numbersOfWaysOn.keys.count
+						numbersOfWaysOn.setValue(number, for: wayOn)
 						return number
 					}
 				}
@@ -941,8 +941,8 @@ extension DependencyTreeGenerator {
 					list = sources.count == levels[level].declarations.count ? .of(sources) : nil
 				}
 				levels[level].number = list.map { list in
-					let number = numbersOfLists[list] ?? numbersOfLists.count
-					numbersOfLists[list] = number
+					let number = numbersOfLists[list] ?? numbersOfLists.keys.count
+					numbersOfLists.setValue(number, for: list)
 					return number
 				}
 			}
@@ -1020,8 +1020,8 @@ extension DependencyTreeGenerator {
 		private var positionsOfValuesBeingMade = [Int: Set<Int>]()
 		private var positionByProperty = [Property: (level: Int, index: Int)]()
 		/// The number of each list that some path has told of.
-		private var numbersOfLists = [List: Int]()
-		private var numbersOfWaysOn = [WayOn: Int]()
+		private var numbersOfLists = TableByKey<List, Int>()
+		private var numbersOfWaysOn = TableByKey<WayOn, Int>()
 
 		private mutating func append(_ levelOnPath: CallPassingUpPlaces.LevelOnPath) {
 			let level = levels.count
@@ -1421,7 +1421,7 @@ extension DependencyTreeGenerator {
 				hiddenFromFill = known
 			} else {
 				hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fillAround.fill, filling: fillHole, on: siteWalk), fillingModule: fillingModule)
-				hiddenByFill[fill] = hiddenFromFill
+				hiddenByFill.setValue(hiddenFromFill, for: fill)
 			}
 			let fillAndLabels = FillAndLabels(fill: fill, declaredLabels: hiddenFromFill.labels.intersection(fillAround.declaredLabels), isLeftThroughSendableFunction: fillAround.isLeftThroughSendableFunction)
 			let number: Int
@@ -1432,9 +1432,9 @@ extension DependencyTreeGenerator {
 				workOfUnreadable += unreadable.readCount
 				number = unreadableByNumber.count
 				unreadableByNumber.append(unreadable)
-				numberByFillAndLabels[fillAndLabels] = number
+				numberByFillAndLabels.setValue(number, for: fillAndLabels)
 			}
-			numberByFillAround[around] = number
+			numberByFillAround.setValue(number, for: around)
 			return number
 		}
 
@@ -1442,10 +1442,10 @@ extension DependencyTreeGenerator {
 		private let fulfillersHaveLevels: Bool
 		private let fillingModule: ModuleIdentity
 		private var reentryStates: TypeFactsGraph.ReentryFoldStates
-		private var hiddenByFill = [FillOfCall: HiddenFromFill]()
+		private var hiddenByFill = TableByKey<FillOfCall, HiddenFromFill>()
 		private var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
-		private var numberByFillAround = [FillAround: Int]()
-		private var numberByFillAndLabels = [FillAndLabels: Int]()
+		private var numberByFillAround = TableByKey<FillAround, Int>()
+		private var numberByFillAndLabels = TableByKey<FillAndLabels, Int>()
 		private var unreadableByNumber = [UnreadableInsideFills]()
 		/// What a place inside several fills cannot read, by the numbers of what each hides, outermost first.
 		private var unreadableByNumbers = [[Int]: UnreadableInsideFills]()
@@ -2612,9 +2612,9 @@ extension DependencyTreeGenerator {
 		// along it are, never by a name. The places of a case that reach the declaration at one depth differ only in the route
 		// the message names, and one fix clears them all; a place that reaches it at another depth keeps a finding of its own,
 		// whose remedy can differ. Kept apart until every fill is judged, so the route kept never follows the order they come in.
-		private var leastFindingByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: DependencyTreeGeneratorError.FillFinding]()
+		private var leastFindingByCloser = TableByKey<DependencyTreeGeneratorError.FillFinding.Closer, DependencyTreeGeneratorError.FillFinding>()
 		/// The places of every finding of a closer, the ones not reported among them.
-		private var filledPlacesByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: [DependencyTreeGeneratorError.FillFinding.FilledPlace]]()
+		private var filledPlacesByCloser = TableByKey<DependencyTreeGeneratorError.FillFinding.Closer, [DependencyTreeGeneratorError.FillFinding.FilledPlace]>()
 
 		mutating func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
 			if let closer = finding.closer {
@@ -2622,7 +2622,7 @@ extension DependencyTreeGenerator {
 				GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
 				filledPlacesByCloser[closer, default: []].append(contentsOf: filledPlaces)
 				if leastFindingByCloser[closer]?.precedesInSourceOrder(finding) != true {
-					leastFindingByCloser[closer] = finding
+					leastFindingByCloser.setValue(finding, for: closer)
 				}
 			} else {
 				recordMerging(finding)
@@ -2645,7 +2645,7 @@ extension DependencyTreeGenerator {
 
 		/// Every finding recorded, a seam's two forms of a label completed by `seamTreeReceives`.
 		consuming func findings(completedBy seamTreeReceives: SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
-			for finding in DependencyTreeGeneratorError.FillFinding.inSourceOrder(Array(leastFindingByCloser.values)) {
+			for finding in DependencyTreeGeneratorError.FillFinding.inSourceOrder(leastFindingByCloser.values) {
 				var finding = finding
 				finding.filledPlacesOfFindingsStoodFor = finding.closer.flatMap { filledPlacesByCloser[$0] }
 				recordMerging(finding)

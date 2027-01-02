@@ -76,7 +76,7 @@ enum SeamDeclarationGraph {
 		/// The calls of each type with a `_Sendable` such case in its `@Sendable` enum: a fill whose type has a `@Sendable` enum.
 		let sendableBeneathFillCasesByType: [TypeDescription: Set<FillCase>]
 		/// The type each call's fill of a builder builds, by the type that makes the call and the case.
-		let fulfillerTypeByTypeAndFillCase: [TypeAndFillCase: TypeDescription]
+		let fulfillerTypeByTypeAndFillCase: TableByKey<TypeAndFillCase, TypeDescription>
 		/// The builds the walk expanded of each type that has a declaration in the graph, up to the first that every hole type's
 		/// graph reads (`PlacesOfEveryHoleType`).
 		let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
@@ -259,14 +259,14 @@ enum SeamDeclarationGraph {
 			var nodeIndexByDeclaration = TableByKey<Declaration, Int>()
 			var types: [TypeDescription?] = [root.builtInstantiable?.concreteInstantiable, nil, nil, nil]
 			var successors: [[KindedEdge]] = [[], [], [], []]
-			var seenEdges: [Set<KindedEdge>] = [[], [], [], []]
+			var seenEdges = Array(repeating: TableByKey<KindedEdge, Void>(), count: 4)
 			var seenPlaces = TableByKey<HoleTypePlace, Void>()
 			var placesByHoleType = [SeamSignature.HoleType: [HeldPlace]]()
 			var firstBuildsByType = [TypeDescription: [FirstBuild<Node>]]()
 			var builtTypeByTypeAndProperty = TableByKey<TypeAndProperty, TypeDescription>()
-			var fulfillerTypeByTypeAndFillCase = [TypeAndFillCase: TypeDescription]()
+			var fulfillerTypeByTypeAndFillCase = TableByKey<TypeAndFillCase, TypeDescription>()
 			var fulfillingCallsByType = [TypeDescription: [FulfillingCall<Node>]]()
-			var fulfilledProperties = Set<TypeAndProperty>()
+			var fulfilledProperties = TableByKey<TypeAndProperty, Void>()
 			// The types of those of these calls that have a fill of their own, and the fills of each call.
 			var typesFilledAgain = Set<TypeDescription>()
 			var fillsOfFulfillers = [(fills: [(edge: FillEdge, fulfiller: Node)], call: Node, property: Property, node: Int)]()
@@ -282,7 +282,7 @@ enum SeamDeclarationGraph {
 				nodeIndexByDeclaration.setValue(newNode, for: declaration)
 				types.append(declaration.concreteType)
 				successors.append([])
-				seenEdges.append([])
+				seenEdges.append(TableByKey())
 				return newNode
 			}
 			func addPlace(of holeType: SeamSignature.HoleType, from source: Int, property: Property, kind: PlaceKind) {
@@ -305,11 +305,11 @@ enum SeamDeclarationGraph {
 						for filledBuilder in [fillEdge.filledBuilder, fillEdge.filledBuilder.withoutInnerScope] {
 							let typeAndFillCase = TypeAndFillCase(type: type, fillCase: FillCase(property: property, filledBuilder: filledBuilder))
 							if fulfillerTypeByTypeAndFillCase[typeAndFillCase] == nil {
-								fulfillerTypeByTypeAndFillCase[typeAndFillCase] = fulfillerType
+								fulfillerTypeByTypeAndFillCase.setValue(fulfillerType, for: typeAndFillCase)
 							}
 						}
 					}
-					if seenEdges[node].insert(edge).inserted {
+					if seenEdges[node].insert(edge) {
 						successors[node].append(edge)
 					}
 					// The enclosing call's fill edge reads what a reused fill builds.
@@ -344,7 +344,7 @@ enum SeamDeclarationGraph {
 				// A call that fills a place is the declaration of its node, and its own fills are that declaration's.
 				if fulfillersHaveLevels, fillsPlace, generator.calledBuilders != nil, let type = types[node], type != types[SeamDeclarationGraph.entry], let property = generator.property {
 					let fills = fillEdges(generator, true)
-					if fulfilledProperties.insert(TypeAndProperty(type: type, property: property)).inserted {
+					if fulfilledProperties.insert(TypeAndProperty(type: type, property: property)) {
 						fulfillingCallsByType[type, default: []].append(FulfillingCall(property: property, call: generator))
 					}
 					if fills.contains(where: { !$0.edge.reusesEnclosingFill }) {
@@ -376,7 +376,7 @@ enum SeamDeclarationGraph {
 					}
 					for kind in kinds {
 						let edge = KindedEdge(property: property, target: target, kind: kind)
-						if seenEdges[node].insert(edge).inserted {
+						if seenEdges[node].insert(edge) {
 							successors[node].append(edge)
 						}
 					}
@@ -946,7 +946,7 @@ enum SeamDeclarationGraph {
 		private let placesByHoleType: [SeamSignature.HoleType: [HeldPlace]]
 		private let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
 		private let builtTypeByTypeAndProperty: TableByKey<TypeAndProperty, TypeDescription>
-		private let fulfillerTypeByTypeAndFillCase: [TypeAndFillCase: TypeDescription]
+		private let fulfillerTypeByTypeAndFillCase: TableByKey<TypeAndFillCase, TypeDescription>
 		private let fulfillingCallsByType: [TypeDescription: [FulfillingCall<Node>]]
 	}
 

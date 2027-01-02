@@ -44,7 +44,7 @@ struct TypesBuiltAsTwo: Sendable {
 			}
 		}
 		for (loop, build) in builds where builtAsTwo.contains(build.concreteType) {
-			buildsByLoop[loop, default: []].insert(build)
+			buildsByLoop[loop, default: TableByKey()].setValue((), for: build)
 		}
 	}
 
@@ -58,7 +58,7 @@ struct TypesBuiltAsTwo: Sendable {
 	/// The work grows with those loops and what they build of the types the module's loops build as two.
 	func areBuilt(inLoops loops: Set<Int32>) -> Bool {
 		var propertyTypeByConcreteType = [TypeDescription: TypeDescription]()
-		for build in loops.lazy.flatMap({ buildsByLoop[$0, default: []] }) {
+		for build in loops.lazy.flatMap({ buildsByLoop[$0]?.keys ?? [] }) {
 			guard propertyTypeByConcreteType[build.concreteType, default: build.propertyType] == build.propertyType else { return true }
 			propertyTypeByConcreteType[build.concreteType] = build.propertyType
 		}
@@ -71,7 +71,7 @@ struct TypesBuiltAsTwo: Sendable {
 	}
 
 	/// By loop (`TypeBody.loopOfCalls`), what it builds of the types built as two.
-	private var buildsByLoop = [Int32: Set<Build>]()
+	private var buildsByLoop = [Int32: TableByKey<Build, Void>]()
 }
 
 /// The places a module's mocks enter in the loops of its types (`MockEnteredSlot`), by the calls and bodies of the

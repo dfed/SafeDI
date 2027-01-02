@@ -69,7 +69,7 @@ struct SeamRouteGraph {
 
 	/// In the order a walk that enters each scope once first reaches them, the root first.
 	let scopes: [Scope]
-	let numberByScope: [SeamRouteScope: Int]
+	let numberByScope: TableByKey<SeamRouteScope, Int>
 	/// Each scope but the root by the scope and the child it is first reached through: the first of all its routes in the
 	/// walk's order leads through them.
 	let firstReachedThrough: [(scope: Int, child: Int)?]
@@ -198,13 +198,13 @@ struct SeamSiteWays {
 
 		/// Takes the blocks that differ from those of `others` from `known` where it has equal ones, and adds the rest to it. The
 		/// visits of a scope beneath many others write the same blocks, each on its own route.
-		mutating func shareBlocks(unlike others: Self, among known: inout Set<Block>) {
+		mutating func shareBlocks(unlike others: Self, among known: inout TableByKey<Block, Block>) {
 			for block in blocks.indices where block >= others.blocks.count || !blocks[block].sharesStorage(with: others.blocks[block]) {
-				let (isNew, shared) = known.insert(blocks[block])
-				if isNew {
-					GenerationWork.record(blocks[block].formCount, by: .keepingFormsOfSeamWays)
-				} else {
+				if let shared = known[blocks[block]] {
 					blocks[block] = shared
+				} else {
+					known.setValue(blocks[block], for: blocks[block])
+					GenerationWork.record(blocks[block].formCount, by: .keepingFormsOfSeamWays)
 				}
 			}
 		}
@@ -548,7 +548,7 @@ struct SeamSiteWays {
 		func distance(_ visited: SeamRouteKey) -> (Int, Int) {
 			(visited.cyclesAbove.count { !key.cyclesAbove.contains($0) }, key.cyclesAbove.count { !visited.cyclesAbove.contains($0) })
 		}
-		let visited = [false, true].flatMap { keysByScope[SeamRouteScope(key, isInSendableFunction: $0)] ?? [] }
+		let visited = [false, true].flatMap { numberByScope[SeamRouteScope(key, isInSendableFunction: $0)].map { keysByScope[$0] } ?? [] }
 		return visited.min { distance($0) < distance($1) }
 	}
 
@@ -563,13 +563,13 @@ struct SeamSiteWays {
 		labels = builder.labels.values
 		numberByLabel = builder.labels.numbers
 		origins = builder.origins.values
-		var firstByOrigin = [Origin: Int32]()
+		var firstByOrigin = TableByKey<Origin, Int32>()
 		originWithoutTypeOfLoop = origins.enumerated().map { number, origin in
 			guard origin.reentryThroughFill != Self.none else { return Int32(number) }
 			var origin = origin
 			origin.reentryThroughFill = 0
 			let first = firstByOrigin[origin] ?? Int32(number)
-			firstByOrigin[origin] = first
+			firstByOrigin.setValue(first, for: origin)
 			return first
 		}
 		someLoopClosesOnFilledPlace = builder.reentries.values.contains { $0.closedOnDeclaringDeclaration < 0 }
@@ -578,7 +578,8 @@ struct SeamSiteWays {
 		childrenByVisit = builder.childrenByVisit
 		firstVisitByScope = builder.firstVisitByScope
 		keysVisited = Set(builder.visits.map(\.key))
-		keysByScope = builder.numberByScope.mapValues { builder.visitsByScope[$0].map { builder.visits[$0].key } }
+		numberByScope = builder.numberByScope
+		keysByScope = builder.visitsByScope.map { visits in visits.map { builder.visits[$0].key } }
 	}
 
 	private let visits: [Visit]
@@ -602,7 +603,8 @@ struct SeamSiteWays {
 	private let firstVisitByScope: [Int]
 	private let keysVisited: Set<SeamRouteKey>
 	/// By scope, the key of each of its visits, in their order.
-	private let keysByScope: [SeamRouteScope: [SeamRouteKey]]
+	private let keysByScope: [[SeamRouteKey]]
+	private let numberByScope: TableByKey<SeamRouteScope, Int>
 
 	private struct Builder {
 		private let graph: SeamRouteGraph
@@ -620,7 +622,7 @@ struct SeamSiteWays {
 		private var labelsBoundAnewByScope = [Int: Set<Int32>]()
 		private(set) var firstVisitByScope: [Int]
 		/// The graph's scopes, then those only a later visit's route builds.
-		private(set) var numberByScope: [SeamRouteScope: Int]
+		private(set) var numberByScope: TableByKey<SeamRouteScope, Int>
 		private(set) var visitsByScope: [[Int]]
 		/// By scope, what its visits after the first bring that the first does not, kept so that routes met later compare no
 		/// earlier visit again.
@@ -662,7 +664,7 @@ struct SeamSiteWays {
 		private var labelsSomeWayLacksByFillLevel = [SeamPlacesLevelID: NumberedLabels]()
 		private(set) var origins = Numbered<Origin>()
 		/// The blocks that the visits' forms share, each content once.
-		private var blocksOfForms = Set<FormsByLabel.Block>()
+		private var blocksOfForms = TableByKey<FormsByLabel.Block, FormsByLabel.Block>()
 		/// The number of the origin of each declaration that hides none, by the number it has there (`Origin.declaration`).
 		private var originByDeclaration: [Int32]
 		private(set) var labels = Numbered<String>()
@@ -1026,7 +1028,7 @@ struct SeamSiteWays {
 				let scope = SeamRouteScope(key, isInSendableFunction: isInSendableFunction || child.step.opensSendableFunction)
 				let number = numberByScope[scope] ?? firstVisitByScope.count
 				if number == firstVisitByScope.count {
-					numberByScope[scope] = number
+					numberByScope.setValue(number, for: scope)
 					firstVisitByScope.append(-1)
 					visitsByScope.append([])
 				}

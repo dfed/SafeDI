@@ -3605,11 +3605,11 @@ struct CalledBuilders: Sendable {
 		for builder in builders {
 			builderKeysByHoleType[builder.enumKey.holeType, default: []].append(builder.enumKey)
 		}
-		var builderKeyByReachedPlace = [ReachedPlace: SeamSignature.ScopeEnum.Key]()
+		var builderKeyByReachedPlace = TableByKey<ReachedPlace, SeamSignature.ScopeEnum.Key>()
 		for (index, hole) in holes.enumerated() {
 			let place = ReachedPlace(site: hole.site, holeType: hole.holeType)
 			if builderKeyByReachedPlace[place] == nil, let key = builderKeysByHoleType[hole.holeType]?.first(where: { reach.reaches(holeAt: index, from: $0) }) {
-				builderKeyByReachedPlace[place] = key
+				builderKeyByReachedPlace.setValue(key, for: place)
 			}
 		}
 		self.builderKeyByReachedPlace = builderKeyByReachedPlace
@@ -3723,7 +3723,7 @@ struct CalledBuilders: Sendable {
 	}
 
 	/// Each site and hole type, the enum key of the first builder of the hole type, in builder order, whose enum reaches it.
-	private let builderKeyByReachedPlace: [ReachedPlace: SeamSignature.ScopeEnum.Key]
+	private let builderKeyByReachedPlace: TableByKey<ReachedPlace, SeamSignature.ScopeEnum.Key>
 
 	/// The holes of `builder`'s hole type whose sites its enum reaches (`SeamSignature.ScopeEnum.sitesReached(from:in:)` over
 	/// `enumsByKey`), in hole order: a bit test per hole, never a walk.
@@ -3908,15 +3908,15 @@ struct CalledBuilders: Sendable {
 			// only the other family's builder builds. A loop with a plain and a `@Sendable` way back holds a hole of each family
 			// at one site, and each family's routes reach that site. Keyed by the seam and the family that builds the place, so
 			// the root key of any builder finds exactly its own, and a seam with no place of a family leaves out nothing.
-			var builtBitsBySeamFamily = [SeamFamily: SiteBits]()
+			var builtBitsBySeamFamily = TableByKey<SeamFamily, SiteBits>()
 			for (index, hole) in holes.enumerated() {
 				if let enumPlace = hole.enumPlace {
 					builtBitsBySeamFamily[SeamFamily(seamType: hole.scopeSeamType, isBuiltBySendableBuilder: enumPlace.isBuiltBySendableBuilder), default: SiteBits(count: sites.count)].insert(siteNumberByHoleIndex[index])
 				}
 			}
-			var offRoutesBitsBySeamFamily = [SeamFamily: SiteBits](minimumCapacity: builtBitsBySeamFamily.count)
-			for (family, builtBits) in builtBitsBySeamFamily {
-				offRoutesBitsBySeamFamily[family] = builtBits.subtracting(builtBitsBySeamFamily[family.other] ?? noSites)
+			var offRoutesBitsBySeamFamily = TableByKey<SeamFamily, SiteBits>()
+			for (family, builtBits) in zip(builtBitsBySeamFamily.keys, builtBitsBySeamFamily.values) {
+				offRoutesBitsBySeamFamily.setValue(builtBits.subtracting(builtBitsBySeamFamily[family.other] ?? noSites), for: family)
 			}
 			self.offRoutesBitsBySeamFamily = offRoutesBitsBySeamFamily
 			self.builtBitsBySeamFamily = builtBitsBySeamFamily
@@ -3995,9 +3995,9 @@ struct CalledBuilders: Sendable {
 		private let noSites: SiteBits
 		/// The sites of a seam's own that each family's builder builds: a site in both stands in a loop with a plain and a
 		/// `@Sendable` way back.
-		private let builtBitsBySeamFamily: [SeamFamily: SiteBits]
+		private let builtBitsBySeamFamily: TableByKey<SeamFamily, SiteBits>
 		/// The sites of a seam's own that each family's builder alone builds.
-		private let offRoutesBitsBySeamFamily: [SeamFamily: SiteBits]
+		private let offRoutesBitsBySeamFamily: TableByKey<SeamFamily, SiteBits>
 	}
 
 	/// Each hole by its site, the first of `holes` at a site: found once for the call, never once for each builder whose
