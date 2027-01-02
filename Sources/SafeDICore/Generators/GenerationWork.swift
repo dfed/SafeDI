@@ -259,7 +259,8 @@ public struct GenerationWork: Sendable {
 		case seedingRootReadArrivals
 		/// Working out what the mock roots of a module leave to the parameters of `mock()` (`MockParameterFacts`): each
 		/// declaration and what it builds, each word a fold over them reads, each type of a loop once for each way into the
-		/// loop that is judged, and each state the walk that lists one root's parameters enters.
+		/// loop that is judged, and each state the walk that lists one root's parameters enters. Also each name that the
+		/// overrides of one `mock()` that are bound apart from their labels are named apart from, once for all of them.
 		case workingOutMockParameters
 		/// Listing what a tree holds where the parameters of `mock()` are worked out (`MockParameterStates.Rows.columns(of:)`): each
 		/// item of its row, each time it is listed.

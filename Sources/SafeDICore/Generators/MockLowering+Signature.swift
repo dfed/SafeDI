@@ -634,11 +634,24 @@ extension ScopeGenerator {
 		let propertiesOfMockedType = Set(MockLowering.mockedTypeUncoveredProperties(of: instantiable, signature: signature))
 		let labelsOfPlacesOfMockedType = Set(passedUpBuilders.flatMap(\.places).filter { propertiesOfMockedType.contains($0.property) }.map(\.label))
 		let namesTaken = forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(flatReceivedNames).union(builderLabels).union(onlyIfAvailableOverrides.map(\.name)).union(labelsOfPlacesOfMockedType)
-		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
-			signature.unavailableDependencyOverrideNames[override.receivedProperty] = if parameters.treeNames.unavailableDependencyPropertiesHiddenBeneath.contains(override.receivedProperty) || labelsOfPlacesOfMockedType.contains(override.name) {
-				ScopeGenerator.namesApart(preferredNames: [override.name], typeDescriptions: [override.typeDescription], namesInScope: namesTaken, reservedNames: namesDeclaredInBuilderFunctions, hiddenEntries: [0])[0]
-			} else {
-				override.name
+		let unavailableOverrides = onlyIfAvailableOverrides.filter { parameters.unavailableDependencyOverrideProperties.contains($0.receivedProperty) }
+		for override in unavailableOverrides {
+			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
+		}
+		let overridesNamedApart = unavailableOverrides.filter { override in
+			parameters.treeNames.unavailableDependencyPropertiesHiddenBeneath.contains(override.receivedProperty) || labelsOfPlacesOfMockedType.contains(override.name)
+		}
+		if !overridesNamedApart.isEmpty {
+			// One call for all of them reads the names taken once. A call for each would read them once for each.
+			let names = ScopeGenerator.namesApart(
+				preferredNames: overridesNamedApart.map(\.name),
+				typeDescriptions: overridesNamedApart.map(\.typeDescription),
+				namesInScope: GenerationWork.taking(namesTaken, by: .workingOutMockParameters),
+				reservedNames: namesDeclaredInBuilderFunctions,
+				hiddenEntries: Set(overridesNamedApart.indices),
+			)
+			for (override, name) in zip(overridesNamedApart, names) {
+				signature.unavailableDependencyOverrideNames[override.receivedProperty] = name
 			}
 		}
 		let propertiesForwarded = Set(forwardedParameters.map(\.property))
