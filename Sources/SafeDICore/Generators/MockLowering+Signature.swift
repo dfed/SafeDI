@@ -123,6 +123,15 @@ extension MockLowering {
 			namesOfBuilders.union(uncoveredRootParameters.filter(\.isSendableAutoclosure).map { closureName(of: $0.label) })
 		}
 
+		/// The names that a generated mock’s code gives to what stands around the types it builds, which no closure of a value that
+		/// `mock()` takes is named.
+		private static let namesBoundInMocks: Set<String> = [
+			ReservedName.mockEnteredPlacesParameterName, ReservedName.mockEnteredSendablePlacesName, ReservedName.mockIsBeneathPublicMockParameterName, ReservedName.mockForwardedValuesName,
+			ReservedName.mockConfigurationLeftOutName, ReservedName.mockEnteredTypeName, ReservedName.mockEnteredSendableTypeName, ReservedName.mockEnteredPlaceTypeName,
+			ReservedName.mockEnteredSendablePlaceTypeName, ReservedName.mockEnteredConfiguredTypeName, ReservedName.mockEnteredSendableConfiguredTypeName, ReservedName.mockEnteredMadeTypeName,
+			ReservedName.levelPlaceBuilderParameterName, ReservedName.levelSentToActorName, ReservedName.selfParameterName, ReservedName.noScopeParameterName,
+		]
+
 		private var namesOfBuilders: Set<String> {
 			Set(seamMockBuilders.flatMap { [$0.internalName] + $0.adapters.map(\.name) })
 		}
@@ -132,7 +141,7 @@ extension MockLowering {
 		/// '__safeDI_footerBuilder'”, Swift 6.2). The closure is the one named apart, whatever the order of the properties.
 		var namingClosuresApart: [String: String] {
 			let labels = Set(uncoveredRootParameters.map(\.label) + passedUpBuilders.flatMap(\.places).map(\.label)).sorted()
-			var boundNames = ReservedName.namesBoundInMocks
+			var boundNames = Self.namesBoundInMocks
 			boundNames.formUnion(namesOfBuilders)
 			boundNames.formUnion(lazilyInstantiatedBindings.map(\.name))
 			var names = GeneratedNameAllocator(reserving: boundNames.union(labels.map(MockLowering.sendableAutoclosureLocalName(of:))))

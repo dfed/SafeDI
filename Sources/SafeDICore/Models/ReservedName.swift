@@ -79,14 +79,6 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the argument through which a function on a cycle of a generated mock's tree takes its configuration
 	/// with the places the functions above it entered, and of the value `mock()` binds with none entered.
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
-	/// The names that a generated mock’s code gives to what stands around the types it builds, which no closure of a value that
-	/// `mock()` takes is named.
-	static let namesBoundInMocks: Set<String> = [
-		mockEnteredPlacesParameterName, mockEnteredSendablePlacesName, mockIsBeneathPublicMockParameterName, mockForwardedValuesName,
-		mockConfigurationLeftOutName, mockEnteredTypeName, mockEnteredSendableTypeName, mockEnteredPlaceTypeName,
-		mockEnteredSendablePlaceTypeName, mockEnteredConfiguredTypeName, mockEnteredSendableConfiguredTypeName, mockEnteredMadeTypeName,
-		levelPlaceBuilderParameterName, levelSentToActorName, selfParameterName, noScopeParameterName,
-	]
 	/// What precedes a place's label in the name under which the functions of the types inside fills read its builder.
 	public static let mockFillPlaceBuilderNamePrefix = "__safeDI_placeBuilder_"
 	/// Whether a mock's configuration overrides nothing, for a type whose override comes before another value.
