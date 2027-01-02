@@ -122,16 +122,48 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
-	/// The same, where the tint is asked for by two protocols that the panel’s library can’t name.
+	/// The same, where the tint is asked for by two protocols that the panel’s library can’t name, and by `Sendable`, which it can.
 	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorThatSaysToMakeTypesPublic_whenLibraryOfAnotherPackageCannotNameTwo(reversed: Bool, integration: MultiModuleIntegration) async {
 		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
 			"""
-			\(Self.path(of: "BadgeKit", in: fixtures, integration)):10:2: error: SafeDI cannot hand `Mark` the `tint: (any (Shade & Tone))?` that `LiveFeed`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead. The way leads through module `PanelKit`, whose code can’t name `Shade` and `Tone`, since they aren’t `public`. Make `Shade` and `Tone` `public` to fix.
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):10:2: error: SafeDI cannot hand `Mark` the `tint: (any (Shade & Tone & Sendable))?` that `LiveFeed`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead. The way leads through module `PanelKit`, whose code can’t name `Shade` and `Tone`, since they aren’t `public`. Make `Shade` and `Tone` `public` to fix.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.feedWithPanelOfTintOfTwoProtocols.modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// One of the two is `public` on some platforms alone. SafeDI writes one code for all of them, so the library’s code can’t name it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatSaysToMakeTypesPublic_whenOneIsPublicOnSomePlatformsAlone(reversed: Bool) async {
+		let feed = Self.feedWithPanelOfTintOfTwoProtocols
+		let app = Self.app("\(feed.name), one `public` on Linux alone", feed.text.replacingOccurrences(of: "package protocol Tone: Sendable {}\n", with: "#if os(Linux)\npublic protocol Tone: Sendable {}\n#else\npackage protocol Tone: Sendable {}\n#endif\n"))
+		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
+			"""
+			\(fixtures["BadgeKit"]!["BadgeKit.swift"]):14:2: error: SafeDI cannot hand `Mark` the `tint: (any (Shade & Tone & Sendable))?` that `LiveFeed`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead. The way leads through module `PanelKit`, whose code can’t name `Shade` and `Tone`, since they aren’t `public`. Make `Shade` and `Tone` `public` to fix.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The theme isn’t `public`, but every library on the way is in its package and can name it, so the error keeps the way out that helps.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatSaysToMoveBadge_whenEveryLibraryOnTheWayCanNamePackageType(reversed: Bool) async {
+		let feed = Self.feedWithWelcomeBanner(badgeModule: "App")
+		let app = Self.app("\(feed.name), a `package` theme", feed.text.components(separatedBy: "\n").map { line in
+			line.contains(": Theme") || line.contains("class Theme:") ? line.replacingOccurrences(of: "public ", with: "package ") : line
+		}.joined(separator: "\n"))
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -599,14 +631,14 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	// module: BadgeKit package: kit
 	package protocol Shade: Sendable {}
 	package protocol Tone: Sendable {}
-	@Instantiable(fulfillingAdditionalTypes: [(any Shade & Tone).self])
+	@Instantiable(fulfillingAdditionalTypes: [(any Shade & Tone & Sendable).self])
 	public final class Tint: Shade, Tone, Instantiable {
 		public init() {}
 	}
 	@Instantiable
 	public final class Mark: Instantiable, Sendable {
-		package init(tint: (any Shade & Tone)?) { self.tint = tint }
-		@Received(onlyIfAvailable: true) package let tint: (any Shade & Tone)?
+		package init(tint: (any Shade & Tone & Sendable)?) { self.tint = tint }
+		@Received(onlyIfAvailable: true) package let tint: (any Shade & Tone & Sendable)?
 	}
 	\(type("Badge", isLibraryType: true, ["@Instantiated let mark: Mark"]))
 	\(panelAndScreen)
@@ -616,8 +648,8 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	import ScreenKit
 	@Instantiable(fulfillingAdditionalTypes: [(any Feed).self])
 	public final class LiveFeed: Feed, Instantiable, Sendable {
-		package init(tint: any Shade & Tone, panel: Panel) { self.tint = tint; self.panel = panel }
-		@Instantiated package let tint: any Shade & Tone
+		package init(tint: any Shade & Tone & Sendable, panel: Panel) { self.tint = tint; self.panel = panel }
+		@Instantiated package let tint: any Shade & Tone & Sendable
 		@Instantiated public let panel: Panel
 	}
 	\(type("Root", isRoot: true, ["@Instantiated let screen: Screen"]))

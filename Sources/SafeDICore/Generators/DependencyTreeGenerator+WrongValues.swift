@@ -128,8 +128,9 @@ extension DependencyTreeGenerator {
 				}
 			}
 			self.buildersByType = buildersByType.mapValues { $0.sorted() }
+			// A type declared in several clauses of an `#if` block has several declarations, and counts as the narrowest of them.
 			plainTypeDeclarationByType = Dictionary(declarations.plainTypeDeclarations.lazy.filter { $0.moduleName != nil }.map { ($0.typeDescription, $0) }) { first, second in
-				(second.moduleName ?? "") < (first.moduleName ?? "") ? second : first
+				(second.moduleName ?? "", second.levelBeforeExtendedTypeCap) < (first.moduleName ?? "", first.levelBeforeExtendedTypeCap) ? second : first
 			}
 		}
 
