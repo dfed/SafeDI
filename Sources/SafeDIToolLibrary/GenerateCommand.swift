@@ -290,7 +290,8 @@ public struct Generate: AsyncParsableCommand {
 	}
 
 	/// See `generate(buildLog:)`: runs until one run returns or nothing is left to read another way. Each run that throws says what the next
-	/// one reads (`RunReading`), and no two runs read the same way, so a module runs four times at most, and once where its first run returns.
+	/// one reads (`RunReading`), for a reason that it takes from `ReasonToReadAnotherWay`, so a module runs at most once more than there are
+	/// reasons, and once where its first run returns.
 	/// What the last run that read a stored block threw goes to `errorOfDiscardedRunThatReadStoredBlocks`, which the output carries.
 	private func generateReadingStoredBlocksFirst(buildLog: BuildLog, errorOfDiscardedRunThatReadStoredBlocks: inout (any Error)?, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
 		// A module info carries the signatures of its module's seams without positions, which the code a run generates
@@ -309,6 +310,8 @@ public struct Generate: AsyncParsableCommand {
 		var reading = RunReading(storedBlocks: true, moduleProjections: moduleProjectionsBesideModuleInfo, modulesNotListed: false)
 		var followsDiscardedRunThatReadProjections = false
 		var gap: (error: any Error, moduleNamesToList: [String], readStoredBlocks: Bool)?
+		var reasonsLeft = Set(ReasonToReadAnotherWay.allCases)
+		// Every turn but the last takes a reason out of `reasonsLeft`, and nothing puts one back.
 		while true {
 			var readStoredSeamSignatures = false
 			var readModuleProjections = false
@@ -320,31 +323,43 @@ public struct Generate: AsyncParsableCommand {
 					output.warnings.insert(warning(ofModulesReadWithoutBeingListed: gap.moduleNamesToList), at: 0)
 				}
 				return output
-			} catch is ModuleProjectionInsufficiency where reading.moduleProjections {
-				reading.moduleProjections = false
-				followsDiscardedRunThatReadProjections = true
 			} catch {
 				let readStoredBlocks = readStoredSeamSignatures || readModuleProjections
-				// Under Bazel a run reads every module beneath that its trees need, so no error names one to list.
 				let moduleNamesToList = (error as? any ErrorAtPlacesOfModulesNotListed)?.moduleNamesToListToFillPlaces ?? []
-				if gap == nil, !moduleNamesToList.isEmpty {
+				if error is ModuleProjectionInsufficiency, reasonsLeft.remove(.projectionHoldsTooLittle) != nil {
+					reading.moduleProjections = false
+					followsDiscardedRunThatReadProjections = true
+				} else if !moduleNamesToList.isEmpty, reasonsLeft.remove(.listLacksModules) != nil {
 					gap = (error, moduleNamesToList, readStoredBlocks)
 					reading.modulesNotListed = true
-				} else if readStoredBlocks {
+				} else if readStoredBlocks, reasonsLeft.remove(.errorAfterReadingStoredBlocks) != nil {
 					errorOfDiscardedRunThatReadStoredBlocks = error
 					GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
 					reading.storedBlocks = false
 					reading.moduleProjections = false
-				} else if reading.modulesNotListed, let gap {
-					guard gap.readStoredBlocks else { throw gap.error }
+				} else if let gap, gap.readStoredBlocks, reasonsLeft.remove(.fullListDoesNotHelp) != nil {
 					errorOfDiscardedRunThatReadStoredBlocks = gap.error
 					GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
 					reading = RunReading(storedBlocks: false, moduleProjections: false, modulesNotListed: false)
+				} else if reading.modulesNotListed, let gap {
+					throw gap.error
 				} else {
 					throw error
 				}
 			}
 		}
+	}
+
+	/// Why `generate` runs again and reads the modules beneath its own another way. Each reason counts once.
+	private enum ReasonToReadAnotherWay: CaseIterable {
+		/// The run read a projection that holds less of its module than the run needs, so the next one reads the files.
+		case projectionHoldsTooLittle
+		/// The run can't fill a library's place only because its list lacks modules, so the next one reads those modules too.
+		case listLacksModules
+		/// The run read a stored block and threw, so the next one computes each block, and its error can name every declaration.
+		case errorAfterReadingStoredBlocks
+		/// The run that read the modules not listed threw as well, so the last one reads the app's own list and computes each block.
+		case fullListDoesNotHelp
 	}
 
 	/// What a run of `generate` reads of the modules beneath its own.

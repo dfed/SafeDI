@@ -67,10 +67,10 @@ struct SafeDIToolModulesNotListedTests: ~Copyable {
 	}
 
 	/// `SaleBanner` needs a `price` that nothing makes, so the app doesn't build with a list of every module either.
-	@Test(arguments: [false, true])
+	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorOfAppsOwnList_whenTypeForPlaceReceivesValueNothingMakes(isOptional: Bool) async {
-		let modules = Self.modules(page: [isOptional ? Self.optionalBanner : Self.banner], saleBanner: ["@Received let price: Price"], leavesOut: ["Feature"])
+	mutating func generate_throwsErrorOfAppsOwnList_whenTypeForPlaceReceivesValueNothingMakes(isOptional: Bool, reversed: Bool) async {
+		let modules = Self.modulesThatNoListBuilds(isOptional: isOptional, reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			isOptional ? """
 			error: SafeDI cannot build `banner: (any Banner)?` of `Page` of module `Feature` everywhere: on some way to `Page` through a library type of another module, it would be `nil`, although `SaleBanner` fulfills it. This module doesn’t list module `Feature`. First list every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.
@@ -83,15 +83,21 @@ struct SafeDIToolModulesNotListedTests: ~Copyable {
 	}
 
 	/// What the files store of a library type says nothing of where a declaration lies, so each list's run computes it before its error is
-	/// the last word: once for the list of every module, and once for the app's own, whose error the app gets.
-	@Test
+	/// the last word. So four runs stop: the app's own list and the list of every module, each with what the files store and then without.
+	@Test(arguments: [false, true], [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_computesStoredBlocksOnceForEachList_whenNeitherBuildsTheApp() async {
-		let work = GenerationWorkCount(of: [.generatingAgainWithoutStoredBlocks])
+	mutating func generate_computesStoredBlocksOnceForEachList_whenNeitherBuildsTheApp(isOptional: Bool, reversed: Bool) async {
+		let work = GenerationWorkLog(of: [.readingModuleNotListed, .generatingAgainWithoutStoredBlocks])
 		await GenerationWork.$observer.withValue(work.observer) {
-			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.modules(page: [Self.optionalBanner], saleBanner: ["@Received let price: Price"], leavesOut: ["Feature"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.modulesThatNoListBuilds(isOptional: isOptional, reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		#expect(work.elementCount == 2)
+		// `Feature` alone isn't listed, so each run that reads every module counts one. The last one is of the run that the test helper compares
+		// with, over files that store nothing: there the two lists' runs are the only ones.
+		#expect(work.recorded.map(\.step) == [
+			.readingModuleNotListed, .generatingAgainWithoutStoredBlocks, .readingModuleNotListed, .generatingAgainWithoutStoredBlocks,
+			.readingModuleNotListed,
+		])
+		#expect(work.recorded.map(\.elementCount) == [1, 1, 1, 1, 1])
 	}
 
 	/// `Shared`'s file carries a copy of `Middle` and only names `Deep`, which has a second type for the place. A list of every module stops
@@ -321,6 +327,11 @@ struct SafeDIToolModulesNotListedTests: ~Copyable {
 				dependencies: (["Kit"] + deep + ["Feature", "Shared"]).filter { !leavesOut.contains($0) },
 			),
 		]
+	}
+
+	/// The app of `modules(page:…)`, whose type for the place needs a `price` that nothing makes.
+	private static func modulesThatNoListBuilds(isOptional: Bool, reversed: Bool) -> [ModuleFixture] {
+		modules(page: [isOptional ? optionalBanner : banner, "@Instantiated let clock: Clock"], inFeature: [type(named: "Clock", declarations: [])], saleBanner: ["@Received let price: Price"], leavesOut: ["Feature"], reversed: reversed)
 	}
 
 	/// The app of `modules(page:…)`, which also lists `Lobby`, a second library above `Feature`, whose other type is named `name`.
