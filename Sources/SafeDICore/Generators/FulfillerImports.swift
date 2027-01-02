@@ -22,9 +22,9 @@
 ///
 /// A `fulfilledByType:` string or a `fulfillingAdditionalTypes:` entry lets a module build a type of a module that none of
 /// its files imports, and generated code then names that type, and a `mockOnly` declaration in a third module lets a mock
-/// call a method none of the module's files can see. A function that fills a library's places names each library type that
-/// the places stand in, which may be declared in a module beneath the ones the files import. Every other import of a generated file repeats what the files SafeDI
-/// read import, so nothing else imports those modules. A file gains the import only when its own trees build such a type
+/// call a method none of the module's files can see. A function that fills a library’s places names each library type that
+/// the places stand in, which may be declared in a module beneath the ones the files import. Every other import of a
+/// generated file repeats what the files SafeDI read import, so nothing else imports those modules. A file gains the import only when its own trees build such a type
 /// (a root's world or a mock's, `TypeFactsImports`) or its mock's parameters default to one
 /// (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`), and no import that a file SafeDI read spells makes the
 /// type visible.
