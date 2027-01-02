@@ -180,6 +180,57 @@ struct SafeDIToolReleaseTruthTests {
 		#expect(Self.kind(of: truth) == fault.kind, "\(truth.name)")
 	}
 
+	/// The mock of an app’s own type is compared with the app that makes the type, where both are handed the same. The older
+	/// release’s mock hands the row no badge, and this tree’s one of its own, not the screen’s.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenTheMockOfAnAppsTypeHoldsAnotherObjectThanTheApp() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		func release(_ name: String, rowsBadge: String) throws -> GraphFuzzerRelease {
+			try GraphFuzzerRelease(name: name, tool: .executable(SafeDIToolBaseComparisonTests.script("""
+			"\(GraphFuzzerBaseComparison.builtTool().path)" "$@" || exit $?
+			[ "$1" = generate ] || exit 0
+			for file in "$(dirname "$2")"/Output/*.swift; do
+			sed -E '/static func mock\\(/,/^    \\}$/s/S1_Row\\(badge: badge\\)/S1_Row(badge: \(rowsBadge))/' "$file" > "$file.edited" && mv "$file.edited" "$file"
+			done
+			""", filesToDelete: &filesToDelete)), runtimeSource: nil)
+		}
+		func type(_ name: String, attribute: String, properties: [(declaration: String, label: String, type: String)]) -> String {
+			"""
+			import SafeDI
+
+			\(attribute)
+			public final class \(name): Instantiable {
+				\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+				public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "\t\tself.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+				}
+
+			\(properties.map { "\t\($0.declaration) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		let truth = try await GraphFuzzerReleaseAcceptance.truth(
+			of: GraphFuzzerFixture(seed: 1, swiftFileContent: [
+				type("S1_Badge", attribute: "@Instantiable", properties: []) + "\n\n" + DifferentialValueCreationStamp.counterDeclaration(named: "S1_CreationCounter"),
+				type("S1_Row", attribute: "@Instantiable", properties: [("@Received(onlyIfAvailable: true)", "badge", "S1_Badge?")]),
+				type("S1_Screen", attribute: "@Instantiable(generateMock: true)", properties: [("@Instantiated", "badge", "S1_Badge"), ("@Instantiated", "row", "S1_Row")]),
+				type("S1_Root", attribute: "@Instantiable(isRoot: true)", properties: [("@Instantiated", "screen", "S1_Screen")]),
+			]),
+			corpus: .base,
+			older: release("older", rowsBadge: "nil"),
+			current: release("current", rowsBadge: "S1_Badge()"),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(Self.kind(of: truth) == .thisTreeIsWrong, "\(truth.name)")
+	}
+
 	/// The older release hands a builder that the caller passes to the mock of a listed graph’s middle type a leaf of its own. In one
 	/// module, an app writes out what that mock does and never calls it.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
