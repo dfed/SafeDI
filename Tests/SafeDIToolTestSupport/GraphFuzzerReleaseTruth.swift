@@ -117,6 +117,11 @@ extension GraphFuzzerReleaseAcceptance {
 		var moduleThatDoesNotCompile: String?
 		/// What the compiler says of the older release’s code, where the last comparison couldn’t be made for it.
 		var refusalOfOlderCode: (module: String, output: String)?
+		/// The start of the call that an app around the type that is judged has to make, where the app’s own generated code is what
+		/// calls the function that differs.
+		var callThatAppsHaveToMake: String?
+		/// What each probe of the graph runs, by the probe’s name.
+		var expressionsByProbe = [String: String]()
 
 		/// A difference that stands for an app: its root’s own build, a generated mock’s, or one of a library type that an app
 		/// around it opens.
@@ -171,6 +176,7 @@ extension GraphFuzzerReleaseAcceptance {
 			guard let comparison = try await comparison(of: DifferentialValueGraph(name: graph.name, feature: graph.feature, knownRight: graph.knownRight, probes: graph.probes, samples: graph.samples)) else {
 				return .unclear("the graph can’t be compared: \(lastComparisonError)")
 			}
+			expressionsByProbe = Dictionary(graph.probes.map { ($0.name, $0.expression) }) { first, _ in first }
 			// What a place’s builder is handed beyond what was read is held, in an app, by what fills the place.
 			appsHoldWhatBuildersAreHanded = comparison.spendsHandedArgumentTraversals
 			if let partNotRead = Self.partNotRead(in: comparison), !appsHoldWhatBuildersAreHanded || !comparison.unopenedBuilderTypes.isEmpty {
@@ -232,6 +238,7 @@ extension GraphFuzzerReleaseAcceptance {
 
 		/// What the app of `entry` says, which has to show each of `differences`, those that aren’t about a supplied builder.
 		private mutating func truth(of entry: Entry, showing differences: [ShownDifference], in fixture: GraphFuzzerFixture) async throws -> GraphFuzzerReleaseTruth {
+			callThatAppsHaveToMake = nil
 			switch entry {
 			case let .root(typeName):
 				// A graph in one module whose types have trees of their own has a truth too: the same types without those trees.
@@ -241,15 +248,32 @@ extension GraphFuzzerReleaseAcceptance {
 				return try await truth(ofMockOf: typeName, showing: differences, in: fixture)
 			case let .libraryType(typeName, isMock):
 				let library = GraphFuzzerFinishedApp.library(holding: typeName, of: fixture)
-				if !appsHoldWhatBuildersAreHanded {
-					let truthOfValues = try await truth(ofAppsAround: typeName, of: library, wantingBuilders: false, isMock: isMock, showing: differences)
-					guard hidesDifference else { return truthOfValues }
+				// An app’s own generated code alone calls a function that takes a builder for each place. So the apps judge it.
+				let function = isMock ? "\(typeName).__safeDI_mock(" : "\(typeName)("
+				func isCalledByApps(_ probe: String) -> Bool {
+					probe.hasPrefix(function) && probe.contains(": each place")
 				}
-				// What an open place’s builder is handed can differ in a builder alone.
-				let truthOfBuilders = try await truth(ofAppsAround: typeName, of: library, wantingBuilders: true, isMock: isMock, showing: differences)
-				guard isMock, hidesDifference, !appsHoldWhatBuildersAreHanded else { return truthOfBuilders }
-				return try await truth(ofMocksOf: typeName, in: fixture, library: library, showing: differences) ?? truthOfBuilders
+				callThatAppsHaveToMake = differences.contains { isCalledByApps($0.difference.probe) } ? function : nil
+				let truthOfApps = try await truth(ofAppsAround: typeName, of: library, isMock: isMock, showing: differences)
+				guard truthOfApps.isRight || hidesDifference else { return truthOfApps }
+				// An app calls no internal mock, and an initializer only with the values that the app makes. Its difference says
+				// that the releases differ there, and nothing of what this tree’s own call holds.
+				let calls = Set(differences.map(\.difference.probe)).filter { !isCalledByApps($0) }.sorted()
+				guard let truthOfCalls = try await truth(ofCalls: calls, of: typeName, in: fixture, library: library) else {
+					return .unclear("no app makes everything that a caller hands `\(typeName)`, so nothing says what it has to hold: \(calls.joined(separator: ", "))")
+				}
+				return truthOfApps.isRight ? truthOfApps.and(truthOfCalls) : calls.isEmpty ? truthOfApps : truthOfCalls
 			}
+		}
+
+		/// What the apps around `typeName` say whose types want its values, or where those don’t show `differences`, its builders too.
+		private mutating func truth(ofAppsAround typeName: String, of library: GraphFuzzerFixture, isMock: Bool, showing differences: [ShownDifference]) async throws -> GraphFuzzerReleaseTruth {
+			if !appsHoldWhatBuildersAreHanded {
+				let truthOfValues = try await truth(ofAppsAround: typeName, of: library, wantingBuilders: false, isMock: isMock, showing: differences)
+				guard hidesDifference else { return truthOfValues }
+			}
+			// What an open place’s builder is handed can differ in a builder alone.
+			return try await truth(ofAppsAround: typeName, of: library, wantingBuilders: true, isMock: isMock, showing: differences)
 		}
 
 		/// What the apps around `typeName`, without and with the values that the library doesn’t need from them, say. The second has to
@@ -282,6 +306,9 @@ extension GraphFuzzerReleaseAcceptance {
 			guard let filesInOneModule = try await generatedFiles(of: inOneModule, by: current),
 			      let olderFilesInOneModule = try await generatedFiles(of: inOneModule, by: older)
 			else { return .unclear("a release doesn’t build the app of `\(root)` in one module") }
+			if let callThatAppsHaveToMake, !files.values.contains(where: { $0.contains(root) && $0.contains(callThatAppsHaveToMake) }) {
+				return .unclear("the app of `\(root)` doesn’t call `\(callThatAppsHaveToMake)`, which differs")
+			}
 			let olderFiles = try await generatedFiles(of: app, by: older)
 			return try await truth(
 				ofApp: "the app of `\(root)`",
@@ -315,7 +342,19 @@ extension GraphFuzzerReleaseAcceptance {
 			      let olderFilesWithApps = try await generatedFiles(of: fixtureWithApps, by: older)
 			else { return .unclear("a release doesn’t build the finished app of `\(typeName).mock()`") }
 			var truth = GraphFuzzerReleaseTruth.right(onlyThisTree: false, onlyAsInOneModule: false)
-			for pair in pairs {
+			let labelsOfPairs = pairs.map { GraphFuzzerFinishedApp.labelsHandedToMock(in: $0.featureExpression) }
+			func labelsHanded(by difference: ShownDifference) -> Set<String> {
+				GraphFuzzerFinishedApp.labelsHandedToMock(in: expressionsByProbe[difference.difference.probe] ?? difference.difference.probe)
+			}
+			// A pair compares the mock that is handed what it hands. Any other call of the mock needs a finished app of its own.
+			let calls = Set(differences.filter { !labelsOfPairs.contains(labelsHanded(by: $0)) }.map(\.difference.probe)).sorted()
+			if !calls.isEmpty {
+				guard let truthOfCalls = try await self.truth(ofCalls: calls, of: typeName, in: fixture, library: GraphFuzzerFinishedApp.library(holding: typeName, of: fixture)) else {
+					return .unclear("no app makes everything that a caller hands `\(typeName)`, so nothing says what it has to hold: \(calls.joined(separator: ", "))")
+				}
+				truth = truthOfCalls
+			}
+			for (pair, labels) in zip(pairs, labelsOfPairs) {
 				truth = try await truth.and(self.truth(
 					ofApp: "the finished app of `\(pair.name)`",
 					expression: pair.featureExpression,
@@ -325,21 +364,21 @@ extension GraphFuzzerReleaseAcceptance {
 					truth: path(of: fixtureWithApps, filesWithApps, in: current),
 					olderTruth: path(of: fixtureWithApps, olderFilesWithApps, in: older),
 					samples: plan.forwardedPropertiesSamples,
-					showing: differences,
+					showing: differences.filter { labelsHanded(by: $0) == labels },
 				))
 			}
 			return truth
 		}
 
-		/// What the finished app says of the mocks of `typeName` that `differences` are of, where no app’s own mock shows them: a
-		/// mock takes what SafeDI can’t build from its caller, once a round of a loop, and an app makes it. The app is the one in
-		/// which each of those types can be built. Each mock has to hold what its type holds there, every object made as often and
-		/// in the same order, in every round. `nil` where a mock takes something that no app makes so.
-		private mutating func truth(ofMocksOf typeName: String, in fixture: GraphFuzzerFixture, library: GraphFuzzerFixture, showing differences: [ShownDifference]) async throws -> GraphFuzzerReleaseTruth? {
-			var truth = GraphFuzzerReleaseTruth.right(onlyThisTree: true, onlyAsInOneModule: false)
-			for mock in Set(differences.map(\.difference.probe)).sorted() {
-				guard let builtMock = GraphFuzzerFinishedApp.MockOfBuiltValues(of: mock, in: library) else { return nil }
-				guard let app = try await finishedApp(around: typeName, of: builtMock.library, wantingBuilders: false, otherValues: .none, generatesMock: false),
+		/// What finished apps say of `calls`, probes that call the mock or the generated initializer of `typeName` themselves: each
+		/// takes what SafeDI can’t build from its caller, once a round of a loop, and an app makes it. So each has an app of its own,
+		/// which makes the values that the call hands on. The call has to hold what the type holds there, every object made as
+		/// often and in the same order, in every round. `nil` where a call takes something that no app makes so.
+		private mutating func truth(ofCalls calls: [String], of typeName: String, in fixture: GraphFuzzerFixture, library: GraphFuzzerFixture) async throws -> GraphFuzzerReleaseTruth? {
+			var truth = GraphFuzzerReleaseTruth.right(onlyThisTree: !calls.isEmpty, onlyAsInOneModule: false)
+			for mock in calls {
+				guard let builtMock = GraphFuzzerFinishedApp.MockOfBuiltValues(of: expressionsByProbe[mock] ?? mock, in: library) else { return nil }
+				guard let app = try await finishedApp(around: typeName, of: builtMock.library, wantingBuilders: false, makingFirst: builtMock.values, otherValues: .none, generatesMock: false),
 				      let files = try await generatedFiles(of: fixture, by: current),
 				      let olderFiles = try await generatedFiles(of: fixture, by: older),
 				      let appFiles = try await generatedFiles(of: app.inOneModuleWithUnstampedRoot, by: current),
@@ -467,8 +506,8 @@ extension GraphFuzzerReleaseAcceptance {
 
 		/// The app around `typeName` with types in the open places that would like every value this tree can hand them in an app
 		/// of several modules and in one module alike.
-		private mutating func finishedApp(around typeName: String, of library: GraphFuzzerFixture, wantingBuilders: Bool, otherValues: GraphFuzzerFinishedApp.OtherValues, generatesMock: Bool) async throws -> GraphFuzzerFinishedApp? {
-			var requiredValues = [GraphFuzzerFinishedApp.RequiredValue]()
+		private mutating func finishedApp(around typeName: String, of library: GraphFuzzerFixture, wantingBuilders: Bool, makingFirst firstValues: [GraphFuzzerFinishedApp.RequiredValue] = [], otherValues: GraphFuzzerFinishedApp.OtherValues, generatesMock: Bool) async throws -> GraphFuzzerFinishedApp? {
+			var requiredValues = firstValues
 			var labelsLeftOut = Set<String>()
 			func app(_ values: [GraphFuzzerFinishedApp.WantedValue]) -> GraphFuzzerFinishedApp? {
 				GraphFuzzerFinishedApp(around: typeName, of: library, wantedValues: values, requiredValues: requiredValues, otherValues: otherValues, labelsLeftOut: labelsLeftOut, generatesMock: generatesMock)

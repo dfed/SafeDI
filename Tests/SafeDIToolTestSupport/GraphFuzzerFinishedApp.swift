@@ -19,6 +19,8 @@
 // SOFTWARE.
 
 import Foundation
+import SwiftParser
+import SwiftSyntax
 
 /// An app around one type of a library, which says what the library’s generated code is worth to the person who writes an
 /// app: a root that holds the type, and for each place the library leaves open a type that would like every value the
@@ -70,19 +72,56 @@ struct GraphFuzzerFinishedApp {
 		/// `nil` where `probe` hands the mock anything but objects of classes that take nothing.
 		init?(of probe: String, in library: GraphFuzzerFixture) {
 			expression = probe.replacing(#/differentialValueSample\((\w+\(\)), named: "\w+"\)/#) { $0.output.1 }
-			guard expression != probe, !expression.contains("differentialValueSample") else { return nil }
+			guard !expression.contains("differentialValueSample"), !expression.contains("func ") else { return nil }
+			// What a type of the library makes itself, SafeDI makes there once it can build it. The app’s root makes the rest.
+			values = probe.matches(of: #/differentialValueSample\((\w+)\(\), named: "(\w+)"\)/#)
+				.map { RequiredValue(label: String($0.output.2), type: String($0.output.1)) }
+				.filter { value in
+					let declarations = library.swiftFileContent.flatMap { $0.split(separator: "\n") }.filter { $0.contains(" let \(value.label): ") }
+					return declarations.contains { $0.contains("@Received") } && !declarations.contains { $0.contains("@Instantiated") }
+				}
 			var contents = library.swiftFileContent
 			for typeName in Set(probe.matches(of: #/differentialValueSample\((\w+)\(\)/#).map { String($0.output.1) }).sorted() {
 				guard !contents.contains(where: { $0.contains("public final class \(typeName): Instantiable") }) else { continue }
-				let declaration = "public final class \(typeName): Sendable {"
-				guard let index = contents.firstIndex(where: { $0.contains(declaration) }) else { return nil }
-				contents[index] = contents[index].replacing(declaration, with: "@Instantiable\npublic final class \(typeName): Instantiable, Sendable {\n\tpublic init() {}\n")
+				guard let declaration = try? Regex("public final class \(typeName)(?:: ([^{]*))? \\{((?s).*?)\n\\}", as: (Substring, Substring?, Substring).self),
+				      let index = contents.firstIndex(where: { $0.contains(declaration) })
+				else { return nil }
+				contents[index] = contents[index].replacing(declaration) { match in
+					let (_, conformances, members) = match.output
+					return "@Instantiable\npublic final class \(typeName): Instantiable\(conformances.map { ", \($0)" } ?? "") {\(members.contains("init(") ? "" : "\n\tpublic init() {}\n")\(members)\n}"
+				}
 			}
 			self.library = GraphFuzzerFixture(seed: library.seed, swiftFileContent: contents)
 		}
 
 		let expression: String
+		/// What the probe hands the mock that its type receives from above, each under its label.
+		let values: [RequiredValue]
 		let library: GraphFuzzerFixture
+	}
+
+	/// The labels of what `expression`, a call of a generated mock, hands it, with those of its `safeDIOverrides`.
+	static func labelsHandedToMock(in expression: String) -> Set<String> {
+		let finder = MockCallFinder(viewMode: .sourceAccurate)
+		finder.walk(Parser.parse(source: expression))
+		return finder.labels
+	}
+
+	private final class MockCallFinder: SyntaxVisitor {
+		private(set) var labels = Set<String>()
+
+		override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+			guard node.calledExpression.trimmedDescription.hasSuffix(".mock") else { return .visitChildren }
+			for argument in node.arguments {
+				let label = argument.label?.text ?? ""
+				if label == "safeDIOverrides", let overrides = argument.expression.as(FunctionCallExprSyntax.self) {
+					labels.formUnion(overrides.arguments.map { "\(label).\($0.label?.text ?? "")" })
+				} else {
+					labels.insert(label)
+				}
+			}
+			return .skipChildren
+		}
 	}
 
 	/// The app around `typeName`, or `nil` where no module is left above the library’s, or where nothing in the library says which type
