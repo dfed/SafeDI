@@ -80,6 +80,10 @@ struct GraphFuzzerFinishedApp {
 					let declarations = library.swiftFileContent.flatMap { $0.split(separator: "\n") }.filter { $0.contains(" let \(value.label): ") }
 					return declarations.contains { $0.contains("@Received") } && !declarations.contains { $0.contains("@Instantiated") }
 				}
+			expressionWithHeldValues = probe.replacing(#/differentialValueSample\((\w+\(\)), named: "(\w+)"\)/#) { [values] match in
+				guard let index = values.firstIndex(where: { $0.label == match.output.2 }) else { return String(match.output.1) }
+				return "value\(index)"
+			}
 			var contents = library.swiftFileContent
 			for typeName in Set(probe.matches(of: #/differentialValueSample\((\w+)\(\)/#).map { String($0.output.1) }).sorted() {
 				guard !contents.contains(where: { $0.contains("public final class \(typeName): Instantiable") }) else { continue }
@@ -97,7 +101,91 @@ struct GraphFuzzerFinishedApp {
 		let expression: String
 		/// What the probe hands the mock that its type receives from above, each under its label.
 		let values: [RequiredValue]
+		private let expressionWithHeldValues: String
+
+		/// The mock beside each of `values`, which the caller makes once, as the app’s root does, and holds on to. So each place that
+		/// holds the caller’s value is told from one that holds another of its type.
+		var expressionBesideValues: String {
+			let declarations = values.enumerated().map { "let value\($0.offset) = \($0.element.type)()" }
+			let elements = values.indices.map { ", value\($0): value\($0)" }
+			return "{ \(declarations.joined(separator: "; ")); return (entry: \(expressionWithHeldValues)\(elements.joined())) }()"
+		}
+
+		/// The type that the app whose root is `root` makes, beside each of `values`, which the root makes.
+		func expressionBesideValues(ofAppWithRoot root: String) -> String {
+			let elements = values.enumerated().map { ", value\($0.offset): app.\($0.element.label)" }
+			return "{ let app = \(root)(); return (entry: app.finishedEntry\(elements.joined())) }()"
+		}
+
 		let library: GraphFuzzerFixture
+	}
+
+	/// Which value that a caller sets stands at each place that a mock builds, read from the notes that the set values leave in
+	/// its description. A place is a property of a type, in every round of a loop alike.
+	struct SetValuesByPlace {
+		/// - Parameters:
+		///   - probe: The probe of the mock in `text`, the lines of a description.
+		///   - labelsLeftOut: The names of the set values that are read as none.
+		init(ofProbe probe: String, in text: String, labelsLeftOut: Set<String>) {
+			var placeByWrapper = [String: String]()
+			var setValueByObject = [String: String]()
+			/// What the places beneath each line begin with.
+			var prefixes = [String]()
+			var isInProbe = false
+			for line in text.split(separator: "\n") {
+				guard !line.hasPrefix("probe ") else {
+					isInProbe = line == "probe \(probe)"
+					prefixes = []
+					continue
+				}
+				guard isInProbe else { continue }
+				let indentation = line.utf8.prefix { $0 == UInt8(ascii: " ") }.count / 2
+				let content = line.dropFirst(indentation * 2)
+				prefixes = Array(prefixes.prefix(indentation))
+				let label: String
+				let value: Substring
+				if let match = content.wholeMatch(of: #/<(\d+)>\.instance: (.*)/#) {
+					label = placeByWrapper[String(match.output.1)].map { "\($0).instance" } ?? "instance"
+					value = match.output.2
+				} else if indentation > 0, let separator = content.range(of: ": ") {
+					label = (prefixes.last ?? "") + "." + content[..<separator.lowerBound]
+					value = content[separator.upperBound...]
+				} else {
+					label = prefixes.last ?? ""
+					value = content
+				}
+				guard let match = value.prefixMatch(of: #/<(\d+)> ([^(]*)/#) else {
+					prefixes.append(label)
+					continue
+				}
+				let (object, typeName) = (String(match.output.1), match.output.2.trimmingCharacters(in: .whitespaces))
+				if typeName.contains("Instantiator<") || typeName.contains("LazilyInstantiated<") {
+					placeByWrapper[object] = placeByWrapper[object] ?? label
+					prefixes.append(label)
+				} else {
+					if let setValue = value.firstMatch(of: #/\(sample (\w+)\)/#).map({ String($0.output.1) }), !labelsLeftOut.contains(setValue) {
+						setValueByObject[object] = setValue
+					}
+					valuesByPlace[label, default: []].insert(setValueByObject[object] ?? Self.noSetValue)
+					prefixes.append(typeName)
+				}
+			}
+		}
+
+		/// The first place at which this mock holds a set value, or none, where `other` holds another, or doesn’t always hold the same, or
+		/// which `other` doesn’t build. Then nothing says which value the caller set for it.
+		func firstPlace(unlike other: Self) -> String? {
+			let hasSetValues = [self, other].contains { $0.valuesByPlace.values.contains { $0 != [Self.noSetValue] } }
+			guard hasSetValues else { return nil }
+			return valuesByPlace.keys.sorted().first { place in
+				let values = valuesByPlace[place]
+				return values?.count != 1 || values != other.valuesByPlace[place]
+			}
+		}
+
+		private static let noSetValue = ""
+		/// The names of the set values that stand at each place.
+		private var valuesByPlace = [String: Set<String>]()
 	}
 
 	/// The labels of what `expression`, a call of a generated mock, hands it, with those of its `safeDIOverrides`.

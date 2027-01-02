@@ -185,50 +185,93 @@ struct SafeDIToolReleaseTruthTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func truth_staysRed_whenTheMockOfAnAppsTypeHoldsAnotherObjectThanTheApp() async throws {
-		var filesToDelete = [URL]()
-		defer {
-			for file in filesToDelete {
-				try? FileManager.default.removeItem(at: file)
-			}
-		}
-		func release(_ name: String, rowsBadge: String) throws -> GraphFuzzerRelease {
-			try GraphFuzzerRelease(name: name, tool: .executable(SafeDIToolBaseComparisonTests.script("""
-			"\(GraphFuzzerBaseComparison.builtTool().path)" "$@" || exit $?
-			[ "$1" = generate ] || exit 0
-			for file in "$(dirname "$2")"/Output/*.swift; do
-			sed -E '/static func mock\\(/,/^    \\}$/s/S1_Row\\(badge: badge\\)/S1_Row(badge: \(rowsBadge))/' "$file" > "$file.edited" && mv "$file.edited" "$file"
-			done
-			""", filesToDelete: &filesToDelete)), runtimeSource: nil)
-		}
-		func type(_ name: String, attribute: String, properties: [(declaration: String, label: String, type: String)]) -> String {
-			"""
-			import SafeDI
-
-			\(attribute)
-			public final class \(name): Instantiable {
-				\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
-
-				public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
-			\(properties.map { "\t\tself.\($0.label) = \($0.label)" }.joined(separator: "\n"))
-				}
-
-			\(properties.map { "\t\($0.declaration) let \($0.label): \($0.type)" }.joined(separator: "\n"))
-			}
-			"""
-		}
-		let truth = try await GraphFuzzerReleaseAcceptance.truth(
-			of: GraphFuzzerFixture(seed: 1, swiftFileContent: [
-				type("S1_Badge", attribute: "@Instantiable", properties: []) + "\n\n" + DifferentialValueCreationStamp.counterDeclaration(named: "S1_CreationCounter"),
-				type("S1_Row", attribute: "@Instantiable", properties: [("@Received(onlyIfAvailable: true)", "badge", "S1_Badge?")]),
-				type("S1_Screen", attribute: "@Instantiable(generateMock: true)", properties: [("@Instantiated", "badge", "S1_Badge"), ("@Instantiated", "row", "S1_Row")]),
-				type("S1_Root", attribute: "@Instantiable(isRoot: true)", properties: [("@Instantiated", "screen", "S1_Screen")]),
-			]),
-			corpus: .base,
-			older: release("older", rowsBadge: "nil"),
-			current: release("current", rowsBadge: "S1_Badge()"),
-			filesToDelete: &filesToDelete,
+		let truth = try await Self.truth(
+			ofMockOfAppsTypeWith: [
+				Self.type("S1_Row", attribute: "@Instantiable", properties: [("@Received(onlyIfAvailable: true)", "badge", "S1_Badge?")]),
+				Self.type("S1_Screen", attribute: "@Instantiable(generateMock: true)", properties: [("@Instantiated", "badge", "S1_Badge"), ("@Instantiated", "row", "S1_Row")]),
+			],
+			olderEdit: "s/S1_Row\\(badge: badge\\)/S1_Row(badge: nil)/",
+			currentEdit: "s/S1_Row\\(badge: badge\\)/S1_Row(badge: S1_Badge())/",
 		)
 		#expect(Self.kind(of: truth) == .thisTreeIsWrong, "\(truth.name)")
+	}
+
+	/// This tree’s mock makes the screen’s detail itself, where its caller sets one. Apart from who made it, it’s the app’s.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenTheMockOfAnAppsTypeIgnoresASetValue() async throws {
+		let truth = try await Self.truth(
+			ofMockOfAppsTypeIn: GraphFuzzerReleaseAcceptanceCorpus.crossModuleFormerTests.fixture(forSeed: 172),
+			corpus: .crossModuleFormerTests,
+			currentEdit: Self.ignoresTheSetDetail,
+		).name
+		#expect(truth == "unclear: nothing says which of the values that `S172_Screen.mock(safeDIOverrides: detail)` is handed has to stand at `S172_Screen.detail`, where the releases’ mocks differ")
+	}
+
+	/// As above, where the screen receives its detail, which an app’s root makes.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenTheMockOfAnAppsTypeIgnoresASetValueThatTheTypeReceives() async throws {
+		let fixture = try GraphFuzzerReleaseAcceptanceCorpus.crossModuleFormerTests.fixture(forSeed: 172)
+		let truth = try await Self.truth(
+			ofMockOfAppsTypeIn: GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: fixture.swiftFileContent.map { $0.replacing("@Instantiated public let detail", with: "@Received public let detail") }),
+			corpus: .crossModuleFormerTests,
+			currentEdit: Self.ignoresTheSetDetail,
+		).name
+		#expect(truth.components(separatedBy: ": probe ")[0] == "unclear: `S172_Screen.mock(safeDIOverrides: detail)` holds what its caller hands it at other places than its finished app")
+	}
+
+	/// As above, where the screen is a library’s type, which an app’s root builds without the mock.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenTheMockOfALibrarysTypeIgnoresASetValue() async throws {
+		let library = try #require(GraphFuzzerReleaseAcceptanceCorpus.crossModuleFormerTests.fixture(forSeed: 172).swiftFileContent.first)
+			.replacing("// module: FuzzApp", with: "// module: FuzzFeature")
+			.replacing("@Instantiable(generateMock: true)\npublic final class S172_Screen", with: "@Instantiable(generateDependencyTree: true, generateMock: true)\npublic final class S172_Screen")
+		let truth = try await Self.truth(
+			ofMockOfAppsTypeIn: GraphFuzzerFixture.seamCorpusFixture(seed: 172, swiftFileContent: [library, """
+			// module: FuzzApp
+			import FuzzFeature
+			import SafeDI
+
+			@Instantiable(isRoot: true)
+			final class S172_Root: Instantiable {
+				\(DifferentialValueCreationStamp.property(counterNamed: "S172_CreationCounter"))
+
+				init(screen: S172_Screen) {
+					self.screen = screen
+				}
+
+				@Instantiated let screen: S172_Screen
+			}
+			"""]),
+			corpus: .crossModuleFormerTests,
+			currentEdit: Self.ignoresTheSetDetail,
+		).name
+		#expect(truth == "unclear: nothing says which of the values that `S172_Screen.mock(safeDIOverrides: detail)` is handed has to stand at `S172_Screen.detail`, where the releases’ mocks differ")
+	}
+
+	/// This tree’s mock hands the screen the two tokens that its caller sets, each in the other’s place. SafeDI can’t build a
+	/// token. The screen makes both, or receives both.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: ["@Instantiated", "@Received"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenAMockSwapsTwoValuesOfItsCaller(declaration: String) async throws {
+		let truth = try await Self.truth(
+			ofMockOfAppsTypeIn: GraphFuzzerFixture(seed: 1, swiftFileContent: ["""
+			import SafeDI
+
+			\(DifferentialValueCreationStamp.counterDeclaration(named: "S1_CreationCounter"))
+
+			public final class S1_Token {
+				\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+			}
+
+			""" + Self.type("S1_Screen", attribute: "@Instantiable(generateMock: true)", properties: [(declaration, "token", "S1_Token"), (declaration, "second", "S1_Token")])
+				.replacing("import SafeDI\n", with: "")]),
+			corpus: .base,
+			currentEdit: "s/S1_Screen\\(token: token, second: second\\)$/S1_Screen(token: second, second: token)/",
+		)
+		#expect(Self.kind(of: truth) == .unclear, "\(truth.name)")
 	}
 
 	/// The older release hands a builder that the caller passes to the mock of a listed graph’s middle type a leaf of its own. In one
@@ -870,6 +913,76 @@ struct SafeDIToolReleaseTruthTests {
 			public init() {}
 		}
 		"""] : []))
+	}
+
+	/// What a mock does that makes the screen’s detail itself, as a `sed` program.
+	private static let ignoresTheSetDetail = "s/if let safeDIBuilder = safeDIOverrides\\.detail \\{ safeDIBuilder\\(\\) \\} else \\{ S172_Detail\\(\\) \\}/S172_Detail()/"
+
+	private typealias Property = (declaration: String, label: String, type: String)
+
+	private static func type(_ name: String, attribute: String, properties: [Property]) -> String {
+		"""
+		import SafeDI
+
+		\(attribute)
+		public final class \(name): Instantiable {
+			\(DifferentialValueCreationStamp.property(counterNamed: "S1_CreationCounter"))
+
+			public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(properties.map { "\t\tself.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			}
+
+		\(properties.map { "\t\($0.declaration) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
+	/// What the rule says of an app in one module whose root holds a screen, where each release’s mocks have an edit.
+	/// - Parameter types: The types beside `S1_Badge` and the root.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func truth(ofMockOfAppsTypeWith types: [String], olderEdit: String = "", currentEdit: String) async throws -> GraphFuzzerReleaseTruth {
+		try await truth(
+			ofMockOfAppsTypeIn: GraphFuzzerFixture(seed: 1, swiftFileContent: [
+				type("S1_Badge", attribute: "@Instantiable", properties: []) + "\n\n" + DifferentialValueCreationStamp.counterDeclaration(named: "S1_CreationCounter"),
+			] + types + [
+				type("S1_Root", attribute: "@Instantiable(isRoot: true)", properties: [("@Instantiated", "screen", "S1_Screen")]),
+			]),
+			corpus: .base,
+			olderEdit: olderEdit,
+			currentEdit: currentEdit,
+		)
+	}
+
+	/// What the rule says of `fixture` in one module, where each release’s mocks have an edit.
+	/// - Parameters:
+	///   - olderEdit: What the older release’s mocks do otherwise, as a `sed` program.
+	///   - currentEdit: What this tree’s do.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func truth(ofMockOfAppsTypeIn fixture: GraphFuzzerFixture, corpus: GraphFuzzerReleaseAcceptanceCorpus, olderEdit: String = "", currentEdit: String) async throws -> GraphFuzzerReleaseTruth {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		func release(_ name: String, edit: String) throws -> GraphFuzzerRelease {
+			try GraphFuzzerRelease(name: name, tool: .executable(SafeDIToolBaseComparisonTests.script("""
+			"\(GraphFuzzerBaseComparison.builtTool().path)" "$@" || exit $?
+			[ "$1" = generate ] || exit 0
+			for file in "$(dirname "$2")"/Output/*.swift "$4"; do
+			case "$file" in *.swift) [ -f "$file" ] || continue ;; *) continue ;; esac
+			sed -E '/static func mock\\(/,/^    \\}$/{\(edit)
+			}' "$file" > "$file.edited" && mv "$file.edited" "$file"
+			done
+			""", filesToDelete: &filesToDelete)), runtimeSource: nil)
+		}
+		return try await GraphFuzzerReleaseAcceptance.truth(
+			of: fixture,
+			corpus: corpus,
+			older: release("older", edit: olderEdit),
+			current: release("current", edit: currentEdit),
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	private static func libraryFixture(screenMakesTheBadge: Bool) -> GraphFuzzerFixture {

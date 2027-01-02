@@ -403,6 +403,29 @@ extension GraphFuzzerReleaseAcceptance {
 				if let difference = comparisonWithApp.differencesBeyondLaterLazyInstances.first {
 					return .unclear("`\(mock)` differs from its finished app: \(difference)")
 				}
+				// An object that the mock makes itself in place of one that its caller sets looks alike so far.
+				if !builtMock.values.isEmpty {
+					guard let comparisonBesideValues = try await comparison(of: graph(mockPath, with: appPath, expression: builtMock.expressionBesideValues, otherExpression: builtMock.expressionBesideValues(ofAppWithRoot: app.rootTypeName))) else {
+						return .unclear("`\(mock)` beside what its caller hands it can’t be compared with its finished app: \(lastComparisonError)")
+					}
+					if let partNotRead = Self.partNotRead(in: comparisonBesideValues) {
+						return .unclear("`\(mock)` beside what its caller hands it isn’t read in full: \(partNotRead)")
+					}
+					if let difference = comparisonBesideValues.differencesBeyondLaterLazyInstances.first(where: { !Self.isOfOrderOrNumber($0) }) {
+						return .unclear("`\(mock)` holds what its caller hands it at other places than its finished app: \(difference)")
+					}
+				}
+				let expression = expressionsByProbe[mock] ?? mock
+				guard let comparisonWithSetValues = try await comparisonRepairingOlderCode(of: graph(mockPath, with: olderMockPath, expression: expression, otherExpression: expression)) else {
+					return .unclear("what `\(mock)` makes of the values that its caller sets can’t be compared with the older release’s: \(lastComparisonError)")
+				}
+				let labelsOfValues = Set(builtMock.values.map(\.label))
+				let setValues = [comparisonWithSetValues.featureDescription, comparisonWithSetValues.knownRightDescription].map {
+					GraphFuzzerFinishedApp.SetValuesByPlace(ofProbe: mock, in: $0, labelsLeftOut: labelsOfValues)
+				}
+				if let place = setValues[0].firstPlace(unlike: setValues[1]) {
+					return .unclear("nothing says which of the values that `\(mock)` is handed has to stand at `\(place)`, where the releases’ mocks differ")
+				}
 				guard let comparisonOfMocks = try await comparisonRepairingOlderCode(of: graph(mockPath, with: olderMockPath, expression: builtMock.expression, otherExpression: builtMock.expression, judgesRetention: true)) else {
 					return .unclear("`\(mock)` can’t be compared with the older release’s: \(lastComparisonError)")
 				}

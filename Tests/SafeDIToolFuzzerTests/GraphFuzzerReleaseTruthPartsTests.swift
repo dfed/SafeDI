@@ -468,7 +468,63 @@ struct GraphFuzzerReleaseTruthPartsTests {
 		"""]))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func firstPlace_isNone_whenBothMocksHoldEachSetValueAtTheSamePlacesInEveryRound() {
+		#expect(Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "(sample badge)", secondBadge: "(sample badge)"))
+			.firstPlace(unlike: Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "(sample badge)", secondBadge: "(sample badge)"))) == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func firstPlace_isThePlace_whenOneMockMakesAnObjectInPlaceOfTheSetOne() {
+		#expect(Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "", secondBadge: ""))
+			.firstPlace(unlike: Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "(sample badge)", secondBadge: "(sample badge)"))) == "Row.badge")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func firstPlace_isThePlace_whenBothMocksIgnoreTheSetValueInALaterRoundAlone() {
+		#expect(Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "(sample badge)", secondBadge: ""))
+			.firstPlace(unlike: Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "(sample badge)", secondBadge: ""))) == "Row.badge")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func firstPlace_isThePlace_whenTheMocksHoldTwoSetValuesEachInTheOthersPlace() {
+		#expect(Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "(sample badge)", secondBadge: "(sample badge)"))
+			.firstPlace(unlike: Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "(sample second)", secondBadge: "(sample second)"))) == "Row.badge")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func firstPlace_isNone_whenTheSetValueThatDiffersIsLeftOut() {
+		#expect(Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "", secondBadge: ""), labelsLeftOut: ["badge"])
+			.firstPlace(unlike: Self.setValues(Self.twoRoundsOfAScreen(firstBadge: "(sample badge)", secondBadge: "(sample badge)"), labelsLeftOut: ["badge"])) == nil)
+	}
+
 	// MARK: Private
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func setValues(_ text: String, labelsLeftOut: Set<String> = []) -> GraphFuzzerFinishedApp.SetValuesByPlace {
+		GraphFuzzerFinishedApp.SetValuesByPlace(ofProbe: "Screen.mock()", in: text, labelsLeftOut: labelsLeftOut)
+	}
+
+	/// A screen that opens itself once, whose row receives its badge, as the comparator describes it.
+	private static func twoRoundsOfAScreen(firstBadge: String, secondBadge: String) -> String {
+		"""
+		probe Screen.mock()
+		<1> Screen
+		  badge: <2> Badge \(firstBadge)
+		  row: <3> Row
+		    badge: <2> Badge (seen)
+		  screenBuilder: Instantiator<Screen>
+		    instantiate(): <4> Screen
+		      badge: <5> Badge \(secondBadge)
+		      row: <6> Row
+		        badge: <5> Badge (seen)
+		"""
+	}
 
 	private static let codeWithoutEscaping = """
 	func __safeDI_other(tap: S1_Handler) -> S1_Other { S1_Other(tap: tap) }
