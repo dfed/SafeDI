@@ -1124,11 +1124,21 @@ extension DependencyTreeGenerator {
 			plainTypeDeclarations: visible.plainTypeDeclarations,
 			ownsRoots: false,
 		)
+		// The module can call, or declare, another library type than the one that this run knows by its name.
+		var moduleNameByLibraryType = (foreignDeclarations?.seams ?? [:]).mapValues(\.declaringModule.moduleName)
+		for library in libraries {
+			moduleNameByLibraryType[library] = module.moduleName
+		}
+		let knownSeamRoots = moduleNameByLibraryType.reduce(into: [TypeDescription: ScopeGenerator.SeamRoot?]()) { knownSeamRoots, library in
+			if seams.foreignSeams[library.key]?.declaringModule.moduleName == library.value {
+				knownSeamRoots[library.key] = foreignSeamRoots[library.key]
+			}
+		}
 		// The generator computes for this run, or for the run this generator computes for in turn.
 		let run = GenerationLayerObservation.runOfOtherModulesGenerator ?? GenerationLayerObservation.Run(moduleName: seams.currentModule.moduleName)
 		return try await GenerationLayerObservation.$runOfOtherModulesGenerator.withValue(run) {
 			try await GenerationWork.$observer.withValue(GenerationWork.observerOfAskedModules) {
-				try await generator.bodiesOfOwnLibraries(knowing: foreignSeamRoots)
+				try await generator.bodiesOfOwnLibraries(knowing: knownSeamRoots)
 			}
 		}
 	}
@@ -2263,8 +2273,9 @@ extension DependencyTreeGenerator {
 				proof: proof,
 				instantiables: instantiables,
 				refusal: TreeFallback.seamOwnRootTree,
-				shapesFirst: shapesFirst,
-				isReplacedOnceShaped: { siteWalk, holes in
+				holesOnceShaped: { siteWalk, holesOfFirstWays in
+					guard shapesFirst else { return nil }
+					let holes = holesOfFirstWays()
 					reading.holes = holes
 					reading.siteWalk = siteWalk
 					defer { reading.siteWalk = nil }
@@ -2272,7 +2283,7 @@ extension DependencyTreeGenerator {
 					if let siteWalkOnceShaped = reading.siteWalk {
 						siteWalk = siteWalkOnceShaped
 					}
-					return isReplaced
+					return isReplaced ? holes : nil
 				},
 			)
 			reading.siteWalk = siteWalk
