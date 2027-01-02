@@ -278,6 +278,29 @@ struct GraphFuzzerReleaseTruthPartsTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func finishedApp_doesNotConformAgain_whenTheClassItFillsIsInstantiable() throws {
+		let library = GraphFuzzerFixture(seed: 1, swiftFileContent: ["""
+		public final class S1_Value: Instantiable, Sendable {}
+
+		@Instantiable
+		public final class S1_Screen: Instantiable {
+		    public init(value: S1_Value?) {
+		        self.value = value
+		    }
+
+		    @Received(onlyIfAvailable: true) public let value: S1_Value?
+		}
+		"""])
+		let app = try #require(GraphFuzzerFinishedApp(around: "S1_Screen", of: library, wantedValues: [], requiredValues: [], otherValues: .none, generatesMock: false))
+		#expect(app.fixture.swiftFileContent.flatMap { $0.components(separatedBy: "\n") }.filter { $0.contains("S1_Value") && !$0.contains("value: ") } == [
+			"open class S1_Value: Instantiable, @unchecked Sendable {",
+			"@Instantiable(fulfillingAdditionalTypes: [S1_Value.self], conformsElsewhere: true)",
+			"public final class S1_ZFinishedValue: S1_Value, @unchecked Sendable {",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func isOnlyCalledInThisTree_isTrue_whenTheOlderReleaseMakesAnObjectOfItsOwn() {
 		#expect(GraphFuzzerCalledBuilder.isOnlyCalledInThisTree(Self.difference(current: "badge > row > badge", olderLine: "badge: <4> S1_Badge"), standing: Self.badgeOfRow, places: Self.noOtherPlaces) == true)
 	}

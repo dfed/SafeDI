@@ -396,14 +396,21 @@ extension GraphFuzzerReleaseAcceptance {
 			}
 			moduleThatDoesNotCompile = nil
 			guard let comparisonWithTruth = try await comparison(of: graph(app, with: truth, expression: expression, otherExpression: truthExpression, judgesRetention: olderApp == nil), countingInstancesNotMet: true) else {
-				if differences.isEmpty, !appsHoldWhatBuildersAreHanded, let refusedModule = moduleThatDoesNotCompile, let olderApp {
+				let refusal = lastComparisonError
+				if let refusedModule = moduleThatDoesNotCompile, let olderApp {
 					moduleThatDoesNotCompile = nil
 					if try await comparison(of: graph(olderApp, with: olderTruth, expression: expression, otherExpression: truthExpression)) == nil, moduleThatDoesNotCompile == refusedModule {
-						// The older release’s code for it doesn’t compile either, so nobody has this app.
-						return .right(onlyThisTree: false, onlyAsInOneModule: false)
+						guard app.modules.allSatisfy({ $0.swiftLanguageMode == "5" }) else {
+							// Swift 6 refuses what an app’s type takes into a `@Sendable` closure. A project in Swift 5 has that app.
+							return try await self.truth(ofApp: name, expression: expression, truthExpression: truthExpression, app: app.inSwift5, olderApp: olderApp.inSwift5, truth: truth.inSwift5, olderTruth: olderTruth.inSwift5, samples: samples, showing: differences)
+						}
+						if differences.isEmpty, !appsHoldWhatBuildersAreHanded {
+							// The older release’s code for it doesn’t compile either, so nobody has this app.
+							return .right(onlyThisTree: false, onlyAsInOneModule: false)
+						}
 					}
 				}
-				return .unclear("\(name) can’t be compared with the truth: \(lastComparisonError)")
+				return .unclear("\(name) can’t be compared with the truth: \(refusal)")
 			}
 			if let partNotRead = Self.partNotRead(in: comparisonWithTruth) {
 				return .unclear("\(name) isn’t read in full: \(partNotRead)")
@@ -587,5 +594,17 @@ extension GraphFuzzerReleaseAcceptance {
 				nil
 			}
 		}
+	}
+}
+
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+extension DifferentialValuePath {
+	/// The same modules, each compiled in Swift 5.
+	fileprivate var inSwift5: DifferentialValuePath {
+		DifferentialValuePath(modules: modules.map { module in
+			var module = module
+			module.swiftLanguageMode = "5"
+			return module
+		}, runtimeSource: runtimeSource)
 	}
 }

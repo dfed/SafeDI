@@ -167,7 +167,11 @@ struct GraphFuzzerFinishedApp {
 		for openType in declarations.openTypes {
 			let placeTypeName = openType.name
 			let fillName = openType.fillName ?? prefix + "ZFinished" + placeTypeName.dropFirst(prefix.count)
-			let attributeArguments = [openType.fillName == nil ? "fulfillingAdditionalTypes: [\(placeTypeName).self]" : nil, mockArgument].compactMap(\.self)
+			let attributeArguments = [
+				openType.fillName == nil ? "fulfillingAdditionalTypes: [\(placeTypeName).self]" : nil,
+				openType.isInstantiable ? "conformsElsewhere: true" : nil,
+				mockArgument,
+			].compactMap(\.self)
 			let properties = Dictionary(grouping: wantedValues, by: \.label).sorted { $0.key < $1.key }.flatMap { label, values in
 				values.sorted { ($0.typeName, $0.isLazy ? 0 : 1) < ($1.typeName, $1.isLazy ? 0 : 1) }.enumerated().map { index, value in
 					let type = value.isLazy ? "LazilyInstantiated<\(value.typeName)>" : value.typeName
@@ -178,7 +182,7 @@ struct GraphFuzzerFinishedApp {
 			}
 			fillFiles.append(file(fillName, """
 			@Instantiable\(attributeArguments.isEmpty ? "" : "(\(attributeArguments.joined(separator: ", ")))")
-			public final class \(fillName): \(placeTypeName), Instantiable, @unchecked Sendable {
+			public final class \(fillName): \(placeTypeName), \(openType.isInstantiable ? "" : "Instantiable, ")@unchecked Sendable {
 			\(openType.storesCreationStamp ? "" : stamp)    public \(properties.isEmpty && openType.superclassInitialization == "super.init()" ? "override " : "")init(\(properties.map { "\($0.label): \($0.type)?" }.joined(separator: ", "))) {
 			\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())\(openType.superclassInitialization.map { "        \($0)\n" } ?? "")    }
 
@@ -338,6 +342,7 @@ struct GraphFuzzerFinishedApp {
 					return content
 						.replacingOccurrences(of: "public final class \(type.name): Sendable {", with: "open class \(type.name): @unchecked Sendable {" + initializer)
 						.replacingOccurrences(of: "public final class \(type.name) {", with: "open class \(type.name): @unchecked Sendable {" + initializer)
+						.replacingOccurrences(of: "public final class \(type.name): Instantiable, Sendable {", with: "open class \(type.name): Instantiable, @unchecked Sendable {" + initializer)
 						.replacingOccurrences(of: "public final class \(type.name): ", with: "open class \(type.name): ")
 				}
 			}
@@ -349,7 +354,7 @@ struct GraphFuzzerFinishedApp {
 			let lines = content.components(separatedBy: "\n")
 			return lines.indices.compactMap { index in
 				if let name = lines[index].wholeMatch(of: #/public protocol (\w+)(?:: [^{]+)? \{ ?\}/#)?.output.1 {
-					return OpenType(name: String(name), fillName: nil, superclassInitialization: nil, hasInitializer: true, storesCreationStamp: false)
+					return OpenType(name: String(name), fillName: nil, superclassInitialization: nil, hasInitializer: true, storesCreationStamp: false, isInstantiable: false)
 				}
 				guard let name = lines[index].firstMatch(of: #/^public final class (\w+)(?:: [^{]+)? \{/#)?.output.1,
 				      index == 0 || !lines[index - 1].hasPrefix("@Instantiable")
@@ -361,18 +366,19 @@ struct GraphFuzzerFinishedApp {
 					openBraces += line.count { $0 == "{" } - line.count { $0 == "}" }
 					guard openBraces > 0 else { break }
 				}
+				let isInstantiable = lines[index].contains(#/: (?:[^{]+, )?Instantiable\b/#)
 				let storesCreationStamp = body.contains { $0.contains("let differentialValueCreationStamp") }
 				guard let parameters = body.lazy.compactMap({ $0.firstMatch(of: #/public init\(([^)]*)\) \{/#)?.output.1 }).first else {
 					return body.contains { $0.contains("init(") }
 						? nil
-						: OpenType(name: String(name), fillName: nil, superclassInitialization: "super.init()", hasInitializer: false, storesCreationStamp: storesCreationStamp)
+						: OpenType(name: String(name), fillName: nil, superclassInitialization: "super.init()", hasInitializer: false, storesCreationStamp: storesCreationStamp, isInstantiable: isInstantiable)
 				}
 				var arguments = [String]()
 				for parameter in parameters.components(separatedBy: ", ") where !parameter.isEmpty && !parameter.contains(" = ") {
 					guard let label = parameter.wholeMatch(of: #/(\w+)(?: \w+)?: String/#)?.output.1 else { return nil }
 					arguments.append(label == "_" ? "\"finished\"" : "\(label): \"finished\"")
 				}
-				return OpenType(name: String(name), fillName: nil, superclassInitialization: "super.init(\(arguments.joined(separator: ", ")))", hasInitializer: true, storesCreationStamp: storesCreationStamp)
+				return OpenType(name: String(name), fillName: nil, superclassInitialization: "super.init(\(arguments.joined(separator: ", ")))", hasInitializer: true, storesCreationStamp: storesCreationStamp, isInstantiable: isInstantiable)
 			}
 		}
 	}
@@ -388,9 +394,11 @@ struct GraphFuzzerFinishedApp {
 		let hasInitializer: Bool
 		/// Whether the class counts its instances itself, so that a subclass can’t declare the count again.
 		let storesCreationStamp: Bool
+		/// Whether the class conforms to `Instantiable` itself, though no attribute decorates it. A subclass can’t conform again.
+		let isInstantiable: Bool
 
 		func filled(byTypeNamed fillName: String) -> OpenType {
-			OpenType(name: name, fillName: fillName, superclassInitialization: superclassInitialization, hasInitializer: hasInitializer, storesCreationStamp: storesCreationStamp)
+			OpenType(name: name, fillName: fillName, superclassInitialization: superclassInitialization, hasInitializer: hasInitializer, storesCreationStamp: storesCreationStamp, isInstantiable: isInstantiable)
 		}
 	}
 }

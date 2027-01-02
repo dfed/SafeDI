@@ -103,14 +103,32 @@ struct SafeDIToolReleaseTruthTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func truth_isRight_whenTheAppOfNeitherReleaseCompiles() async throws {
-		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "breaksAnAppWithoutTheBadge", breaksAnAppWithoutTheBadge: true).name
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "breaksAnAppWithoutTheBadge", anAppWithoutTheBadge: .doesNotCompile).name
 		#expect(truth == "only-this-tree-is-right")
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func truth_staysRed_whenTheAppOfThisTreeAloneDoesNotCompile() async throws {
-		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "", breaksAnAppWithoutTheBadge: true)
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "", anAppWithoutTheBadge: .doesNotCompile)
+		#expect(truth.name.components(separatedBy: ": The feature path")[0] == "unclear: the app of `S1_ZFinishedApp` can’t be compared with the truth")
+	}
+
+	/// A project in Swift 5 has an app that Swift 6 refuses, so its values count.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [
+		(AppWithoutTheBadge.compilesInSwift5Alone, Kind.isRight),
+		(.compilesInSwift5AloneAndMakesABadgeMore, .somethingElseChanges),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_isOfTheAppInSwift5_whenSwift6RefusesItOfBothReleases(app: AppWithoutTheBadge, kind: Kind) async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "breaksAnAppWithoutTheBadge", olderAppWithoutTheBadge: .compilesInSwift5Alone, anAppWithoutTheBadge: app)
+		#expect(Self.kind(of: truth) == kind, "\(truth.name)")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func truth_staysRed_whenSwift6RefusesTheAppOfThisTreeAlone() async throws {
+		let truth = try await Self.truth(ofLibraryWhoseOlderRelease: "", anAppWithoutTheBadge: .compilesInSwift5Alone)
 		#expect(truth.name.components(separatedBy: ": The feature path")[0] == "unclear: the app of `S1_ZFinishedApp` can’t be compared with the truth")
 	}
 
@@ -154,6 +172,13 @@ struct SafeDIToolReleaseTruthTests {
 	}
 
 	// MARK: Planted faults
+
+	/// What an app that doesn’t make the badge, and its mock, do before they call the initializer.
+	enum AppWithoutTheBadge: String {
+		case doesNotCompile = "let count: Int = true; _ = count"
+		case compilesInSwift5Alone = "let hold: @Sendable () -> Void = { _ = finishedEntry }; _ = hold"
+		case compilesInSwift5AloneAndMakesABadgeMore = "let hold: @Sendable () -> Void = { _ = finishedEntry }; _ = hold; _ = S1_Badge()"
+	}
 
 	/// What this tree’s mock does otherwise in each round of a loop after the first.
 	enum LoopFault: CaseIterable {
@@ -513,15 +538,17 @@ struct SafeDIToolReleaseTruthTests {
 	///   - breaksAnAppWithoutTheBadge: Whether this tree’s code for that app doesn’t compile where its root makes no badge.
 	///   - currentChange: What this tree does otherwise for that app.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func truth(ofLibraryWhoseOlderRelease change: String, breaksAnAppWithoutTheBadge: Bool = false, andThisTree currentChange: String = "") async throws -> GraphFuzzerReleaseTruth {
+	private static func truth(ofLibraryWhoseOlderRelease change: String, olderAppWithoutTheBadge: AppWithoutTheBadge = .doesNotCompile, anAppWithoutTheBadge: AppWithoutTheBadge? = nil, andThisTree currentChange: String = "") async throws -> GraphFuzzerReleaseTruth {
 		var filesToDelete = [URL]()
 		defer {
 			for file in filesToDelete {
 				try? FileManager.default.removeItem(at: file)
 			}
 		}
-		// Only an app without a badge calls its root's initializer so.
-		let breakAnAppWithoutTheBadge = "sed -E 's/^( +)self.init\\(finishedEntry: finishedEntry\\)$/\\1let count: Int = true; _ = count; self.init(finishedEntry: finishedEntry)/' \"$4\" > \"$4.edited\" && mv \"$4.edited\" \"$4\""
+		// Only an app without a badge, or its mock, calls its root's initializer so.
+		func edit(_ app: AppWithoutTheBadge) -> String {
+			"sed -E 's/^( +)(self.init|return S1_ZFinishedApp)\\(finishedEntry: finishedEntry\\)$/\\1\(app.rawValue); \\2(finishedEntry: finishedEntry)/' \"$4\" > \"$4.edited\" && mv \"$4.edited\" \"$4\""
+		}
 		let holdsAnApp = #"holdsAnApp() { { tr ',' '\n' < "$1"; echo; } | grep . | while read -r file; do grep -h S1_ZFinishedApp "$file"; done | grep -q .; }"#
 		let leaveTheBadgeOut = "s/S1_Row\\(badge: badge\\)/S1_Row(badge: nil)/; s/S1_Tab\\(badge: badge\\)/S1_Tab(badge: nil)/"
 		let leaveTheBadgeOutInOneModule = "for file in \"$(dirname \"$2\")\"/Output/*.swift; do sed -E '\(leaveTheBadgeOut)' \"$file\" > \"$file.edited\" && mv \"$file.edited\" \"$file\"; done"
@@ -545,7 +572,7 @@ struct SafeDIToolReleaseTruthTests {
 		esac
 		"$tool" "$@" || exit $?
 		sed -E "$program" "$4" > "$4.edited" && mv "$4.edited" "$4"
-		if [ "\(change)" = breaksAnAppWithoutTheBadge ]; then \(breakAnAppWithoutTheBadge); fi
+		if [ "\(change)" = breaksAnAppWithoutTheBadge ]; then \(edit(olderAppWithoutTheBadge)); fi
 		""", filesToDelete: &filesToDelete)
 		filesToDelete.append(older.appendingPathExtension("app"))
 		let current = try SafeDIToolBaseComparisonTests.script("""
@@ -565,7 +592,7 @@ struct SafeDIToolReleaseTruthTests {
 		esac
 		sed -E "$program" "$4" > "$4.edited" && mv "$4.edited" "$4"
 		fi
-		\(breaksAnAppWithoutTheBadge ? breakAnAppWithoutTheBadge : ":")
+		\(anAppWithoutTheBadge.map(edit) ?? ":")
 		""", filesToDelete: &filesToDelete)
 		filesToDelete.append(current.appendingPathExtension("app"))
 		return try await GraphFuzzerReleaseAcceptance.truth(
