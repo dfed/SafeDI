@@ -28,8 +28,8 @@ struct HiddenProtocolInInterfaceError: SourceLocatedError {
 		let property: Property
 		/// The name of the protocol and of the other type.
 		let name: String
-		/// The module that declares the other type, or `nil` for this one, where the run isn’t told its name.
-		let moduleName: String?
+		/// The module that declares the other type: this one, or one that it imports.
+		let moduleName: String
 	}
 
 	/// Never empty.
@@ -37,11 +37,10 @@ struct HiddenProtocolInInterfaceError: SourceLocatedError {
 
 	var sourceDiagnostics: [SourceDiagnostic] {
 		SourceDiagnostic.joiningInSourceOrder(values.map { value in
-			let owner = value.moduleName.map { "`\($0)`" } ?? "this module"
-			return [SourceDiagnostic(
+			[SourceDiagnostic(
 				severity: .error,
 				location: value.libraryType.declarationLocation,
-				message: "`\(value.libraryType.concreteInstantiable.asSource)` needs `\(value.property.asSource)` from outside, but \(owner) declares a type named `\(value.name)` too, so Swift can’t tell which of the two SafeDI’s generated code means. Give the `\(value.name)` of \(owner) another name, and receive this value as `\(value.property.typeDescription.asSource)` wherever a type receives it as that `\(value.name)`.",
+				message: "`\(value.libraryType.concreteInstantiable.asSource)` needs `\(value.property.asSource)` from outside, but `\(value.moduleName)` declares a type named `\(value.name)` too, so Swift can’t tell which of the two SafeDI’s generated code means. Give the `\(value.name)` of `\(value.moduleName)` another name, and receive this value as `\(value.property.typeDescription.asSource)` wherever a type receives it as that `\(value.name)`.",
 			)]
 		})
 	}

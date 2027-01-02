@@ -537,7 +537,7 @@ extension DependencyTreeGenerator {
 	/// - Throws: `HiddenProtocolInInterfaceError` where an interface writes `any` before the name of such a type, or of one of this module’s
 	///   own: it means another module’s protocol, and Swift refuses it in a file that sees both, as no import tells it to overlook the class.
 	private func typesToImportForInterfaces(of roots: [RootToWrite]) throws -> [Int: Set<FulfillerImports.Fulfiller>] {
-		guard let emittingModule = emittingModule?.identity else { return [:] }
+		guard let emittingModule = emittingModule?.identity, let emittingModuleName = emittingModule.moduleName else { return [:] }
 		let namesOfModulesImportedWhole = Set(importStatements.lazy.filter(\.type.isEmpty).map(\.moduleName.spelledWithoutBackticks))
 		var typesToImport = [Int: Set<FulfillerImports.Fulfiller>]()
 		var hiddenProtocols = [HiddenProtocolInInterfaceError.Value]()
@@ -550,20 +550,19 @@ extension DependencyTreeGenerator {
 					if let isConcrete = declaredTypeNames.isConcreteByNameOfEmittingModule[name] {
 						// The module’s own type hides every other one of its name.
 						if isConcrete, property.typeDescription.writesAny(before: name) {
-							hiddenProtocols.append(HiddenProtocolInInterfaceError.Value(libraryType: root.scope.instantiable, property: property, name: name, moduleName: emittingModule.moduleName))
+							hiddenProtocols.append(HiddenProtocolInInterfaceError.Value(libraryType: root.scope.instantiable, property: property, name: name, moduleName: emittingModuleName))
 						}
-						continue
-					}
-					guard let instantiable = typeDescriptionToFulfillingInstantiableMap[.simple(name: name, generics: [])],
-					      instantiable.concreteInstantiable == .simple(name: name, generics: []),
-					      let importKind = instantiable.declarationType.importKind,
-					      let moduleName = instantiable.moduleName, moduleName != emittingModule.moduleName, namesOfModulesImportedWhole.contains(moduleName.spelledWithoutBackticks),
-					      AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(AccessLevel.required(toConstructFrom: emittingModule, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: instantiable.packageName), isOwnFile: false))
-					else { continue }
-					if property.typeDescription.writesAny(before: name) {
-						hiddenProtocols.append(HiddenProtocolInInterfaceError.Value(libraryType: root.scope.instantiable, property: property, name: name, moduleName: moduleName))
-					} else if declaredTypeNames.isDeclared(name, outsideModuleNamed: moduleName) {
-						typesToImport[index, default: []].insert(FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: importKind))
+					} else if let instantiable = typeDescriptionToFulfillingInstantiableMap[.simple(name: name, generics: [])],
+					          instantiable.concreteInstantiable == .simple(name: name, generics: []),
+					          let importKind = instantiable.declarationType.importKind,
+					          let moduleName = instantiable.moduleName, moduleName != emittingModuleName, namesOfModulesImportedWhole.contains(moduleName.spelledWithoutBackticks),
+					          AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(AccessLevel.required(toConstructFrom: emittingModule, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: instantiable.packageName), isOwnFile: false))
+					{
+						if property.typeDescription.writesAny(before: name) {
+							hiddenProtocols.append(HiddenProtocolInInterfaceError.Value(libraryType: root.scope.instantiable, property: property, name: name, moduleName: moduleName))
+						} else if declaredTypeNames.isDeclared(name, outsideModuleNamed: moduleName) {
+							typesToImport[index, default: []].insert(FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: importKind))
+						}
 					}
 				}
 			}
