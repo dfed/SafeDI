@@ -176,7 +176,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 		        let user = LazilyInstantiated<User>(__safeDI_user)
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_08AA1A656B91D4BA.self
-		            return Screen(__safeDI_user: user.instance)
+		            return Screen(__safeDI_user: user)
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(user: user, screen: screen)

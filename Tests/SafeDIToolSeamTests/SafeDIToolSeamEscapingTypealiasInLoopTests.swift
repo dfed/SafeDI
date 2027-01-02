@@ -1364,7 +1364,7 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		        }
 		        func __safeDI_home(handler: @escaping Handler) -> Home {
 		            _ = Home.__safeDI_Home_BA0CA911EAA30A7E.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_handler: handler)
+		            return Home(__safeDI_handler: .init { handler })
 		        }
 		        func __safeDI_panelBuilder(handler: @escaping Handler) -> Panel {
 		            let row: Row = __safeDI_row(handler: handler)
@@ -1499,7 +1499,7 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_home(handler: @escaping Handler) -> Home {
 		            _ = Home.__safeDI_Home_BA0CA911EAA30A7E.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_handler: handler)
+		            return Home(__safeDI_handler: .init { handler })
 		        }
 		        @Sendable nonisolated func __safeDI_panelBuilder(handler: @escaping Handler) -> Panel {
 		            let row: Row = __safeDI_row(handler: handler)

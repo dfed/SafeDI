@@ -194,7 +194,7 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 		        let shared = Shared()
 		        func __safeDI_sheetBuilder(panel: Panel?) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_94D7E7B637A2B8C3.self
-		            return Sheet(__safeDI_panel: panel, __safeDI_shared: shared)
+		            return Sheet(__safeDI_panel: panel, __safeDI_shared: .init { shared })
 		        }
 		        let sheetBuilder = Instantiator<Sheet> {
 		            __safeDI_sheetBuilder(panel: nil)

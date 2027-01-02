@@ -92,12 +92,12 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		        }
 		        func __safeDI_hall() -> Hall {
 		            _ = Hall.__safeDI_Hall_F6E49C5B9CCA53ED.self // If this line does not compile, add the SafeDI plugin to the target that declares Hall.
-		            return Hall(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_cachingBuilder(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder())
+		            return Hall(__safeDI_configuration: .init { configuration }, __safeDI_cachingBuilder: __safeDI_cachingBuilder(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder())
 		        }
 		        let hall: Hall = __safeDI_hall()
 		        func __safeDI_shelf_() -> Shelf {
 		            _ = Shelf.__safeDI_Shelf_5F2B2D3CB28B85C8.self // If this line does not compile, add the SafeDI plugin to the target that declares Shelf.
-		            return Shelf(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_shelf(), __safeDI_cachingSendableBuilder: __safeDI_shelf_Sendable())
+		            return Shelf(__safeDI_configuration: .init { configuration }, __safeDI_cachingBuilder: __safeDI_shelf(), __safeDI_cachingSendableBuilder: __safeDI_shelf_Sendable())
 		        }
 		        let shelf: Shelf = __safeDI_shelf_()
 		        let caching: any Caching = __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration })
@@ -163,12 +163,12 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		        }
 		        func __safeDI_hall() -> Hall {
 		            _ = Hall.__safeDI_Hall_F6E49C5B9CCA53ED.self // If this line does not compile, add the SafeDI plugin to the target that declares Hall.
-		            return Hall(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_cachingBuilder(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder())
+		            return Hall(__safeDI_configuration: .init { configuration }, __safeDI_cachingBuilder: __safeDI_cachingBuilder(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder())
 		        }
 		        let hall: Hall = __safeDI_hall()
 		        func __safeDI_shelf_() -> Shelf {
 		            _ = Shelf.__safeDI_Shelf_5F2B2D3CB28B85C8.self // If this line does not compile, add the SafeDI plugin to the target that declares Shelf.
-		            return Shelf(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_shelf(), __safeDI_cachingSendableBuilder: __safeDI_shelf_Sendable())
+		            return Shelf(__safeDI_configuration: .init { configuration }, __safeDI_cachingBuilder: __safeDI_shelf(), __safeDI_cachingSendableBuilder: __safeDI_shelf_Sendable())
 		        }
 		        let shelf: Shelf = __safeDI_shelf_()
 		        let caching: any Caching = __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration })

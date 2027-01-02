@@ -350,7 +350,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		        }
 		        func __safeDI_hub() -> Hub {
 		            _ = Hub.__safeDI_Hub_31B9F41B494BA877.self \(remark("Feature", "Hub"))
-		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+		            return Hub(__safeDI_tag: .init { tag }, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let hub: Hub = __safeDI_hub()
 		        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> __safeDI_Outer_Upper.__safeDI_ApiSendableCarrier<any Api> {
@@ -361,7 +361,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		        }
 		        func __safeDI_upper() -> Upper {
 		            _ = Upper.__safeDI_Upper_B539E6C263D40A60.self \(remark("Outer", "Upper"))
-		            return Upper(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_())
+		            return Upper(__safeDI_tag: .init { tag }, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_())
 		        }
 		        let upper: Upper = __safeDI_upper()
 		        @Sendable nonisolated func __safeDI_tag() -> Tag {

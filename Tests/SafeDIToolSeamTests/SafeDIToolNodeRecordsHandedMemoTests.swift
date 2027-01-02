@@ -75,7 +75,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_6A1529841AE42B03.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_token: token, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
+		            return Outer(__safeDI_token: .init { token }, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(token: token, outer: outer)
@@ -137,7 +137,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
+		            return Mid(__safeDI_chainToken: .init { chainToken.instance }, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -228,7 +228,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_EEE17B52C16B84A6.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_badge: badge.instance, __safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
+		            return Outer(__safeDI_badge: .init { badge.instance }, __safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -273,7 +273,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_006526674BF107E7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_token: token, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
+		            return Outer(__safeDI_token: .init { token }, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(token: token, outer: outer)
@@ -319,7 +319,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_006526674BF107E7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_token: token, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
+		            return Outer(__safeDI_token: .init { token }, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(token: token, outer: outer)
@@ -381,7 +381,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_BE7FCB427F408D90.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
+		            return Mid(__safeDI_chainToken: chainToken, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -430,7 +430,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_0F9F72A1FD315B76.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_token: token, __safeDI_gadgetImpl_GadgetSendableBuilder: __safeDI_gadgetImpl_GadgetSendableBuilder(), __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
+		            return Outer(__safeDI_token: .init { token }, __safeDI_gadgetImpl_GadgetSendableBuilder: __safeDI_gadgetImpl_GadgetSendableBuilder(), __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(token: token, outer: outer)
@@ -491,7 +491,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
+		            return Mid(__safeDI_chainToken: .init { chainToken.instance }, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -555,7 +555,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
+		            return Mid(__safeDI_chainToken: .init { chainToken.instance }, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -610,7 +610,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_F749E2F13816EE85.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
+		            return Outer(__safeDI_chainToken: .init { chainToken }, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(chainToken: chainToken, outer: outer)
@@ -695,7 +695,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_F749E2F13816EE85.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
+		            return Outer(__safeDI_chainToken: .init { chainToken }, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(chainToken: chainToken, outer: outer)
@@ -756,7 +756,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_7E09C03CD73608BB.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
+		            return Mid(__safeDI_chainToken: chainToken, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -815,7 +815,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_holeSeamBuilder(holeTangleMark: HoleTangleMark?) -> HoleSeam {
 		            _ = HoleSeam.__safeDI_HoleSeam_BA37263247B6CA3C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return HoleSeam(__safeDI_holeTangleMark: holeTangleMark, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_(holeTangleMark: holeTangleMark), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder(holeTangleMark: holeTangleMark), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_())
+		            return HoleSeam(__safeDI_holeTangleMark: .init { holeTangleMark }, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_(holeTangleMark: holeTangleMark), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder(holeTangleMark: holeTangleMark), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_())
 		        }
 		        func __safeDI_holeServiceBuilder_(holeTangleMark: HoleTangleMark?) -> __safeDI_Feature_HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
 		            .init(holeOwnerBuilder: { values_holeTangleMark, values_holeStagerBuilder in __safeDI_holeOwnerBuilder(holeTangleMark: holeTangleMark) })
@@ -851,7 +851,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_holeSeamBuilder_(holeTangleMark: HoleTangleMark?) -> HoleSeam {
 		            _ = HoleSeam.__safeDI_HoleSeam_BA37263247B6CA3C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return HoleSeam(__safeDI_holeTangleMark: holeTangleMark, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_3(holeTangleMark: holeTangleMark), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder(holeTangleMark: holeTangleMark), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder())
+		            return HoleSeam(__safeDI_holeTangleMark: .init { holeTangleMark }, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_3(holeTangleMark: holeTangleMark), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder(holeTangleMark: holeTangleMark), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder())
 		        }
 		        @Sendable nonisolated func __safeDI_holeServiceBuilder_3(holeTangleMark: HoleTangleMark?) -> __safeDI_Feature_HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
 		            .init(holeOwnerBuilder: { values_holeTangleMark, values_holeStagerBuilder in __safeDI_holeOwnerBuilder_(holeTangleMark: holeTangleMark) })
@@ -888,7 +888,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_holeOuter() -> HoleOuter {
 		            _ = HoleOuter.__safeDI_HoleOuter_CDAE8A11D8D487F7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return HoleOuter(__safeDI_holeTangleMark: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder_(), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_3())
+		            return HoleOuter(__safeDI_holeTangleMark: .init { nil }, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder_(), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_3())
 		        }
 		        let holeOuter: HoleOuter = __safeDI_holeOuter()
 		        self.init(holeOuter: holeOuter)
@@ -950,7 +950,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_holeSeamBuilder(holeLogger: HoleLogger?) -> HoleSeam {
 		            _ = HoleSeam.__safeDI_HoleSeam_BD13A511403204F4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return HoleSeam(__safeDI_holeLogger: holeLogger, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_(holeLogger: holeLogger))
+		            return HoleSeam(__safeDI_holeLogger: .init { holeLogger }, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_(holeLogger: holeLogger))
 		        }
 		        func __safeDI_holeServiceBuilder_(holeLogger: HoleLogger?) -> __safeDI_Feature_HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
 		            .init(holeOwnerBuilder: { values_holeLogger in __safeDI_holeOwnerBuilder(holeLogger: holeLogger) })
@@ -960,7 +960,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_holeOuter() -> HoleOuter {
 		            _ = HoleOuter.__safeDI_HoleOuter_B0BF9FBDD363C267.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return HoleOuter(__safeDI_holeLogger: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
+		            return HoleOuter(__safeDI_holeLogger: .init { nil }, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let holeOuter: HoleOuter = __safeDI_holeOuter()
 		        self.init(holeOuter: holeOuter)

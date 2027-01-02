@@ -2453,7 +2453,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		        let database = Database()
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_0A823A049433550C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "Feature"))
-		            return Screen(__safeDI_database: database, __safeDI_logger: nil)
+		            return Screen(__safeDI_database: .init { database }, __safeDI_logger: .init { nil })
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(database: database, screen: screen)
@@ -3640,7 +3640,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		    public init() {
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_37EE64D5CE97F78B.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "Feature"))
-		            return Screen(__safeDI_database: nil)
+		            return Screen(__safeDI_database: .init { nil })
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(screen: screen)
@@ -5389,7 +5389,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		    public init() {
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_20C0E63A654A9D89.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Service", declaringModule: "Core"))
-		            return Service(__safeDI_logger: nil)
+		            return Service(__safeDI_logger: .init { nil })
 		        }
 		        let service: any ServiceProtocol = __safeDI_service()
 		        self.init(service: service)
@@ -7106,11 +7106,10 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 
 	static let aliasOfProvidedPropertyCells: [AliasOfProvidedPropertyCell] = {
 		/// - Parameters:
-		///   - memo: The line binding a deferred parameter's `LazilyInstantiated`, which `Summary` reads the instance of, or
-		///     empty for a parameter taken by value.
+		///   - readsInstance: Whether the parameter is a `LazilyInstantiated`, which `Summary` reads the instance of.
 		///   - parameter: The parameter of the initializer only generated code calls, or empty for a seam that takes none.
-		func childCell(_ alias: AliasOfProvidedProperty, _ neighbor: LabelNeighbor, parameter: String, memo: String = "", hash: String, rootBinding: String, rootCall: String, rootInitializer: String) -> AliasOfProvidedPropertyCell {
-			let summary = neighbor == .none ? "" : "\n        let summary = Summary(user: user\(memo.isEmpty ? "" : ".instance"))"
+		func childCell(_ alias: AliasOfProvidedProperty, _ neighbor: LabelNeighbor, parameter: String, readsInstance: Bool = false, hash: String, rootBinding: String, rootCall: String, rootInitializer: String) -> AliasOfProvidedPropertyCell {
+			let summary = neighbor == .none ? "" : "\n        let summary = Summary(user: user\(readsInstance ? ".instance" : ""))"
 			let initializerCall = neighbor == .none ? "self.init(detail: detail)" : "self.init(detail: detail, summary: summary)"
 			let inlineSummary = neighbor == .none ? "" : "\n            let summary = Summary(user: user)"
 			let inlineCall = neighbor == .none ? "return Screen(detail: detail)" : "return Screen(detail: detail, summary: summary)"
@@ -7125,7 +7124,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 			return .init(alias: alias, neighbor: neighbor, expectation: .generates(
 				seam: """
 				extension Screen {
-				\(initializerOpening)\(memo)
+				\(initializerOpening)
 				        @inline(never) func __safeDI_detail() -> Detail {
 				\(Self.aliasOfProvidedPropertyBindings(alias: alias, indent: "            "))
 				        }
@@ -7185,7 +7184,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		"""
 		var cells = [
 			childCell(.onChild, .none, parameter: "", hash: noParameterHash, rootBinding: "", rootCall: "Screen()", rootInitializer: "self.init(screen: screen)"),
-			childCell(.onChild, .otherType, parameter: "__safeDI_user __safeDI_user_: @autoclosure @escaping () -> Name", memo: "\n        let user = LazilyInstantiated<Name>(__safeDI_user_)", hash: "F73835999917C6CA", rootBinding: nameBinding, rootCall: "Screen(__safeDI_user: user)", rootInitializer: "self.init(user: user, screen: screen)"),
+			childCell(.onChild, .otherType, parameter: "__safeDI_user user: LazilyInstantiated<Name>", readsInstance: true, hash: "F73835999917C6CA", rootBinding: nameBinding, rootCall: "Screen(__safeDI_user: .init { user })", rootInitializer: "self.init(user: user, screen: screen)"),
 			childCell(.onChild, .instantiator, parameter: "__safeDI_user user: Instantiator<User>", hash: "0C022EBEABB7BCBE", rootBinding: instantiatorBinding, rootCall: "Screen(__safeDI_user: user)", rootInitializer: "self.init(user: user, screen: screen)"),
 			childCell(.onChild, .optionalWrapper, parameter: "__safeDI_user user: LazilyInstantiated<User>?", hash: "71C706F9FE9BEAFE", rootBinding: wrapperBinding, rootCall: "Screen(__safeDI_user: user)", rootInitializer: "self.init(user: user, screen: screen)"),
 		]
@@ -7874,7 +7873,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 			let builderCode = """
 			        @inline(never) func __safeDI_\(builder)() -> \(builtType) {
 			            _ = \(builtType).__safeDI_\(builtType)_\(lazyCycleOfSeamsHash).self
-			            return \(builtType)(__safeDI_token: token.instance)
+			            return \(builtType)(__safeDI_token: token)
 			        }
 			        let \(builder) = Instantiator<\(builtType)>(__safeDI_\(builder))
 
@@ -7885,8 +7884,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 			extension \(name) {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_token: @autoclosure @escaping () -> Token) {
-			        let token = LazilyInstantiated<Token>(__safeDI_token)
+			    public init(__safeDI_token token: LazilyInstantiated<Token>) {
 			\(declaresBuilderFirst ? builderCode + leafCode : leafCode + builderCode)        \(initializerCall)
 			    }
 			}
@@ -7905,7 +7903,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 			        let token = Token()
 			        func __safeDI_a() -> A {
 			            _ = A.__safeDI_A_\(lazyCycleOfSeamsHash).self<COMMENT>
-			            return A(__safeDI_token: token)
+			            return A(__safeDI_token: .init { token })
 			        }
 			        let a: A = __safeDI_a()
 			        self.init(token: token, a: a)

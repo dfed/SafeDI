@@ -388,7 +388,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			        }
 			        func __safeDI_outer() -> Outer {
 			            _ = Outer.__safeDI_Outer_2582D4E16D3C990F.self // If this line does not compile, \(Self.remedy(seam: "Outer", integration: integration))
-			            return Outer(__safeDI_leaf: nil, __safeDI_needBuilder: __safeDI_needBuilder())
+			            return Outer(__safeDI_leaf: .init { nil }, __safeDI_needBuilder: __safeDI_needBuilder())
 			        }
 			        let outer: Outer = __safeDI_outer()
 			        self.init(outer: outer)

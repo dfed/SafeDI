@@ -58,7 +58,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		    public init() {
 		        func __safeDI_s0(x0: X0) -> S0 {
 		            _ = S0.__safeDI_S0_D072758C2FCC670A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return S0(__safeDI_x0: x0, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder())
+		            return S0(__safeDI_x0: .init { x0 }, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder())
 		        }
 		        func __safeDI_innerHoleBuilder() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier<any InnerHole> {
 		            .init(c0: { values_x0, values_renamedS0 in __safeDI_c0() })
@@ -104,7 +104,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		        }
 		        func __safeDI_s0(x0: LazilyInstantiated<X0>) -> S0 {
 		            _ = S0.__safeDI_S0_D072758C2FCC670A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return S0(__safeDI_x0: x0.instance, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder())
+		            return S0(__safeDI_x0: x0, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder())
 		        }
 		        func __safeDI_innerHoleBuilder() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier<any InnerHole> {
 		            .init(c0: { values_x0, values_renamedS0 in __safeDI_c0() })
@@ -147,7 +147,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		    public init() {
 		        func __safeDI_s0(x0: X0) -> S0 {
 		            _ = S0.__safeDI_S0_D072758C2FCC670A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return S0(__safeDI_x0: x0, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder())
+		            return S0(__safeDI_x0: .init { x0 }, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder())
 		        }
 		        func __safeDI_innerHoleBuilder() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier<any InnerHole> {
 		            .init(c0: { values_x0, values_renamedS0 in __safeDI_c0() })
@@ -186,7 +186,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		    public init() {
 		        func __safeDI_s0(x0: X0) -> S0 {
 		            _ = S0.__safeDI_S0_D072758C2FCC670A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return S0(__safeDI_x0: x0, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder())
+		            return S0(__safeDI_x0: .init { x0 }, __safeDI_innerHoleBuilder: __safeDI_innerHoleBuilder())
 		        }
 		        func __safeDI_innerHoleBuilder() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier<any InnerHole> {
 		            .init(c0: { values_x0, values_renamedS0 in __safeDI_c0() })

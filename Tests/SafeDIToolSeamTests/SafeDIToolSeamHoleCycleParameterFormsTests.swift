@@ -250,7 +250,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		    public init() {
 		        func __safeDI_hubBuilder(tag: Tag?) -> Hub {
 		            _ = Hub.__safeDI_Hub_BA02D10FAE2516FA.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub(__safeDI_tag: tag, __safeDI_apiBuilder: __safeDI_apiBuilder(tag: tag))
+		            return Hub(__safeDI_tag: .init { tag }, __safeDI_apiBuilder: __safeDI_apiBuilder(tag: tag))
 		        }
 		        func __safeDI_apiBuilder(tag: Tag?) -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api> {
 		            .init(aBuilder: { values_tag in __safeDI_aBuilder(tag: tag) })

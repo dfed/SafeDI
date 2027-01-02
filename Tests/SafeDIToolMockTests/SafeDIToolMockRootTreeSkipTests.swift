@@ -3842,7 +3842,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        let service = SendableLazilyInstantiated<Service>(__safeDI_service)
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_5A588B912F83F0D7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_service: service.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return Home(__safeDI_service: .init { service.instance }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        func __safeDI_apiBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })

@@ -215,16 +215,16 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 				integration: integration,
 				filesToDelete: &filesToDelete,
 			)
-			func featureImports(foundation: String) -> String {
+			func featureImports(foundation: String, safeDI: String = "import SafeDI") -> String {
 				Self.importBlock([
 					Self.importLine(module: "Foundation", spelled: foundation),
-					Self.importLine(module: "SafeDI", spelled: "import SafeDI"),
+					Self.importLine(module: "SafeDI", spelled: safeDI),
 				])
 			}
 			let expectedFeatureFiles: [String: String] = switch integration {
 			case .moduleInfo:
 				[
-					"Feature.swift": Self.file(importing: featureImports(foundation: "public import Foundation"), bodies: [Self.feedTree, Self.shelfTree, Self.childPublicMock]),
+					"Feature.swift": Self.file(importing: featureImports(foundation: "public import Foundation", safeDI: "public import SafeDI"), bodies: [Self.feedTree, Self.shelfTree, Self.childPublicMock]),
 				]
 			case .swiftPackagePlugin:
 				[
@@ -232,9 +232,9 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 						Self.importLine(module: "Foundation", spelled: "public import Foundation", where: "DEBUG", otherwise: "internal import Foundation"),
 						Self.importLine(module: "SafeDI", spelled: "import SafeDI"),
 					]), bodies: [Self.childPublicMock]),
-					"Feed+SafeDI.swift": Self.file(importing: featureImports(foundation: "public import Foundation"), bodies: [Self.feedTree]),
+					"Feed+SafeDI.swift": Self.file(importing: featureImports(foundation: "public import Foundation", safeDI: "public import SafeDI"), bodies: [Self.feedTree]),
 					"SafeDIMockConfiguration.swift": Self.file(importing: featureImports(foundation: "internal import Foundation"), bodies: [""]),
-					"Shelf+SafeDI.swift": Self.file(importing: featureImports(foundation: "package import Foundation"), bodies: [Self.shelfTree]),
+					"Shelf+SafeDI.swift": Self.file(importing: featureImports(foundation: "package import Foundation", safeDI: "#if hasFeature(InternalImportsByDefault)\npackage import SafeDI\n#else\nimport SafeDI\n#endif"), bodies: [Self.shelfTree]),
 				]
 			}
 			#expect(output.modules["Feature"]?.generatedFiles == expectedFeatureFiles, "\(integration)")
@@ -953,7 +953,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 					Self.importLine(module: "Dispatch", spelled: "import Dispatch"),
 					Self.importLine(module: "Foundation", spelled: "public import Foundation"),
 					Self.importLine(module: "Kit", spelled: "public import Kit"),
-					Self.importLine(module: "SafeDI", spelled: "import SafeDI"),
+					Self.importLine(module: "SafeDI", spelled: "public import SafeDI"),
 				]), bodies: [Self.sessionTree(integration: integration)]),
 			], "\(integration)")
 		}

@@ -375,7 +375,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_7BB64FE7E3D2A4FF.self // \(Self.moduleInfoComment)
-			            return Service(__safeDI_logger: logger, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
+			            return Service(__safeDI_logger: .init { logger }, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(logger: logger, service: service)
@@ -415,7 +415,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_DEF254FB9884D00F.self // \(Self.moduleInfoComment)
-			            return Service(__safeDI_logger: logger, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
+			            return Service(__safeDI_logger: .init { logger }, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(logger: logger, service: service)

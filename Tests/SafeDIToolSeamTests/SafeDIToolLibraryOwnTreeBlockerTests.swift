@@ -481,7 +481,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	private static let loops = [
 		app("ring-of-received-builders-through-library-type"),
 		app("two-builders-of-one-loop", root: "Shop"),
-		app("library-builds-type-in-ordinary-tree", root: "T0", splitProbe: "T0(__safeDI_v0: nil)"),
+		app("library-builds-type-in-ordinary-tree", root: "T0", splitProbe: "T0(__safeDI_v0: .init { nil })"),
 		app("filler-loop-below-library", root: "RavenRoot"),
 		app("sendable-builder-closes-loop-through-library"),
 		app("loop-reads-its-own-builder-renamed"),
@@ -571,7 +571,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	/// Lazy values a library type’s tree declares, hands on or reads under another name.
 	private static let lazyValues = [
-		app("wrapper-read-only-if-available", splitProbe: "Root(__safeDI_leaf: nil)"),
+		app("wrapper-read-only-if-available", splitProbe: "Root(__safeDI_leaf: .init { nil })"),
 		app("erased-rename-of-lazy-value"),
 		app("wrapping-rename-of-lazy-value"),
 		app("renamed-only-if-available-value"),
