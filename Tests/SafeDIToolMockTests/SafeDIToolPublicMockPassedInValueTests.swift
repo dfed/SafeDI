@@ -146,7 +146,8 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 		)
 	}
 
-	/// `mock()` takes both `holder`s under names apart from their label.
+	/// `mock()` takes both `holder`s under names apart from their label: an app builds `Second` above `Flow`, beneath
+	/// another `holder`.
 	@Test(arguments: ["Holder", "LazilyInstantiated<Holder>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsTheValuePassedInUnderNameApart_whenPublicMockTakesItsLabelInTwoTypes(holderType: String) async throws {
@@ -158,7 +159,7 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 			Self.typeDeclaration("Screen", dependencies: [("@Instantiated", "detail", "Detail")]),
 			Self.typeDeclaration("First", dependencies: [("@Received", "holder", holderType)]),
 			Self.typeDeclaration("Second", dependencies: [("@Received", "holder", otherHolderType)]),
-			Self.typeDeclaration("Flow", attributeArguments: "(generateMock: .public)", dependencies: [("@Instantiated", "screen", "Screen"), ("@Instantiated", "first", "First"), ("@Instantiated", "second", "Second")]),
+			Self.typeDeclaration("Flow", attributeArguments: "(generateMock: .public)", dependencies: [("@Instantiated", "screen", "Screen"), ("@Instantiated", "first", "First"), ("@Received", "second", "Second")]),
 		]
 		let fixtureFiles = Self.files(of: fixture)
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)

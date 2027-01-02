@@ -1913,7 +1913,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 			    public init(stamp: Int = 0) {}
 			}
 
-			@Instantiable(isRoot: true, generateMock: true)
+			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
 			    public init(shop: Shop, sign: Sign, stamp: Int = 0) {
 			        self.shop = shop

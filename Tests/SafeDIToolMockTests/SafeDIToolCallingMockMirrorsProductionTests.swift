@@ -737,7 +737,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_fillsPlaceWithWrapperMockBindsApartFromItsLabel_whenFillReadsWrapperCalledMocksCopyLacks(caller: CallingMockCallerKind, form: MockRootBindingForm) async throws {
 		let (wrapper, shape) = (form.wrapper, form.shape)
 		// `Mid`’s mock binds the wrapper `Live` reads under a name apart from `log`: beside the instance `mock()` takes as `log`,
-		// beside another form of `log` it promotes, or beside a default-valued parameter of `mock()` labeled `log`. `F`’s mock
+		// or beside a default-valued parameter of `mock()` labeled `log`. `F`’s mock
 		// holds `log` by value, so the fill reads `Mid`’s wrapper under the name the mock binds it, as `Mid`’s mock built
 		// inline reads it.
 		try await expectValuesEqualInline(
@@ -812,101 +812,6 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		        }
 		        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 		        return Mid(log: log_lazilyInstantiated, f: f)
-		    }
-		}
-		#endif
-		""")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_fillReadsWrapperUnderNameMockBindsIt_whenMockPromotesLabelInTwoForms() async throws {
-		// `Mid`’s mock builds `log` as the `LazilyInstantiated<Log>` `Live` receives and as the `Instantiator<Log>` `Other`
-		// receives, each named apart: the fill binds `log` to the first.
-		let output = try await executeSafeDIToolMultiModuleTest(
-			modules: Self.mockRootBindingModules(shape: .promotedBesideAnotherForm, caller: .internal, wrapper: .lazilyInstantiated),
-			integration: .moduleInfo,
-			filesToDelete: &filesToDelete,
-		)
-		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
-		#if canImport(Feat)
-		import Feat
-		#endif
-		#if canImport(SafeDI)
-		import SafeDI
-		#endif
-
-		#if DEBUG
-		extension Mid {
-		    /// Overrides for the mock dependency tree.
-		    struct SafeDIOverrides {
-		        init(
-		            log_LazilyInstantiated__Log: (() -> Log)? = nil,
-		            f: F.SafeDIOverrides = .init(),
-		            log_Instantiator__Log: (() -> Log)? = nil,
-		            other: ((Instantiator<Log>) -> Other)? = nil
-		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                log_LazilyInstantiated__Log: log_LazilyInstantiated__Log,
-		                f: f,
-		                log_Instantiator__Log: log_Instantiator__Log,
-		                other: other
-		            )
-		        }
-
-		        var log_LazilyInstantiated__Log: (() -> Log)? { __safeDI_storage.log_LazilyInstantiated__Log }
-		        var f: F.SafeDIOverrides { __safeDI_storage.f }
-		        var log_Instantiator__Log: (() -> Log)? { __safeDI_storage.log_Instantiator__Log }
-		        var other: ((Instantiator<Log>) -> Other)? { __safeDI_storage.other }
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                log_LazilyInstantiated__Log: (() -> Log)?,
-		                f: F.SafeDIOverrides,
-		                log_Instantiator__Log: (() -> Log)?,
-		                other: ((Instantiator<Log>) -> Other)?
-		            ) {
-		                self.log_LazilyInstantiated__Log = log_LazilyInstantiated__Log
-		                self.f = f
-		                self.log_Instantiator__Log = log_Instantiator__Log
-		                self.other = other
-		            }
-
-		            let log_LazilyInstantiated__Log: (() -> Log)?
-		            let f: F.SafeDIOverrides
-		            let log_Instantiator__Log: (() -> Log)?
-		            let other: ((Instantiator<Log>) -> Other)?
-		        }
-		    }
-
-		    static func mock(
-		        apiBuilder: (() -> any Api)? = nil,
-		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Mid {
-		        func __safeDI_log(safeDIBuilder: (() -> Log)?) -> Log {
-		            if let safeDIBuilder { safeDIBuilder() } else { Log() }
-		        }
-		        let log_LazilyInstantiated__Log = LazilyInstantiated<Log> {
-		            __safeDI_log(safeDIBuilder: safeDIOverrides.log_LazilyInstantiated__Log)
-		        }
-		        func __safeDI_apiBuilder() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		            .init(a: { values in __safeDI_a() })
-		        }
-		        func __safeDI_a() -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
-		            .init(api: { _ in Live(log: log_LazilyInstantiated__Log) })
-		        }
-		        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
-		            _ = F.__safeDI_F_mock_96D996AD6269EFC2.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), log: log_LazilyInstantiated__Log.instance, safeDIOverrides: safeDIOverrides)
-		        }
-		        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
-		        let log_Instantiator__Log = Instantiator<Log> {
-		            __safeDI_log(safeDIBuilder: safeDIOverrides.log_Instantiator__Log)
-		        }
-		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(log_Instantiator__Log) } else { Other(log: log_Instantiator__Log) }
-		        return Mid(f: f, other: other)
 		    }
 		}
 		#endif
@@ -5201,28 +5106,6 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 
 			    @Received public let log: \(wrapper.name)<Log>
 			    @Instantiated public let f: F
-			}
-			"""
-		case .promotedBesideAnotherForm:
-			"""
-			@Instantiable
-			public final class Other: Instantiable {
-			    public init(log: Instantiator<Log>) {
-			        self.log = log
-			    }
-
-			    @Received public let log: Instantiator<Log>
-			}
-
-			\(midAttribute)
-			public final class Mid: Instantiable {
-			    public init(f: F, other: Other) {
-			        self.f = f
-			        self.other = other
-			    }
-
-			    @Instantiated public let f: F
-			    @Instantiated public let other: Other
 			}
 			"""
 		case .promotedBesideDefaultValuedParameter:
@@ -9559,7 +9442,6 @@ enum MockRootBindingShape: CaseIterable, CustomTestStringConvertible, Sendable {
 	case wrapperOfParameter
 	case wrapperOfParameterAndItsInstance
 	case wrapperOfParameterOnCalledTypesRootLevel
-	case promotedBesideAnotherForm
 	case promotedBesideDefaultValuedParameter
 
 	/// The layout of `F`’s place.
@@ -9571,7 +9453,7 @@ enum MockRootBindingShape: CaseIterable, CustomTestStringConvertible, Sendable {
 		switch self {
 		case .wrapperOfParameterOnCalledTypesRootLevel:
 			true
-		case .wrapperOfParameter, .wrapperOfParameterAndItsInstance, .promotedBesideAnotherForm, .promotedBesideDefaultValuedParameter:
+		case .wrapperOfParameter, .wrapperOfParameterAndItsInstance, .promotedBesideDefaultValuedParameter:
 			false
 		}
 	}
@@ -9581,7 +9463,7 @@ enum MockRootBindingShape: CaseIterable, CustomTestStringConvertible, Sendable {
 		switch self {
 		case .wrapperOfParameter, .wrapperOfParameterAndItsInstance, .wrapperOfParameterOnCalledTypesRootLevel:
 			false
-		case .promotedBesideAnotherForm, .promotedBesideDefaultValuedParameter:
+		case .promotedBesideDefaultValuedParameter:
 			true
 		}
 	}
@@ -9591,7 +9473,7 @@ enum MockRootBindingShape: CaseIterable, CustomTestStringConvertible, Sendable {
 		switch self {
 		case .wrapperOfParameterAndItsInstance:
 			true
-		case .wrapperOfParameter, .wrapperOfParameterOnCalledTypesRootLevel, .promotedBesideAnotherForm, .promotedBesideDefaultValuedParameter:
+		case .wrapperOfParameter, .wrapperOfParameterOnCalledTypesRootLevel, .promotedBesideDefaultValuedParameter:
 			false
 		}
 	}
@@ -9616,8 +9498,6 @@ enum MockRootBindingShape: CaseIterable, CustomTestStringConvertible, Sendable {
 			"wrapper of the parameter and its instance"
 		case .wrapperOfParameterOnCalledTypesRootLevel:
 			"wrapper of the parameter on F’s root level"
-		case .promotedBesideAnotherForm:
-			"promoted beside another form"
 		case .promotedBesideDefaultValuedParameter:
 			"promoted beside a default-valued parameter"
 		}

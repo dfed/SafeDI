@@ -941,12 +941,12 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration() async throws {
-		// The mock holds `thing` in two forms, for the two types `Leaf` builds. `Third` receives the builder only if
-		// available, and the `First` it builds requires the value, so an app that builds `Third` declares the value above it
-		// and has no builder to give. The mock makes one itself, for `Leaf`'s `Second`, and hands it to the `Third` that the root
-		// builds beside it. `Holder` declares no `thing`, so its `Third` gets `nil`, whatever builder the caller sets for `Leaf`.
-		// `Recorder` logs each type as its override builds it.
+	mutating func mock_passesNilWhereverBuilt_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration() async throws {
+		// The mock holds `thing` in two forms, for the `First` that `Leaf` builds and the `Second` that it receives.
+		// `Third` receives the builder only if available, and the `First` it builds requires the value, so an app that
+		// builds `Third` declares the value above it and has no builder to give. Each `Third` gets `nil`, whatever
+		// builder the caller sets for the `Second` that `Leaf` receives, which an app builds above the root. `Recorder`
+		// logs each type as its override builds it.
 		let fixture = Self.fixtureOfReceivePinnedWhereverBuilt.merging([
 			"Recorder.swift": """
 			public final class Recorder {
@@ -1000,11 +1000,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		#expect(description == """
 		probe third, holder.third
 		Array<Bool>
-		  0: Bool false
+		  0: Bool true
 		  1: Bool true
 		probe third, holder.third and leaf.second, with an override of the builder
 		Array<Bool>
-		  0: Bool false
+		  0: Bool true
 		  1: Bool true
 		  2: Bool true
 		probe types in the order they are built

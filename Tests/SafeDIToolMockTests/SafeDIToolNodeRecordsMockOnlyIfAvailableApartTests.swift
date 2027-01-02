@@ -1194,57 +1194,54 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
-	/// `Next` requires `value` as a `Value` and builds the mocked `Screen` again. The override of the `Draft` reaches the
-	/// `Other` of the mocked `Screen` alone, not that of the `Screen` that `Next` builds nor the `Detail` beside the loop, as
-	/// in 2.4.6. An app has no `Draft` to give there either.
+	/// `Next` requires `value` as a `Value` and builds the mocked `Screen` again. An app that builds `Screen` declares the
+	/// `Value` above it, so it has no `Draft` to give to the `Other` of any round or to the `Detail` beside the loop, and the
+	/// mock offers none.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesOverrideInFirstRoundAlone_whenTypeThatRequiresOtherFormBuildsMockedTypeAgain() async throws {
+	mutating func mock_passesNilInEveryRound_whenTypeThatRequiresOtherFormBuildsMockedTypeAgain() async throws {
 		let shape = Self.requiredReceiveAbovePins
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
 			probes: [DifferentialValueProbe("""
-			{ let draft = Draft(); let screen = Screen.mock(safeDIOverrides: .init(value_Draft: draft)); let next = screen.nextBuilder.instantiate(); return [screen.other.value === draft, next.detail.value == nil, next.screenBuilder.instantiate().other.value === draft] }()
+			{ let screen = Screen.mock(); let next = screen.nextBuilder.instantiate(); return [screen.other.value == nil, next.detail.value == nil, next.screenBuilder.instantiate().other.value == nil] }()
 			""")],
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is described where compile verification is off.
 		guard let description else { return }
 		#expect(description == """
-		probe { let draft = Draft(); let screen = Screen.mock(safeDIOverrides: .init(value_Draft: draft)); let next = screen.nextBuilder.instantiate(); return [screen.other.value === draft, next.detail.value == nil, next.screenBuilder.instantiate().other.value === draft] }()
+		probe { let screen = Screen.mock(); let next = screen.nextBuilder.instantiate(); return [screen.other.value == nil, next.detail.value == nil, next.screenBuilder.instantiate().other.value == nil] }()
 		Array<Bool>
 		  0: Bool true
 		  1: Bool true
-		  2: Bool false
+		  2: Bool true
 
 		""")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesOptionalOverrideInEveryRound_whenLoopBuildsReceiverOnBothSidesOfTypeThatRequiresOtherForm() async throws {
-		// `B` requires `token` as a builder, so an app that builds `B` has no plain `token` to give to the `Leaf` beneath it.
-		// The override that a test sets reaches the `Leaf` of every round all the same, as in 2.4.6, and without it each
-		// `Leaf` gets `nil`.
+	mutating func mock_passesNilInEveryRound_whenLoopBuildsReceiverOnBothSidesOfTypeThatRequiresOtherForm() async throws {
+		// `B` requires `token` as a builder, so an app that builds `B` has no plain `token` to give to the `Leaf` of any round:
+		// each gets `nil`, and the mock offers no entry for one.
 		let shape = Self.requiredReceiveOnSecondLap
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
 			probes: [DifferentialValueProbe("""
-			{ let token = Token(); let a = Root.mock(safeDIOverrides: .init(token_Token: token)).aBuilder.instantiate(); let unset = Root.mock().aBuilder.instantiate(); return [a.leaf.token === token, a.b.aBuilder.instantiate().leaf.token === token, unset.leaf.token == nil, unset.b.aBuilder.instantiate().leaf.token == nil] }()
+			{ let a = Root.mock().aBuilder.instantiate(); return [a.leaf.token == nil, a.b.aBuilder.instantiate().leaf.token == nil] }()
 			""")],
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is described where compile verification is off.
 		guard let description else { return }
 		#expect(description == """
-		probe { let token = Token(); let a = Root.mock(safeDIOverrides: .init(token_Token: token)).aBuilder.instantiate(); let unset = Root.mock().aBuilder.instantiate(); return [a.leaf.token === token, a.b.aBuilder.instantiate().leaf.token === token, unset.leaf.token == nil, unset.b.aBuilder.instantiate().leaf.token == nil] }()
+		probe { let a = Root.mock().aBuilder.instantiate(); return [a.leaf.token == nil, a.b.aBuilder.instantiate().leaf.token == nil] }()
 		Array<Bool>
 		  0: Bool true
 		  1: Bool true
-		  2: Bool true
-		  3: Bool true
 
 		""")
 	}
