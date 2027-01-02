@@ -69,6 +69,18 @@ struct SafeDIToolModulesNotListedTests: ~Copyable {
 		}
 	}
 
+	/// What the files store of a library type says nothing of where a declaration lies, so each list's run computes it before its error is
+	/// the last word: once for the list of every module, and once for the app's own, whose error the app gets.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_computesStoredBlocksOnceForEachList_whenNeitherBuildsTheApp() async {
+		let work = GenerationWorkCount(of: [.generatingAgainWithoutStoredBlocks])
+		await GenerationWork.$observer.withValue(work.observer) {
+			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.modules(page: [Self.optionalBanner], saleBanner: ["@Received let price: Price"], leavesOut: ["Feature"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		#expect(work.elementCount == 2)
+	}
+
 	/// `Shared`'s file carries a copy of `Middle` and only names `Deep`, which has a second type for the place. A list of every module stops
 	/// with an error that names both, so the app may not build as if `Deep` had none.
 	@Test

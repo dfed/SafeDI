@@ -325,8 +325,8 @@ public struct Generate: AsyncParsableCommand {
 				followsDiscardedRunThatReadProjections = true
 			} catch {
 				let readStoredBlocks = readStoredSeamSignatures || readModuleProjections
-				// Under Bazel a run reads every module beneath that its trees need, so there is none that it could add.
-				let moduleNamesToList = transitiveModuleInfoFilePath == nil ? (error as? any ErrorAtPlacesOfModulesNotListed)?.moduleNamesToListToFillPlaces ?? [] : []
+				// Under Bazel a run reads every module beneath that its trees need, so no error names one to list.
+				let moduleNamesToList = (error as? any ErrorAtPlacesOfModulesNotListed)?.moduleNamesToListToFillPlaces ?? []
 				if gap == nil, !moduleNamesToList.isEmpty {
 					gap = (error, moduleNamesToList, readStoredBlocks)
 					reading.modulesNotListed = true
