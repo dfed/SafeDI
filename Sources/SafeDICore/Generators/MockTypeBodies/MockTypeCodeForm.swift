@@ -23,15 +23,18 @@
 ///
 /// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
-	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, callsSharingCreation: Set<TypeCodeCall>) {
+	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], namesBoundBeforeTypes: Set<String> = [], bodiesWithoutOverrides: Set<Int>? = nil, callsSharingCreation: Set<TypeCodeCall>) {
 		self.types = types
 		self.callsSharingCreation = callsSharingCreation
 		self.bodiesWithoutOverrides = bodiesWithoutOverrides
 		self.publicMock = publicMock
 		self.builders = builders
+		self.namesBoundBeforeTypes = namesBoundBeforeTypes
 	}
 
 	let types: MockTypeBodies
+	/// The names `mock()` binds its builders and closures under before the functions of the types, which take none of them.
+	let namesBoundBeforeTypes: Set<String>
 	/// The calls that create a lazy value that a `Sendable` builder reads too (`RootReads.itemsSharingCreation`).
 	let callsSharingCreation: Set<TypeCodeCall>
 	/// The bodies whose functions construct their type, and those they build in place, without asking for a closure instead of
@@ -45,7 +48,13 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. The
 	/// closures of the values it takes, which differ from mock to mock, `RootCode` reserves beside them.
 	var namesAroundFunctions: [Set<String>] {
-		[Self.namesOfPlacesEntered, types.inlinePlaces.flagNames]
+		[Self.namesOfPlacesEntered, types.inlinePlaces.flagNames, namesOfForwardedValues]
+	}
+
+	/// What a public mock’s builder is called with where it asks at each call whether a test set the override
+	/// (`boundOnceEvaluated(_:unlessPassed:for:at:wrappedIn:)`): its closure calls a type’s function with those values (“cannot call value of non-function type”, Swift 6.2).
+	private var namesOfForwardedValues: Set<String> {
+		publicMock == nil || types.configurations.tellingWhetherSet.publicTypeNamesEvaluated.isEmpty ? [] : [ReservedName.mockForwardedValuesName]
 	}
 
 	private static let namesOfPlacesEntered = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] })
@@ -361,7 +370,12 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
 	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
 	func mayNameLocal(_ name: String) -> Bool {
-		name.spelledWithoutBackticks.hasSuffix(Self.overridesLocalSuffix)
+		Self.isNameOfOverrides(name)
+	}
+
+	/// Whether a function may name a local that holds overrides `name`.
+	static func isNameOfOverrides(_ name: String) -> Bool {
+		name.spelledWithoutBackticks.hasSuffix(overridesLocalSuffix)
 	}
 
 	// MARK: Constructions

@@ -32,11 +32,13 @@ extension MockLowering {
 		try reads.throwPlacesLostInFills(in: module, root: instantiable)
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
-		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, callsSharingCreation: reads.callsSharingCreation)
+		let closuresOfValues = types.closuresOfValues(readBy: reads, ofRoot: position)
+		let namesBound = types.namesBoundBeforeTypesByRoot[position].union(closuresOfValues.map(\.name))
+		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, namesBoundBeforeTypes: namesBound, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, callsSharingCreation: reads.callsSharingCreation)
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
-		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(RootCode.rootStatementIndentation)\($0.line)" }
+		var lines = closuresOfValues.map { "\(RootCode.rootStatementIndentation)\($0.line)" }
 		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(RootCode.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
 		var rootCode = RootCode(of: reads, in: module, writtenAs: form)
 		try rootCode.declareFunctionsForActorsOnce()

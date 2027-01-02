@@ -833,6 +833,38 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_markTheErasedInstance_whenTheErasingTypeIsAStructure() {
+		// The describer finds no identity on the structure itself, and would call the builder of an unmarked store.
+		#expect(Self.samples(of: Self.erasedStoreFixture).expression(ofType: "S1_AnyStore", named: "store") == "differentialValueSample(S1_AnyStore(differentialValueSample(S1_Store(editorBuilder: Instantiator { differentialValueUnreachableSample() }), named: \"store\")), named: \"store\")")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func compare_isEqual_whenASampleStructureErasesAnInstanceWithABuilderNobodyMayCall() async throws {
+		#expect(try await Self.differences(ofMockOfErasedStore: "S1_Screen(store: store)").isEmpty)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func compare_throws_whenTheGeneratedCodeCallsTheBuilderOfTheInstanceThatASampleStructureErases() async throws {
+		let error = try await #require(throws: DifferentialValueOracleError.self) {
+			try await Self.differences(ofMockOfErasedStore: "{ _ = store.value.editorBuilder.instantiate(); return S1_Screen(store: store) }()")
+		}
+
+		#expect(error.path == .feature)
+		#expect(error.stage == .runningProbes)
+		#expect(error.description.contains("Fatal error: A sample value's builder was called."))
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func compare_differs_whenTheGeneratedCodeHandsOnAnotherInstanceThanTheOneThatASampleStructureErases() async throws {
+		let differences = try await Self.differences(ofMockOfErasedStore: "S1_Screen(store: S1_AnyStore(S1_Store(editorBuilder: Instantiator { S1_Editor() })))")
+		#expect(differences.first?.path == ["<1> S1_Screen", "store", "value"], "\(differences)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func sampleValues_holdNothing_whenATypeTakesItselfByValueThroughItsProperties() {
 		let fixture = Self.fixture([
 			Self.type("S1_Session", properties: ["@Received let store: S1_Store"]),
@@ -881,6 +913,26 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		])
 
 		#expect(Self.samples(of: fixture).expression(ofType: "S1_Pin") == "differentialValueSample(S1_Dock.S1_Pin())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_holdNothing_whenTheTypeIsNestedThroughAPackageExtension() {
+		let fixture = Self.fixture([
+			"package extension S1_Dock {\n\t@Instantiable\n\tfinal class S1_Pin: Instantiable {\n\t\tinit() {}\n\t}\n}\n",
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_Dock.S1_Pin") == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_spellTheWayToTheType_whenItIsPublicInAPackageExtension() {
+		let fixture = Self.fixture([
+			"package extension S1_Dock {\n\t@Instantiable\n\tpublic final class S1_Pin: Instantiable {\n\t\tpublic init() {}\n\t}\n}\n",
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_Dock.S1_Pin") == "differentialValueSample(S1_Dock.S1_Pin())")
 	}
 
 	@Test
@@ -3287,6 +3339,44 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	private static func fixture(_ files: [String]) -> GraphFuzzerFixture {
 		GraphFuzzerFixture(seed: 1, swiftFileContent: files)
+	}
+
+	/// A store with a builder, and a structure that erases it.
+	private static let erasedStoreFixture = fixture([
+		"import SafeDI\n\n" + type("S1_Store", properties: ["@Instantiated let editorBuilder: Instantiator<S1_Editor>"])
+			+ "\npublic struct S1_AnyStore {\n\tpublic init(_ value: S1_Store) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: S1_Store\n}\n",
+		"import SafeDI\n\n" + type("S1_Editor", properties: []),
+		"import SafeDI\n\n" + type("S1_Screen", properties: ["@Received let store: S1_AnyStore"]),
+	])
+
+	/// How a mock of `S1_Screen` that builds `screen` differs from the one that hands on its caller’s `store`, a sample.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func differences(ofMockOfErasedStore screen: String) async throws -> [DifferentialValueDifference] {
+		func path(building screen: String) -> DifferentialValuePath {
+			DifferentialValuePath(fixture: erasedStoreFixture, generatedFiles: ["S1_Screen+SafeDIMock.swift": """
+			import SafeDI
+
+			extension S1_Screen {
+				static func mock(store: S1_AnyStore) -> S1_Screen {
+					\(screen)
+				}
+			}
+			"""])
+		}
+		let store = try #require(samples(of: erasedStoreFixture).expression(ofType: "S1_AnyStore", named: "store"))
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: path(building: screen),
+			knownRight: path(building: "S1_Screen(store: store)"),
+			probes: [DifferentialValueProbe("S1_Screen.mock(store: \(store))")],
+			filesToDelete: &filesToDelete,
+		)
+		return try #require(comparison).differences
 	}
 
 	private static func mirror(of typeName: String, in fixture: GraphFuzzerFixture, forwarding requiredParameters: [GraphFuzzerMirrorProperty] = []) throws -> GraphFuzzerMockMirror {

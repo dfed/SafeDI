@@ -57,13 +57,14 @@ struct SafeDIToolLibraryLoopRemakesReceivedValueTests: ~Copyable {
 	}
 
 	/// Folders between `Page` and `Album`, each with a place of its own, lengthen the loop. Each call from one of the
-	/// library’s levels to the next is looked at twice at most, so twice the folders take twice the work.
-	@Test
+	/// library’s levels to the next is looked at twice at most, so twice the folders take twice the work. Where the app’s own
+	/// class has the name of the library’s token, the values that each level holds are looked at as well.
+	@Test(arguments: [(false, [20, 36, 68, 132]), (true, [60, 108, 204, 396])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_followsCallsBetweenLevelsInProportionToTheLoop_whenLoopThatRemakesTheValueGrows() async throws {
+	mutating func generate_followsCallsBetweenLevelsInProportionToTheLoop_whenLoopThatRemakesTheValueGrows(appDeclaresToken: Bool, steps: [Int]) async throws {
 		var counts = [Int]()
 		for folders in [8, 16, 32, 64] {
-			let loop = Loop(testDescription: "\(folders) folders", folders: folders)
+			let loop = Loop(testDescription: "\(folders) folders", tokenOfPage: appDeclaresToken ? "" : "@Instantiated let token: Token", appDeclaresToken: appDeclaresToken, folders: folders)
 			let ownTree = LibraryOwnTreeApp(name: "long-loop-remakes-received-value", text: loop.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -73,7 +74,7 @@ struct SafeDIToolLibraryLoopRemakesReceivedValueTests: ~Copyable {
 			}
 			counts.append(work.recorded.reduce(0) { $1.step == .findingLibraryLevelsReachedAgain ? $0 + $1.elementCount : $0 })
 		}
-		#expect(counts == [60, 108, 204, 396])
+		#expect(counts == steps)
 	}
 
 	// MARK: Apps
@@ -88,6 +89,8 @@ struct SafeDIToolLibraryLoopRemakesReceivedValueTests: ~Copyable {
 		var builderOfPage = "Instantiator<Page>"
 		var readInPrinter = ["@Received let token: Token"]
 		var tokenOfRoot = "Token"
+		/// Whether the library’s `Token` is a protocol, and the app’s own class of that name conforms to it.
+		var appDeclaresToken = false
 		/// How many types stand between `Page` and `Album`, each with a place that the app fills.
 		var folders = 0
 
@@ -107,14 +110,15 @@ struct SafeDIToolLibraryLoopRemakesReceivedValueTests: ~Copyable {
 			"""
 			// module: Albums package: shop
 			public protocol Printing: Sendable {}
-			\(Self.type("Token", []))
-			\(Self.type("Stamp", ["@Received let token: Token"]))
+			\(appDeclaresToken ? "public protocol Token: Sendable {}" : Self.type("Token", []))
+			\(Self.type("Stamp", ["@Received let token: \(appDeclaresToken ? "any Token" : "Token")"]))
 			\(Self.type("Desk", ["@Instantiated let printing: any Printing"]))
 			\(Self.type("Album", isLibraryType: true, readInAlbum + ["@Instantiated let pageBuilder: \(builderOfPage)"] + place))
 			\(Self.type("Page", (tokenOfPage.isEmpty ? [] : [tokenOfPage]) + ["@Instantiated let next: \(folders > 0 ? "Folder0" : builderOfAlbum)"]))
 			\((0..<folders).map { Self.type("Folder\($0)", ["@Instantiated let printing: any Printing", "@Instantiated let next: \($0 + 1 < folders ? "Folder\($0 + 1)" : builderOfAlbum)"]) }.joined(separator: "\n"))
 			// module: App package: shop
 			import Albums
+			\(appDeclaresToken ? Self.type("Token", conformance: "Albums.Token", []) : "")
 			\(Self.type("Ink", ["@Received let token: Token"]))
 			\(Self.type("Printer", conformance: "Printing", readInPrinter))
 			\(Self.type("Root", isRoot: true, ["@Instantiated let token: \(tokenOfRoot)", "@Instantiated let album: Album"]))

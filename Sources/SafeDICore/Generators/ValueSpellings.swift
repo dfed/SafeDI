@@ -31,7 +31,7 @@ struct ValueSpellings {
 			let instanceProperty = Self.instanceProperty(of: property)
 			if let spelledInstanceProperty = spelledInstanceProperties[instanceProperty] {
 				// Most receivers spell a value alike, which compares their spellings alone.
-				if spelledInstanceProperty.typeDescription.asSource != instanceProperty.typeDescription.asSource,
+				if !spelledInstanceProperty.typeDescription.isSpelled(as: instanceProperty.typeDescription),
 				   instanceProperty.typeDescription.isMoreExplicitSpelling(than: spelledInstanceProperty.typeDescription)
 				{
 					spelledInstanceProperties[instanceProperty] = instanceProperty
@@ -101,7 +101,7 @@ extension Set<Property> {
 		let (inserted, member) = insert(property)
 		// Most receivers spell a value alike, which compares their spellings alone.
 		if !inserted,
-		   member.typeDescription.asSource != property.typeDescription.asSource,
+		   !member.typeDescription.isSpelled(as: property.typeDescription),
 		   property.typeDescription.isMoreExplicitSpelling(than: member.typeDescription)
 		{
 			update(with: property)
@@ -113,5 +113,13 @@ extension Set<Property> {
 		for property in properties {
 			insertKeepingMostExplicitSpelling(property)
 		}
+	}
+}
+
+extension TypeDescription {
+	/// Whether `other` has the same text and holds a `.hidden` name where this spelling does. A module’s own `Den` and the `Den`
+	/// that a library writes have one text, and mean two types.
+	func isSpelled(as other: TypeDescription) -> Bool {
+		asSource == other.asSource && holdsHiddenName == other.holdsHiddenName
 	}
 }

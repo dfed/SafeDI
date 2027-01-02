@@ -469,8 +469,8 @@ struct TypeBodies: Sendable {
 	/// The rows that hold a value of another module’s type whose name this module’s own type has (`rowsGivenHiddenNames()`).
 	private var rowsGivenByOtherModules = Set<RowOfBody>()
 
-	/// Whether a fill in a loop of a library takes a value from outside the loop where the library seems to hand the same one on in each
-	/// round (`labelsHandedOnInEveryRound(among:inCallOf:)`).
+	/// Whether a fill beneath a library takes its caller’s value where the library seems to hand the same one on everywhere
+	/// (`labelsHandedOnInEveryRound(among:handedTo:)`).
 	private let takesValuesFromOutsideLoops: Bool
 	/// Whether some fill does, so that the code is right only where following the values of the roots shows it (`LoopValueWalk`).
 	private(set) var takesSomeValueFromOutsideLoop = false
@@ -1478,7 +1478,7 @@ struct TypeBodies: Sendable {
 		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
 		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:)`).
 		let areReachedAgain = handsLazyWrappers ? Self.levelsReachedAgain(of: arrows, in: components) : levels.map { _ in false }
-		let labelsHandedOnInEveryRound = takesValuesFromOutsideLoops && areReachedAgain.contains(true)
+		let labelsHandedOnInEveryRound = takesValuesFromOutsideLoops && libraryCall?.parameters.contains { $0.property.typeDescription.holdsHiddenName } == true
 			? Self.labelsHandedOnInEveryRound(among: levels.flatMap { places.enumsByKey[$0.key]?.cases ?? [] }, handedTo: libraryCall)
 			: []
 		takesSomeValueFromOutsideLoop = takesSomeValueFromOutsideLoop || !labelsHandedOnInEveryRound.isEmpty
@@ -1642,38 +1642,28 @@ struct TypeBodies: Sendable {
 
 	/// The labels of the parameters of `call` that each round of a loop in the library seems to hand on as the caller handed
 	/// them, among `cases`, those of every level the call reaches: no level holds another declaration of the label. A level may
-	/// tell of the value as a parameter of another library on the way, which the called library hands it to. The levels
-	/// don’t tell of a type that declares one and opens the loop again, so whoever asks has to follow the values as well
-	/// (`takesSomeValueFromOutsideLoop`).
+	/// tell of the value as a parameter of another library on the way, which the called library hands it to, and where no type of
+	/// that library’s loop has the value, no level tells of it at all. The levels don’t tell of a type that declares one and
+	/// opens the loop again, so whoever asks has to follow the values as well (`takesSomeValueFromOutsideLoop`).
 	///
 	/// Asked only for a value of the library’s type whose name a type of this module has too. There a type of this module may
 	/// take the value as its own type, which the caller’s declaration has and the library’s doesn’t. A value of any other type
 	/// is read from the library in a later round, whoever made it.
 	private static func labelsHandedOnInEveryRound(among cases: [SeamSignature.ScopeEnum.Case], handedTo call: SeamCall?) -> Set<String> {
-		var labels = Set<String>()
+		let parameters = call?.parameters ?? []
 		var labelsDeclaredAgain = Set<String>()
-		var steps = 0
+		var steps = parameters.count
 		for enumCase in cases {
 			let fields = enumCase.values?.fields ?? []
 			let labelsBoundLater = enumCase.values?.labelsBoundLater ?? []
 			steps += fields.count + labelsBoundLater.count
 			labelsDeclaredAgain.formUnion(labelsBoundLater)
-			for field in fields {
-				if field.seamParameterOrigin == nil {
-					labelsDeclaredAgain.insert(field.property.label)
-				} else if field.memoType != nil, field.property.typeDescription.holdsHiddenName {
-					labels.insert(field.property.label)
-				}
+			for field in fields where field.seamParameterOrigin == nil {
+				labelsDeclaredAgain.insert(field.property.label)
 			}
 		}
-		labels.subtract(labelsDeclaredAgain)
-		if !labels.isEmpty {
-			let parameters = call?.parameters ?? []
-			steps += parameters.count
-			labels.formIntersection(parameters.map(\.property.label))
-		}
 		GenerationWork.record(steps, by: .findingLibraryLevelsReachedAgain)
-		return labels
+		return Set(parameters.lazy.filter(\.property.typeDescription.holdsHiddenName).map(\.property.label)).subtracting(labelsDeclaredAgain)
 	}
 
 	/// Whether the library reaches each level more than once: the level is on a loop of the levels that `arrows` lead to, or
@@ -4147,7 +4137,7 @@ struct TypeBodies: Sendable {
 			let heldType = spellings[Int(held.spelling)].typeDescription
 			let property = values[Int(held.value)].property
 			// Nearly every declaration spells the type as its readers do, which costs less to see than an order of the two.
-			guard let type = Self.type(property.typeDescription, asSpelledBy: declared), type.asSource != heldType.asSource, type.isMoreExplicitSpelling(than: heldType), rowsGivenByOtherModules.isEmpty || !rowsGivenByOtherModules.contains(RowOfBody(body: body, row: Int(row))) || type.holdsHiddenName else { return }
+			guard let type = Self.type(property.typeDescription, asSpelledBy: declared), !type.isSpelled(as: heldType), type.isMoreExplicitSpelling(than: heldType), rowsGivenByOtherModules.isEmpty || !rowsGivenByOtherModules.contains(RowOfBody(body: body, row: Int(row))) || type.holdsHiddenName else { return }
 			bodies[body].rows[Int(row)].spelling = index(ofSpelling: Property(label: property.label, typeDescription: type), of: held.value)
 			respelled.append((body, row))
 		}

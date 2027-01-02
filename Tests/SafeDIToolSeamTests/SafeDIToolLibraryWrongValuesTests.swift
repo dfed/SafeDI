@@ -208,6 +208,27 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		try await compareWithOneModule(Self.houseWithGates, reversed: true)
 	}
 
+	/// The badge’s package keeps the tint to itself, so the panel of another package can’t hand it on. Nothing that leads to the badge can move:
+	/// the feed’s module doesn’t see the screen’s, whose place the feed fills. So the error names no move.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesNoMove_whenModuleOfFillingTypeDoesNotSeeModuleOfPlace(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):8:2: error: SafeDI cannot hand `Mark` the `tint: Tint?` that `Root`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedOfModuleThatDoesNotSeeScreen(tintAccess: "package").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same app is right once every module can name the tint.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsMarkTheTintOfTheRoot_whenEveryModuleCanNameTint(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.feedOfModuleThatDoesNotSeeScreen(tintAccess: "public"), reversed: reversed)
+	}
+
 	/// Both libraries have a hat of their own for the shelf, and neither sees the shelf’s module, so neither asks it for the place that its own
 	/// code would fill.
 	@Test(arguments: [false, true])
@@ -436,8 +457,45 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		#expect(output.modules["App"]?.warnings.map(\.message) == ["SafeDI didn’t check every value that `Root` hands to library types of other modules, because the types beneath `Root` lead through more library places than SafeDI follows. A type beneath `Root` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `Root` and compares the optional values beneath it with the ones you expect."])
 	}
 
+	/// The user’s own avatar opens the feed again. No type may find a user within that user’s own tree, and a single module gives the card there
+	/// none, but it would get the user of the root.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeInTreeOfValueWouldGetAnotherOneFromFurtherOut(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, integration)):\(reversed ? 8 : 7):2: error: SafeDI cannot build `UserCard` as the types above it say: on some way to `UserCard` through a library type of another module, none of them makes `user: User?` for it, but it would get one from further out. One way to fix this is to move `UserCard` to module `Feeds`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedInAvatarOfUser(cardModule: "App").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The two roots share nothing but libraries. SafeDI can’t follow the cards beneath `TableRoot`, which takes nothing away from what it says of `Root`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsOfOneRootAlone_whenItsValuesTakeTooManyStepsToFollow(reversed: Bool) async throws {
+		let app = Self.feedBesideRootWithTable(badgeModule: "Feed")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.warnings.map(\.message) == ["SafeDI didn’t check every value that `TableRoot` hands to library types of other modules, because the types beneath `TableRoot` lead through more library places than SafeDI follows. A type beneath `TableRoot` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `TableRoot` and compares the optional values beneath it with the ones you expect."])
+		try await compareWithOneModule(app, reversed: reversed)
+	}
+
+	/// A root that SafeDI can’t follow to the end hides no wrong value of another one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorOfOneRoot_whenValuesOfAnotherTakeTooManyStepsToFollow(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedBesideRootWithTable(badgeModule: "App").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The first of the apps above as its error asks for it, and a feed whose cards get a badge of the app’s on every way.
-	@Test(arguments: [feedWithWelcomeBanner(badgeModule: "Feed"), feedWithCards(badgeModule: "Profiles"), feedWithCards(badgeModule: "App"), towerOfRoomsWithLamps(ventModule: "Up")], [false, true])
+	@Test(arguments: [feedWithWelcomeBanner(badgeModule: "Feed"), feedWithCards(badgeModule: "Profiles"), feedWithCards(badgeModule: "App"), towerOfRoomsWithLamps(ventModule: "Up"), feedInAvatarOfUser(cardModule: "Feeds")], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryTypeNearestValue_whenTypeIsMovedAsErrorSays(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		try await compareWithOneModule(app, reversed: reversed)
@@ -569,6 +627,44 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		""")
 	}
 
+	/// The feed without its table of cards, and a second root with a table whose cards stand in more ways than SafeDI follows.
+	private static func feedBesideRootWithTable(badgeModule: String) -> LibraryOwnTreeApp {
+		let cards = ["ace", "king", "queen", "jack", "ten", "nine", "eight", "seven"]
+		let feed = feedWithWelcomeBanner(badgeModule: badgeModule)
+		return app("\(feed.name), beside a root with a table of cards", """
+		\(feed.text)
+		\(SafeDIToolLibraryLoopValuesFollowedTests.table(holding: cards))
+		\(type("TableRoot", isRoot: true, cards.map { "@Instantiated let \($0): Card" } + ["@Instantiated let table: Table"]))
+		""")
+	}
+
+	/// The card of a feed shows a user if there is one, and opens a page with a user of its own, whose avatar opens the feed again.
+	private static func feedInAvatarOfUser(cardModule: String) -> LibraryOwnTreeApp {
+		let card = type("UserCard", conformance: "Card", fulfilling: "(any Card)", ["@Received(onlyIfAvailable: true) let user: User?", "@Instantiated let profilePageBuilder: SendableInstantiator<ProfilePage>"])
+		return app("a user’s avatar opens the feed again, the card in \(cardModule)", """
+		// module: Users package: shop
+		public protocol Avatar: Sendable {}
+		\(type("User", isLibraryType: true, ["@Instantiated let avatar: any Avatar"]))
+		// module: Feeds package: shop
+		import Users
+		public protocol Card: Sendable {}
+		\(type("Feed", isLibraryType: true, ["@Instantiated let card: any Card"]))
+		\(type("ProfilePage", isLibraryType: true, ["@Instantiated let user: User"]))
+		\(cardModule == "Feeds" ? card : "")
+		// module: Avatars package: shop
+		import Users
+		import Feeds
+		\(type("FeedAvatar", conformance: "Avatar", fulfilling: "(any Avatar)", ["@Instantiated let feedBuilder: SendableInstantiator<Feed>"]))
+		\(type("Home", isLibraryType: true, ["@Instantiated let feed: Feed", "@Instantiated let profilePageBuilder: Instantiator<ProfilePage>"]))
+		// module: App package: shop
+		import Users
+		import Feeds
+		import Avatars
+		\(cardModule == "App" ? card : "")
+		\(type("Root", isRoot: true, ["@Instantiated let user: User", "@Instantiated let home: Home"]))
+		""")
+	}
+
 	/// `feedWithWelcomeBanner` beside a second root, whose lamps each receive the desk that they stand on. Judged by its signature alone, `House`
 	/// can’t hand a lamp its desk, but `Desk` itself does.
 	private static let feedBesideHouse: LibraryOwnTreeApp = {
@@ -667,6 +763,48 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(type("StepRow", conformance: "Row", fulfilling: "(any Row)", ["@Instantiated let step1Builder: Instantiator<Step1>"]))
 		\(type("Root", isRoot: true, ["@Instantiated let screen: Screen"]))
 		""")
+	}
+
+	/// A screen of one module whose feed is of another one, which holds a panel with the badge. Only the app sees both modules.
+	private static func feedOfModuleThatDoesNotSeeScreen(tintAccess: String) -> LibraryOwnTreeApp {
+		var app = app("a feed of a module that doesn’t see the screen’s, with a \(tintAccess) tint", """
+		// module: Base package: kit
+		public protocol Feed: AnyObject {}
+		// module: BadgeKit package: kit
+		@Instantiable
+		\(tintAccess) final class Tint: Instantiable, Sendable {
+			\(tintAccess) init() {}
+		}
+		@Instantiable
+		public final class Mark: Instantiable, Sendable {
+			\(tintAccess) init(tint: Tint?) { self.tint = tint }
+			@Received(onlyIfAvailable: true) \(tintAccess) let tint: Tint?
+		}
+		\(type("Badge", isLibraryType: true, ["@Instantiated let mark: Mark"]))
+		// module: PanelKit package: other
+		import BadgeKit
+		\(type("Panel", isLibraryType: true, ["@Instantiated let badge: Badge"]))
+		// module: FeedKit package: kit
+		import Base
+		import PanelKit
+		\(type("LiveFeed", conformance: "Feed", fulfilling: "(any Feed)", ["@Instantiated let panel: Panel"]))
+		// module: ScreenKit package: other
+		import Base
+		\(type("Screen", isLibraryType: true, ["@Instantiated let feed: any Feed"]))
+		// module: Shell package: kit
+		import BadgeKit
+		import FeedKit
+		import PanelKit
+		import ScreenKit
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			\(tintAccess) init(tint: Tint, screen: Screen) { self.tint = tint; self.screen = screen }
+			@Instantiated \(tintAccess) let tint: Tint
+			@Instantiated public let screen: Screen
+		}
+		""")
+		app.dependsOnlyOnImports = true
+		return app
 	}
 
 	private static func towerOfRoomsWithLamps(ventModule: String) -> LibraryOwnTreeApp {
