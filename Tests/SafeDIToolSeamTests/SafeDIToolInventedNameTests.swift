@@ -195,6 +195,8 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case placesEntered
 		/// A type beneath builds a child of its own under the label.
 		case functionOfChild
+		/// A public mock makes a builder that is called with forwarded values and asks at each call for a test’s override.
+		case forwardedValuesOfPublicMock
 		/// A type beneath holds a place of the label that stays empty unless the test fills it.
 		case optionalPlaceBeneath
 	}
@@ -559,6 +561,19 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				],
 				mock: "headerBuilder: { TestHeader() }",
 				checks: ["screen.headerBuilder.instantiate() is TestHeader", "screen.room.headerBuilder.instantiate().header is TestHeader"],
+			)
+		case .forwardedValuesOfPublicMock:
+			app(
+				[
+					type("Hall", isSendable: true, "@Forwarded public let id: String", "@Received public let screenBuilder: SendableInstantiator<Screen>")
+						.replacingOccurrences(of: "public init(", with: #"public init(title: String = "hall", "#),
+					type("Screen", isSendable: true, "@Received public let forwarded: SendableInstantiator<Hall>"),
+				].map { $0.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n") },
+				mock: "",
+				checks: [
+					#"screen.forwarded.instantiate("east").id == "east""#,
+					#"screen.forwarded.instantiate("east").screenBuilder.instantiate().forwarded.instantiate("west").id == "west""#,
+				],
 			)
 		case .optionalPlaceBeneath:
 			app(

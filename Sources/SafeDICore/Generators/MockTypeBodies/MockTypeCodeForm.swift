@@ -55,7 +55,13 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. The
 	/// closures of the values it takes, which differ from mock to mock, `RootCode` reserves beside them.
 	var namesAroundFunctions: [Set<String>] {
-		[Self.namesOfPlacesEntered, types.inlinePlaces.flagNames]
+		[Self.namesOfPlacesEntered, types.inlinePlaces.flagNames, namesOfForwardedValues]
+	}
+
+	/// What a public mock’s builder is called with where it asks at each call whether a test set the override
+	/// (`boundOnceEvaluated(_:unlessPassed:for:at:wrappedIn:)`): its closure calls a type’s function with those values (“cannot call value of non-function type”, Swift 6.2).
+	private var namesOfForwardedValues: Set<String> {
+		publicMock == nil || types.configurations.tellingWhetherSet.publicTypeNamesEvaluated.isEmpty ? [] : [ReservedName.mockForwardedValuesName]
 	}
 
 	private static let namesOfPlacesEntered = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] })
