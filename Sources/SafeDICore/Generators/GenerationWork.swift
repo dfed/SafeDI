@@ -575,6 +575,9 @@ public struct GenerationWork: Sendable {
 		/// declaration that spells such a name once. The others are seen to spell none where a pass that lists every declaration reads them
 		/// anyway, and aren’t counted.
 		case markingHiddenNames
+		/// Finding the names in the interface of a library type of the module that another module declares a class, a struct or an actor by
+		/// (`DependencyTreeGenerator.typesToImportForInterfaces(of:)`): each name that a value of the interface spells, once.
+		case findingTypesNamedInInterfaces
 		/// Finding the places that a library builds while it makes the `actor` that keeps them: each level beneath the `actor` with
 		/// its cases, and each property between two such levels once for each site of the first places beneath it
 		/// (`TypeBodies.findPlacesBuiltWithActors(from:)`).

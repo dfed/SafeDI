@@ -53,6 +53,12 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
 			code: "catch let error as any SourceLocatedError",
 		),
+		// Thrown before the code of any root is written, for every library type of the module at once, so nothing joins it, and `generate`
+		// prints it.
+		"HiddenProtocolInInterfaceError": ErrorReportingSite(
+			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
+			code: "catch let error as any SourceLocatedError",
+		),
 		// The loop that names a module's mock roots catches it, and what it holds is reported once for all of them.
 		"DependencyTreeGenerator.RefusedForFills": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/MockParameters/DependencyTreeGenerator+MockRootsFromParameterFacts.swift",

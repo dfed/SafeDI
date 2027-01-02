@@ -401,6 +401,27 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 	}
 
+	/// The names that a module has to know to spell the type: of each type it is made of, that of the type which encloses it, or its own.
+	var outermostNames: Set<String> {
+		var names = Set<String>()
+		_ = namesOutermostName { name in
+			names.insert(name)
+			return false
+		}
+		return names
+	}
+
+	/// Whether the type writes `any` before `name`.
+	func writesAny(before name: String) -> Bool {
+		holdsType { type in
+			if case let .any(constraint) = type, case .simple(name, _) = constraint.withoutHiddenAtTop {
+				true
+			} else {
+				false
+			}
+		}
+	}
+
 	/// Whether `predicate` holds for the type or one it is made of, at any depth.
 	private func holdsType(where predicate: (TypeDescription) -> Bool) -> Bool {
 		if predicate(self) {

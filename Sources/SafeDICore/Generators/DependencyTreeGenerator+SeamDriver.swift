@@ -521,10 +521,55 @@ extension DependencyTreeGenerator {
 	/// enum of this module, where it means another module’s type of that name: a parameter of its initializer, or a value it hands to
 	/// what fills its places.
 	private func writesAnyBeforeOwnConcreteType(in signature: SeamSignature, of libraryType: TypeDescription) -> Bool {
-		let fields = signature.scopeEnums.lazy.filter { $0.key.seamType == libraryType }.flatMap(\.cases).flatMap { $0.values?.fields ?? [] }
-		GenerationWork.record(signature.parameters.count + fields.count, by: .markingHiddenNames)
-		return signature.parameters.contains { $0.property.typeDescription.writesAnyBeforeHiddenName(ofConcreteTypeIn: declaredTypeNames) }
-			|| fields.contains { $0.property.typeDescription.writesAnyBeforeHiddenName(ofConcreteTypeIn: declaredTypeNames) }
+		let properties = Self.propertiesInInterface(signature, of: libraryType)
+		GenerationWork.record(properties.count, by: .markingHiddenNames)
+		return properties.contains { $0.typeDescription.writesAnyBeforeHiddenName(ofConcreteTypeIn: declaredTypeNames) }
+	}
+
+	/// The values that `libraryType`, whose signature is `signature`, asks its callers for, then those it hands to what fills its places.
+	private static func propertiesInInterface(_ signature: SeamSignature, of libraryType: TypeDescription) -> [Property] {
+		signature.parameters.map(\.property)
+			+ signature.scopeEnums.filter { $0.key.seamType == libraryType }.flatMap(\.cases).flatMap { $0.values?.fields ?? [] }.map(\.property)
+	}
+
+	/// The types that the file of each library type of this module, by its position in `roots`, imports by themselves, as its interface names
+	/// them and another module has a type of the name too. Swift then takes the name for the type imported by itself.
+	/// - Throws: `HiddenProtocolInInterfaceError` where an interface writes `any` before the name of such a type, or of one of this module’s
+	///   own: it means another module’s protocol, and Swift refuses it in a file that sees both, as no import tells it to overlook the class.
+	private func typesToImportForInterfaces(of roots: [RootToWrite]) throws -> [Int: Set<FulfillerImports.Fulfiller>] {
+		guard let emittingModule = emittingModule?.identity else { return [:] }
+		let namesOfModulesImportedWhole = Set(importStatements.lazy.filter(\.type.isEmpty).map(\.moduleName.spelledWithoutBackticks))
+		var typesToImport = [Int: Set<FulfillerImports.Fulfiller>]()
+		var hiddenProtocols = [HiddenProtocolInInterfaceError.Value]()
+		for (index, root) in roots.enumerated() {
+			guard let signature = root.ownSeamRoot?.signature else { continue }
+			for property in Self.propertiesInInterface(signature, of: root.typeDescription) {
+				let names = property.typeDescription.outermostNames.sorted()
+				GenerationWork.record(names.count, by: .findingTypesNamedInInterfaces)
+				for name in names {
+					if let isConcrete = declaredTypeNames.isConcreteByNameOfEmittingModule[name] {
+						// The module’s own type hides every other one of its name.
+						if isConcrete, property.typeDescription.writesAny(before: name) {
+							hiddenProtocols.append(HiddenProtocolInInterfaceError.Value(libraryType: root.scope.instantiable, property: property, name: name, moduleName: emittingModule.moduleName))
+						}
+						continue
+					}
+					guard let instantiable = typeDescriptionToFulfillingInstantiableMap[.simple(name: name, generics: [])],
+					      instantiable.concreteInstantiable == .simple(name: name, generics: []),
+					      let importKind = instantiable.declarationType.importKind,
+					      let moduleName = instantiable.moduleName, moduleName != emittingModule.moduleName, namesOfModulesImportedWhole.contains(moduleName.spelledWithoutBackticks),
+					      AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(AccessLevel.required(toConstructFrom: emittingModule, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: instantiable.packageName), isOwnFile: false))
+					else { continue }
+					if property.typeDescription.writesAny(before: name) {
+						hiddenProtocols.append(HiddenProtocolInInterfaceError.Value(libraryType: root.scope.instantiable, property: property, name: name, moduleName: moduleName))
+					} else if declaredTypeNames.isDeclared(name, outsideModuleNamed: moduleName) {
+						typesToImport[index, default: []].insert(FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: importKind))
+					}
+				}
+			}
+		}
+		guard hiddenProtocols.isEmpty else { throw HiddenProtocolInInterfaceError(values: hiddenProtocols) }
+		return typesToImport
 	}
 
 	/// The generators of the trees this module generates, in a world where every reach of a seam calls its generated
@@ -596,6 +641,8 @@ extension DependencyTreeGenerator {
 				drawsTrees ? TypeFactsDOT(graph: TypeFactsGraph(root: roots[index].scope, forMockGeneration: false), placeWays: placeWays).unfolded : nil
 			},
 			valuesTiersOmit: valuesTiersOmit,
+			// Where a root is refused, its error comes first: what it tells to change may change the interfaces.
+			typesToImportForInterfaces: refused.isEmpty && adviceTrial == nil ? typesToImportForInterfaces(of: roots) : [:],
 		)
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules
 		// that call the seams (`SeamResolution.ForeignSeam.storedSignature`).

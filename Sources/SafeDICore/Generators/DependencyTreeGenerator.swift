@@ -1009,6 +1009,7 @@ public actor DependencyTreeGenerator {
 		leavingOut refused: Set<Int> = [],
 		dotGraph: (Int) -> String?,
 		valuesTiersOmit: [Int: [ScopeGenerator.SeamTierOmission]] = [:],
+		typesToImportForInterfaces: [Int: Set<FulfillerImports.Fulfiller>] = [:],
 	) async throws -> [RootScopeInfo] {
 		// Made once for all the roots, which only name those they call.
 		let writesCode = adviceTrial == nil
@@ -1024,6 +1025,7 @@ public actor DependencyTreeGenerator {
 				body: bodies.roots[index],
 				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[root.typeDescription]?.sourceFilePath,
 				seamTierOmissions: valuesTiersOmit[index] ?? [],
+				typesToImportForInterface: typesToImportForInterfaces[index] ?? [],
 				dotGraph: dotGraph(index),
 			))
 		}
@@ -1108,7 +1110,7 @@ public actor DependencyTreeGenerator {
 			} else {
 				try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: rootCode.body()) ?? ""
 			}
-			var written = written(as: code, fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(reading: &typesOfValues)) { $0.formUnion($1.fulfillers) })
+			var written = written(as: code, fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(reading: &typesOfValues).union(job.typesToImportForInterface)) { $0.formUnion($1.fulfillers) })
 			// In the order the root's calls reach them, which follows the order properties are declared in.
 			written.functionsDeclaredOncePerModule = rootCode.namesOfFunctionsDeclaredOncePerModule.compactMap { functionsDeclaredOnce[$0] }
 			return written
@@ -1122,6 +1124,7 @@ public actor DependencyTreeGenerator {
 		let body: Int
 		let sourceFilePath: String?
 		let seamTierOmissions: [ScopeGenerator.SeamTierOmission]
+		let typesToImportForInterface: Set<FulfillerImports.Fulfiller>
 		let dotGraph: String?
 	}
 

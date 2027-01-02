@@ -269,6 +269,86 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: { Self.textOfHouseWithOpenPlace(builder: "Instantiator", isOneModule: $0) }, probe: "Root()")
 	}
 
+	/// No type of the app’s module receives a `den`, so its library type `Shop` can only take the library’s value.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingTheModulesType_whenInterfaceNamesProtocolThatTypeOfTheModuleHides() async throws {
+		let message = try await message(ofErrorFor: """
+		// module: Plans package: shop
+		public protocol Den {}
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable {
+			public init(den: (any Den)?) { self.den = den }
+			@Received(onlyIfAvailable: true) public let den: (any Den)?
+		}
+		// module: App package: shop
+		import Plans
+		@Instantiable
+		public final class Den: Instantiable, Plans.Den { public init() {} }
+		@Instantiable(generateDependencyTree: true)
+		public final class Shop: Instantiable {
+			public init(house: House) { self.house = house }
+			@Instantiated public let house: House
+		}
+		""")
+		#expect(message == "error: `Shop` needs `den: (any Den)?` from outside, but `App` declares a type named `Den` too, so Swift can’t tell which of the two SafeDI’s generated code means. Give the `Den` of `App` another name, and receive this value as `(any Den)?` wherever a type receives it as that `Den`.")
+	}
+
+	/// `Shop` takes `Homes`’ own class, and hands it on. `Street`, whose module sees the protocol and the class, reads both spellings.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingTheOtherModulesType_whenInterfaceNamesProtocolThatTypeOfAnotherModuleHides() async throws {
+		let message = try await message(ofErrorFor: """
+		// module: Plans package: shop
+		public protocol Den {}
+		public protocol Row {}
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable {
+			public init(row: (any Row)?) { self.row = row }
+			@Instantiated(onlyIfAvailable: true) public let row: (any Row)?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class List: Instantiable {
+			public init(den: (any Den)?, house: House) {
+				self.den = den
+				self.house = house
+			}
+			@Received(onlyIfAvailable: true) public let den: (any Den)?
+			@Instantiated public let house: House
+		}
+		// module: Homes package: shop
+		import Plans
+		@Instantiable
+		public final class Den: Instantiable, Plans.Den { public init() {} }
+		@Instantiable(fulfillingAdditionalTypes: [(any Row).self])
+		public final class Shelf: Instantiable, Row {
+			public init(den: Den?) { self.den = den }
+			@Received(onlyIfAvailable: true) public let den: Den?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Shop: Instantiable {
+			public init(list: List) { self.list = list }
+			@Instantiated public let list: List
+		}
+		// module: App package: shop
+		import Plans
+		import Homes
+		@Instantiable(generateDependencyTree: true)
+		public final class Street: Instantiable {
+			public init(shop: Shop) { self.shop = shop }
+			@Instantiated public let shop: Shop
+		}
+		""")
+		#expect(message == "error: `Street` needs `den: (any Den)?` from outside, but `Homes` declares a type named `Den` too, so Swift can’t tell which of the two SafeDI’s generated code means. Give the `Den` of `Homes` another name, and receive this value as `(any Den)?` wherever a type receives it as that `Den`.")
+	}
+
+	/// `Street`’s initializer takes `Homes`’ class `Den` in a file that imports `Plans`, which declares a protocol of that name.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenInterfaceNamesTypeThatAnotherModuleHasTheNameOf() async throws {
+		try await expectSameValuesAsOneModule(text: Self.textOfStreet, probe: "Root()")
+	}
+
 	/// A library that writes its protocol as the app writes its class, without `any`, hands the app’s value on in the same way.
 	@Test(arguments: LibraryTypeOfOwn.allCases, [HandsValueOn.insideItsOwnLoop, .insideLoopThroughAnotherType])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -548,6 +628,16 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
 		return work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
+	}
+
+	/// The error, after the place it names, that `text` is refused with.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func message(ofErrorFor text: String) async throws -> String {
+		let app = Self.app(text: text)
+		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		return try String(#require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last))
 	}
 
 	private static func app(text: String) -> LibraryOwnTreeApp {
@@ -1186,6 +1276,62 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		@Instantiated public let shop: Shop
 	}
 	"""
+
+	/// Two library types above each other hand the app’s `den` to a type that fills the place of `House`. A type of `Plans` names the
+	/// protocol, so that SafeDI knows of it.
+	private static func textOfStreet(isOneModule: Bool) -> String {
+		let protocolName = isOneModule ? "Denning" : "Den"
+		let den = isOneModule ? "any Denning" : "Den"
+		let denOfReader = isOneModule ? "(any Denning)?" : "Den?"
+		return """
+		// module: Plans package: shop
+		public protocol \(protocolName) {}
+		public protocol Row {}
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable {
+			public init(row: any Row) { self.row = row }
+			@Instantiated public let row: any Row
+		}
+		@Instantiable
+		public final class Visitor: Instantiable {
+			public init(den: any \(protocolName)) { self.den = den }
+			@Received public let den: any \(protocolName)
+		}
+		// module: Homes package: shop
+		import Plans
+		\(declarationOfDen(.class, isOneModule: isOneModule))
+		@Instantiable(fulfillingAdditionalTypes: [(any Row).self])
+		public final class Shelf: Instantiable, Row {
+			public init(den: \(denOfReader)) { self.den = den }
+			@Received(onlyIfAvailable: true) public let den: \(denOfReader)
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Shop: Instantiable {
+			public init(house: House) { self.house = house }
+			@Instantiated public let house: House
+		}
+		// module: Streets package: shop
+		import Plans
+		import Homes
+		@Instantiable(generateDependencyTree: true)
+		public final class Street: Instantiable {
+			public init(shop: Shop) { self.shop = shop }
+			@Instantiated public let shop: Shop
+		}
+		// module: App package: shop
+		import Homes
+		import Streets
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(den: \(den), street: Street) {
+				self.den = den
+				self.street = street
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let street: Street
+		}
+		"""
+	}
 
 	/// The app’s own library type, `Shop`, makes a `den` and opens the `House` of `Plans`, whose place is filled by a type that leaves a
 	/// place to another module and opens the next `House` with `builder`.
