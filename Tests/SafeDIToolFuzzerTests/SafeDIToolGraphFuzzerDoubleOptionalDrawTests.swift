@@ -55,6 +55,7 @@ struct SafeDIToolGraphFuzzerDoubleOptionalDrawTests {
 				#expect(doubles.contains { $0.hallDeclaresPanelFirst == isDrawn && !$0.isRenamed }, "\(source), panel first \(isDrawn)")
 				#expect(doubles.contains { $0.hasRow == isDrawn }, "\(source), row \(isDrawn)")
 				#expect(doubles.contains { $0.isRenamed == isDrawn }, "\(source), renamed \(isDrawn)")
+				#expect(doubles.contains { $0.hasGuest == isDrawn && !$0.isRenamed && $0.error == nil }, "\(source), guest \(isDrawn)")
 				#expect(doubles.contains { $0.panelHasOwnTree == isDrawn }, "\(source), own tree \(isDrawn)")
 				#expect(doubles.contains { $0.panelIsOnShelf == isDrawn && !$0.forwardedHallHasOwnTree }, "\(source), on a shelf \(isDrawn)")
 			}

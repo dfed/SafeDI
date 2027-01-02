@@ -42,11 +42,14 @@
 /// - Whether `Panel` stands on a `Shelf`, a library’s type with its own tree, which takes the `db` for it: drawn.
 /// - Who builds a `Hall` that is forwarded the `db`: drawn, the app or the library.
 /// - Siblings that read each other, one or both as a double optional: drawn, in both orders.
+/// - Whether a `Guest` beside `Hall`, which holds no `Panel`, is forwarded a `Db??` of the same name: drawn. What `Panel` gets doesn’t
+///   change with it.
 /// - Whether a mock builds the types: drawn, `.mock()` of the type that makes the `db`.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
 /// - `Optional<Db?>`: the macro stops a receive only if available that isn’t spelled with `?`.
+/// - A `Panel` beneath a `Guest` too: SafeDI stops a type that takes the `Db??` of one parent and the `Db` of another.
 /// - A third `?`: SafeDI takes one layer of a receive only if available, so nothing gives a `Db???` but a `Db??` or itself.
 /// - `Db?` beneath a forwarded `Db??`: nothing gives it, on SafeDI 2.4.6 too, as Swift wouldn’t convert it.
 /// - A type alias of the double optional: SafeDI compares the names of types as they are written.
@@ -196,6 +199,8 @@ enum GraphFuzzerDoubleOptionalDraw {
 		let isMock: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// Whether the app’s root also holds a `Guest` that is forwarded a `Db??`, which no `Panel` takes.
+		let hasGuest: Bool
 
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
@@ -258,6 +263,7 @@ enum GraphFuzzerDoubleOptionalDraw {
 			hallDeclaresLampFirst: random.percentChance(50),
 			isMock: isMock,
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			hasGuest: random.percentChance(40),
 		)
 	}
 
@@ -323,7 +329,8 @@ enum GraphFuzzerDoubleOptionalDraw {
 			draw.source.isForwarded
 				? Member(attribute: "@Instantiated", label: "hallBuilder", type: "Instantiator<\(prefix)Hall>")
 				: Member(attribute: "@Instantiated", label: "hall", type: "\(prefix)Hall"),
-		])
+		] + (draw.hasGuest ? [Member(attribute: "@Instantiated", label: "guestBuilder", type: "Instantiator<\(prefix)Guest>")] : []))
+		let guests = draw.hasGuest ? [declaration(of: "Guest", [Member(attribute: "@Forwarded", label: "db", type: Spelling.double.type(of: draw.isErased ? "(any \(prefix)Store)" : "\(prefix)Db"))])] : []
 		let panelInKit = draw.panelIsInKit ? [panel] + (draw.panelIsOnShelf ? [shelf] : []) : []
 		let panelInApp = draw.panelIsInKit ? [] : [panel]
 		let siblings = switch draw.siblings {
@@ -341,7 +348,7 @@ enum GraphFuzzerDoubleOptionalDraw {
 		let halls = (draw.hasRow ? [row] : []) + siblings + [hall]
 		let valueIsInKit = draw.source != .place
 		let kit = ["import SafeDI\n", "public protocol \(prefix)Store: AnyObject, Sendable {}\n"] + (valueIsInKit ? [valueClass] : []) + panelInKit + (libraryHolds ? halls : [])
-		let app = ["import Kit\nimport SafeDI\n"] + (valueIsInKit ? [] : [valueClass]) + panelInApp + (libraryHolds ? [] : halls) + [root]
+		let app = ["import Kit\nimport SafeDI\n"] + (valueIsInKit ? [] : [valueClass]) + panelInApp + (libraryHolds ? [] : halls) + guests + [root]
 		return [
 			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": kit.joined(separator: "\n")]),
 			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": app.joined(separator: "\n")], dependencies: ["Kit"]),
