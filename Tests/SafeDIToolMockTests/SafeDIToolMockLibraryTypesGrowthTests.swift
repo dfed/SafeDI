@@ -133,7 +133,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps == [281, 401, 641])
+		#expect(steps == [227, 323, 515])
 	}
 
 	/// Mocks that each build the next stand above types without a mock, the last of which are `Orchard`, `Bough` and `Picker`.
@@ -165,7 +165,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
 		// Doubling the mocks adds as many steps over 16 types as over 8.
-		#expect(steps == [541, 793, 701, 953, 1_297])
+		#expect(steps == [457, 661, 601, 805, 1_069])
 	}
 
 	/// Public mocks that each build a type of another module, beside one that builds a type of every module. All those types

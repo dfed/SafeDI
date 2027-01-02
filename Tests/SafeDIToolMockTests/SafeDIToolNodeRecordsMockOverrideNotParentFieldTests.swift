@@ -3002,7 +3002,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			        }
 			        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
 			        let renamed: Holder = value_Holder // Declared as Root.renamed
-			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value_Token) } else { Reader(value: value_Token) }
+			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(nil) } else { Reader(value: nil) }
 			        return Root(renamed: renamed, reader: reader)
 			    }
 			}

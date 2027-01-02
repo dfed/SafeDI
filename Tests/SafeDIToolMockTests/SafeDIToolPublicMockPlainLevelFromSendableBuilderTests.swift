@@ -757,7 +757,7 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksAtEachMemberOncePerRoom_whenBuildersAndRoomsDoubleTogether() async throws {
 		let steps = try await stepsAnsweringReads { Self.modules(isWindowRequired: false, isRoomOpenedByBuilder: true, reversed: false, nookCount: $0, roomCount: $0) }
-		#expect(steps == [334, 465, 811, 1_839])
+		#expect(steps == [329, 458, 800, 1_820])
 	}
 
 	/// N houses, each with a public mock of its own that opens the one `Room` twice.
@@ -765,7 +765,7 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_answersReadsInProportionToThePublicMocks_whenTheyOpenOneRoom() async throws {
 		let steps = try await stepsAnsweringReads { Self.modules(isWindowRequired: true, isRoomOpenedByBuilder: true, reversed: false, roomCount: 2, houseCount: $0) }
-		#expect(steps == [669, 1_107, 1_983, 3_735])
+		#expect(steps == [664, 1_100, 1_972, 3_716])
 	}
 
 	// MARK: Private

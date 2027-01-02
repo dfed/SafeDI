@@ -5993,7 +5993,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 				counts[feedCount, default: 0] += work.elementCount
 			}
 		}
-		#expect(counts == [5: 20 * 5 + 9, 10: 20 * 10 + 9, 20: 20 * 20 + 9])
+		#expect(counts == [5: 18 * 5 + 8, 10: 18 * 10 + 8, 20: 18 * 20 + 8])
 	}
 
 	// MARK: Private

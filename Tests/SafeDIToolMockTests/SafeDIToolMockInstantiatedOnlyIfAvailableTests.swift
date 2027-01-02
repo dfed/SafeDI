@@ -2257,6 +2257,7 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		"""])
 	}
 
