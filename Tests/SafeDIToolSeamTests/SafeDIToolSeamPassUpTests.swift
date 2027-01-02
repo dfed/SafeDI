@@ -315,8 +315,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        @inline(never) func __safeDI_detail(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 				            let api: any Api = up.api()
 				            return Detail(logger: logger.instance, api: api)
@@ -348,7 +347,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				        let logger = Logger()
 				        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_A787746832C659F0.self
-				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: up)
+				            return Inner(__safeDI_logger: .init { logger }, __safeDI_apiBuilder: up)
 				        }
 				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(logger: logger, inner: inner)
@@ -426,8 +425,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        @inline(never) func __safeDI_detail(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 				            let api: any Api = up.api()
 				            return Detail(logger: logger.instance, api: api)
@@ -459,7 +457,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				        let logger = Logger()
 				        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_A787746832C659F0.self
-				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: up)
+				            return Inner(__safeDI_logger: .init { logger }, __safeDI_apiBuilder: up)
 				        }
 				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(logger: logger, inner: inner)
@@ -540,9 +538,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_tag: @autoclosure @escaping () -> Tag?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
-				        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_tag tag: LazilyInstantiated<Tag?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 				            let api: any Api = up.api()
 				            return Detail(logger: logger.instance, tag: tag.instance, api: api)
@@ -573,12 +569,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let tag = Tag()
 				        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_0A154B51BC26C0CC.self
-				            return Inner(__safeDI_logger: logger.instance, __safeDI_tag: tag, __safeDI_apiBuilder: up)
+				            return Inner(__safeDI_logger: logger, __safeDI_tag: .init { tag }, __safeDI_apiBuilder: up)
 				        }
 				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(tag: tag, inner: inner)
@@ -607,7 +602,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				        let logger = Logger()
 				        @inline(never) func __safeDI_middle(up: __safeDI_Feature_Middle.__safeDI_ApiCarrier<any Api>) -> Middle {
 				            _ = Middle.__safeDI_Middle_A3A5659060C2908C.self
-				            return Middle(__safeDI_logger: logger, __safeDI_apiBuilder: up)
+				            return Middle(__safeDI_logger: .init { logger }, __safeDI_apiBuilder: up)
 				        }
 				        let middle: Middle = __safeDI_middle(up: __safeDI_apiBuilder.middle)
 				        self.init(logger: logger, middle: middle)
@@ -690,9 +685,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_tag: @autoclosure @escaping () -> Tag?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
-				        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_tag tag: LazilyInstantiated<Tag?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 				            let api: any Api = up.api()
 				            return Detail(logger: logger.instance, tag: tag.instance, api: api)
@@ -723,15 +716,14 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        @inline(never) func __safeDI_tag() -> Tag {
 				            Tag()
 				        }
 				        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 				        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_0A154B51BC26C0CC.self
-				            return Inner(__safeDI_logger: logger.instance, __safeDI_tag: tag.instance, __safeDI_apiBuilder: up)
+				            return Inner(__safeDI_logger: logger, __safeDI_tag: .init { tag.instance }, __safeDI_apiBuilder: up)
 				        }
 				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(tag: tag, inner: inner)
@@ -763,7 +755,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
 				        @inline(never) func __safeDI_middle(up: __safeDI_Feature_Middle.__safeDI_ApiCarrier<any Api>) -> Middle {
 				            _ = Middle.__safeDI_Middle_A3A5659060C2908C.self
-				            return Middle(__safeDI_logger: logger.instance, __safeDI_apiBuilder: up)
+				            return Middle(__safeDI_logger: logger, __safeDI_apiBuilder: up)
 				        }
 				        let middle: Middle = __safeDI_middle(up: __safeDI_apiBuilder.middle)
 				        self.init(logger: logger, middle: middle)
@@ -869,8 +861,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: SafeDIScope_Api.__safeDI_Builder<any Api>) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_apiBuilder: SafeDIScope_Api.__safeDI_Builder<any Api>) {
 				        let detail = Detail(logger: logger.instance)
 				        @inline(never) func __safeDI_serviceBuilder(up: __safeDI_Session_Nest.__safeDI_ServiceCarrier<SafeDIScope_Api.NestImpl_Scope.__safeDI_Builder<any Api>>) -> __safeDI_Session_Nest.__safeDI_ServiceCarrier<any Service> {
 				            .init(service: { __safeDI_service(up: up.service()) })
@@ -910,7 +901,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				        let logger = Logger()
 				        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.SafeDIScope_Api.__safeDI_Builder<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_97CBE63D6BAF6B81.self
-				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: up)
+				            return Inner(__safeDI_logger: .init { logger }, __safeDI_apiBuilder: up)
 				        }
 				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(logger: logger, inner: inner)
@@ -1018,8 +1009,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        @inline(never) func __safeDI_readerBuilder() -> Reader {
 				            Reader(logger: logger.instance)
 				        }
@@ -1058,7 +1048,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
 				        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_0E42011CE0D78A8C.self
-				            return Inner(__safeDI_logger: logger.instance, __safeDI_apiBuilder: up)
+				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: up)
 				        }
 				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(logger: logger, inner: inner)

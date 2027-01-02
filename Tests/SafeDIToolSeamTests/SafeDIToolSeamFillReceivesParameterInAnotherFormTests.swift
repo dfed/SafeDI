@@ -279,8 +279,7 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
-			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			    public init(__safeDI_tag tag: LazilyInstantiated<Tag>, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 			        let reader = Reader(tag: tag.instance)
 			        let service: any Service = __safeDI_serviceBuilder.service(tag, reader)
 			        self.init(reader: reader, service: service)
@@ -311,7 +310,7 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_3246A33D3BB184B5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Home(__safeDI_tag: tag.instance, __safeDI_serviceBuilder: __safeDI_serviceBuilder())
+			            return Home(__safeDI_tag: tag, __safeDI_serviceBuilder: __safeDI_serviceBuilder())
 			        }
 			        let home: Home = __safeDI_home()
 			        self.init(tag: tag, home: home)

@@ -368,8 +368,7 @@ struct SafeDIToolSeamAccessTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_token: @autoclosure @escaping () -> Token) {
-		        let token = LazilyInstantiated<Token>(__safeDI_token)
+		    public init(__safeDI_token token: LazilyInstantiated<Token>) {
 		        let reader = Reader(token: token.instance)
 		        self.init(reader: reader)
 		    }
@@ -389,7 +388,7 @@ struct SafeDIToolSeamAccessTests: ~Copyable {
 		        let token = Token()
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_F2F345803C710CE2.self\(Self.pluginComment(integration))
-		            return Screen(__safeDI_token: token)
+		            return Screen(__safeDI_token: .init { token })
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(token: token, screen: screen)
@@ -462,8 +461,7 @@ struct SafeDIToolSeamAccessTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_logger: @autoclosure @escaping () -> Logger?) {
-				        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+				    public init(__safeDI_logger logger: LazilyInstantiated<Logger?>) {
 				        let detail = Detail(logger: logger.instance)
 				        self.init(detail: detail)
 				    }
@@ -499,8 +497,7 @@ struct SafeDIToolSeamAccessTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_logger: @autoclosure @escaping () -> Logger?) {
-				        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+				    public init(__safeDI_logger logger: LazilyInstantiated<Logger?>) {
 				        let detail = Detail(logger: logger.instance)
 				        self.init(detail: detail)
 				    }

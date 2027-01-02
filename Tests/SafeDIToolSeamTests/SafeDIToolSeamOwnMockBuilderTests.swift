@@ -790,13 +790,12 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier_Settings<__safeDI_Built> {
 		            .init(service: { __safeDI_builder() })
 		        }
-		        self.init(__safeDI_service: service, __safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
+		        self.init(__safeDI_service: .init { service }, __safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_service __safeDI_service_: @autoclosure @escaping () -> Clock, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        let service = LazilyInstantiated<Clock>(__safeDI_service_)
+		    public convenience init(__safeDI_service service: LazilyInstantiated<Clock>, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 		        let reader = Reader(service: service.instance)
 		        @inline(never) func __safeDI_settings(up: __safeDI_UserServiceCarrier_Settings<any UserService>) -> Settings {
 		            let service: any UserService = up.service()
@@ -1508,14 +1507,12 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier_Settings<__safeDI_Built> {
 		            .init(service: { __safeDI_builder() })
 		        }
-		        self.init(__safeDI_alarm: alarm, __safeDI_zone: zone, __safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
+		        self.init(__safeDI_alarm: .init { alarm }, __safeDI_zone: .init { zone }, __safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_alarm: @autoclosure @escaping () -> Clock, __safeDI_zone: @autoclosure @escaping () -> Clock, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        let alarm = LazilyInstantiated<Clock>(__safeDI_alarm)
-		        let zone = LazilyInstantiated<Clock>(__safeDI_zone)
+		    public convenience init(__safeDI_alarm alarm: LazilyInstantiated<Clock>, __safeDI_zone zone: LazilyInstantiated<Clock>, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 		        let reader = Reader(alarm: alarm.instance, zone: zone.instance)
 		        @inline(never) func __safeDI_settings(up: __safeDI_UserServiceCarrier_Settings<any UserService>) -> Settings {
 		            let service: any UserService = up.service()

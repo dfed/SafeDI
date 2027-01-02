@@ -111,7 +111,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			        let session = Session()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_E820B06031D9247B.self
-			            return Screen(__safeDI_session: session, __safeDI_token: nil)
+			            return Screen(__safeDI_session: session, __safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(session: session, screen: screen)
@@ -123,13 +123,12 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_session session: Session?) {
-			        self.init(__safeDI_session: session, __safeDI_token: nil)
+			        self.init(__safeDI_session: session, __safeDI_token: .init { nil })
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    internal init(__safeDI_session session: Session?, __safeDI_token: @autoclosure @escaping () -> Token?) {
-			        let token = LazilyInstantiated<Token?>(__safeDI_token)
+			    internal init(__safeDI_session session: Session?, __safeDI_token token: LazilyInstantiated<Token?>) {
 			        let detail = Detail(token: token.instance)
 			        self.init(session: session, detail: detail)
 			    }
@@ -168,7 +167,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			    public init() {
 			        func __safeDI_screen(session: Session?) -> Screen {
 			            _ = Screen.__safeDI_Screen_23887EC7D88CECA7.self
-			            return Screen(__safeDI_session: session)
+			            return Screen(__safeDI_session: .init { session })
 			        }
 			        func __safeDI_featureBuilder(session: Session?) -> Feature {
 			            let screen: Screen = __safeDI_screen(session: session)
@@ -185,8 +184,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_session: @autoclosure @escaping () -> Session?) {
-			        let session = LazilyInstantiated<Session?>(__safeDI_session)
+			    public init(__safeDI_session session: LazilyInstantiated<Session?>) {
 			        let detail = Detail(session: session.instance)
 			        self.init(detail: detail)
 			    }
@@ -203,7 +201,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			    public init() {
 			        func __safeDI_screen(session: Session?) -> Screen {
 			            _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
-			            return Screen(__safeDI_session: session)
+			            return Screen(__safeDI_session: .init { session })
 			        }
 			        func __safeDI_featureBuilder(session: Session?) -> Feature {
 			            let screen: Screen = __safeDI_screen(session: session)
@@ -220,8 +218,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_session: @autoclosure @escaping () -> Session?) {
-			        let session = LazilyInstantiated<Session?>(__safeDI_session)
+			    public init(__safeDI_session session: LazilyInstantiated<Session?>) {
 			        let detail = Detail(session: session.instance)
 			        self.init(detail: detail)
 			    }
@@ -255,9 +252,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_user user: User, __safeDI_database: @autoclosure @escaping () -> Database, __safeDI_logger: @autoclosure @escaping () -> Logger?) {
-			        let database = LazilyInstantiated<Database>(__safeDI_database)
-			        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+			    public init(__safeDI_user user: User, __safeDI_database database: LazilyInstantiated<Database>, __safeDI_logger logger: LazilyInstantiated<Logger?>) {
 			        let cache = Cache(database: database.instance, logger: logger.instance)
 			        self.init(user: user, cache: cache)
 			    }
@@ -361,9 +356,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_user user: User, __safeDI_database: @autoclosure @escaping () -> Database, __safeDI_logger: @autoclosure @escaping () -> Logger?) {
-				        let database = LazilyInstantiated<Database>(__safeDI_database)
-				        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+				    public init(__safeDI_user user: User, __safeDI_database database: LazilyInstantiated<Database>, __safeDI_logger logger: LazilyInstantiated<Logger?>) {
 				        let cache = Cache(database: database.instance, logger: logger.instance)
 				        self.init(user: user, cache: cache)
 				    }
@@ -386,7 +379,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 				        let database = Database()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_3192EA1C03ABD98F.self\(integration.seamCallComment(type: "Screen", declaringModule: "Feature"))
-				            return Screen(__safeDI_user: user, __safeDI_database: database, __safeDI_logger: nil)
+				            return Screen(__safeDI_user: user, __safeDI_database: .init { database }, __safeDI_logger: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(user: user, database: database, screen: screen)
@@ -400,9 +393,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_user user: User, __safeDI_database: @autoclosure @escaping () -> Database, __safeDI_logger: @autoclosure @escaping () -> Logger?) {
-				        let database = LazilyInstantiated<Database>(__safeDI_database)
-				        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+				    public init(__safeDI_user user: User, __safeDI_database database: LazilyInstantiated<Database>, __safeDI_logger logger: LazilyInstantiated<Logger?>) {
 				        let cache = Cache(database: database.instance, logger: logger.instance)
 				        self.init(user: user, cache: cache)
 				    }
@@ -425,7 +416,7 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 				        let database = Database()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_3192EA1C03ABD98F.self\(integration.seamCallComment(type: "Screen", declaringModule: "Feature"))
-				            return Screen(__safeDI_user: user, __safeDI_database: database, __safeDI_logger: nil)
+				            return Screen(__safeDI_user: user, __safeDI_database: .init { database }, __safeDI_logger: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(user: user, database: database, screen: screen)
@@ -458,14 +449,12 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			extension Screen {
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 			    public init(user: User, database: Database, logger: Logger?) {
-			        self.init(__safeDI_user: user, __safeDI_database: database, __safeDI_logger: logger)
+			        self.init(__safeDI_user: user, __safeDI_database: .init { database }, __safeDI_logger: .init { logger })
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
-			    public init(__safeDI_user user: User, __safeDI_database: @autoclosure @escaping () -> Database, __safeDI_logger: @autoclosure @escaping () -> Logger?) {
-			        let database = LazilyInstantiated<Database>(__safeDI_database)
-			        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+			    public init(__safeDI_user user: User, __safeDI_database database: LazilyInstantiated<Database>, __safeDI_logger logger: LazilyInstantiated<Logger?>) {
 			        let cache = Cache(database: database.instance, logger: logger.instance)
 			        self.init(user: user, cache: cache)
 			    }
@@ -508,15 +497,12 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 		extension Screen {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    public init(user: User, analytics: Analytics?, database: Database, logger: Logger?) {
-		        self.init(__safeDI_user: user, __safeDI_analytics: analytics, __safeDI_database: database, __safeDI_logger: logger)
+		        self.init(__safeDI_user: user, __safeDI_analytics: .init { analytics }, __safeDI_database: .init { database }, __safeDI_logger: .init { logger })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public init(__safeDI_user user: User, __safeDI_analytics: @autoclosure @escaping () -> Analytics?, __safeDI_database: @autoclosure @escaping () -> Database, __safeDI_logger: @autoclosure @escaping () -> Logger?) {
-		        let analytics = LazilyInstantiated<Analytics?>(__safeDI_analytics)
-		        let database = LazilyInstantiated<Database>(__safeDI_database)
-		        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+		    public init(__safeDI_user user: User, __safeDI_analytics analytics: LazilyInstantiated<Analytics?>, __safeDI_database database: LazilyInstantiated<Database>, __safeDI_logger logger: LazilyInstantiated<Logger?>) {
 		        let cache = Cache(database: database.instance, logger: logger.instance, analytics: analytics.instance)
 		        self.init(user: user, cache: cache)
 		    }
@@ -629,14 +615,12 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 	extension Screen {
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 	    public init(user: User, database: Database, logger: Logger?) {
-	        self.init(__safeDI_user: user, __safeDI_database: database, __safeDI_logger: logger)
+	        self.init(__safeDI_user: user, __safeDI_database: .init { database }, __safeDI_logger: .init { logger })
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 	    /// From code you write, call the initializer above instead.
-	    public init(__safeDI_user user: User, __safeDI_database: @autoclosure @escaping () -> Database, __safeDI_logger: @autoclosure @escaping () -> Logger?) {
-	        let database = LazilyInstantiated<Database>(__safeDI_database)
-	        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+	    public init(__safeDI_user user: User, __safeDI_database database: LazilyInstantiated<Database>, __safeDI_logger logger: LazilyInstantiated<Logger?>) {
 	        let cache = Cache(database: database.instance, logger: logger.instance)
 	        self.init(user: user, cache: cache)
 	    }

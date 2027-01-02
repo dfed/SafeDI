@@ -719,11 +719,10 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_mark: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark)
+		    public init(__safeDI_mark mark: LazilyInstantiated<Mark?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        @inline(never) func __safeDI_hub(up: __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api>) -> Hub {
 		            _ = Hub.__safeDI_Hub_FA5369582812EEA1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub(__safeDI_mark: mark.instance, __safeDI_apiBuilder: up)
+		            return Hub(__safeDI_mark: mark, __safeDI_apiBuilder: up)
 		        }
 		        let hub: Hub = __safeDI_hub(up: __safeDI_apiBuilder.hub)
 		        self.init(hub: hub)
@@ -771,8 +770,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
+		    public init(__safeDI_mark mark: LazilyInstantiated<Mark?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let reader = MarkReader(mark: mark().instance)
 		            let up_cBuilder = up.cBuilder(mark().instance, reader)
@@ -832,7 +830,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		        }
 		        func __safeDI_shell() -> Shell {
 		            _ = Shell.__safeDI_Shell_E29A93ED17334408.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Shell(__safeDI_mark: nil, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return Shell(__safeDI_mark: .init { nil }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let shell: Shell = __safeDI_shell()
 		        self.init(shell: shell)
@@ -2049,11 +2047,10 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_mark: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark)
+		    public init(__safeDI_mark mark: LazilyInstantiated<Mark?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        @inline(never) func __safeDI_hub(up: __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api>) -> Hub {
 		            _ = Hub.__safeDI_Hub_CE9C38978D2626F3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub(__safeDI_mark: mark.instance, __safeDI_apiBuilder: up)
+		            return Hub(__safeDI_mark: mark, __safeDI_apiBuilder: up)
 		        }
 		        let hub: Hub = __safeDI_hub(up: __safeDI_apiBuilder.hub)
 		        self.init(hub: hub)
@@ -2101,8 +2098,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
+		    public init(__safeDI_mark mark: LazilyInstantiated<Mark?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let reader = MarkReader(mark: mark().instance)
 		            let up_cBuilder = up.cBuilder(mark().instance, reader)
@@ -2162,7 +2158,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		        }
 		        func __safeDI_shell() -> Shell {
 		            _ = Shell.__safeDI_Shell_F5CADF3967808332.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Shell(__safeDI_mark: nil, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return Shell(__safeDI_mark: .init { nil }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let shell: Shell = __safeDI_shell()
 		        self.init(shell: shell)
@@ -2197,11 +2193,10 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_mark: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark)
+		    public init(__safeDI_mark mark: LazilyInstantiated<Mark?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        @inline(never) func __safeDI_hub(up: `__safeDI_Feature_My Hub`.__safeDI_ApiCarrier<any Api>) -> `My Hub` {
 		            _ = `My Hub`.`__safeDI_My Hub_FCDA760FC244EE71`.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return `My Hub`(__safeDI_mark: mark.instance, __safeDI_apiBuilder: up)
+		            return `My Hub`(__safeDI_mark: mark, __safeDI_apiBuilder: up)
 		        }
 		        let hub: `My Hub` = __safeDI_hub(up: __safeDI_apiBuilder.hub)
 		        self.init(hub: hub)
@@ -2249,8 +2244,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
+		    public init(__safeDI_mark mark: LazilyInstantiated<Mark?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let reader = MarkReader(mark: mark().instance)
 		            let up_cBuilder = up.cBuilder(mark().instance, reader)
@@ -2310,7 +2304,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		        }
 		        func __safeDI_shell() -> Shell {
 		            _ = Shell.__safeDI_Shell_F1889E3A79BA09C0.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Shell(__safeDI_mark: nil, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return Shell(__safeDI_mark: .init { nil }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let shell: Shell = __safeDI_shell()
 		        self.init(shell: shell)

@@ -59,7 +59,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -70,8 +70,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
@@ -98,7 +97,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -109,8 +108,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
@@ -137,7 +135,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -148,8 +146,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
@@ -262,7 +259,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let authToken = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_665E9B76863CB227.self
-			            return Screen(__safeDI_authToken: nil, __safeDI_token: nil)
+			            return Screen(__safeDI_authToken: nil, __safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(authToken: authToken, screen: screen)
@@ -273,8 +270,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_authToken authToken: Label?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_authToken authToken: Label?, __safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -337,7 +333,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let authToken = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(authToken: authToken, screen: screen)
@@ -348,8 +344,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        let authToken: Secret? = token.instance // Declared as Screen.authToken
 			        let reader = Reader(authToken: authToken)
 			        self.init(authToken: authToken, reader: reader)
@@ -395,7 +390,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -406,8 +401,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -475,7 +469,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let authToken = LazilyInstantiated<Secret>(__safeDI_authToken)
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_2AD0C60B502D5EF5.self
-			            return Screen(__safeDI_authToken: authToken, __safeDI_token: nil)
+			            return Screen(__safeDI_authToken: authToken, __safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(authToken: authToken, screen: screen)
@@ -486,8 +480,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_authToken authToken: LazilyInstantiated<Secret>, __safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_authToken authToken: LazilyInstantiated<Secret>, __safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -552,7 +545,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let authToken = Label()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_E4E24F2063DC5C68.self
-			            return Screen(__safeDI_authToken: authToken, __safeDI_token: nil)
+			            return Screen(__safeDI_authToken: authToken, __safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(authToken: authToken, screen: screen)
@@ -563,8 +556,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_authToken authToken: Label, __safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_authToken authToken: Label, __safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -870,7 +862,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let authToken = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(authToken: authToken, screen: screen)
@@ -881,8 +873,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader: Reader = __safeDI_reader(authToken: authToken)
@@ -953,7 +944,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -964,8 +955,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -992,7 +982,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -1003,8 +993,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -1093,7 +1082,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -1104,8 +1093,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_left() -> Left {
 			            let authToken: Secret? = nil // Declared as Left.authToken
 			            let detail: Detail = __safeDI_detail()
@@ -1250,7 +1238,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -1261,8 +1249,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: (any Auth)? = token.instance // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
@@ -1325,7 +1312,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -1336,8 +1323,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -1363,7 +1349,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -1374,8 +1360,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -1401,7 +1386,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -1412,8 +1397,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -1521,7 +1505,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -1532,8 +1516,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -1561,7 +1544,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -1572,8 +1555,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -1601,7 +1583,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -1612,8 +1594,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -1732,7 +1713,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -1743,8 +1724,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
@@ -1773,7 +1753,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -1784,8 +1764,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
@@ -1814,7 +1793,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -1825,8 +1804,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
@@ -1948,7 +1926,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let authToken = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(authToken: authToken, screen: screen)
@@ -1959,8 +1937,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let mid: Mid = __safeDI_mid()
@@ -2176,7 +2153,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let token = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_55AF83B7D12DE285.self
-			            return Screen(__safeDI_token: token)
+			            return Screen(__safeDI_token: .init { token })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(token: token, screen: screen)
@@ -2187,8 +2164,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret) {
-			        let token = LazilyInstantiated<Secret>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -2248,7 +2224,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let token = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_55AF83B7D12DE285.self
-			            return Screen(__safeDI_token: token)
+			            return Screen(__safeDI_token: .init { token })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(token: token, screen: screen)
@@ -2259,8 +2235,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret) {
-			        let token = LazilyInstantiated<Secret>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret>) {
 			        let authToken: Secret = token.instance // Declared as Screen.authToken
 			        let reader = Reader(authToken: authToken)
 			        self.init(authToken: authToken, reader: reader)
@@ -2306,7 +2281,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let token = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_55AF83B7D12DE285.self
-			            return Screen(__safeDI_token: token)
+			            return Screen(__safeDI_token: .init { token })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(token: token, screen: screen)
@@ -2317,8 +2292,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret) {
-			        let token = LazilyInstantiated<Secret>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -2459,7 +2433,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -2470,8 +2444,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        let authToken: Secret? = token.instance // Declared as Screen.authToken
 				        let reader = Reader(token: token.instance)
 				        self.init(authToken: authToken, reader: reader)
@@ -2490,7 +2463,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -2501,8 +2474,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        let authToken: Secret? = token.instance // Declared as Screen.authToken
 				        let reader = Reader(token: token.instance)
 				        self.init(authToken: authToken, reader: reader)
@@ -2521,7 +2493,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -2532,8 +2504,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        let authToken: Secret? = token.instance // Declared as Screen.authToken
 				        let reader = Reader(token: token.instance)
 				        self.init(authToken: authToken, reader: reader)
@@ -2615,7 +2586,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_screen(token: Secret?) -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: token)
+			            return Screen(__safeDI_token: .init { token })
 			        }
 			        func __safeDI_hostBuilder(token: Secret?) -> Host {
 			            let screen: Screen = __safeDI_screen(token: token)
@@ -2632,8 +2603,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
@@ -2698,7 +2668,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let authToken = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(authToken: authToken, screen: screen)
@@ -2709,8 +2679,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        let authToken: Secret? = token.instance // Declared as Screen.authToken
 			        let detail = Detail()
 			        self.init(authToken: authToken, detail: detail)
@@ -2755,7 +2724,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -2766,8 +2735,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -2838,7 +2806,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_A421EFA52D1F7B52.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -2849,8 +2817,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (any Auth)?) {
-				        let token = LazilyInstantiated<(any Auth)?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<(any Auth)?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: (any Auth)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -2875,7 +2842,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_E4608EA1FD1D8D43.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -2886,8 +2853,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (() -> Void)?) {
-				        let token = LazilyInstantiated<(() -> Void)?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<(() -> Void)?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: (() -> Void)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -2912,7 +2878,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_C31D1966139E727C.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -2923,8 +2889,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Feature.Secret?) {
-				        let token = LazilyInstantiated<Feature.Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Feature.Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Feature.Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -2949,7 +2914,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_E0C270908D9DAC29.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -2960,8 +2925,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> SecretID?) {
-				        let token = LazilyInstantiated<SecretID?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<SecretID?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: SecretID? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -2986,7 +2950,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -2997,8 +2961,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3023,7 +2986,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_96D7A691E84399BD.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -3034,8 +2997,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (@Sendable () -> Void)?) {
-				        let token = LazilyInstantiated<(@Sendable () -> Void)?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<(@Sendable () -> Void)?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: (@Sendable () -> Void)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3060,7 +3022,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_E4608EA1FD1D8D43.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -3071,8 +3033,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (() -> Void)?) {
-				        let token = LazilyInstantiated<(() -> Void)?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<(() -> Void)?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: (() -> Void)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3097,7 +3058,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_FE885FD9878453AC.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -3108,8 +3069,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (a: Int, b: String)?) {
-				        let token = LazilyInstantiated<(a: Int, b: String)?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<(a: Int, b: String)?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: (a: Int, b: String)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3134,7 +3094,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_56DA05D767AB07F1.self
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -3145,8 +3105,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Box<Secret>?) {
-				        let token = LazilyInstantiated<Box<Secret>?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Box<Secret>?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Box<Secret>? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3396,7 +3355,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let token: Secret = __safeDI_token()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: token)
+			            return Screen(__safeDI_token: .init { token })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(token: token, screen: screen)
@@ -3407,8 +3366,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_authToken(token: @escaping () -> LazilyInstantiated<Secret?>) -> Secret {
 			            let detailBuilder = Instantiator<Detail> {
 			                __safeDI_detailBuilder(token: token)
@@ -3528,8 +3486,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -3566,8 +3523,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -3603,8 +3559,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3628,8 +3583,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3653,8 +3607,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3678,8 +3631,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3703,8 +3655,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3728,8 +3679,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3762,7 +3712,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -3780,7 +3730,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -3799,7 +3749,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -3818,7 +3768,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -3836,7 +3786,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -3855,7 +3805,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -3881,8 +3831,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3907,8 +3856,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3933,8 +3881,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3959,8 +3906,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -3985,8 +3931,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -4011,8 +3956,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -4046,7 +3990,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -4064,7 +4008,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -4083,7 +4027,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -4102,7 +4046,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(authToken: authToken, screen: screen)
@@ -4120,7 +4064,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_token: nil)
+				            return Screen(__safeDI_token: .init { nil })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -4139,7 +4083,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -4169,8 +4113,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -4198,8 +4141,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
@@ -4235,7 +4177,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -4257,7 +4199,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_token: token)
+				            return Screen(__safeDI_token: .init { token })
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(token: token, screen: screen)
@@ -4340,7 +4282,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let auth: Value = __safeDI_auth()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_FE7D87F96FF0B3CD.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(auth: auth, screen: screen)
@@ -4351,8 +4293,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping @Sendable () -> Value?) {
-			        let token = SendableLazilyInstantiated<Value?>(__safeDI_token_)
+			    public convenience init(__safeDI_token token: SendableLazilyInstantiated<Value?>) {
 			        @inline(never) func __safeDI_auth(token: SendableLazilyInstantiated<Value?>) -> Value {
 			            let detailBuilder = SendableInstantiator<Detail> {
 			                __safeDI_detailBuilder(token: token)
@@ -4506,8 +4447,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Panel {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Value?) {
-			        let token = LazilyInstantiated<Value?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Value?>) {
 			        @inline(never) func __safeDI_reader() -> Reader {
 			            let auth: Value? = token.instance // Declared as Reader.auth
 			            return Reader(auth: auth)
@@ -4531,7 +4471,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        }
 			        @Sendable nonisolated func __safeDI_panel() -> Panel {
 			            _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
-			            return Panel(__safeDI_token: nil)
+			            return Panel(__safeDI_token: .init { nil })
 			        }
 			        func __safeDI_auth() -> Value {
 			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
@@ -4540,7 +4480,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let auth: Value = __safeDI_auth()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_FE7D87F96FF0B3CD.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(auth: auth, screen: screen)
@@ -4551,8 +4491,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping @Sendable () -> Value?) {
-			        let token = SendableLazilyInstantiated<Value?>(__safeDI_token_)
+			    public convenience init(__safeDI_token token: SendableLazilyInstantiated<Value?>) {
 			        @inline(never) func __safeDI_auth(token: SendableLazilyInstantiated<Value?>) -> Value {
 			            let detailBuilder = SendableInstantiator<Detail> {
 			                __safeDI_detailBuilder(token: token)
@@ -4566,7 +4505,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_panel(token: SendableLazilyInstantiated<Value?>) -> Panel {
 			            _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
-			            return Panel(__safeDI_token: token.instance)
+			            return Panel(__safeDI_token: .init { token.instance })
 			        }
 			        let auth: Value = __safeDI_auth(token: token)
 			        @inline(never) func __safeDI_left() -> Left {

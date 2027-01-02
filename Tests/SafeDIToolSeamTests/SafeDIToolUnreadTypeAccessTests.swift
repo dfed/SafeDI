@@ -125,8 +125,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 				    // SafeDI counts `Window` as `public`: no module it reads declares it narrower. If `Window` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_window: @autoclosure @escaping () -> Window) {
-				        let window = LazilyInstantiated<Window>(__safeDI_window)
+				    public init(__safeDI_window window: LazilyInstantiated<Window>) {
 				        let badge = Badge(window: window.instance)
 				        let cache = Cache()
 				        self.init(badge: badge, cache: cache)
@@ -148,8 +147,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_window: @autoclosure @escaping () -> Window) {
-				        let window = LazilyInstantiated<Window>(__safeDI_window)
+				    public init(__safeDI_window window: LazilyInstantiated<Window>) {
 				        let badge = Badge(window: window.instance)
 				        let cache = Cache()
 				        self.init(badge: badge, cache: cache)
@@ -2620,8 +2618,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 		    // SafeDI counts `Window` as `public`: no module it reads declares it narrower. If `Window` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_window: @autoclosure @escaping () -> Window) {
-		        let window = LazilyInstantiated<Window>(__safeDI_window)
+		    public init(__safeDI_window window: LazilyInstantiated<Window>) {
 		        @inline(never) func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_564C5E6539CF6AA0.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen(__safeDI_window: window.instance)
@@ -3193,8 +3190,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_buffer: @autoclosure @escaping () -> [3 of Int]) {
-			        let buffer = LazilyInstantiated<[3 of Int]>(__safeDI_buffer)
+			    public init(__safeDI_buffer buffer: LazilyInstantiated<[3 of Int]>) {
 			        let badge = Badge(buffer: buffer.instance)
 			        let cache = Cache()
 			        self.init(badge: badge, cache: cache)
@@ -5927,11 +5923,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_badgeBuilder: @autoclosure @escaping () -> Instantiator<Badge>.Builder, __safeDI_erasedBadgeBuilder: @autoclosure @escaping () -> ErasedInstantiator<(), Badge>.Builder, __safeDI_sendableBadgeBuilder: @autoclosure @escaping () -> SendableInstantiator<Badge>.Builder, __safeDI_sendableErasedBadgeBuilder: @autoclosure @escaping () -> SendableErasedInstantiator<(), Badge>.Builder) {
-			        let badgeBuilder = LazilyInstantiated<Instantiator<Badge>.Builder>(__safeDI_badgeBuilder)
-			        let erasedBadgeBuilder = LazilyInstantiated<ErasedInstantiator<(), Badge>.Builder>(__safeDI_erasedBadgeBuilder)
-			        let sendableBadgeBuilder = LazilyInstantiated<SendableInstantiator<Badge>.Builder>(__safeDI_sendableBadgeBuilder)
-			        let sendableErasedBadgeBuilder = LazilyInstantiated<SendableErasedInstantiator<(), Badge>.Builder>(__safeDI_sendableErasedBadgeBuilder)
+			    public init(__safeDI_badgeBuilder badgeBuilder: LazilyInstantiated<Instantiator<Badge>.Builder>, __safeDI_erasedBadgeBuilder erasedBadgeBuilder: LazilyInstantiated<ErasedInstantiator<(), Badge>.Builder>, __safeDI_sendableBadgeBuilder sendableBadgeBuilder: LazilyInstantiated<SendableInstantiator<Badge>.Builder>, __safeDI_sendableErasedBadgeBuilder sendableErasedBadgeBuilder: LazilyInstantiated<SendableErasedInstantiator<(), Badge>.Builder>) {
 			        let banner = Banner(badgeBuilder: badgeBuilder.instance, sendableBadgeBuilder: sendableBadgeBuilder.instance, erasedBadgeBuilder: erasedBadgeBuilder.instance, sendableErasedBadgeBuilder: sendableErasedBadgeBuilder.instance)
 			        let cache = Cache()
 			        self.init(banner: banner, cache: cache)

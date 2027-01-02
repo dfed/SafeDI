@@ -76,8 +76,7 @@ struct SafeDIToolSeamExistentialSpellingTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_service: @autoclosure @escaping () -> any Service) {
-		        let service = LazilyInstantiated<any Service>(__safeDI_service)
+		    public init(__safeDI_service service: LazilyInstantiated<any Service>) {
 		        let first = First(service: service.instance)
 		        let second = Second(service: service.instance)
 		        self.init(first: first, second: second)
@@ -104,8 +103,7 @@ struct SafeDIToolSeamExistentialSpellingTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_service: @autoclosure @escaping () -> any Service) {
-		        let service = LazilyInstantiated<any Service>(__safeDI_service)
+		    public init(__safeDI_service service: LazilyInstantiated<any Service>) {
 		        let first = First(service: service.instance)
 		        let second = Second(service: service.instance)
 		        self.init(first: first, second: second)
@@ -132,8 +130,7 @@ struct SafeDIToolSeamExistentialSpellingTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_service: @autoclosure @escaping () -> any Service) {
-		        let service = LazilyInstantiated<any Service>(__safeDI_service)
+		    public init(__safeDI_service service: LazilyInstantiated<any Service>) {
 		        @inline(never) func __safeDI_first() -> First {
 		            let other: any Service = service.instance // Declared as First.other
 		            return First(other: other)

@@ -487,7 +487,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			        let database = Database()
 			        func __safeDI_vault() -> Vault {
 			            _ = Vault.__safeDI_Vault_699FBEB932A6412E.self
-			            return Vault(__safeDI_database: database)
+			            return Vault(__safeDI_database: .init { database })
 			        }
 			        let vault: Vault = __safeDI_vault()
 			        self.init(database: database, vault: vault)
@@ -498,8 +498,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			extension Vault {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_database: @autoclosure @escaping () -> Database) {
-			        let database = LazilyInstantiated<Database>(__safeDI_database)
+			    public init(__safeDI_database database: LazilyInstantiated<Database>) {
 			        @inline(never) func __safeDI_store() -> Store {
 			            let index = Index(database: database.instance)
 			            return Store(database: database.instance, index: index)
@@ -535,7 +534,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			        let database = Database()
 			        func __safeDI_vault() -> Vault {
 			            _ = Vault.__safeDI_Vault_37EE64D5CE97F78B.self
-			            return Vault(__safeDI_database: database)
+			            return Vault(__safeDI_database: .init { database })
 			        }
 			        let vault: Vault = __safeDI_vault()
 			        self.init(database: database, vault: vault)
@@ -546,8 +545,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			extension Vault {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_database: @autoclosure @escaping () -> Database?) {
-			        let database = LazilyInstantiated<Database?>(__safeDI_database)
+			    public init(__safeDI_database database: LazilyInstantiated<Database?>) {
 			        @inline(never) func __safeDI_store() -> Store {
 			            let storeDatabase: Database? = database.instance // Declared as Store.storeDatabase
 			            return Store(storeDatabase: storeDatabase)
@@ -585,7 +583,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			        let database = Database()
 			        func __safeDI_vault() -> Vault {
 			            _ = Vault.__safeDI_Vault_37EE64D5CE97F78B.self
-			            return Vault(__safeDI_database: database)
+			            return Vault(__safeDI_database: .init { database })
 			        }
 			        let vault: Vault = __safeDI_vault()
 			        self.init(database: database, vault: vault)
@@ -596,8 +594,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			extension Vault {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_database __safeDI_database_: @autoclosure @escaping () -> Database?) {
-			        let database = LazilyInstantiated<Database?>(__safeDI_database_)
+			    public init(__safeDI_database database: LazilyInstantiated<Database?>) {
 			        @inline(never) func __safeDI_store() -> Store {
 			            let storeDatabase: Database? = database.instance // Declared as Store.storeDatabase
 			            return Store(storeDatabase: storeDatabase)
@@ -641,7 +638,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			        let database = Database()
 			        func __safeDI_vault() -> Vault {
 			            _ = Vault.__safeDI_Vault_37EE64D5CE97F78B.self
-			            return Vault(__safeDI_database: database)
+			            return Vault(__safeDI_database: .init { database })
 			        }
 			        let vault: Vault = __safeDI_vault()
 			        self.init(database: database, vault: vault)
@@ -652,8 +649,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			extension Vault {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_database __safeDI_database_: @autoclosure @escaping () -> Database?) {
-			        let database = LazilyInstantiated<Database?>(__safeDI_database_)
+			    public init(__safeDI_database database: LazilyInstantiated<Database?>) {
 			        @inline(never) func __safeDI_store(database: @escaping () -> LazilyInstantiated<Database?>) -> Store {
 			            let storeDatabase: Database? = database().instance // Declared as Store.storeDatabase
 			            return Store(storeDatabase: storeDatabase)
@@ -696,7 +692,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			        let database = Database()
 			        func __safeDI_vault() -> Vault {
 			            _ = Vault.__safeDI_Vault_699FBEB932A6412E.self
-			            return Vault(__safeDI_database: database)
+			            return Vault(__safeDI_database: .init { database })
 			        }
 			        let vault: Vault = __safeDI_vault()
 			        self.init(database: database, vault: vault)
@@ -707,8 +703,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			extension Vault {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_database: @autoclosure @escaping () -> Database) {
-			        let database = LazilyInstantiated<Database>(__safeDI_database)
+			    public init(__safeDI_database database: LazilyInstantiated<Database>) {
 			        let index = Index(database: database.instance)
 			        let entry = Entry(database: database.instance)
 			        self.init(index: index, entry: entry)

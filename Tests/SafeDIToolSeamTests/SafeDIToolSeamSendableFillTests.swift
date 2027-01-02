@@ -2724,7 +2724,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_otherBuilder(up: __safeDI_Middle_Other.__safeDI_GadgetSendableCarrier<any Gadget>) -> Other {
 			            _ = Other.__safeDI_Other_18A1B77BC02A5E93.self
-			            return Other(__safeDI_session: session, __safeDI_gadgetSendableBuilder: up)
+			            return Other(__safeDI_session: .init { session }, __safeDI_gadgetSendableBuilder: up)
 			        }
 			        @inline(never) func __safeDI_shell(up: __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>, up_above: SafeDISendableScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> Shell {
 			            _ = Shell.__safeDI_Shell_B70E55C1014F1064.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -2753,8 +2753,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_session: @autoclosure @escaping @Sendable () -> Session, __safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
-			        let session = SendableLazilyInstantiated<Session>(__safeDI_session)
+			    public init(__safeDI_session session: SendableLazilyInstantiated<Session>, __safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_hostBuilder(up: __safeDI_Middle_Host.SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) -> Host {
 			            _ = Host.__safeDI_Host_4291DD537A0A5962.self
 			            return Host(__safeDI_session: session.instance, __safeDI_gadgetSendableBuilder: up)
@@ -2948,8 +2947,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User, __safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
-			        let user = SendableLazilyInstantiated<User>(__safeDI_user)
+			    public init(__safeDI_user user: SendableLazilyInstantiated<User>, __safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
 			        let account = Account(user: user.instance)
 			        @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder(up: __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>, up_above: SafeDISendableScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<any Widget> {
 			            .init(innerBuilder: { __safeDI_innerBuilder(up: up.innerBuilder(), up_above: up_above) })
@@ -2966,7 +2964,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_hostBuilder(up: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) -> Host {
 			            _ = Host.__safeDI_Host_A2BF3A9AF8958F6D.self
-			            return Host(__safeDI_user: user.instance, __safeDI_gadgetSendableBuilder: up)
+			            return Host(__safeDI_user: user, __safeDI_gadgetSendableBuilder: up)
 			        }
 			        @inline(never) func __safeDI_shell(up: __safeDI_Feature_Shell.__safeDI_WidgetSendableCarrier<SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>, up_above: SafeDISendableScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> Shell {
 			            _ = Shell.__safeDI_Shell_B70E55C1014F1064.self\(seamCallComment(seam: "Shell", module: "Feature"))

@@ -76,8 +76,7 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_onTap onTap: @escaping OnTap, __safeDI_config: @autoclosure @escaping () -> Config) {
-		        let config = LazilyInstantiated<Config>(__safeDI_config)
+		    public convenience init(__safeDI_onTap onTap: @escaping OnTap, __safeDI_config config: LazilyInstantiated<Config>) {
 		        let reader = ConfigReader(config: config.instance)
 		        self.init(onTap: onTap, reader: reader)
 		    }
@@ -115,8 +114,7 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_onTap: @autoclosure @escaping () -> OnTap) {
-		        let onTap = LazilyInstantiated<OnTap>(__safeDI_onTap)
+		    public convenience init(__safeDI_onTap onTap: LazilyInstantiated<OnTap>) {
 		        let reader = TapReader(onTap: onTap.instance)
 		        self.init(reader: reader)
 		    }
@@ -163,8 +161,7 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_tap: @autoclosure @escaping () -> Handler) {
-		        let tap = LazilyInstantiated<Handler>(__safeDI_tap)
+		    public convenience init(__safeDI_tap tap: LazilyInstantiated<Handler>) {
 		        @inline(never) func __safeDI_reader() -> TapReader {
 		            let onTap: OnTap = tap.instance // Declared as TapReader.onTap
 		            return TapReader(onTap: onTap)
@@ -194,15 +191,13 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_onTap: @autoclosure @escaping () -> OnTap) {
-		        self.init(__safeDI_onForward: onForward, __safeDI_onTap: __safeDI_onTap(), __safeDI_secret: nil)
+		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_onTap: LazilyInstantiated<OnTap>) {
+		        self.init(__safeDI_onForward: onForward, __safeDI_onTap: __safeDI_onTap, __safeDI_secret: .init { nil })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    internal convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_onTap: @autoclosure @escaping () -> OnTap, __safeDI_secret: @autoclosure @escaping () -> Secret?) {
-		        let onTap = LazilyInstantiated<OnTap>(__safeDI_onTap)
-		        let secret = LazilyInstantiated<Secret?>(__safeDI_secret)
+		    internal convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_onTap onTap: LazilyInstantiated<OnTap>, __safeDI_secret secret: LazilyInstantiated<Secret?>) {
 		        let reader = TapReader(onTap: onTap.instance)
 		        let secretReader = SecretReader(secret: secret.instance)
 		        self.init(onForward: onForward, reader: reader, secretReader: secretReader)
@@ -243,25 +238,23 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		extension Screen {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    public convenience init(onForward: @escaping OnTap, onTap: @escaping OnTap) {
-		        self.init(__safeDI_onForward: onForward, __safeDI_onTap: onTap)
+		        self.init(__safeDI_onForward: onForward, __safeDI_onTap: .init { onTap })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_onTap: @autoclosure @escaping () -> OnTap) {
-		        self.init(__safeDI_onForward: onForward, __safeDI_onTap: __safeDI_onTap(), __safeDI_secret: nil)
+		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_onTap: LazilyInstantiated<OnTap>) {
+		        self.init(__safeDI_onForward: onForward, __safeDI_onTap: __safeDI_onTap, __safeDI_secret: .init { nil })
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    internal convenience init(onForward: @escaping OnTap, onTap: @escaping OnTap, secret: Secret?) {
-		        self.init(__safeDI_onForward: onForward, __safeDI_onTap: onTap, __safeDI_secret: secret)
+		        self.init(__safeDI_onForward: onForward, __safeDI_onTap: .init { onTap }, __safeDI_secret: .init { secret })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    internal convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_onTap: @autoclosure @escaping () -> OnTap, __safeDI_secret: @autoclosure @escaping () -> Secret?) {
-		        let onTap = LazilyInstantiated<OnTap>(__safeDI_onTap)
-		        let secret = LazilyInstantiated<Secret?>(__safeDI_secret)
+		    internal convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_onTap onTap: LazilyInstantiated<OnTap>, __safeDI_secret secret: LazilyInstantiated<Secret?>) {
 		        let reader = TapReader(onTap: onTap.instance)
 		        let secretReader = SecretReader(secret: secret.instance)
 		        self.init(onForward: onForward, reader: reader, secretReader: secretReader)
@@ -388,11 +381,10 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		extension Outer {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_onTap: @autoclosure @escaping () -> OnTap) {
-		        let onTap = LazilyInstantiated<OnTap>(__safeDI_onTap)
+		    public convenience init(__safeDI_onTap onTap: LazilyInstantiated<OnTap>) {
 		        @inline(never) func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_620B4A759064B3AE.self // \(Self.guardComment(under: integration, moduleName: "Middle", typeName: "Mid"))
-		            return Mid(__safeDI_onTap: onTap.instance)
+		            return Mid(__safeDI_onTap: onTap)
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)
@@ -461,8 +453,7 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_config: @autoclosure @escaping () -> Config, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
-		        let config = LazilyInstantiated<Config>(__safeDI_config)
+		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_config config: LazilyInstantiated<Config>, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 		        @inline(never) func __safeDI_owner(up: __safeDI_ServiceCarrier_ServiceOwner<any Service>) -> ServiceOwner {
 		            let service: any Service = up.service()
 		            return ServiceOwner(onForward: onForward, config: config.instance, service: service)
@@ -521,10 +512,7 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_generic: @autoclosure @escaping () -> Callback<String>, __safeDI_member: @autoclosure @escaping () -> Space.OnTap, __safeDI_optional: @autoclosure @escaping () -> OnTap?) {
-		        let generic = LazilyInstantiated<Callback<String>>(__safeDI_generic)
-		        let member = LazilyInstantiated<Space.OnTap>(__safeDI_member)
-		        let optional = LazilyInstantiated<OnTap?>(__safeDI_optional)
+		    public convenience init(__safeDI_generic generic: LazilyInstantiated<Callback<String>>, __safeDI_member member: LazilyInstantiated<Space.OnTap>, __safeDI_optional optional: LazilyInstantiated<OnTap?>) {
 		        let reader = Reader(generic: generic.instance, member: member.instance, optional: optional.instance)
 		        self.init(reader: reader)
 		    }
@@ -570,8 +558,7 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_onTap: @autoclosure @escaping @Sendable () -> SendableTap) {
-		        let onTap = SendableLazilyInstantiated<SendableTap>(__safeDI_onTap)
+		    public convenience init(__safeDI_onTap onTap: SendableLazilyInstantiated<SendableTap>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_readerBuilder() -> SendableReader {
 		            SendableReader(onTap: onTap.instance)
 		        }

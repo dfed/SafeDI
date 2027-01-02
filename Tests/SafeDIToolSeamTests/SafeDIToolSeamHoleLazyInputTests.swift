@@ -162,13 +162,12 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        @Sendable nonisolated func __safeDI_noScope_ExportFeature_SafeDICarrierScope_Uploader<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built> {
 			            .init(uploader: { _, _ in __safeDI_builder() })
 			        }
-			        self.init(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_noScope_ExportFeature_SafeDICarrierScope_Uploader(uploaderBuilder))
+			        self.init(__safeDI_exportService: .init { exportService }, __safeDI_uploaderBuilder: __safeDI_noScope_ExportFeature_SafeDICarrierScope_Uploader(uploaderBuilder))
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
-			    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 			        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 			            ExportScreen(exportService: exportService.instance)
 			        }
@@ -209,7 +208,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+			            return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -290,8 +289,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderSendableBuilder: __safeDI_UploaderSendableCarrier<any Uploader>) {
-			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderSendableBuilder: __safeDI_UploaderSendableCarrier<any Uploader>) {
 			        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 			            ExportScreen(exportService: exportService.instance)
 			        }
@@ -341,7 +339,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_D277063526227E2B.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderSendableBuilder: __safeDI_uploaderSendableBuilder())
+			            return ExportFeature(__safeDI_exportService: .init { exportService.instance }, __safeDI_uploaderSendableBuilder: __safeDI_uploaderSendableBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -472,9 +470,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
-			        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+			    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_logger logger: LazilyInstantiated<Logger>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 			        let analytics = Analytics()
 			        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 			            ExportScreen(exportService: exportService.instance, logger: logger.instance)
@@ -522,7 +518,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_26BF8476637AFB9E.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+			            return ExportFeature(__safeDI_exportService: exportService, __safeDI_logger: logger, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, logger: logger, exportFeature: exportFeature)
@@ -563,9 +559,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_logger: @autoclosure @escaping () -> Logger?, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
-			        let logger = LazilyInstantiated<Logger?>(__safeDI_logger)
+			    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_logger logger: LazilyInstantiated<Logger?>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 			        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 			            ExportScreen(exportService: exportService.instance, logger: logger.instance)
 			        }
@@ -608,7 +602,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 				        }
 				        func __safeDI_exportFeature() -> ExportFeature {
 				            _ = ExportFeature.__safeDI_ExportFeature_13B7298D34DB4439.self\(Self.pluginComment(integration))
-				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: nil, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+				            return ExportFeature(__safeDI_exportService: exportService, __safeDI_logger: .init { nil }, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 				        }
 				        let exportFeature: ExportFeature = __safeDI_exportFeature()
 				        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -637,7 +631,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 				        }
 				        func __safeDI_exportFeature() -> ExportFeature {
 				            _ = ExportFeature.__safeDI_ExportFeature_13B7298D34DB4439.self\(Self.pluginComment(integration))
-				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+				            return ExportFeature(__safeDI_exportService: exportService, __safeDI_logger: .init { logger.instance }, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 				        }
 				        let exportFeature: ExportFeature = __safeDI_exportFeature()
 				        self.init(exportService: exportService, logger: logger, exportFeature: exportFeature)
@@ -670,7 +664,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 				        }
 				        func __safeDI_exportFeature() -> ExportFeature {
 				            _ = ExportFeature.__safeDI_ExportFeature_13B7298D34DB4439.self\(Self.pluginComment(integration))
-				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: nil, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+				            return ExportFeature(__safeDI_exportService: exportService, __safeDI_logger: .init { nil }, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 				        }
 				        let exportFeature: ExportFeature = __safeDI_exportFeature()
 				        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -704,7 +698,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 				        }
 				        func __safeDI_exportFeature() -> ExportFeature {
 				            _ = ExportFeature.__safeDI_ExportFeature_13B7298D34DB4439.self\(Self.pluginComment(integration))
-				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+				            return ExportFeature(__safeDI_exportService: exportService, __safeDI_logger: .init { logger.instance }, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 				        }
 				        let exportFeature: ExportFeature = __safeDI_exportFeature()
 				        self.init(exportService: exportService, logger: logger, exportFeature: exportFeature)
@@ -747,8 +741,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_reportBuilder reportBuilder: Instantiator<Report>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_reportBuilder reportBuilder: Instantiator<Report>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 			        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 			            ExportScreen(exportService: exportService.instance, reportBuilder: reportBuilder)
 			        }
@@ -795,7 +788,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_C772DE6862E17433.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_reportBuilder: reportBuilder, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+			            return ExportFeature(__safeDI_exportService: exportService, __safeDI_reportBuilder: reportBuilder, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, reportBuilder: reportBuilder, exportFeature: exportFeature)
@@ -833,8 +826,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 			        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 			            ExportScreen(exportService: exportService.instance)
 			        }
@@ -875,7 +867,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+			            return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -912,8 +904,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_exportService __safeDI_exportService_: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-		        let exportService: any Exporting = __safeDI_exportService_() // Declared as ExportFeature.exportService
+		    public init(__safeDI_exportService __safeDI_exportService_: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
+		        let exportService: any Exporting = __safeDI_exportService_.instance // Declared as ExportFeature.exportService
 		        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 		            ExportScreen(exportService: exportService)
 		        }
@@ -955,7 +947,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_6A5C265A262ED540.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+			            return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -992,8 +984,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-		        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+		    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 		        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 		            ExportScreen(exportService: exportService.instance)
 		        }
@@ -1021,15 +1012,14 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-		        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+		    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 		        @inline(never) func __safeDI_headerBuilder() -> Header {
 		            Header(exportService: exportService.instance)
 		        }
 		        let headerBuilder = Instantiator<Header>(__safeDI_headerBuilder)
 		        @inline(never) func __safeDI_exportFeature(up: __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader>) -> ExportFeature {
 		            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self
-		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: up)
+		            return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: up)
 		        }
 		        let exportFeature: ExportFeature = __safeDI_exportFeature(up: __safeDI_uploaderBuilder.exportFeature)
 		        self.init(headerBuilder: headerBuilder, exportFeature: exportFeature)
@@ -1054,8 +1044,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-		        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+		    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 		        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 		            ExportScreen(exportService: exportService.instance)
 		        }
@@ -1083,15 +1072,14 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-		        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+		    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 		        @inline(never) func __safeDI_headerBuilder() -> Header {
 		            Header(exportService: exportService.instance)
 		        }
 		        let headerBuilder = Instantiator<Header>(__safeDI_headerBuilder)
 		        @inline(never) func __safeDI_exportFeature(up: __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader>) -> ExportFeature {
 		            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self
-		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: up)
+		            return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: up)
 		        }
 		        let exportFeature: ExportFeature = __safeDI_exportFeature(up: __safeDI_uploaderBuilder.exportFeature)
 		        self.init(headerBuilder: headerBuilder, exportFeature: exportFeature)
@@ -1133,7 +1121,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        }
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_BD1CFAC75C7AF53A.self\(Self.pluginComment(integration, seam: "Shell"))
-			            return Shell(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
+			            return Shell(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let shell: Shell = __safeDI_shell()
 			        self.init(exportService: exportService, shell: shell)
@@ -1166,8 +1154,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 			        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 			            ExportScreen(exportService: exportService.instance)
 			        }
@@ -1281,8 +1268,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_exportService: @autoclosure @escaping () -> ExportService, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
-			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			    public init(__safeDI_exportService exportService: LazilyInstantiated<ExportService>, __safeDI_uploaderBuilder: __safeDI_UploaderCarrier<any Uploader>) {
 			        @inline(never) func __safeDI_screenBuilder() -> ExportScreen {
 			            ExportScreen(exportService: exportService.instance)
 			        }

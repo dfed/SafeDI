@@ -2514,8 +2514,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_x: @autoclosure @escaping () -> X, __safeDI_firstBuilder: __safeDI_FirstCarrier<any First>, __safeDI_secondBuilder: __safeDI_SecondCarrier<any Second>) {
-		        let x = LazilyInstantiated<X>(__safeDI_x)
+		    public init(__safeDI_x x: LazilyInstantiated<X>, __safeDI_firstBuilder: __safeDI_FirstCarrier<any First>, __safeDI_secondBuilder: __safeDI_SecondCarrier<any Second>) {
 		        @inline(never) func __safeDI_subA(up: __safeDI_Feature_SubA.__safeDI_FirstCarrier<any First>) -> SubA {
 		            _ = SubA.__safeDI_SubA_A892DC5C7EEFD6A2.self
 		            return SubA(__safeDI_firstBuilder: up)
@@ -2622,7 +2621,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_top(up: __safeDI_Feature_Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: __safeDI_Feature_Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_E14200E0531FC9C4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Top(__safeDI_x: x, __safeDI_firstBuilder: __safeDI_firstBuilder(up: up), __safeDI_secondBuilder: __safeDI_secondBuilder_(up: up_above))
+		            return Top(__safeDI_x: .init { x }, __safeDI_firstBuilder: __safeDI_firstBuilder(up: up), __safeDI_secondBuilder: __safeDI_secondBuilder_(up: up_above))
 		        }
 		        let top: Top = __safeDI_top(up: __safeDI_gadgetBuilder.top_firstBuilder(SafeDIScope_Gadget.top_firstBuilder_Values(x: x)), up_above: __safeDI_gadgetBuilder.top_secondBuilder(SafeDIScope_Gadget.top_secondBuilder_Values(x: x)))
 		        self.init(x: x, top: top)
@@ -3247,8 +3246,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		extension SubB {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_x: @autoclosure @escaping () -> X) {
-		        let x = LazilyInstantiated<X>(__safeDI_x)
+		    public init(__safeDI_x x: LazilyInstantiated<X>) {
 		        @inline(never) func __safeDI_second() -> DefaultSecond {
 		            let gadget: any Gadget = DefaultGadget(x: x.instance)
 		            return DefaultSecond(gadget: gadget)
@@ -3274,8 +3272,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_x: @autoclosure @escaping () -> X, __safeDI_firstBuilder: __safeDI_FirstCarrier<any First>) {
-		        let x = LazilyInstantiated<X>(__safeDI_x)
+		    public init(__safeDI_x x: LazilyInstantiated<X>, __safeDI_firstBuilder: __safeDI_FirstCarrier<any First>) {
 		        @inline(never) func __safeDI_subA(up: __safeDI_Feature_SubA.__safeDI_FirstCarrier<any First>) -> SubA {
 		            _ = SubA.__safeDI_SubA_A892DC5C7EEFD6A2.self
 		            return SubA(__safeDI_firstBuilder: up)
@@ -3283,7 +3280,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        let subA: SubA = __safeDI_subA(up: __safeDI_firstBuilder.subA)
 		        @inline(never) func __safeDI_subB() -> SubB {
 		            _ = SubB.__safeDI_SubB_29925053977349E6.self
-		            return SubB(__safeDI_x: x.instance)
+		            return SubB(__safeDI_x: x)
 		        }
 		        let subB: SubB = __safeDI_subB()
 		        self.init(subA: subA, subB: subB)
@@ -3319,11 +3316,11 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_subB(x: X) -> SubB {
 		            _ = SubB.__safeDI_SubB_29925053977349E6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return SubB(__safeDI_x: x)
+		            return SubB(__safeDI_x: .init { x })
 		        }
 		        @inline(never) func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_F38317630461F2FF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Top(__safeDI_x: x, __safeDI_firstBuilder: __safeDI_firstBuilder())
+		            return Top(__safeDI_x: .init { x }, __safeDI_firstBuilder: __safeDI_firstBuilder())
 		        }
 		        let top: Top = __safeDI_top()
 		        self.init(x: x, top: top)
@@ -3835,7 +3832,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_ED40D67527DBFE68.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_x: nil, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_x: .init { nil }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -3855,8 +3852,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_x: @autoclosure @escaping () -> X?, __safeDI_secondBuilder: __safeDI_SecondCarrier<any Second>) {
-		        let x = LazilyInstantiated<X?>(__safeDI_x)
+		    public init(__safeDI_x x: LazilyInstantiated<X?>, __safeDI_secondBuilder: __safeDI_SecondCarrier<any Second>) {
 		        @inline(never) func __safeDI_subB(up: __safeDI_Feature_SubB.__safeDI_SecondCarrier<any Second>) -> SubB {
 		            _ = SubB.__safeDI_SubB_125D1DDEE6D70613.self
 		            return SubB(__safeDI_x: x.instance, __safeDI_secondBuilder: up)
@@ -3942,8 +3938,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_x: @autoclosure @escaping () -> X?, __safeDI_firstBuilder: __safeDI_FirstCarrier<any First>, __safeDI_secondBuilder: __safeDI_SecondCarrier<any Second>) {
-		        let x = LazilyInstantiated<X?>(__safeDI_x)
+		    public init(__safeDI_x x: LazilyInstantiated<X?>, __safeDI_firstBuilder: __safeDI_FirstCarrier<any First>, __safeDI_secondBuilder: __safeDI_SecondCarrier<any Second>) {
 		        @inline(never) func __safeDI_subA(up: __safeDI_Feature_SubA.__safeDI_FirstCarrier<any First>) -> SubA {
 		            _ = SubA.__safeDI_SubA_9190E577971D591D.self
 		            return SubA(__safeDI_firstBuilder: up)
@@ -4043,8 +4038,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_x: @autoclosure @escaping () -> X?, __safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
-		        let x = LazilyInstantiated<X?>(__safeDI_x)
+		    public init(__safeDI_x x: LazilyInstantiated<X?>, __safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
 		        @inline(never) func __safeDI_firstBuilder(up: __safeDI_Feature_Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<any First> {
 		            .init(subA: __safeDI_subA(up: up.subA))
 		        }
@@ -4063,7 +4057,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_relayBuilder(x: X?, up: __safeDI_Feature_Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Relay {
 		            _ = Relay.__safeDI_Relay_27929B83E5E6A46D.self\(seamCallComment(seam: "Top", module: "Feature"))
-		            return Relay(__safeDI_x: x, __safeDI_secondBuilder: __safeDI_secondBuilder(up: up))
+		            return Relay(__safeDI_x: .init { x }, __safeDI_secondBuilder: __safeDI_secondBuilder(up: up))
 		        }
 		        @inline(never) func __safeDI_secondBuilder(up: __safeDI_Feature_Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<any Second> {
 		            .init(subB: __safeDI_subB(up: up.subB))
@@ -4080,7 +4074,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_top(up: __safeDI_Feature_Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: __safeDI_Feature_Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_20018567BD221129.self\(seamCallComment(seam: "Top", module: "Feature"))
-		            return Top(__safeDI_x: x.instance, __safeDI_firstBuilder: __safeDI_firstBuilder(up: up), __safeDI_secondBuilder: __safeDI_secondBuilder_(up: up_above))
+		            return Top(__safeDI_x: x, __safeDI_firstBuilder: __safeDI_firstBuilder(up: up), __safeDI_secondBuilder: __safeDI_secondBuilder_(up: up_above))
 		        }
 		        let top: Top = __safeDI_top(up: __safeDI_gadgetBuilder.top_firstBuilder(SafeDIScope_Gadget.top_firstBuilder_Values(x: x)), up_above: __safeDI_gadgetBuilder.top_secondBuilder(SafeDIScope_Gadget.top_secondBuilder_Values(x: x)))
 		        self.init(top: top)
@@ -4138,7 +4132,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_ED40D67527DBFE68.self\(seamCallComment(seam: "Host", module: "Middle"))
-		            return Host(__safeDI_x: nil, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_x: .init { nil }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -5935,8 +5929,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_label: @autoclosure @escaping () -> Label?, __safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>, __safeDI_gizmoBuilder: SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo>) {
-		        let label = LazilyInstantiated<Label?>(__safeDI_label)
+		    public init(__safeDI_label label: LazilyInstantiated<Label?>, __safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>, __safeDI_gizmoBuilder: SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo>) {
 		        @inline(never) func __safeDI_firstBuilder(up: __safeDI_Feature_Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: __safeDI_Feature_Top.__safeDI_FirstCarrier<SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo>>) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<any First> {
 		            .init(subA: __safeDI_subA(up: up.subA, up_above: up_above.subA))
 		        }

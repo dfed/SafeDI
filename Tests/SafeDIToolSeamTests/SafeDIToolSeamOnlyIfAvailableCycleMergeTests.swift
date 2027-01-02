@@ -55,8 +55,7 @@ struct SafeDIToolSeamOnlyIfAvailableCycleMergeTests: ~Copyable {
 			extension CycleSeam {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> CycleTag?) {
-			        let tag = SendableLazilyInstantiated<CycleTag?>(__safeDI_tag_)
+			    public convenience init(__safeDI_tag tag: SendableLazilyInstantiated<CycleTag?>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_a0(tag: SendableLazilyInstantiated<CycleTag?>) -> Cycle0A {
 			            let bBuilder = SendableInstantiator<Cycle0B> {
 			                __safeDI_bBuilder(tag: tag)

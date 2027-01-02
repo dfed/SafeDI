@@ -815,8 +815,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			extension Inner {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
@@ -860,7 +859,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    public convenience init(__safeDI_token token: Secret?) {
 			        @inline(never) func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_C10331417AC12746.self
-			            return Inner(__safeDI_token: token)
+			            return Inner(__safeDI_token: .init { token })
 			        }
 			        let inner: Inner = __safeDI_inner()
 			        self.init(token: token, inner: inner)
@@ -996,7 +995,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_screen(token: Secret?) -> Screen {
 			            _ = Screen.__safeDI_Screen_20E046F5ABDBDA7E.self
-			            return Screen(__safeDI_other: nil, __safeDI_token: token)
+			            return Screen(__safeDI_other: .init { nil }, __safeDI_token: .init { token })
 			        }
 			        func __safeDI_hostBuilder(token: Secret?) -> Host {
 			            let screen: Screen = __safeDI_screen(token: token)
@@ -1013,9 +1012,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_other: @autoclosure @escaping () -> Secret?, __safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-			        let other = LazilyInstantiated<Secret?>(__safeDI_other)
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
+			    public convenience init(__safeDI_other other: LazilyInstantiated<Secret?>, __safeDI_token token: LazilyInstantiated<Secret?>) {
 			        let right = Right(token: token.instance)
 			        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
 			            let authToken: Secret? = token // Declared as Detail.authToken
@@ -1090,7 +1087,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			        let token = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: token)
+			            return Screen(__safeDI_token: .init { token })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(token: token, screen: screen)
@@ -1101,8 +1098,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_sub() -> Sub {
 			            let authToken: AnyAuth? = (token.instance as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
@@ -1160,7 +1156,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			        let token = Secret()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			            return Screen(__safeDI_token: token)
+			            return Screen(__safeDI_token: .init { token })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(token: token, screen: screen)
@@ -1171,8 +1167,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 			        @inline(never) func __safeDI_sub() -> Sub {
 			            let authToken: AnyAuth? = (token.instance as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
@@ -1423,8 +1418,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				extension Inner {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
@@ -1449,8 +1443,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				extension Inner {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
-				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				    public convenience init(__safeDI_token token: LazilyInstantiated<Secret?>) {
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
@@ -1503,7 +1496,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    public convenience init(__safeDI_token token: Secret?) {
 				        @inline(never) func __safeDI_inner() -> Inner {
 				            _ = Inner.__safeDI_Inner_C10331417AC12746.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Inner(__safeDI_token: token)
+				            return Inner(__safeDI_token: .init { token })
 				        }
 				        let inner: Inner = __safeDI_inner()
 				        self.init(token: token, inner: inner)
@@ -1550,7 +1543,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    public convenience init(__safeDI_token token: Secret?) {
 				        @inline(never) func __safeDI_inner() -> Inner {
 				            _ = Inner.__safeDI_Inner_C10331417AC12746.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-				            return Inner(__safeDI_token: token)
+				            return Inner(__safeDI_token: .init { token })
 				        }
 				        let inner: Inner = __safeDI_inner()
 				        self.init(token: token, inner: inner)

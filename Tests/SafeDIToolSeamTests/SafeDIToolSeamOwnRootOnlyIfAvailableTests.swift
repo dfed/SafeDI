@@ -52,8 +52,7 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 			extension Seam {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_b __safeDI_b_: @autoclosure @escaping @Sendable () -> B?) {
-			        let b = SendableLazilyInstantiated<B?>(__safeDI_b_)
+			    public convenience init(__safeDI_b b: SendableLazilyInstantiated<B?>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder() -> A {
 			            let b: B = __safeDI_b(b: SendableLazilyInstantiated<B?> { nil })
 			            return A(b: b)

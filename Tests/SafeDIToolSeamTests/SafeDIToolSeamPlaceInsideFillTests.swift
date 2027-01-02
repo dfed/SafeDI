@@ -1252,8 +1252,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: SafeDIScope_Api.__safeDI_Builder<any Api>) {
-			        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
+			    public init(__safeDI_mark mark: LazilyInstantiated<Mark?>, __safeDI_apiBuilder: SafeDIScope_Api.__safeDI_Builder<any Api>) {
 			        @inline(never) func __safeDI_serviceBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Api.DefaultService_Scope.__safeDI_Builder<any Api>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<any Service> {
 			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
@@ -1328,7 +1327,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			        }
 			        func __safeDI_outer() -> Outer {
 			            _ = Outer.__safeDI_Outer_FE00A572427877A6.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer(__safeDI_mark: nil, __safeDI_apiBuilder: __safeDI_apiBuilder())
+			            return Outer(__safeDI_mark: .init { nil }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let outer: Outer = __safeDI_outer()
 			        self.init(outer: outer)
@@ -2566,8 +2565,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_id: @autoclosure @escaping () -> Int?, __safeDI_gearBuilder: SafeDIScope_Gear.__safeDI_Builder<any Gear>) {
-		        let id = LazilyInstantiated<Int?>(__safeDI_id)
+		    public convenience init(__safeDI_id id: LazilyInstantiated<Int?>, __safeDI_gearBuilder: SafeDIScope_Gear.__safeDI_Builder<any Gear>) {
 		        @inline(never) func __safeDI_gadgetBuilder(up: __safeDI_Middle_Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_defaultService_ServiceBuilder: { values in __safeDI_inner_defaultService_ServiceBuilder(up: up.inner_defaultService_ServiceBuilder(values)) })
 		        }
@@ -2814,8 +2812,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			    // SafeDI counts `Gadget` as `public`: no module it reads declares it narrower. If `Gadget` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_session: @autoclosure @escaping () -> Session, __safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
+			    public init(__safeDI_session session: LazilyInstantiated<Session>, __safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
 			        @inline(never) func __safeDI_serviceBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<any Service> {
 			            .init(rowBuilder: __safeDI_rowBuilder(session: { session }, up: up.rowBuilder), screenBuilder: { values_rowBuilder in __safeDI_screenBuilder(up: up.screenBuilder(values_rowBuilder)) })
 			        }
@@ -2875,7 +2872,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			        }
 			        func __safeDI_outer() -> Outer {
 			            _ = Outer.__safeDI_Outer_4AF7173CE086B722.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer(__safeDI_session: session, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+			            return Outer(__safeDI_session: .init { session }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 			        }
 			        let outer: Outer = __safeDI_outer()
 			        self.init(session: session, outer: outer)

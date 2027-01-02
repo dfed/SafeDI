@@ -5453,13 +5453,12 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        self.init(__safeDI_theme: nil, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder)
+		        self.init(__safeDI_theme: .init { nil }, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder)
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    package init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
+		    package init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 		        let session = Session()
 		        let badge = Badge()
 		        let banner = Banner(theme: theme.instance)
@@ -5495,7 +5494,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_718D498CC135CC61.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_theme: nil, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
+		            return Service(__safeDI_theme: .init { nil }, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(service: service)

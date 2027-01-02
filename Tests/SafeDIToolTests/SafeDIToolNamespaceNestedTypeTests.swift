@@ -1531,8 +1531,7 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			extension Feature.Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_mode: @autoclosure @escaping () -> Feature.Mode) {
-			        let mode = LazilyInstantiated<Feature.Mode>(__safeDI_mode)
+			    public init(__safeDI_mode mode: LazilyInstantiated<Feature.Mode>) {
 			        let child = Feature.Child(mode: mode.instance)
 			        self.init(child: child)
 			    }

@@ -1235,14 +1235,12 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		extension Feature {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    public convenience init(a: User, b: User) {
-		        self.init(__safeDI_a: a, __safeDI_b: b)
+		        self.init(__safeDI_a: .init { a }, __safeDI_b: .init { b })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_a: @autoclosure @escaping () -> User, __safeDI_b: @autoclosure @escaping () -> User) {
-		        let a = LazilyInstantiated<User>(__safeDI_a)
-		        let b = LazilyInstantiated<User>(__safeDI_b)
+		    public convenience init(__safeDI_a a: LazilyInstantiated<User>, __safeDI_b b: LazilyInstantiated<User>) {
 		        let eager = EagerReader(a: a.instance)
 		        @inline(never) func __safeDI_lazy() -> LazyReader {
 		            LazyReader(b: b.instance)
@@ -1266,7 +1264,7 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		        let b = User()
 		        func __safeDI_feature() -> Feature {
 		            _ = Feature.__safeDI_Feature_E60F90849A6CBFB6.self
-		            return Feature(__safeDI_a: a.instance, __safeDI_b: b)
+		            return Feature(__safeDI_a: a, __safeDI_b: .init { b })
 		        }
 		        let feature: Feature = __safeDI_feature()
 		        self.init(a: a, b: b, feature: feature)
@@ -1347,25 +1345,23 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		extension Seam {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    public convenience init(c: User) {
-		        self.init(__safeDI_c: c)
+		        self.init(__safeDI_c: .init { c })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_c: @autoclosure @escaping () -> User) {
-		        self.init(__safeDI_c: __safeDI_c(), __safeDI_secret: nil)
+		    public convenience init(__safeDI_c: LazilyInstantiated<User>) {
+		        self.init(__safeDI_c: __safeDI_c, __safeDI_secret: .init { nil })
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    internal convenience init(c: User, secret: Secret?) {
-		        self.init(__safeDI_c: c, __safeDI_secret: secret)
+		        self.init(__safeDI_c: .init { c }, __safeDI_secret: .init { secret })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    internal convenience init(__safeDI_c: @autoclosure @escaping () -> User, __safeDI_secret: @autoclosure @escaping () -> Secret?) {
-		        let c = LazilyInstantiated<User>(__safeDI_c)
-		        let secret = LazilyInstantiated<Secret?>(__safeDI_secret)
+		    internal convenience init(__safeDI_c c: LazilyInstantiated<User>, __safeDI_secret secret: LazilyInstantiated<Secret?>) {
 		        @inline(never) func __safeDI_readerBuilder() -> Reader {
 		            Reader(c: c.instance)
 		        }
@@ -1402,18 +1398,17 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_c c: Instantiator<User>) {
-		        self.init(__safeDI_c: c, __safeDI_secret: nil)
+		        self.init(__safeDI_c: c, __safeDI_secret: .init { nil })
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    internal convenience init(c: Instantiator<User>, secret: Secret?) {
-		        self.init(__safeDI_c: c, __safeDI_secret: secret)
+		        self.init(__safeDI_c: c, __safeDI_secret: .init { secret })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    internal convenience init(__safeDI_c c: Instantiator<User>, __safeDI_secret: @autoclosure @escaping () -> Secret?) {
-		        let secret = LazilyInstantiated<Secret?>(__safeDI_secret)
+		    internal convenience init(__safeDI_c c: Instantiator<User>, __safeDI_secret secret: LazilyInstantiated<Secret?>) {
 		        @inline(never) func __safeDI_readerBuilder() -> Reader {
 		            Reader(c: c)
 		        }
@@ -1485,25 +1480,23 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		extension Seam {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    public convenience init(c: User) {
-		        self.init(__safeDI_c: c)
+		        self.init(__safeDI_c: .init { c })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_c: @autoclosure @escaping @Sendable () -> User) {
-		        self.init(__safeDI_c: __safeDI_c(), __safeDI_secret: nil)
+		    public convenience init(__safeDI_c: SendableLazilyInstantiated<User>) {
+		        self.init(__safeDI_c: __safeDI_c, __safeDI_secret: .init { nil })
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    internal convenience init(c: User, secret: Secret?) {
-		        self.init(__safeDI_c: c, __safeDI_secret: secret)
+		        self.init(__safeDI_c: .init { c }, __safeDI_secret: .init { secret })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    internal convenience init(__safeDI_c: @autoclosure @escaping @Sendable () -> User, __safeDI_secret: @autoclosure @escaping @Sendable () -> Secret?) {
-		        let c = SendableLazilyInstantiated<User>(__safeDI_c)
-		        let secret = SendableLazilyInstantiated<Secret?>(__safeDI_secret)
+		    internal convenience init(__safeDI_c c: SendableLazilyInstantiated<User>, __safeDI_secret secret: SendableLazilyInstantiated<Secret?>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_readerBuilder() -> Reader {
 		            Reader(c: c.instance)
 		        }
@@ -1559,15 +1552,12 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		extension Seam {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    public init(`default`: User, `inout`: User, `my label`: User) {
-		        self.init(__safeDI_default: `default`, __safeDI_inout: `inout`, `__safeDI_my label`: `my label`)
+		        self.init(__safeDI_default: .init { `default` }, __safeDI_inout: .init { `inout` }, `__safeDI_my label`: .init { `my label` })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public init(__safeDI_default: @autoclosure @escaping () -> User, __safeDI_inout: @autoclosure @escaping () -> User, `__safeDI_my label`: @autoclosure @escaping () -> User) {
-		        let `default` = LazilyInstantiated<User>(__safeDI_default)
-		        let `inout` = LazilyInstantiated<User>(__safeDI_inout)
-		        let `my label` = LazilyInstantiated<User>(`__safeDI_my label`)
+		    public init(__safeDI_default `default`: LazilyInstantiated<User>, __safeDI_inout `inout`: LazilyInstantiated<User>, `__safeDI_my label` `my label`: LazilyInstantiated<User>) {
 		        @inline(never) func __safeDI_readerBuilder() -> Reader {
 		            Reader(default: `default`.instance, `inout`: `inout`.instance, `my label`: `my label`.instance)
 		        }
@@ -1591,7 +1581,7 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		        let `my label` = LazilyInstantiated<User>(__safeDI_default)
 		        func __safeDI_seam() -> Seam {
 		            _ = Seam.__safeDI_Seam_A5328BC32DDA9F57.self
-		            return Seam(__safeDI_default: `default`.instance, __safeDI_inout: `inout`.instance, `__safeDI_my label`: `my label`.instance)
+		            return Seam(__safeDI_default: `default`, __safeDI_inout: `inout`, `__safeDI_my label`: `my label`)
 		        }
 		        let seam: Seam = __safeDI_seam()
 		        self.init(default: `default`, `inout`: `inout`, `my label`: `my label`, seam: seam)

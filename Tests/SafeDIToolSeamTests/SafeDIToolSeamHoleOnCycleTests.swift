@@ -709,8 +709,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-			        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
+			    public init(__safeDI_mark mark: LazilyInstantiated<Mark?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
 			            let reader = MarkReader(mark: mark().instance)
 			            let up_cBuilder = up.cBuilder(mark().instance, reader)
@@ -764,7 +763,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			        }
 			        func __safeDI_hub() -> Hub {
 			            _ = Hub.__safeDI_Hub_FA5369582812EEA1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Hub(__safeDI_mark: nil, __safeDI_apiBuilder: __safeDI_apiBuilder())
+			            return Hub(__safeDI_mark: .init { nil }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let hub: Hub = __safeDI_hub()
 			        self.init(hub: hub)
@@ -835,8 +834,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-			        let mark = LazilyInstantiated<Mark>(__safeDI_mark_)
+			    public init(__safeDI_mark mark: LazilyInstantiated<Mark>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
 			            let reader = MarkReader(mark: mark().instance)
 			            let up_cBuilder = up.cBuilder(mark().instance, reader)
@@ -892,7 +890,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			        }
 			        func __safeDI_hub() -> Hub {
 			            _ = Hub.__safeDI_Hub_5ADBAC71ED742FF9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Hub(__safeDI_mark: mark, __safeDI_apiBuilder: __safeDI_apiBuilder())
+			            return Hub(__safeDI_mark: .init { mark }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let hub: Hub = __safeDI_hub()
 			        self.init(mark: mark, hub: hub)

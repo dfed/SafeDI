@@ -991,8 +991,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let log = LazilyInstantiated<Log>(__safeDI_log)
+		    public convenience init(__safeDI_log log: LazilyInstantiated<Log>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let z = Z(log: log.instance)
 		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
 		            let api: any Api = up.api()
@@ -1137,7 +1136,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_3674AAE4F944CA7B.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F(__safeDI_log: log.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return F(__safeDI_log: log, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f: F = __safeDI_f()
 		        self.init(log: log, f: f)
@@ -1309,8 +1308,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let log = LazilyInstantiated<Log>(__safeDI_log)
+		    public convenience init(__safeDI_log log: LazilyInstantiated<Log>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let z = Z(log: log.instance)
 		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
 		            let api: any Api = up.api()
@@ -1452,7 +1450,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_3674AAE4F944CA7B.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F(__safeDI_log: log, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return F(__safeDI_log: .init { log }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f: F = __safeDI_f()
 		        self.init(log: log, f: f)
@@ -1623,8 +1621,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let log = LazilyInstantiated<Log>(__safeDI_log)
+		    public convenience init(__safeDI_log log: LazilyInstantiated<Log>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let z = Z(log: log.instance)
 		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
 		            let api: any Api = up.api()
@@ -1763,7 +1760,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_3674AAE4F944CA7B.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F(__safeDI_log: log.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return F(__safeDI_log: log, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(a: { values_log, values_z in __safeDI_a() })

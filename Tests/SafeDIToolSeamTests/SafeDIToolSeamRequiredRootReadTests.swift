@@ -58,8 +58,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			extension Root {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping () -> Leaf) {
-			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
+			    public convenience init(__safeDI_leaf leaf: LazilyInstantiated<Leaf>) {
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf_above })
@@ -119,8 +118,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			extension Root {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping @Sendable () -> Leaf) {
-			        let leaf = SendableLazilyInstantiated<Leaf>(__safeDI_leaf_)
+			    public convenience init(__safeDI_leaf leaf: SendableLazilyInstantiated<Leaf>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_readerBuilder(leaf: SendableLazilyInstantiated<Leaf>, leaf_above: SendableLazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = SendableInstantiator<Inner> {
@@ -273,8 +271,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			extension Root {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping () -> Leaf) {
-			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
+			    public convenience init(__safeDI_leaf leaf: LazilyInstantiated<Leaf>) {
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            let readerBuilder = Instantiator<Reader> {
@@ -333,8 +330,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			extension Root {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping () -> Leaf) {
-			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
+			    public convenience init(__safeDI_leaf leaf: LazilyInstantiated<Leaf>) {
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf_above })
@@ -394,8 +390,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			extension Root {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping () -> Leaf) {
-			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
+			    public convenience init(__safeDI_leaf leaf: LazilyInstantiated<Leaf>) {
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf_above })
@@ -455,8 +450,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			extension Root {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping () -> Space.Leaf) {
-			        let leaf = LazilyInstantiated<Space.Leaf>(__safeDI_leaf_)
+			    public convenience init(__safeDI_leaf leaf: LazilyInstantiated<Space.Leaf>) {
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Space.Leaf>, leaf_above: LazilyInstantiated<Space.Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf_above })
@@ -515,8 +509,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			extension Root {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping () -> Leaf) {
-			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
+			    public convenience init(__safeDI_leaf leaf: LazilyInstantiated<Leaf>) {
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: { leaf })
@@ -634,8 +627,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			extension Root {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping () -> Leaf) {
-			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
+			    public convenience init(__safeDI_leaf leaf: LazilyInstantiated<Leaf>) {
 			        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = Instantiator<Inner> {

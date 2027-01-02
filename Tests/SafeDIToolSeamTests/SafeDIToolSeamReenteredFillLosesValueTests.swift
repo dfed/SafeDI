@@ -399,8 +399,7 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 				extension Checkout {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_cart: @autoclosure @escaping () -> Cart?) {
-				        let cart = LazilyInstantiated<Cart?>(__safeDI_cart)
+				    public init(__safeDI_cart cart: LazilyInstantiated<Cart?>) {
 				        @inline(never) func __safeDI_payments(cart: @escaping () -> LazilyInstantiated<Cart?>) -> LivePayments {
 				            let retryBuilder = Instantiator<Checkout> {
 				                __safeDI_retryBuilder(cart: cart)
@@ -409,7 +408,7 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 				        }
 				        @inline(never) func __safeDI_retryBuilder(cart: @escaping () -> LazilyInstantiated<Cart?>) -> Checkout {
 				            _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
-				            return Checkout(__safeDI_cart: cart().instance)
+				            return Checkout(__safeDI_cart: cart())
 				        }
 				        let payments: any Payments = __safeDI_payments(cart: { cart })
 				        @inline(never) func __safeDI_cartScreenBuilder(cart: Cart) -> CartScreen {
@@ -431,7 +430,7 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 				    public init() {
 				        func __safeDI_checkout() -> Checkout {
 				            _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
-				            return Checkout(__safeDI_cart: nil)
+				            return Checkout(__safeDI_cart: .init { nil })
 				        }
 				        let checkout: Checkout = __safeDI_checkout()
 				        self.init(checkout: checkout)

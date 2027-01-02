@@ -322,8 +322,7 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_service: @autoclosure @escaping () -> Service, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let service = LazilyInstantiated<Service>(__safeDI_service)
+		    public convenience init(__safeDI_service service: LazilyInstantiated<Service>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        @inline(never) func __safeDI_bravoBuilder(id: Int, up: __safeDI_ApiCarrier_Bravo<any Api>) -> Bravo {
 		            let bravoModel: BravoModel = __safeDI_bravoModel(id: id, up: up.bravoModel(id))
 		            return Bravo(id: id, service: service.instance, bravoModel: bravoModel)
@@ -495,7 +494,7 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_1315FAA515AD6ABA.self // \(Self.moduleInfoComment)
-		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return Home(__safeDI_service: .init { service }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(service: service, home: home)

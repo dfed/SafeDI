@@ -76,14 +76,13 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 		extension House {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_lamp: @autoclosure @escaping () -> Lamp) {
-		        let lamp = LazilyInstantiated<Lamp>(__safeDI_lamp)
+		    public convenience init(__safeDI_lamp lamp: LazilyInstantiated<Lamp>) {
 		        @inline(never) func __safeDI_gateBuilder() -> __safeDI_Base_Entry.__safeDI_GateCarrier<any Gate> {
 		            .init(den: { __safeDI_den(lamp: { lamp }) })
 		        }
 		        @inline(never) func __safeDI_den(lamp: @escaping () -> LazilyInstantiated<Lamp>) -> Den {
 		            _ = Den.__safeDI_Den_6115741EDDDE1A4F.self // If this line does not compile, compile the code SafeDI generates for module Rooms into Rooms: under Bazel, add Rooms’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Den(__safeDI_lamp: lamp().instance, __safeDI_archBuilder: __safeDI_archBuilder())
+		            return Den(__safeDI_lamp: .init { lamp().instance }, __safeDI_archBuilder: __safeDI_archBuilder())
 		        }
 		        @inline(never) func __safeDI_archBuilder() -> __safeDI_Rooms_Den.__safeDI_ArchCarrier<any Arch> {
 		            .init(studyBuilder: __safeDI_studyBuilder())

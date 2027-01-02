@@ -89,13 +89,12 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 	extension Screen {
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 	    public init(user: User) {
-	        self.init(__safeDI_user: user)
+	        self.init(__safeDI_user: .init { user })
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 	    /// From code you write, call the initializer above instead.
-	    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-	        let user = LazilyInstantiated<User>(__safeDI_user)
+	    public init(__safeDI_user user: LazilyInstantiated<User>) {
 	        @inline(never) func __safeDI_detailBuilder() -> Detail {
 	            Detail(user: user.instance)
 	        }
@@ -121,8 +120,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-			        let user = LazilyInstantiated<User>(__safeDI_user)
+			    public init(__safeDI_user user: LazilyInstantiated<User>) {
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
@@ -147,7 +145,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			        let user = User()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_08AA1A656B91D4BA.self\(integration.seamCallComment(type: "Screen", declaringModule: "Feature"))
-			            return Screen(__safeDI_user: user)
+			            return Screen(__safeDI_user: .init { user })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(user: user, screen: screen)
@@ -205,8 +203,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-			        let user = LazilyInstantiated<User>(__safeDI_user)
+			    public init(__safeDI_user user: LazilyInstantiated<User>) {
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
@@ -239,13 +236,12 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			extension Screen {
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 			    public init(user: User) {
-			        self.init(__safeDI_user: user)
+			        self.init(__safeDI_user: .init { user })
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
-			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-			        let user = LazilyInstantiated<User>(__safeDI_user)
+			    public init(__safeDI_user user: LazilyInstantiated<User>) {
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
@@ -316,8 +312,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-			        let user = LazilyInstantiated<User>(__safeDI_user)
+			    public init(__safeDI_user user: LazilyInstantiated<User>) {
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
@@ -342,7 +337,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			        let user = User()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_08AA1A656B91D4BA.self\(integration.seamCallComment(type: "Screen", declaringModule: "Feature"))
-			            return Screen(__safeDI_user: user)
+			            return Screen(__safeDI_user: .init { user })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(user: user, screen: screen)
@@ -581,18 +576,17 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 		extension Service {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        self.init(__safeDI_theme: nil)
+		        self.init(__safeDI_theme: .init { nil })
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    internal convenience init(theme: Theme?) {
-		        self.init(__safeDI_theme: theme)
+		        self.init(__safeDI_theme: .init { theme })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    internal convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?) {
-		        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
+		    internal convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>) {
 		        let badge = Badge(theme: theme.instance)
 		        self.init(badge: badge)
 		    }
@@ -700,25 +694,23 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 		extension Service {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    public convenience init(title: String) {
-		        self.init(__safeDI_title: title)
+		        self.init(__safeDI_title: .init { title })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_title: @autoclosure @escaping () -> String) {
-		        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+		    public convenience init(__safeDI_title: LazilyInstantiated<String>) {
+		        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 		    package convenience init(theme: Theme?, title: String) {
-		        self.init(__safeDI_theme: theme, __safeDI_title: title)
+		        self.init(__safeDI_theme: .init { theme }, __safeDI_title: .init { title })
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-		        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-		        let title = LazilyInstantiated<String>(__safeDI_title)
+		    package convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 		        let badge = Badge(theme: theme.instance)
 		        let header = Header(title: title.instance)
 		        self.init(badge: badge, header: header)
@@ -738,7 +730,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_service(title: String) -> Service {
 		            _ = Service.__safeDI_Service_29874EE5B00C89A6.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
-		            return Service(__safeDI_title: title)
+		            return Service(__safeDI_title: .init { title })
 		        }
 		        func __safeDI_shellBuilder(title: String) -> AppShell {
 		            let service: Service = __safeDI_service(title: title)
@@ -766,8 +758,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-			        let user = LazilyInstantiated<User>(__safeDI_user)
+			    public init(__safeDI_user user: LazilyInstantiated<User>) {
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
@@ -792,7 +783,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			        let user = User()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_08AA1A656B91D4BA.self\(integration.seamCallComment(type: "Screen", declaringModule: "Feature"))
-			            return Screen(__safeDI_user: user)
+			            return Screen(__safeDI_user: .init { user })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(user: user, screen: screen)
@@ -813,13 +804,12 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			extension Screen {
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 			    public init(user: User) {
-			        self.init(__safeDI_user: user)
+			        self.init(__safeDI_user: .init { user })
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
-			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-			        let user = LazilyInstantiated<User>(__safeDI_user)
+			    public init(__safeDI_user user: LazilyInstantiated<User>) {
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
@@ -844,7 +834,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			        let user = User()
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_08AA1A656B91D4BA.self\(integration.seamCallComment(type: "Screen", declaringModule: "Feature"))
-			            return Screen(__safeDI_user: user)
+			            return Screen(__safeDI_user: .init { user })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(user: user, screen: screen)
@@ -872,13 +862,12 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 			extension Screen {
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 			    public init(user: User) {
-			        self.init(__safeDI_user: user)
+			        self.init(__safeDI_user: .init { user })
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
-			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-			        let user = LazilyInstantiated<User>(__safeDI_user)
+			    public init(__safeDI_user user: LazilyInstantiated<User>) {
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }

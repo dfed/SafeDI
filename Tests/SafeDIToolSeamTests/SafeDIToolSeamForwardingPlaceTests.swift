@@ -1568,13 +1568,12 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDISendableCarrierScope_Panel<__safeDI_Built>(_ __safeDI_builder: @escaping SendableErasedInstantiator<Panel.ForwardedProperties, __safeDI_Built>.Builder) -> __safeDI_Feature_Inner.__safeDI_PanelSendableCarrier<__safeDI_Built> {
 		            .init(sendablePart: { __safeDI_builder })
 		        }
-		        self.init(__safeDI_analytics: analytics, __safeDI_panelBuilder: __safeDI_noScope_Outer_SafeDICarrierScope_Panel(panelBuilder), __safeDI_panelSendableBuilder: __safeDI_noScope_Outer_SafeDISendableCarrierScope_Panel(panelSendableBuilder))
+		        self.init(__safeDI_analytics: .init { analytics }, __safeDI_panelBuilder: __safeDI_noScope_Outer_SafeDICarrierScope_Panel(panelBuilder), __safeDI_panelSendableBuilder: __safeDI_noScope_Outer_SafeDISendableCarrierScope_Panel(panelSendableBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_analytics: @autoclosure @escaping () -> Analytics, __safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
-		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
+		    public convenience init(__safeDI_analytics analytics: LazilyInstantiated<Analytics>, __safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
 		        let navigator = Navigator()
 		        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_PanelCarrier<Panel>, up_above: __safeDI_Feature_Inner.__safeDI_PanelSendableCarrier<Panel>) -> Inner {
 		            _ = Inner.__safeDI_Inner_8561866D0B8BB04F.self
@@ -1619,7 +1618,7 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_17A2541A54A1BA64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_analytics: analytics, __safeDI_panelBuilder: __safeDI_panelBuilder(), __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder())
+		            return Outer(__safeDI_analytics: .init { analytics }, __safeDI_panelBuilder: __safeDI_panelBuilder(), __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(analytics: analytics, outer: outer)
@@ -1725,13 +1724,12 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDISendableCarrierScope_DefaultGadget_Gadget<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_DefaultGadget_GadgetSendableCarrier<__safeDI_Built> {
 		            .init(sendableLater: { { _ in __safeDI_builder() } })
 		        }
-		        self.init(__safeDI_analytics: analytics, __safeDI_defaultGadget_GadgetBuilder: __safeDI_noScope_Outer_SafeDICarrierScope_DefaultGadget_Gadget(defaultGadget_GadgetBuilder), __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_noScope_Outer_SafeDISendableCarrierScope_DefaultGadget_Gadget(defaultGadget_GadgetSendableBuilder))
+		        self.init(__safeDI_analytics: .init { analytics }, __safeDI_defaultGadget_GadgetBuilder: __safeDI_noScope_Outer_SafeDICarrierScope_DefaultGadget_Gadget(defaultGadget_GadgetBuilder), __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_noScope_Outer_SafeDISendableCarrierScope_DefaultGadget_Gadget(defaultGadget_GadgetSendableBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public convenience init(__safeDI_analytics: @autoclosure @escaping () -> Analytics, __safeDI_defaultGadget_GadgetBuilder: __safeDI_DefaultGadget_GadgetCarrier<any Gadget>, __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget>) {
-		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
+		    public convenience init(__safeDI_analytics analytics: LazilyInstantiated<Analytics>, __safeDI_defaultGadget_GadgetBuilder: __safeDI_DefaultGadget_GadgetCarrier<any Gadget>, __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget>) {
 		        let navigator = Navigator()
 		        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_DefaultGadget_GadgetCarrier<any Gadget>, up_above: __safeDI_Feature_Inner.__safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget>) -> Inner {
 		            _ = Inner.__safeDI_Inner_7C21330034BD4506.self
@@ -1776,7 +1774,7 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_3122D8C9B6F7918D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_analytics: analytics, __safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder(), __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_defaultGadget_GadgetSendableBuilder())
+		            return Outer(__safeDI_analytics: .init { analytics }, __safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder(), __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_defaultGadget_GadgetSendableBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(analytics: analytics, outer: outer)
@@ -1844,8 +1842,7 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_analytics: @autoclosure @escaping () -> Analytics, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
-		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
+		    public convenience init(__safeDI_analytics analytics: LazilyInstantiated<Analytics>, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 		        let navigator = Navigator()
 		        @inline(never) func __safeDI_panelBuilder() -> __safeDI_Feature_Inner.__safeDI_PanelCarrier<Panel> {
 		            .init(part: { values_analytics, values_service in { __safeDI_part(name: $0, analytics: values_analytics) } })

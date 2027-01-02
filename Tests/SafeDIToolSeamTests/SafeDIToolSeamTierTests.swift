@@ -63,15 +63,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Service {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_title: @autoclosure @escaping () -> String) {
-				        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+				    public convenience init(__safeDI_title: LazilyInstantiated<String>) {
+				        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-				        let title = LazilyInstantiated<String>(__safeDI_title)
+				    package convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 				        let badge = Badge(theme: theme.instance)
 				        let header = Header(title: title.instance)
 				        self.init(badge: badge, header: header)
@@ -88,15 +86,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Service {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_title: @autoclosure @escaping () -> String) {
-				        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+				    public convenience init(__safeDI_title: LazilyInstantiated<String>) {
+				        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-				        let title = LazilyInstantiated<String>(__safeDI_title)
+				    package convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 				        let badge = Badge(theme: theme.instance)
 				        let header = Header(title: title.instance)
 				        self.init(badge: badge, header: header)
@@ -121,7 +117,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_service(theme: Theme?, title: String) -> Service {
 				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				            return Service(__safeDI_theme: .init { theme }, __safeDI_title: .init { title })
 				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
 				            let service: Service = __safeDI_service(theme: theme, title: title)
@@ -145,7 +141,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_service(theme: Theme?, title: String) -> Service {
 				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				            return Service(__safeDI_theme: .init { theme }, __safeDI_title: .init { title })
 				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
 				            let service: Service = __safeDI_service(theme: theme, title: title)
@@ -261,15 +257,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Service {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_title: @autoclosure @escaping () -> String) {
-				        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+				    public init(__safeDI_title: LazilyInstantiated<String>) {
+				        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-				        let title = LazilyInstantiated<String>(__safeDI_title)
+				    package init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 				        let badge = Badge(theme: theme.instance)
 				        let header = Header(title: title.instance)
 				        self.init(badge: badge, header: header)
@@ -286,15 +280,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Service {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_title: @autoclosure @escaping () -> String) {
-				        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+				    public init(__safeDI_title: LazilyInstantiated<String>) {
+				        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-				        let title = LazilyInstantiated<String>(__safeDI_title)
+				    package init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 				        let badge = Badge(theme: theme.instance)
 				        let header = Header(title: title.instance)
 				        self.init(badge: badge, header: header)
@@ -319,7 +311,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_service(theme: Theme?, title: String) -> Service {
 				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				            return Service(__safeDI_theme: .init { theme }, __safeDI_title: .init { title })
 				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
 				            let service: Service = __safeDI_service(theme: theme, title: title)
@@ -343,7 +335,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_service(theme: Theme?, title: String) -> Service {
 				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				            return Service(__safeDI_theme: .init { theme }, __safeDI_title: .init { title })
 				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
 				            let service: Service = __safeDI_service(theme: theme, title: title)
@@ -449,15 +441,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Service {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_title: @autoclosure @escaping () -> String) {
-				        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+				    public convenience init(__safeDI_title: LazilyInstantiated<String>) {
+				        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    internal convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-				        let title = LazilyInstantiated<String>(__safeDI_title)
+				    internal convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 				        let badge = Badge(theme: theme.instance)
 				        let header = Header(title: title.instance)
 				        self.init(badge: badge, header: header)
@@ -474,15 +464,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Service {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_title: @autoclosure @escaping () -> String) {
-				        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+				    public convenience init(__safeDI_title: LazilyInstantiated<String>) {
+				        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    internal convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-				        let title = LazilyInstantiated<String>(__safeDI_title)
+				    internal convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 				        let badge = Badge(theme: theme.instance)
 				        let header = Header(title: title.instance)
 				        self.init(badge: badge, header: header)
@@ -507,7 +495,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_service(title: String) -> Service {
 				            _ = Service.__safeDI_Service_2BA66E1683389903.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Service(__safeDI_title: title)
+				            return Service(__safeDI_title: .init { title })
 				        }
 				        func __safeDI_shellBuilder(title: String) -> AppShell {
 				            let service: Service = __safeDI_service(title: title)
@@ -531,7 +519,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_service(title: String) -> Service {
 				            _ = Service.__safeDI_Service_2BA66E1683389903.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				            return Service(__safeDI_title: title)
+				            return Service(__safeDI_title: .init { title })
 				        }
 				        func __safeDI_shellBuilder(title: String) -> AppShell {
 				            let service: Service = __safeDI_service(title: title)
@@ -641,15 +629,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Service {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_title: @autoclosure @escaping () -> String) {
-				        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+				    public convenience init(__safeDI_title: LazilyInstantiated<String>) {
+				        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-				        let title = LazilyInstantiated<String>(__safeDI_title)
+				    package convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 				        let badge = Badge(theme: theme.instance)
 				        let header = Header(title: title.instance)
 				        self.init(badge: badge, header: header)
@@ -666,15 +652,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Service {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_title: @autoclosure @escaping () -> String) {
-				        self.init(__safeDI_theme: nil, __safeDI_title: __safeDI_title())
+				    public convenience init(__safeDI_title: LazilyInstantiated<String>) {
+				        self.init(__safeDI_theme: .init { nil }, __safeDI_title: __safeDI_title)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> String) {
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
-				        let title = LazilyInstantiated<String>(__safeDI_title)
+				    package convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_title title: LazilyInstantiated<String>) {
 				        let badge = Badge(theme: theme.instance)
 				        let header = Header(title: title.instance)
 				        self.init(badge: badge, header: header)
@@ -699,7 +683,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_service(theme: Theme?, title: String) -> Service {
 				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				            return Service(__safeDI_theme: .init { theme }, __safeDI_title: .init { title })
 				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
 				            let service: Service = __safeDI_service(theme: theme, title: title)
@@ -723,7 +707,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_service(theme: Theme?, title: String) -> Service {
 				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				            return Service(__safeDI_theme: .init { theme }, __safeDI_title: .init { title })
 				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
 				            let service: Service = __safeDI_service(theme: theme, title: title)
@@ -835,20 +819,18 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Panel {
 				    /// Code you write and code SafeDI generates can both call this initializer.
 				    public convenience init() {
-				        self.init(__safeDI_theme: nil)
+				        self.init(__safeDI_theme: .init { nil })
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?) {
-				        self.init(__safeDI_color: nil, __safeDI_theme: __safeDI_theme())
+				    package convenience init(__safeDI_theme: LazilyInstantiated<Theme?>) {
+				        self.init(__safeDI_color: .init { nil }, __safeDI_theme: __safeDI_theme)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    internal convenience init(__safeDI_color: @autoclosure @escaping () -> Color?, __safeDI_theme: @autoclosure @escaping () -> Theme?) {
-				        let color = LazilyInstantiated<Color?>(__safeDI_color)
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
+				    internal convenience init(__safeDI_color color: LazilyInstantiated<Color?>, __safeDI_theme theme: LazilyInstantiated<Theme?>) {
 				        let badge = Badge(theme: theme.instance)
 				        let tint = Tint(color: color.instance)
 				        self.init(badge: badge, tint: tint)
@@ -862,20 +844,18 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Screen {
 				    /// Code you write and code SafeDI generates can both call this initializer.
 				    public convenience init() {
-				        self.init(__safeDI_theme: nil)
+				        self.init(__safeDI_theme: .init { nil })
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?) {
-				        self.init(__safeDI_color: nil, __safeDI_theme: __safeDI_theme())
+				    package convenience init(__safeDI_theme: LazilyInstantiated<Theme?>) {
+				        self.init(__safeDI_color: .init { nil }, __safeDI_theme: __safeDI_theme)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    internal convenience init(__safeDI_color: @autoclosure @escaping () -> Color?, __safeDI_theme: @autoclosure @escaping () -> Theme?) {
-				        let color = LazilyInstantiated<Color?>(__safeDI_color)
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
+				    internal convenience init(__safeDI_color color: LazilyInstantiated<Color?>, __safeDI_theme theme: LazilyInstantiated<Theme?>) {
 				        let badge = Badge(theme: theme.instance)
 				        let tint = Tint(color: color.instance)
 				        self.init(badge: badge, tint: tint)
@@ -892,20 +872,18 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Panel {
 				    /// Code you write and code SafeDI generates can both call this initializer.
 				    public convenience init() {
-				        self.init(__safeDI_theme: nil)
+				        self.init(__safeDI_theme: .init { nil })
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?) {
-				        self.init(__safeDI_color: nil, __safeDI_theme: __safeDI_theme())
+				    package convenience init(__safeDI_theme: LazilyInstantiated<Theme?>) {
+				        self.init(__safeDI_color: .init { nil }, __safeDI_theme: __safeDI_theme)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    internal convenience init(__safeDI_color: @autoclosure @escaping () -> Color?, __safeDI_theme: @autoclosure @escaping () -> Theme?) {
-				        let color = LazilyInstantiated<Color?>(__safeDI_color)
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
+				    internal convenience init(__safeDI_color color: LazilyInstantiated<Color?>, __safeDI_theme theme: LazilyInstantiated<Theme?>) {
 				        let badge = Badge(theme: theme.instance)
 				        let tint = Tint(color: color.instance)
 				        self.init(badge: badge, tint: tint)
@@ -920,20 +898,18 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Screen {
 				    /// Code you write and code SafeDI generates can both call this initializer.
 				    public convenience init() {
-				        self.init(__safeDI_theme: nil)
+				        self.init(__safeDI_theme: .init { nil })
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?) {
-				        self.init(__safeDI_color: nil, __safeDI_theme: __safeDI_theme())
+				    package convenience init(__safeDI_theme: LazilyInstantiated<Theme?>) {
+				        self.init(__safeDI_color: .init { nil }, __safeDI_theme: __safeDI_theme)
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    internal convenience init(__safeDI_color: @autoclosure @escaping () -> Color?, __safeDI_theme: @autoclosure @escaping () -> Theme?) {
-				        let color = LazilyInstantiated<Color?>(__safeDI_color)
-				        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
+				    internal convenience init(__safeDI_color color: LazilyInstantiated<Color?>, __safeDI_theme theme: LazilyInstantiated<Theme?>) {
 				        let badge = Badge(theme: theme.instance)
 				        let tint = Tint(color: color.instance)
 				        self.init(badge: badge, tint: tint)
@@ -1166,8 +1142,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>) {
 				        let detail = Detail(logger: logger.instance)
 				        self.init(detail: detail)
 				    }
@@ -1183,8 +1158,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Screen {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>) {
 				        let detail = Detail(logger: logger.instance)
 				        self.init(detail: detail)
 				    }
@@ -1208,7 +1182,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_outer(logger: Logger) -> Outer {
 				            _ = Outer.__safeDI_Outer_4FF58FD9C96A28C4.self
-				            return Outer(__safeDI_logger: logger)
+				            return Outer(__safeDI_logger: .init { logger })
 				        }
 				        func __safeDI_holderBuilder(logger: Logger) -> Holder {
 				            let outer: Outer = __safeDI_outer(logger: logger)
@@ -1224,11 +1198,10 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Outer {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>) {
 				        @inline(never) func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_4FF58FD9C96A28C4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_logger: logger.instance)
+				            return Screen(__safeDI_logger: logger)
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -1250,7 +1223,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				    public convenience init() {
 				        func __safeDI_outer(logger: Logger) -> Outer {
 				            _ = Outer.__safeDI_Outer_4FF58FD9C96A28C4.self
-				            return Outer(__safeDI_logger: logger)
+				            return Outer(__safeDI_logger: .init { logger })
 				        }
 				        func __safeDI_holderBuilder(logger: Logger) -> Holder {
 				            let outer: Outer = __safeDI_outer(logger: logger)
@@ -1271,11 +1244,10 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension Outer {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger) {
-				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				    public convenience init(__safeDI_logger logger: LazilyInstantiated<Logger>) {
 				        @inline(never) func __safeDI_screen() -> Screen {
 				            _ = Screen.__safeDI_Screen_4FF58FD9C96A28C4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_logger: logger.instance)
+				            return Screen(__safeDI_logger: logger)
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(screen: screen)
@@ -1310,7 +1282,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				        }
 				        func __safeDI_screen(logger: Logger) -> Screen {
 				            _ = Screen.__safeDI_Screen_4FF58FD9C96A28C4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Screen(__safeDI_logger: logger)
+				            return Screen(__safeDI_logger: .init { logger })
 				        }
 				        func __safeDI_holderBuilder(logger: Logger) -> Holder {
 				            let outer: Outer = __safeDI_outer(logger: logger)
@@ -1338,7 +1310,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				        }
 				        func __safeDI_screen(logger: Logger) -> Screen {
 				            _ = Screen.__safeDI_Screen_4FF58FD9C96A28C4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				            return Screen(__safeDI_logger: logger)
+				            return Screen(__safeDI_logger: .init { logger })
 				        }
 				        func __safeDI_holderBuilder(logger: Logger) -> Holder {
 				            let outer: Outer = __safeDI_outer(logger: logger)
@@ -1413,7 +1385,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public init(__safeDI_serviceBuilder __safeDI_serviceBuilder_: __safeDI_ServiceCarrier<any Service>) {
-		        self.init(__safeDI_serviceBuilder: nil, __safeDI_serviceBuilder_: __safeDI_serviceBuilder_)
+		        self.init(__safeDI_serviceBuilder: .init { nil }, __safeDI_serviceBuilder_: __safeDI_serviceBuilder_)
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
@@ -1421,13 +1393,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Built> {
 		            .init(service: { _ in __safeDI_builder() })
 		        }
-		        self.init(__safeDI_serviceBuilder: serviceBuilder, __safeDI_serviceBuilder_: __safeDI_noScope_Host_SafeDICarrierScope_Service(serviceBuilder_))
+		        self.init(__safeDI_serviceBuilder: .init { serviceBuilder }, __safeDI_serviceBuilder_: __safeDI_noScope_Host_SafeDICarrierScope_Service(serviceBuilder_))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    package init(__safeDI_serviceBuilder: @autoclosure @escaping () -> Thing?, __safeDI_serviceBuilder_: __safeDI_ServiceCarrier<any Service>) {
-		        let serviceBuilder = LazilyInstantiated<Thing?>(__safeDI_serviceBuilder)
+		    package init(__safeDI_serviceBuilder serviceBuilder: LazilyInstantiated<Thing?>, __safeDI_serviceBuilder_: __safeDI_ServiceCarrier<any Service>) {
 		        let badge = Badge(serviceBuilder: serviceBuilder.instance)
 		        let __safeDI__values2 = __safeDI_Values2(serviceBuilder: serviceBuilder, badge: badge)
 		        let service: any Service = __safeDI_serviceBuilder_.service(__safeDI__values2)
@@ -1453,7 +1424,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_11BA22C997114AEF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_serviceBuilder: nil, __safeDI_serviceBuilder_: __safeDI_serviceBuilder_())
+		            return Host(__safeDI_serviceBuilder: .init { nil }, __safeDI_serviceBuilder_: __safeDI_serviceBuilder_())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1519,7 +1490,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-		        self.init(__safeDI_serviceBuilder: nil, __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder)
+		        self.init(__safeDI_serviceBuilder: .init { nil }, __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder)
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
@@ -1527,13 +1498,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
 		            .init(service: { __safeDI_builder() })
 		        }
-		        self.init(__safeDI_serviceBuilder: serviceBuilder, __safeDI_serviceSendableBuilder: __safeDI_noScope_Host_SafeDISendableCarrierScope_Service(serviceSendableBuilder))
+		        self.init(__safeDI_serviceBuilder: .init { serviceBuilder }, __safeDI_serviceSendableBuilder: __safeDI_noScope_Host_SafeDISendableCarrierScope_Service(serviceSendableBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    package init(__safeDI_serviceBuilder: @autoclosure @escaping () -> Thing?, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-		        let serviceBuilder = LazilyInstantiated<Thing?>(__safeDI_serviceBuilder)
+		    package init(__safeDI_serviceBuilder serviceBuilder: LazilyInstantiated<Thing?>, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
 		        let badge = Badge(serviceBuilder: serviceBuilder.instance)
 		        let service = SendableLazilyInstantiated<any Service> { __safeDI_serviceSendableBuilder.service() }
 		        self.init(service: service, badge: badge)
@@ -1561,7 +1531,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_4A25C47CD08AD54A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_serviceBuilder: nil, __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
+		            return Host(__safeDI_serviceBuilder: .init { nil }, __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)

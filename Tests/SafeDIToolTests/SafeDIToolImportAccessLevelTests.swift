@@ -317,14 +317,17 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 			#endif
 			#endif
 			#if canImport(SafeDI)
+			#if hasFeature(InternalImportsByDefault)
+			package import SafeDI
+			#else
 			import SafeDI
+			#endif
 			#endif
 
 			extension Shelf {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    package init(__safeDI_directory: @autoclosure @escaping () -> URL) {
-			        let directory = LazilyInstantiated<URL>(__safeDI_directory)
+			    package init(__safeDI_directory directory: LazilyInstantiated<URL>) {
 			        let cache = Cache(directory: directory.instance)
 			        self.init(cache: cache)
 			    }

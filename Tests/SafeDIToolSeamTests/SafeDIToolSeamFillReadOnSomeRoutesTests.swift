@@ -69,8 +69,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		extension Top {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_tag: @autoclosure @escaping () -> Tag?) {
-		        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
+		    public convenience init(__safeDI_tag tag: LazilyInstantiated<Tag?>) {
 		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { tag_handed in __safeDI_inner_serviceBuilder_(tag: tag_handed) }) })
 		        }
@@ -111,7 +110,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_D4F03FC0589CDA5F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Top(__safeDI_tag: nil)
+		            return Top(__safeDI_tag: .init { nil })
 		        }
 		        let top: Top = __safeDI_top()
 		        self.init(top: top)
@@ -145,8 +144,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		extension Top {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_tag: @autoclosure @escaping () -> Tag?) {
-		        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
+		    public convenience init(__safeDI_tag tag: LazilyInstantiated<Tag?>) {
 		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { tag_handed in __safeDI_inner_serviceBuilder_(tag: tag_handed) }) })
 		        }
@@ -188,7 +186,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		        let tag = Tag()
 		        func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_D4F03FC0589CDA5F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Top(__safeDI_tag: tag)
+		            return Top(__safeDI_tag: .init { tag })
 		        }
 		        let top: Top = __safeDI_top()
 		        self.init(tag: tag, top: top)
@@ -304,8 +302,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		extension Top {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_tag: @autoclosure @escaping () -> Tag?) {
-		        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
+		    public convenience init(__safeDI_tag tag: LazilyInstantiated<Tag?>) {
 		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder() }) })
 		        }
@@ -343,7 +340,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_D4F03FC0589CDA5F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Top(__safeDI_tag: nil)
+		            return Top(__safeDI_tag: .init { nil })
 		        }
 		        let top: Top = __safeDI_top()
 		        self.init(top: top)
@@ -377,8 +374,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		extension Top {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_tag: @autoclosure @escaping () -> Tag) {
-		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+		    public convenience init(__safeDI_tag tag: LazilyInstantiated<Tag>) {
 		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { tag_handed in __safeDI_inner_serviceBuilder_(tag: tag_handed) }) })
 		        }
@@ -420,7 +416,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		        let tag = Tag()
 		        func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_304746C4E4869842.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Top(__safeDI_tag: tag)
+		            return Top(__safeDI_tag: .init { tag })
 		        }
 		        let top: Top = __safeDI_top()
 		        self.init(tag: tag, top: top)

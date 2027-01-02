@@ -667,7 +667,7 @@ struct SafeDIToolGeneratedAttributesTests: ~Copyable {
 			    @MainActor public init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_58FC2EE92E8FE413.self
-			            return Screen(__safeDI_token: nil)
+			            return Screen(__safeDI_token: .init { nil })
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -678,13 +678,12 @@ struct SafeDIToolGeneratedAttributesTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    @MainActor public init() {
-			        self.init(__safeDI_token: nil)
+			        self.init(__safeDI_token: .init { nil })
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    @MainActor internal init(__safeDI_token: @autoclosure @escaping () -> Token?) {
-			        let token = LazilyInstantiated<Token?>(__safeDI_token)
+			    @MainActor internal init(__safeDI_token token: LazilyInstantiated<Token?>) {
 			        let presenter = Presenter()
 			        let detail = Detail(token: token.instance)
 			        self.init(presenter: presenter, detail: detail)

@@ -2258,15 +2258,14 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		extension Harbor {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_signal __safeDI_signal_: @autoclosure @escaping () -> any Signal) {
-		        let signal = LazilyInstantiated<any Signal>(__safeDI_signal_)
+		    public convenience init(__safeDI_signal signal: LazilyInstantiated<any Signal>) {
 		        @inline(never) func __safeDI_crewBuilder() -> Crew {
 		            let harborBuilder = Instantiator<Harbor>(__safeDI_harborBuilder)
 		            return Crew(harborBuilder: harborBuilder)
 		        }
 		        @inline(never) func __safeDI_harborBuilder() -> Harbor {
 		            _ = Harbor.__safeDI_Harbor_DB732A4F89F79594.self
-		            return Harbor(__safeDI_signal: signal.instance)
+		            return Harbor(__safeDI_signal: signal)
 		        }
 		        @inline(never) func __safeDI_pilot(signal_above: LazilyInstantiated<any Signal>) -> Pilot {
 		            let crewBuilder = Instantiator<Crew>(__safeDI_crewBuilder)

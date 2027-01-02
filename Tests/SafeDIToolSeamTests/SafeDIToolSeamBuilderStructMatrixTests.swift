@@ -735,7 +735,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        self.init(__safeDI_theme: nil, __safeDI_apiBuilder: __safeDI_apiBuilder)
+		        self.init(__safeDI_theme: .init { nil }, __safeDI_apiBuilder: __safeDI_apiBuilder)
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
@@ -743,13 +743,12 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Service.__safeDI_ApiCarrier<__safeDI_Built> {
 		            .init(api: { _ in __safeDI_builder() })
 		        }
-		        self.init(__safeDI_theme: theme, __safeDI_apiBuilder: __safeDI_noScope_Service_SafeDICarrierScope_Api(apiBuilder))
+		        self.init(__safeDI_theme: .init { theme }, __safeDI_apiBuilder: __safeDI_noScope_Service_SafeDICarrierScope_Api(apiBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
+		    package convenience init(__safeDI_theme theme: LazilyInstantiated<Theme?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let badge = Badge(theme: theme.instance)
 		        let __safeDI__values2 = __safeDI_Values2(theme: theme, badge: badge)
 		        let api: any Api = __safeDI_apiBuilder.api(__safeDI__values2)
@@ -772,7 +771,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_service(theme: Theme?) -> Service {
 		            _ = Service.__safeDI_Service_0FCB0160F9664B99.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_theme: theme, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return Service(__safeDI_theme: .init { theme }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        func __safeDI_apiBuilder() -> __safeDI_Feature_Service.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values in MidApi() })
@@ -849,7 +848,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        self.init(__safeDI_color: nil, __safeDI_apiBuilder: __safeDI_apiBuilder)
+		        self.init(__safeDI_color: .init { nil }, __safeDI_apiBuilder: __safeDI_apiBuilder)
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
@@ -857,13 +856,12 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Service.__safeDI_ApiCarrier<__safeDI_Built> {
 		            .init(api: { _ in __safeDI_builder() })
 		        }
-		        self.init(__safeDI_color: color, __safeDI_apiBuilder: __safeDI_noScope_Service_SafeDICarrierScope_Api(apiBuilder))
+		        self.init(__safeDI_color: .init { color }, __safeDI_apiBuilder: __safeDI_noScope_Service_SafeDICarrierScope_Api(apiBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    internal convenience init(__safeDI_color: @autoclosure @escaping () -> Color?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let color = LazilyInstantiated<Color?>(__safeDI_color)
+		    internal convenience init(__safeDI_color color: LazilyInstantiated<Color?>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let swatch = Swatch(color: color.instance)
 		        let __safeDI__values2 = __safeDI_Values2(color: color, swatch: swatch)
 		        let api: any Api = __safeDI_apiBuilder.api(__safeDI__values2)

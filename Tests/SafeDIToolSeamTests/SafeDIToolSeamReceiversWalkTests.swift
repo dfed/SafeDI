@@ -63,8 +63,7 @@ struct SafeDIToolSeamReceiversWalkTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
-		        let user = SendableLazilyInstantiated<User>(__safeDI_user)
+		    public init(__safeDI_user user: SendableLazilyInstantiated<User>) {
 		        @inline(never) func __safeDI_plain() -> Plain {
 		            let detail = Detail(user: user.instance)
 		            return Plain(detail: detail)
@@ -95,8 +94,7 @@ struct SafeDIToolSeamReceiversWalkTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
-		        let user = SendableLazilyInstantiated<User>(__safeDI_user)
+		    public init(__safeDI_user user: SendableLazilyInstantiated<User>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_holderBuilder() -> Holder {
 		            let detail = Detail(user: user.instance)
 		            return Holder(detail: detail)

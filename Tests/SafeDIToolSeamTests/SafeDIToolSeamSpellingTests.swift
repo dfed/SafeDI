@@ -53,8 +53,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			extension List {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_onSelect: @autoclosure @escaping () -> () -> Void) {
-			        let onSelect = LazilyInstantiated<() -> Void>(__safeDI_onSelect)
+			    public init(__safeDI_onSelect onSelect: LazilyInstantiated<() -> Void>) {
 			        let row = Row(onSelect: onSelect.instance)
 			        self.init(row: row)
 			    }
@@ -69,7 +68,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			    public init() {
 			        func __safeDI_list(onSelect: @escaping () -> Void) -> List {
 			            _ = List.__safeDI_List_8ED7A2F109F4271B.self
-			            return List(__safeDI_onSelect: onSelect)
+			            return List(__safeDI_onSelect: .init { onSelect })
 			        }
 			        func __safeDI_screenBuilder(onSelect: @escaping () -> Void) -> Screen {
 			            let list: List = __safeDI_list(onSelect: onSelect)
@@ -119,8 +118,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			extension List {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_onTap: @autoclosure @escaping () -> (() -> Void)?) {
-			        let onTap = LazilyInstantiated<(() -> Void)?>(__safeDI_onTap)
+			    public init(__safeDI_onTap onTap: LazilyInstantiated<(() -> Void)?>) {
 			        @inline(never) func __safeDI_row() -> Row {
 			            let action: (() -> Void)? = onTap.instance // Declared as Row.action
 			            return Row(action: action)
@@ -139,7 +137,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			    public init() {
 			        func __safeDI_list(onTap: (() -> Void)?) -> List {
 			            _ = List.__safeDI_List_22CE6BCF5C548242.self
-			            return List(__safeDI_onTap: onTap)
+			            return List(__safeDI_onTap: .init { onTap })
 			        }
 			        func __safeDI_screenBuilder(onTap: @escaping () -> Void) -> Screen {
 			            let list: List = __safeDI_list(onTap: onTap)
@@ -190,8 +188,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			extension List {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_onFailure: @autoclosure @escaping () -> (Error) -> Void) {
-			        let onFailure = LazilyInstantiated<(Error) -> Void>(__safeDI_onFailure)
+			    public init(__safeDI_onFailure onFailure: LazilyInstantiated<(Error) -> Void>) {
 			        let row = Row(onFailure: onFailure.instance)
 			        self.init(row: row)
 			    }
@@ -206,7 +203,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			    public init() {
 			        func __safeDI_list(onFailure: @escaping (any Error) -> Void) -> List {
 			            _ = List.__safeDI_List_0F010A9CF4F81629.self
-			            return List(__safeDI_onFailure: onFailure)
+			            return List(__safeDI_onFailure: .init { onFailure })
 			        }
 			        func __safeDI_screenBuilder(onFailure: @escaping (any Error) -> Void) -> Screen {
 			            let list: List = __safeDI_list(onFailure: onFailure)
@@ -285,7 +282,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			    public init() {
 			        func __safeDI_list(onSelect: \(argumentType)) -> List {
 			            _ = List.__safeDI_List_\(guardHash).self
-			            return List(__safeDI_onSelect: onSelect)
+			            return List(__safeDI_onSelect: .init { onSelect })
 			        }
 			        func __safeDI_screenBuilder(onSelect: \(argumentType)) -> Screen {
 			            let list: List = __safeDI_list(onSelect: onSelect)
@@ -314,8 +311,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			extension List {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_onSelect: @autoclosure @escaping () -> (@Sendable () -> Void)?) {
-			        let onSelect = LazilyInstantiated<(@Sendable () -> Void)?>(__safeDI_onSelect)
+			    public init(__safeDI_onSelect onSelect: LazilyInstantiated<(@Sendable () -> Void)?>) {
 			        let row = Row(onSelect: onSelect.instance)
 			        self.init(row: row)
 			    }
@@ -330,7 +326,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			    public init() {
 			        func __safeDI_list(onSelect: (@Sendable () -> Void)?) -> List {
 			            _ = List.__safeDI_List_EBAF9A4AFD3E8E37.self
-			            return List(__safeDI_onSelect: onSelect)
+			            return List(__safeDI_onSelect: .init { onSelect })
 			        }
 			        func __safeDI_screenBuilder(onSelect: (@Sendable () -> Void)?) -> Screen {
 			            let list: List = __safeDI_list(onSelect: onSelect)
@@ -625,8 +621,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    // SafeDI counts `Settings` as `public`: no module it reads declares it narrower. If `Settings` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_value: @autoclosure @escaping () -> Settings) {
-					        let value = LazilyInstantiated<Settings>(__safeDI_value)
+					    public init(__safeDI_value value: LazilyInstantiated<Settings>) {
 					        let row = Row(value: value.instance)
 					        self.init(row: row)
 					    }
@@ -647,8 +642,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    // SafeDI counts `Settings` as `public`: no module it reads declares it narrower. If `Settings` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_value: @autoclosure @escaping () -> (Settings) -> Void) {
-					        let value = LazilyInstantiated<(Settings) -> Void>(__safeDI_value)
+					    public init(__safeDI_value value: LazilyInstantiated<(Settings) -> Void>) {
 					        let row = Row(value: value.instance)
 					        self.init(row: row)
 					    }
@@ -669,8 +663,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    // SafeDI counts `Logging` as `public`: no module it reads declares it narrower. If `Logging` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_value: @autoclosure @escaping () -> any Logging) {
-					        let value = LazilyInstantiated<any Logging>(__safeDI_value)
+					    public init(__safeDI_value value: LazilyInstantiated<any Logging>) {
 					        let row = Row(value: value.instance)
 					        self.init(row: row)
 					    }
@@ -691,8 +684,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    // SafeDI counts `Catalog.Entry` as `public`: no module it reads declares it narrower. If `Catalog.Entry` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_value: @autoclosure @escaping () -> Catalog.Entry) {
-					        let value = LazilyInstantiated<Catalog.Entry>(__safeDI_value)
+					    public init(__safeDI_value value: LazilyInstantiated<Catalog.Entry>) {
 					        let row = Row(value: value.instance)
 					        self.init(row: row)
 					    }
@@ -714,8 +706,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					extension List {
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_value: @autoclosure @escaping () -> Settings) {
-					        let value = LazilyInstantiated<Settings>(__safeDI_value)
+					    public init(__safeDI_value value: LazilyInstantiated<Settings>) {
 					        let row = Row(value: value.instance)
 					        self.init(row: row)
 					    }
@@ -735,8 +726,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					extension List {
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_value: @autoclosure @escaping () -> (Settings) -> Void) {
-					        let value = LazilyInstantiated<(Settings) -> Void>(__safeDI_value)
+					    public init(__safeDI_value value: LazilyInstantiated<(Settings) -> Void>) {
 					        let row = Row(value: value.instance)
 					        self.init(row: row)
 					    }
@@ -756,8 +746,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					extension List {
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_value: @autoclosure @escaping () -> any Logging) {
-					        let value = LazilyInstantiated<any Logging>(__safeDI_value)
+					    public init(__safeDI_value value: LazilyInstantiated<any Logging>) {
 					        let row = Row(value: value.instance)
 					        self.init(row: row)
 					    }
@@ -777,8 +766,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					extension List {
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_value: @autoclosure @escaping () -> Catalog.Entry) {
-					        let value = LazilyInstantiated<Catalog.Entry>(__safeDI_value)
+					    public init(__safeDI_value value: LazilyInstantiated<Catalog.Entry>) {
 					        let row = Row(value: value.instance)
 					        self.init(row: row)
 					    }
@@ -807,7 +795,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    public init() {
 					        func __safeDI_list(value: Settings) -> List {
 					            _ = List.__safeDI_List_5DF9410E13DA7AA4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-					            return List(__safeDI_value: value)
+					            return List(__safeDI_value: .init { value })
 					        }
 					        func __safeDI_screenBuilder(value: Settings) -> Screen {
 					            let list: List = __safeDI_list(value: value)
@@ -834,7 +822,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    public init() {
 					        func __safeDI_list(value: @escaping (Settings) -> Void) -> List {
 					            _ = List.__safeDI_List_1CF56C421D2B4D82.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-					            return List(__safeDI_value: value)
+					            return List(__safeDI_value: .init { value })
 					        }
 					        func __safeDI_screenBuilder(value: @escaping (Settings) -> Void) -> Screen {
 					            let list: List = __safeDI_list(value: value)
@@ -861,7 +849,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    public init() {
 					        func __safeDI_list(value: any Logging) -> List {
 					            _ = List.__safeDI_List_053C98621D8F3B16.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-					            return List(__safeDI_value: value)
+					            return List(__safeDI_value: .init { value })
 					        }
 					        func __safeDI_screenBuilder(value: any Logging) -> Screen {
 					            let list: List = __safeDI_list(value: value)
@@ -888,7 +876,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    public init() {
 					        func __safeDI_list(value: Catalog.Entry) -> List {
 					            _ = List.__safeDI_List_4105B217AA7A4C2E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-					            return List(__safeDI_value: value)
+					            return List(__safeDI_value: .init { value })
 					        }
 					        func __safeDI_screenBuilder(value: Catalog.Entry) -> Screen {
 					            let list: List = __safeDI_list(value: value)
@@ -917,7 +905,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    public init() {
 					        func __safeDI_list(value: Settings) -> List {
 					            _ = List.__safeDI_List_5DF9410E13DA7AA4.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
-					            return List(__safeDI_value: value)
+					            return List(__safeDI_value: .init { value })
 					        }
 					        func __safeDI_screenBuilder(value: Settings) -> Screen {
 					            let list: List = __safeDI_list(value: value)
@@ -944,7 +932,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    public init() {
 					        func __safeDI_list(value: @escaping (Settings) -> Void) -> List {
 					            _ = List.__safeDI_List_1CF56C421D2B4D82.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
-					            return List(__safeDI_value: value)
+					            return List(__safeDI_value: .init { value })
 					        }
 					        func __safeDI_screenBuilder(value: @escaping (Settings) -> Void) -> Screen {
 					            let list: List = __safeDI_list(value: value)
@@ -971,7 +959,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    public init() {
 					        func __safeDI_list(value: any Logging) -> List {
 					            _ = List.__safeDI_List_053C98621D8F3B16.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
-					            return List(__safeDI_value: value)
+					            return List(__safeDI_value: .init { value })
 					        }
 					        func __safeDI_screenBuilder(value: any Logging) -> Screen {
 					            let list: List = __safeDI_list(value: value)
@@ -998,7 +986,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 					    public init() {
 					        func __safeDI_list(value: Catalog.Entry) -> List {
 					            _ = List.__safeDI_List_4105B217AA7A4C2E.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
-					            return List(__safeDI_value: value)
+					            return List(__safeDI_value: .init { value })
 					        }
 					        func __safeDI_screenBuilder(value: Catalog.Entry) -> Screen {
 					            let list: List = __safeDI_list(value: value)

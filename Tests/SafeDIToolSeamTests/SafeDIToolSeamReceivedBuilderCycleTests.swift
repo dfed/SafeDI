@@ -770,8 +770,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			extension Flow {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_screenBuilder_received: @autoclosure @escaping () -> Thing) {
-			        let screenBuilder_received = LazilyInstantiated<Thing>(__safeDI_screenBuilder_received)
+			    public init(__safeDI_screenBuilder_received screenBuilder_received: LazilyInstantiated<Thing>) {
 			        let session = Session()
 			        @inline(never) func __safeDI_screenBuilder(session: Session, screenBuilder: Instantiator<Screen>) -> Screen {
 			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
@@ -815,7 +814,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        let screenBuilder_received = Thing()
 			        func __safeDI_flow() -> Flow {
 			            _ = Flow.__safeDI_Flow_F559CB2F60F73CA3.self\(Self.callComment(module: "Feature"))
-			            return Flow(__safeDI_screenBuilder_received: screenBuilder_received)
+			            return Flow(__safeDI_screenBuilder_received: .init { screenBuilder_received })
 			        }
 			        let flow: Flow = __safeDI_flow()
 			        self.init(screenBuilder_received: screenBuilder_received, flow: flow)

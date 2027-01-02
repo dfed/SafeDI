@@ -2345,8 +2345,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-		        let user = LazilyInstantiated<User>(__safeDI_user)
+		    public init(__safeDI_user user: LazilyInstantiated<User>) {
 		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(user: user.instance)
 		        }
@@ -2400,7 +2399,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        let user = LazilyInstantiated<User>(__safeDI_user)
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_08AA1A656B91D4BA.self
-		            return Screen(__safeDI_user: user.instance)
+		            return Screen(__safeDI_user: user)
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(user: user, screen: screen)
@@ -2410,8 +2409,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-		        let user = LazilyInstantiated<User>(__safeDI_user)
+		    public init(__safeDI_user user: LazilyInstantiated<User>) {
 		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(user: user.instance)
 		        }
@@ -2509,8 +2507,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-		        let user = LazilyInstantiated<User>(__safeDI_user)
+		    public init(__safeDI_user user: LazilyInstantiated<User>) {
 		        let account: User = user.instance // Declared as Screen.account
 		        @inline(never) func __safeDI_header() -> Header {
 		            let owner: User = user.instance // Declared as Header.owner
@@ -2534,7 +2531,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        let user = LazilyInstantiated<User>(__safeDI_user)
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_08AA1A656B91D4BA.self
-		            return Screen(__safeDI_user: user.instance)
+		            return Screen(__safeDI_user: user)
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        func __safeDI_profile() -> Profile {
@@ -2564,8 +2561,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_user: @autoclosure @escaping () -> User) {
-		        let user = LazilyInstantiated<User>(__safeDI_user)
+		    public init(__safeDI_user user: LazilyInstantiated<User>) {
 		        let header = Header(user: user.instance)
 		        self.init(header: header)
 		    }
@@ -2592,8 +2588,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_user: @autoclosure @escaping () -> User?) {
-		        let user = LazilyInstantiated<User?>(__safeDI_user)
+		    public init(__safeDI_user user: LazilyInstantiated<User?>) {
 		        let header = Header(user: user.instance)
 		        self.init(header: header)
 		    }
@@ -2621,8 +2616,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_token: @autoclosure @escaping @Sendable () -> Token) {
-		        let token = SendableLazilyInstantiated<Token>(__safeDI_token)
+		    public init(__safeDI_token token: SendableLazilyInstantiated<Token>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
 		            Panel(token: token.instance)
 		        }
@@ -2807,8 +2801,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret) {
-		        let token: any Auth = __safeDI_token_() // Declared as Screen.token
+		    public init(__safeDI_token __safeDI_token_: LazilyInstantiated<Secret>) {
+		        let token: any Auth = __safeDI_token_.instance // Declared as Screen.token
 		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(token: token)
 		        }

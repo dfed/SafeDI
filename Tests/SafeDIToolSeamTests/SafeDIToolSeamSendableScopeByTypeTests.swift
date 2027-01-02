@@ -868,8 +868,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_service: @autoclosure @escaping () -> Service, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-			        let service = LazilyInstantiated<Service>(__safeDI_service)
+			    public init(__safeDI_service service: LazilyInstantiated<Service>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let appService = Service()
 			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 			            let api: any Api = up.api()
@@ -911,7 +910,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_D5E84A21E646C521.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Home(__safeDI_service: service, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+			            return Home(__safeDI_service: .init { service }, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 			        }
 			        let home: Home = __safeDI_home()
 			        self.init(service: service, home: home)
@@ -1072,8 +1071,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			    public init(__safeDI_tag tag: LazilyInstantiated<Tag>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let __safeDI_apiSendableBuilder_aBuilder_Sendable = __safeDI_apiSendableBuilder.aBuilder_Sendable
 			        @inline(never) func __safeDI_aBuilder(tag: @escaping () -> LazilyInstantiated<Tag>) -> A {
 			            let reader = TagReader(tag: tag().instance)
@@ -1127,7 +1125,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			        }
 			        func __safeDI_hub() -> Hub {
 			            _ = Hub.__safeDI_Hub_A09E0102113C11C1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+			            return Hub(__safeDI_tag: .init { tag }, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 			        }
 			        let hub: Hub = __safeDI_hub()
 			        self.init(tag: tag, hub: hub)

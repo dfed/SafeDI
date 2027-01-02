@@ -198,8 +198,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			extension Feed {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_lazyFeed: @autoclosure @escaping @Sendable () -> AnyFeed?) {
-			        let lazyFeed = SendableLazilyInstantiated<AnyFeed?>(__safeDI_lazyFeed)
+			    public convenience init(__safeDI_lazyFeed lazyFeed: SendableLazilyInstantiated<AnyFeed?>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_rowBuilder() -> Row {
 			            Row(lazyFeed: lazyFeed.instance)
 			        }
@@ -217,7 +216,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    public convenience init() {
 			        @Sendable nonisolated func __safeDI_lazyFeed() -> Feed {
 			            _ = Feed.__safeDI_Feed_76E40454FFA3D32F.self
-			            return Feed(__safeDI_lazyFeed: nil)
+			            return Feed(__safeDI_lazyFeed: .init { nil })
 			        }
 			        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
 			            let lazyFeed = SendableLazilyInstantiated<AnyFeed> {
@@ -300,7 +299,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_top() -> Top {
 			            _ = Top.__safeDI_Top_4D7DF7CAE6B5A7D3.self
-			            return Top(__safeDI_x: nil)
+			            return Top(__safeDI_x: .init { nil })
 			        }
 			        let top: Top = __safeDI_top()
 			        self.init(top: top)
@@ -311,8 +310,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			extension Top {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_x __safeDI_x_: @autoclosure @escaping () -> X?) {
-			        let x = LazilyInstantiated<X?>(__safeDI_x_)
+			    public convenience init(__safeDI_x x: LazilyInstantiated<X?>) {
 			        @inline(never) func __safeDI_aBuilder(x: @escaping () -> LazilyInstantiated<X?>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            return A(x: x().instance, midBuilder: midBuilder)
@@ -404,8 +402,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-		        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
+		    public convenience init(__safeDI_tag tag: SendableLazilyInstantiated<Tag>, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
 		        let __safeDI_serviceSendableBuilder_a_Sendable = __safeDI_serviceSendableBuilder.a_Sendable
 		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ServiceCarrier_CycleB<any Service>) -> CycleB {
 		            let reader = Reader(tag: tag.instance)
@@ -466,7 +463,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			        func __safeDI_seam() -> Seam {
 			            _ = Seam.__safeDI_Seam_304746C4E4869842.self
-			            return Seam(__safeDI_tag: tag.instance)
+			            return Seam(__safeDI_tag: tag)
 			        }
 			        let seam: Seam = __safeDI_seam()
 			        self.init(tag: tag, seam: seam)
@@ -477,8 +474,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			extension Seam {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping () -> Tag) {
-			        let tag = LazilyInstantiated<Tag>(__safeDI_tag_)
+			    public convenience init(__safeDI_tag tag: LazilyInstantiated<Tag>) {
 			        @inline(never) func __safeDI_a(tag: @escaping () -> LazilyInstantiated<Tag>) -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            return A(tag: tag().instance, bBuilder: bBuilder)
@@ -561,7 +557,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
 			        func __safeDI_seam() -> Seam {
 			            _ = Seam.__safeDI_Seam_7263341C211B1A00.self
-			            return Seam(__safeDI_tag: tag.instance)
+			            return Seam(__safeDI_tag: tag)
 			        }
 			        let seam: Seam = __safeDI_seam()
 			        self.init(tag: tag, seam: seam)
@@ -572,8 +568,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			extension Seam {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag) {
-			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
+			    public convenience init(__safeDI_tag tag: SendableLazilyInstantiated<Tag>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder() -> B {
 			            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			            let c: C = __safeDI_c(tag: tag)
