@@ -116,33 +116,6 @@ struct GraphFuzzerReleaseTruthPartsTests {
 		#expect(difference.repeatsFirstSight(amongst: [Self.difference(current: "badge > a", older: "badge > b")]) == isRepeated)
 	}
 
-	@Test(arguments: [
-		("<2>.instance: <7> S1_Badge (sample b)", "<2>.instance: <3> S1_Badge (seen, first at <1> S1_Root > row > badge)", true),
-		("<2>.instance: <3> S1_Badge (seen, first at <1> S1_Root > row > badge)", "<2>.instance: <7> S1_Badge (sample a)", true),
-		("<2>.instance: <7> S1_Badge (seen, first at <6>.instance)", "<2>.instance: <3> S1_Badge (seen, first at <1> S1_Root > row > badge)", true),
-		("<2>.instance: <7> S1_Badge (sample a)", "<2>.instance: <3> S1_Badge (seen, first at <1> S1_Root > row > badge)", false),
-		("<2>.instance: <7> S1_Badge (sample b)", "<2>.instance: <3> S1_Badge (seen, first at <1> S1_Root > tab > badge)", false),
-		("<2>.instance: <7> S1_Badge", "<2>.instance: <3> S1_Badge (seen, first at <1> S1_Root > row > badge)", false),
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func holdOneSample_isTrue_onlyWhereBothPathsHoldTheSampleThatTheyHandDifferentTypesBefore(feature: String, knownRight: String, isOneSample: Bool) {
-		func description(rowBadge: String) -> String {
-			"""
-			probe S1_Root()
-			<1> S1_Root
-			  row: <4> S1_Row
-			    badge: <3> S1_Badge (sample \(rowBadge))
-			  tab: <5> S1_Tab
-			    badge: <8> S1_Badge (sample b)
-			<6>.instance: <7> S1_Badge (sample b)
-			"""
-		}
-		let firstSight = DifferentialValueDifference(probe: "S1_Root()", path: ["<1> S1_Root", "row", "badge"], feature: "badge: <3> S1_Badge (sample a)", knownRight: "badge: <3> S1_Badge (sample b)")
-		let difference = DifferentialValueDifference(probe: "S1_Root()", path: ["<2>.instance"], feature: feature, knownRight: knownRight)
-		let descriptions = GraphFuzzerCalledBuilder.Descriptions(ofProbe: "S1_Root()", in: DifferentialValueComparison(featureDescription: description(rowBadge: "a"), knownRightDescription: description(rowBadge: "b"), differences: [firstSight, difference]))
-		#expect(descriptions.holdOneSample(at: difference, metBeforeAtOneOf: [firstSight]) == isOneSample)
-	}
-
 	/// Each path numbers its wrappers on its own: the second is another one on each.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -166,54 +139,6 @@ struct GraphFuzzerReleaseTruthPartsTests {
 			let difference = DifferentialValueDifference(probe: "S1_Root()", path: ["<3>.instance", "badge"], feature: "badge: <4> S1_Badge", knownRight: knownRight)
 			return GraphFuzzerCalledBuilder.standing(of: difference, in: descriptions.description(naming: difference))?.levels
 		} == [Optional(["row", "badge"]), ["tab", "badge"]])
-	}
-
-	@Test(arguments: [
-		(.nearest, .other, "@Instantiated let token: LazilyInstantiated<S1_Token>", Optional(true)),
-		(.other, .nearest, "@Instantiated let token: LazilyInstantiated<S1_Token>", Optional(false)),
-		(.nearest, .other, "@Received let token: LazilyInstantiated<S1_Token>", nil),
-		(.nearest, .other, "@Instantiated let token: LazilyInstantiated<S1_Other>", nil),
-		(.other, .other, "@Instantiated let token: LazilyInstantiated<S1_Token>", nil),
-	] as [(HandedToken, HandedToken, String, Bool?)])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func isOnlyOfTheNearestDeclarationInThisTree_isTrue_onlyWhereThisTreeAloneHandsOnWhatTheNearestTypeHolds(current: HandedToken, older: HandedToken, declaration: String, isRight: Bool?) {
-		for wrapperIsASample in [false, true] {
-			func type(_ name: String, _ property: String) -> String {
-				"@Instantiable\npublic final class \(name): Instantiable {\n\t\(property)\n}\n"
-			}
-			let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
-				type("S1_Home", declaration),
-				type("S1_List", "@Instantiated let rowBuilder: Instantiator<S1_Row>"),
-				type("S1_Row", "@Received let token: S1_Token"),
-			])
-			func description(_ handed: HandedToken, _ other: String) -> String {
-				let sample = handed == .nearest ? "token" : other
-				return """
-				probe S1_Home.mock()
-				<1> S1_Home
-				  list: <2> S1_List
-				    rowBuilder: Instantiator<S1_Row>
-				      instantiate(): <3> S1_Row
-				        token: <4> S1_Token (sample \(sample))
-				  token: <5> LazilyInstantiated<S1_Token> (\(wrapperIsASample ? "sample token" : "instance read last"))
-				""" + (wrapperIsASample ? "" : "\n<5>.instance: <\(handed == .nearest ? "4> S1_Token (seen, first at <1> S1_Home > list)" : "6> S1_Token (sample token)")")
-			}
-			let difference = DifferentialValueDifference(
-				probe: "S1_Home.mock()",
-				path: ["<1> S1_Home", "list", "rowBuilder", "instantiate()", "token"],
-				feature: "token: <4> S1_Token (sample \(current == .nearest ? "token" : "first"))",
-				knownRight: "token: <4> S1_Token (sample \(older == .nearest ? "token" : "second"))",
-			)
-			let descriptions = GraphFuzzerCalledBuilder.Descriptions(ofProbe: "S1_Home.mock()", in: DifferentialValueComparison(featureDescription: description(current, "first"), knownRightDescription: description(older, "second"), differences: [difference]))
-
-			#expect(GraphFuzzerCalledBuilder.isOnlyOfTheNearestDeclarationInThisTree(difference, in: descriptions, of: fixture) == isRight)
-		}
-	}
-
-	/// Which of two tokens that a caller hands a mock the row at its end gets.
-	enum HandedToken {
-		case nearest
-		case other
 	}
 
 	@Test(arguments: [(["row", "badge"], true), (["badge"], true), (["tab", "badge"], false), (["row", "token"], false)])

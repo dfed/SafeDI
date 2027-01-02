@@ -110,24 +110,6 @@ enum GraphFuzzerCalledBuilder {
 		}
 	}
 
-	/// Whether this tree hands on, of two values that the caller of a mock hands it, the one that the nearest type above the
-	/// receiver holds, and the older release another, or `nil` where the descriptions don’t tell.
-	///
-	/// A receiver takes its value from the nearest declaration of its label above it. So where a type on the way to it makes
-	/// or forwards a value of that label and type, the one that stands there is right. A declaration of the label with another
-	/// type, or a rename, says nothing.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func isOnlyOfTheNearestDeclarationInThisTree(_ difference: DifferentialValueDifference, in descriptions: Descriptions, of fixture: GraphFuzzerFixture) -> Bool? {
-		guard let current = Supplied(line: difference.feature), let older = Supplied(line: difference.knownRight), current.levels.isEmpty, older.levels.isEmpty, current != older else { return nil }
-		let description = descriptions.description(naming: difference)
-		guard let label = difference.path.last, let pathOfDeclaration = description.pathOfNearestDeclaration(ofLabel: label, above: difference.path, of: fixture), !pathOfDeclaration[0].contains(".instance") else { return nil }
-		let isOfDeclaration = [(descriptions.feature, difference.feature), (descriptions.knownRight, difference.knownRight)].map { description, line in
-			description.isOfObject(at: pathOfDeclaration, line: line)
-		}
-		guard let isCurrent = isOfDeclaration[0], let isOlder = isOfDeclaration[1], isCurrent != isOlder else { return nil }
-		return isCurrent
-	}
-
 	/// Whether this tree calls a builder that the caller supplied for the very place, where the older release calls none that a
 	/// caller supplied but makes an object of its own. An object that the older release’s probe has met before can be one that
 	/// a caller supplied, which its line doesn’t say.
@@ -234,22 +216,6 @@ enum GraphFuzzerCalledBuilder {
 		let feature: Description
 		let knownRight: Description
 
-		/// Whether both paths hold the same of a caller’s values where `difference` stands, and one met it before, at another of
-		/// `differences`: there they hand it to different types, so that one path alone sees it here for the first time.
-		func holdOneSample(at difference: DifferentialValueDifference, metBeforeAtOneOf differences: [DifferentialValueDifference]) -> Bool {
-			let firstSights = [difference.feature, difference.knownRight].map { line in
-				line.firstMatch(of: #/ \(seen, first at (.+)\)$/#).map { $0.output.1.components(separatedBy: " > ") }
-			}
-			guard firstSights.contains(where: { firstSight in
-				firstSight.map { path in differences.contains { $0.probe == difference.probe && $0.path == path } } ?? false
-			}) else { return false }
-			let samples = zip([(feature, difference.feature), (knownRight, difference.knownRight)], firstSights).map { side, firstSight in
-				Supplied(line: firstSight.map { side.0.line(at: $0) ?? "" } ?? side.1)
-			}
-			guard let sample = samples[0] else { return false }
-			return sample == samples[1]
-		}
-
 		/// The description whose objects the path of `difference` names.
 		func description(naming difference: DifferentialValueDifference) -> Description {
 			difference.knownRight == DifferentialValueDifference.absent ? feature : knownRight
@@ -299,72 +265,6 @@ enum GraphFuzzerCalledBuilder {
 
 		func path(ofWrapper wrapper: String) -> [String]? {
 			pathsByWrapper[wrapper]
-		}
-
-		/// What stands at `path`, or `nil` where nothing does.
-		func line(at path: [String]) -> String? {
-			typesByPath[path]
-		}
-
-		/// Whether `line` names the object that stands at `path`, or that the wrapper there holds: the same object, or for a wrapper
-		/// that is a sample, which is described without what it holds, a sample of the same name. `nil` where the description
-		/// doesn’t say.
-		func isOfObject(at path: [String], line: String) -> Bool? {
-			guard let standing = typesByPath[path] else { return nil }
-			if let wrapper = standing.prefixMatch(of: #/<(\d+)> (?:Sendable)?LazilyInstantiated</#)?.output.1 {
-				guard let instance = typesByPath[["<\(wrapper)>.instance"]] else {
-					guard let sample = Supplied(line: standing) else { return nil }
-					return sample == Supplied(line: line)
-				}
-				return Self.objectNumber(in: instance).map { $0 == Self.objectNumber(in: line) }
-			}
-			return Self.objectNumber(in: standing).map { $0 == Self.objectNumber(in: line) }
-		}
-
-		/// The number of the object that `line` names, if it names one.
-		private static func objectNumber(in line: String) -> Substring? {
-			line.firstMatch(of: #/^(?:\w+: )?<(\d+)> /#)?.output.1
-		}
-
-		/// The path of the value of `label` that the nearest type above the holder of `path` makes or forwards, where the holder
-		/// receives it under its own label and type and no type between them declares the label otherwise.
-		func pathOfNearestDeclaration(ofLabel label: String, above path: [String], of fixture: GraphFuzzerFixture) -> [String]? {
-			var propertyByTypeName = [String: (attribute: String, type: String)]()
-			var typeNames = Set<String>()
-			var typeName = ""
-			for line in fixture.swiftFileContent.flatMap(GraphFuzzerSourceLine.lines(of:)) {
-				if case let .typeDeclaration(name) = line {
-					typeName = name
-					typeNames.insert(name)
-				} else if case let .property(attribute, label, type) = line, label == path.last {
-					propertyByTypeName[typeName] = (attribute, type)
-				}
-			}
-			/// The type that a property asks for, without the wrapper or the question mark around it.
-			func instanceType(_ type: String) -> Substring {
-				let type = type.hasSuffix("?") ? type.dropLast() : type[...]
-				return type.firstMatch(of: #/^(?:Sendable)?LazilyInstantiated<(.+)>$/#)?.output.1 ?? type
-			}
-			var receivedType: Substring?
-			for end in path.indices.dropFirst().reversed() {
-				// A way goes through builders too, which hold no property.
-				let pathOfHolder = Array(path[..<end])
-				guard let name = (end == 1 ? path[0] : typesByPath[pathOfHolder])?.firstMatch(of: #/^<\d+> (\w+)/#).map({ String($0.output.1) }), typeNames.contains(name) else { continue }
-				guard let property = propertyByTypeName[name] else {
-					guard receivedType != nil else { return nil }
-					continue
-				}
-				guard !property.attribute.contains("fulfilledByDependencyNamed") else { return nil }
-				let isReceived = property.attribute.hasPrefix("@Received")
-				guard let type = receivedType else {
-					guard isReceived else { return nil }
-					receivedType = instanceType(property.type)
-					continue
-				}
-				guard instanceType(property.type) == type else { return nil }
-				guard isReceived else { return pathOfHolder + [label] }
-			}
-			return nil
 		}
 
 		/// Whether the way to something that isn’t `nil` ends with `levels`.

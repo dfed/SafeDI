@@ -192,7 +192,6 @@ extension GraphFuzzerReleaseAcceptance {
 				differencesAnAppHasToShow[entry, default: []] += []
 				let descriptions = descriptionsByProbe[difference.probe] ?? GraphFuzzerCalledBuilder.Descriptions(ofProbe: difference.probe, in: comparison)
 				descriptionsByProbe[difference.probe] = descriptions
-				guard !descriptions.holdOneSample(at: difference, metBeforeAtOneOf: differences) else { continue }
 				let description = descriptions.description(naming: difference)
 				let standing = GraphFuzzerCalledBuilder.standing(of: difference, in: description, labelsOfReceivedBuilders: labelsOfReceivedBuilders)
 				let places = GraphFuzzerCalledBuilder.SuppliedPlaces(probeExpression: graph.probes.first { $0.name == difference.probe }?.expression ?? "", fixtureContents: fixture.swiftFileContent)
@@ -210,7 +209,6 @@ extension GraphFuzzerReleaseAcceptance {
 				let place = "`\(difference.probe)` at \(difference.path.joined(separator: " > ")), where this tree’s is `\(difference.feature)` and the older release’s `\(difference.knownRight)`"
 				guard let standing else { return .unclear("no way leads to the place of \(place)") }
 				guard let isRight = GraphFuzzerCalledBuilder.isOnlyRightInThisTree(difference, standing: standing)
-					?? GraphFuzzerCalledBuilder.isOnlyOfTheNearestDeclarationInThisTree(difference, in: descriptions, of: fixture)
 				else { return .unclear("neither builder that the releases call is known to be supplied for the place, reached by \(standing.levels.joined(separator: " > ")), of \(place)") }
 				guard isRight else { return .thisTreeIsWrong("it calls a builder supplied for another place than that of \(place)") }
 				truth = .right(onlyThisTree: true, onlyAsInOneModule: false)
