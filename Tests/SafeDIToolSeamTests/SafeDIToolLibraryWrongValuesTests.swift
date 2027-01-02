@@ -155,9 +155,7 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorThatSaysToMoveBadge_whenEveryLibraryOnTheWayCanNamePackageType(reversed: Bool) async {
 		let feed = Self.feedWithWelcomeBanner(badgeModule: "App")
-		let app = Self.app("\(feed.name), a `package` theme", feed.text.components(separatedBy: "\n").map { line in
-			line.contains(": Theme") || line.contains("class Theme:") ? line.replacingOccurrences(of: "public ", with: "package ") : line
-		}.joined(separator: "\n"))
+		let app = Self.app("\(feed.name), a `package` theme", Self.withPackageTheme(feed.text))
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
@@ -165,6 +163,46 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// A library of another package shows a badge as well, but not beneath the banner, which makes the theme. It can’t name the theme, and has no
+	/// part in losing it, whether it sees the library of the rows or not.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatSaysToMoveBadgeToFeed_whenLibraryOfAnotherPackageShowsBadgeElsewhere(panelSeesFeed: Bool, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):7:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedBesideAdPanel(themeAccess: "package", badgeModule: "App", panelSeesFeed: panelSeesFeed).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The badge moved as that error says. A panel whose module sees the feed’s builds the badge itself then, and has to be able to name the theme.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsBadgeTheThemeOfTheBanner_whenBadgeIsMovedToFeedAsErrorSays(panelSeesFeed: Bool, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.feedBesideAdPanel(themeAccess: panelSeesFeed ? "public" : "package", badgeModule: "Feed", panelSeesFeed: panelSeesFeed), reversed: reversed)
+	}
+
+	/// A library that the shop’s module doesn’t see has a place for the icon as well. An icon there wouldn’t reach the shop’s header.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatSaysToMoveIconToShop_whenLibraryThatShopDoesNotSeeHasPlaceForIconToo(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Shop"]!["Shop.swift"]):12:2: error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.accountsBesideAdPanel(iconModule: "App").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfShopHeader_whenIconIsMovedToShopAsErrorSays(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.accountsBesideAdPanel(iconModule: "Shop"), reversed: reversed)
 	}
 
 	/// The same, where SafeDI isn’t told the package of the panel’s library, which may be the one of the tint.
@@ -716,6 +754,51 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(type("HouseRoot", isRoot: true, ["@Instantiated let house: House"]))
 		""")
 	}()
+
+	/// `text` with a theme that isn’t `public`.
+	private static func withPackageTheme(_ text: String) -> String {
+		text.components(separatedBy: "\n").map { line in
+			line.contains(": Theme") || line.contains("class Theme:") ? line.replacingOccurrences(of: "public ", with: "package ") : line
+		}.joined(separator: "\n")
+	}
+
+	/// `feedWithWelcomeBanner` beside a panel of another package that shows a badge as well. The root alone holds it.
+	private static func feedBesideAdPanel(themeAccess: String, badgeModule: String, panelSeesFeed: Bool) -> LibraryOwnTreeApp {
+		let badgeProtocol = "public protocol Badge: Sendable {}\n"
+		let text = feedWithWelcomeBanner(badgeModule: badgeModule).text
+			.replacingOccurrences(of: badgeProtocol, with: "")
+			.replacingOccurrences(of: "public protocol Banner", with: "\(badgeProtocol)public protocol Banner")
+			.replacingOccurrences(of: type("Root", isRoot: true, ["@Instantiated let feedFeature: FeedFeature"]), with: type("Root", isRoot: true, ["@Instantiated let adPanel: AdPanel", "@Instantiated let feedFeature: FeedFeature"]))
+			.replacingOccurrences(of: "// module: App package: shop", with: """
+			// module: AdKit package: ads
+			\(panelSeesFeed ? "import Feed\n" : "")import Lists
+			\(type("AdPanel", isLibraryType: true, ["@Instantiated let badge: any Badge"]))
+			// module: App package: shop
+			import AdKit
+			""")
+		var app = app("a panel of another package \(panelSeesFeed ? "that sees the feed " : "")shows a badge beside the feed, a `\(themeAccess)` theme, the badge in \(badgeModule)", themeAccess == "package" ? withPackageTheme(text) : text)
+		app.dependsOnlyOnImports = true
+		return app
+	}
+
+	/// `accountsOpenedByNumber` beside a panel of another package, which has a place for an icon as well. The root alone holds it.
+	private static func accountsBesideAdPanel(iconModule: String) -> LibraryOwnTreeApp {
+		let icon = type("ThemedIcon", conformance: "Icon", fulfilling: "(any Icon)", ["@Received(onlyIfAvailable: true) let theme: Theme?"])
+		let parts = accountsOpenedByNumber.text
+			.replacingOccurrences(of: "\(icon)\n", with: "")
+			.replacingOccurrences(of: type("Root", isRoot: true, ["@Instantiated let shopFeature: ShopFeature"]), with: type("Root", isRoot: true, ["@Instantiated let adPanel: AdPanel", "@Instantiated let shopFeature: ShopFeature"]))
+			.components(separatedBy: "// module: App package: shop\n")
+		var app = app("a panel of another package has a place for an icon beside the shop, the icon in \(iconModule)", """
+		\(parts[0])\(iconModule == "Shop" ? "\(icon)\n" : "")// module: AdKit package: ads
+		import Base
+		\(type("AdPanel", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let icon: (any Icon)?"]))
+		// module: App package: shop
+		import AdKit
+		\(parts[1])\(iconModule == "App" ? "\n\(icon)" : "")
+		""")
+		app.dependsOnlyOnImports = true
+		return app
+	}
 
 	/// The same library of badges in an app whose root makes the tint and holds the panel, or a wall with the panel on it, without a place.
 	private static func rootWithPanel(tintAccess: String, hasPanelInBetween: Bool) -> LibraryOwnTreeApp {

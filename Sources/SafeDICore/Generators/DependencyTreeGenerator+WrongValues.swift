@@ -68,7 +68,13 @@ extension DependencyTreeGenerator {
 				tooNarrow: value.kind == .missing ? types[value.type].flatMap { type in
 					dependency.flatMap { search.typesTooNarrow(toHand: $0.property, to: type, fromTypeNamed: value.declaringType) }
 				} : nil,
-				move: moduleOfFulfillingType == nil ? movedType.flatMap { search.move(soThatLibraryBuilds: $0) } : nil,
+				move: moduleOfFulfillingType == nil ? movedType.flatMap { type in
+					if value.kind == .emptyPlace {
+						types[value.type].flatMap { search.move(soThatLibraryBuilds: type, forPlaceOf: $0) }
+					} else {
+						search.move(soThatLibraryBuilds: type, fromTypeNamed: value.declaringType)
+					}
+				} : nil,
 				missingImport: moduleOfFulfillingType.flatMap { importing in
 					types[value.type]?.moduleName.map { DependencyTreeGeneratorError.ValueHandedWrongly.MissingImport(moduleName: $0, importingModuleName: importing) }
 				},
@@ -141,6 +147,7 @@ extension DependencyTreeGenerator {
 				narrowDeclaration(of: named)
 			}.sorted { $0.type < $1.type }
 			guard !narrowTypes.isEmpty else { return nil }
+			let way = way(to: type.concreteInstantiable, fromTypeNamed: declaringTypeName)
 			var typesMet: Set = [type.concreteInstantiable]
 			var toVisit = [type.concreteInstantiable]
 			var next = 0
@@ -162,21 +169,33 @@ extension DependencyTreeGenerator {
 						)
 					}
 				}
-				toVisit += (buildersByType[visited] ?? []).filter { typesMet.insert($0).inserted }
+				toVisit += (way[visited] ?? []).filter { typesMet.insert($0).inserted }
 			}
 			return nil
 		}
 
 		/// The move after which a library builds `type`, or a type that leads to it, by itself: of the first type at or above `type` that
 		/// fills a place of another module, with whatever that module can’t import. `nil` where no such type is found, or where a root of
-		/// the app would have to move.
-		mutating func move(soThatLibraryBuilds type: Instantiable) -> Move? {
-			if let known = moves[type.concreteInstantiable] {
+		/// the app would have to move. Only the types beneath the type named `declaringTypeName`, which makes the value, count: a library
+		/// that builds `type` elsewhere in the app has no part in losing it.
+		mutating func move(soThatLibraryBuilds type: Instantiable, fromTypeNamed declaringTypeName: String?) -> Move? {
+			let ends = WayEnds(type: type.concreteInstantiable, declaringTypeName: declaringTypeName)
+			if let known = moves[ends] {
 				return known
 			}
-			let move = foundMove(from: type.concreteInstantiable)
-			moves[type.concreteInstantiable] = .some(move)
+			let way = way(to: type.concreteInstantiable, fromTypeNamed: declaringTypeName)
+			let move = foundMove(of: type.concreteInstantiable, builtBy: way[type.concreteInstantiable] ?? [], on: way)
+			moves[ends] = .some(move)
 			return move
+		}
+
+		/// The same for the type that fills an empty place of `owner`. Only a library that the code of the owner’s module sees can build `type`
+		/// for that place.
+		mutating func move(soThatLibraryBuilds type: Instantiable, forPlaceOf owner: Instantiable) -> Move? {
+			guard let ownerModule = moduleName(of: owner.concreteInstantiable) else { return nil }
+			let modulesSeen = modulesBeneath(ownerModule).union([ownerModule])
+			let builders = (buildersByType[type.concreteInstantiable] ?? []).filter { moduleName(of: $0).map(modulesSeen.contains) == true }
+			return foundMove(of: type.concreteInstantiable, builtBy: builders, on: buildersByType)
 		}
 
 		// MARK: Private
@@ -187,11 +206,52 @@ extension DependencyTreeGenerator {
 		private let instantiables: [TypeDescription: Instantiable]
 		private let buildersByType: [TypeDescription: [TypeDescription]]
 		private let plainTypeDeclarationByType: [TypeDescription: PlainTypeDeclaration]
-		private var moves = [TypeDescription: Move?]()
+		private var moves = [WayEnds: Move?]()
+		private var ways = [WayEnds: [TypeDescription: [TypeDescription]]]()
 		private var moduleNamesBeneath = [String: Set<String>]()
 		private var typeCount = 0
 
-		private mutating func foundMove(from type: TypeDescription) -> Move? {
+		/// A type that gets a wrong value, and the name of the type that makes the right one.
+		private struct WayEnds: Hashable {
+			let type: TypeDescription
+			let declaringTypeName: String?
+		}
+
+		/// The builders of each type on a way from the type named `declaringTypeName` down to `type`, as far as they are on such a way themselves.
+		/// All builders where no type makes the value. It looks at each type above `type` twice at most.
+		private mutating func way(to type: TypeDescription, fromTypeNamed declaringTypeName: String?) -> [TypeDescription: [TypeDescription]] {
+			guard let declaringTypeName else { return buildersByType }
+			let ends = WayEnds(type: type, declaringTypeName: declaringTypeName)
+			if let known = ways[ends] {
+				return known
+			}
+			var builtOnWay = [TypeDescription: [TypeDescription]]()
+			var typesAbove: Set = [type]
+			var toVisit = [type]
+			while let visited = toVisit.popLast(), typeCount < Self.typeLimit {
+				typeCount += 1
+				guard visited.asSource != declaringTypeName else { continue }
+				for builder in buildersByType[visited] ?? [] {
+					builtOnWay[builder, default: []].append(visited)
+					if typesAbove.insert(builder).inserted {
+						toVisit.append(builder)
+					}
+				}
+			}
+			var typesOnWay = typesAbove.filter { $0.asSource == declaringTypeName }
+			toVisit = Array(typesOnWay)
+			while let visited = toVisit.popLast() {
+				toVisit += (builtOnWay[visited] ?? []).filter { typesOnWay.insert($0).inserted }
+			}
+			let way = typesOnWay.reduce(into: [TypeDescription: [TypeDescription]]()) { way, built in
+				guard built.asSource != declaringTypeName else { return }
+				way[built] = (buildersByType[built] ?? []).filter(typesOnWay.contains)
+			}
+			ways[ends] = way
+			return way
+		}
+
+		private mutating func foundMove(of type: TypeDescription, builtBy buildersOfType: [TypeDescription], on way: [TypeDescription: [TypeDescription]]) -> Move? {
 			var typesMet: Set = [type]
 			var toVisit = [type]
 			var next = 0
@@ -199,7 +259,7 @@ extension DependencyTreeGenerator {
 				let visited = toVisit[next]
 				next += 1
 				typeCount += 1
-				let builders = buildersByType[visited] ?? []
+				let builders = visited == type ? buildersOfType : way[visited] ?? []
 				guard let moduleName = moduleName(of: visited) else { continue }
 				let placeModules = Set(builders.compactMap { self.moduleName(of: $0) }.filter { $0 != moduleName && modulesBeneath(moduleName).contains($0) })
 				if placeModules.isEmpty {
