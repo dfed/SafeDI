@@ -87,6 +87,15 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: { Self.textOfScreen(isOneModule: $0) }, probe: "Root()")
 	}
 
+	/// The app’s own `Hall` takes one value from its caller, which the app’s `Lamp` receives as the app’s class and the library’s
+	/// `Door` as the library’s type of that name. Both modules write the one name, and in either order of `Hall`’s builders it’s
+	/// the app’s class.
+	@Test(arguments: DenOfHall.all)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenAppTypeTakesOneValueForOwnTypeAndLibraryTypeOfOneName(den: DenOfHall) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfHall(den, isOneModule: $0) }, probe: "Root()")
+	}
+
 	/// The one function that builds the door for `One` and `Two` takes the value as the app’s own type, which the app alone makes.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -221,6 +230,25 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsNamingBothTypes_whenLibraryTypeOfModuleThatHasTheNameOpensLoopThatMakesItsOwn(openedBy libraryType: LibraryTypeOfOwn, reversed: Bool) async throws {
 		let app = Self.app(text: Self.textOfSticker(handsOn: .insideLoopThatMakesItsOwn, openedByLibraryType: libraryType))
+		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let message = try #require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last)
+		#expect(message == "error: `den: Den` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
+	}
+
+	/// A library that writes its protocol as the app writes its class, without `any`, hands the app’s value on in the same way.
+	@Test(arguments: LibraryTypeOfOwn.allCases, [HandsValueOn.insideItsOwnLoop, .insideLoopThroughAnotherType])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLoopOfLibraryThatWritesNoAnyHandsOnAppsValue(openedBy libraryType: LibraryTypeOfOwn, handsOn: HandsValueOn) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.text(Self.textOfSticker(handsOn: handsOn, isOneModule: $0, openedByLibraryType: libraryType), libraryWritesAny: false) }, probe: "Root()")
+	}
+
+	/// The same library, whose loop makes a `den` of its own, which the app’s class can’t be.
+	@Test(arguments: LibraryTypeOfOwn.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingBothTypes_whenLoopOfLibraryThatWritesNoAnyMakesItsOwn(openedBy libraryType: LibraryTypeOfOwn, reversed: Bool) async throws {
+		let app = Self.app(text: Self.text(Self.textOfSticker(handsOn: .insideLoopThatMakesItsOwn, openedByLibraryType: libraryType), libraryWritesAny: false))
 		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
@@ -383,6 +411,12 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 
 	private static func app(text: String) -> LibraryOwnTreeApp {
 		LibraryOwnTreeApp(name: "named-like-app-type", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// `text`, whose library writes `any Den`, or writes its protocol as the app writes its class. In one module, where the protocol is
+	/// `Denning`, it stays as it is.
+	private static func text(_ text: String, libraryWritesAny: Bool) -> String {
+		libraryWritesAny ? text : text.replacingOccurrences(of: #"any Den\b"#, with: "Den", options: .regularExpression)
 	}
 
 	/// The app’s `Den`, and the types that the app’s members spell it by.
@@ -862,6 +896,105 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			}
 			@Instantiated public let one: One
 			@Instantiated public let two: Two
+		}
+		"""
+	}
+
+	/// What the library’s type of the name is to the app’s class, and how the library’s two types write it.
+	struct DenOfHall: CustomTestStringConvertible {
+		enum LibraryType: CaseIterable {
+			case `class`
+			case protocolWithAny
+			case protocolWithoutAny
+			case protocolWithAnyInOnePlace
+		}
+
+		let libraryType: LibraryType
+		let isReceivedOnlyIfAvailable: Bool
+
+		static let all = LibraryType.allCases.flatMap { libraryType in
+			[false, true].map { DenOfHall(libraryType: libraryType, isReceivedOnlyIfAvailable: $0) }
+		}
+
+		var testDescription: String {
+			"\(libraryType)\(isReceivedOnlyIfAvailable ? ", only if available" : "")"
+		}
+	}
+
+	private static func textOfHall(_ value: DenOfHall, isOneModule: Bool) -> String {
+		let library = isOneModule ? "Denning" : "Den"
+		let inheritedType = isOneModule ? "Denning" : "Plans.Den"
+		let (declaration, ownDeclaration, doorDen, windowDen, den) = switch value.libraryType {
+		case .class:
+			(
+				"open class \(library) {\n\tpublic init() {}\n}",
+				"@Instantiable\(isOneModule ? "(fulfillingAdditionalTypes: [Denning.self])" : "")\npublic final class Den: \(inheritedType), Instantiable {\n\toverride public init() {}\n}",
+				library,
+				library,
+				library,
+			)
+		case .protocolWithAny:
+			("public protocol \(library) {}", declarationOfDen(.class, isOneModule: isOneModule), "any \(library)", "any \(library)", isOneModule ? "any \(library)" : library)
+		case .protocolWithoutAny:
+			("public protocol \(library) {}", declarationOfDen(.class, isOneModule: isOneModule), library, library, library)
+		case .protocolWithAnyInOnePlace:
+			("public protocol \(library) {}", declarationOfDen(.class, isOneModule: isOneModule), "any \(library)", library, library)
+		}
+		func receive(_ type: String) -> String {
+			value.isReceivedOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let den: (\(type))?" : "@Received public let den: \(type)"
+		}
+		func parameter(_ type: String) -> String {
+			value.isReceivedOnlyIfAvailable ? "(\(type))?" : type
+		}
+		return """
+		// module: Plans package: shop
+		\(declaration)
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(den: \(parameter(doorDen))) { self.den = den }
+			\(receive(doorDen))
+		}
+		@Instantiable
+		public final class Window: Instantiable {
+			public init(den: \(parameter(windowDen)), doorBuilder: Instantiator<Door>) {
+				self.den = den
+				self.doorBuilder = doorBuilder
+			}
+			\(receive(windowDen))
+			@Instantiated public let doorBuilder: Instantiator<Door>
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable {
+			public init(windowBuilder: Instantiator<Window>) { self.windowBuilder = windowBuilder }
+			@Instantiated public let windowBuilder: Instantiator<Window>
+		}
+		// module: App package: shop
+		import Plans
+		\(ownDeclaration)
+		@Instantiable
+		public final class Lamp: Instantiable {
+			public init(den: \(parameter(den))) { self.den = den }
+			\(receive(den))
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Hall: Instantiable {
+			public init(lampBuilder: Instantiator<Lamp>, screenBuilder: Instantiator<Screen>, windowBuilder: Instantiator<Window>) {
+				self.lampBuilder = lampBuilder
+				self.screenBuilder = screenBuilder
+				self.windowBuilder = windowBuilder
+			}
+			@Instantiated public let lampBuilder: Instantiator<Lamp>
+			@Instantiated public let screenBuilder: Instantiator<Screen>
+			@Instantiated public let windowBuilder: Instantiator<Window>
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(den: \(den), hall: Hall) {
+				self.den = den
+				self.hall = hall
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let hall: Hall
 		}
 		"""
 	}
