@@ -241,13 +241,18 @@ extension MockLowering {
 			}
 		}
 
-		/// By each value that a type requires and instantiates though nothing the module sees fulfills it, what gives the value
-		/// in the mock: the parameter of `mock()`, or a call of the builder it takes. An app that holds the type declares
-		/// what fulfills the value, so a type that instantiates the same only if available gets one there too, and never `nil`.
+		/// By each value that a type requires and instantiates though nothing the module sees fulfills it, by value or lazily,
+		/// what gives the value in the mock: the parameter of `mock()`, or a call of the builder it takes. An app that holds the
+		/// type declares what fulfills the value, so a type that instantiates the same only if available gets one there too,
+		/// and never `nil`. An instantiator gives none: the type it builds may forward values, or not fulfill the value’s type.
 		var expressionsOfValuesMadeWhereInstantiated: [Property: String] {
-			Dictionary(
-				uncoveredRootParameters.map { ($0.property, $0.isSendableAutoclosure ? "\($0.label)()" : $0.label) }
-					+ seamMockBuilders.filter { !$0.isOptional }.flatMap { builder in builder.places.map { ($0.property, "\(builder.internalName)()") } },
+			let givenByParameters = uncoveredRootParameters.map { ($0.property, $0.isSendableAutoclosure ? "\($0.label)()" : $0.label) }
+			return Dictionary(
+				givenByParameters
+					+ givenByParameters.compactMap { property, expression in property.asLazilyInstantiatedInstanceProperty.map { ($0, "\(expression).instance") } }
+					+ seamMockBuilders.filter { !$0.isOptional }.flatMap { builder in
+						builder.places.map { ($0.property.asLazilyInstantiatedInstanceProperty ?? $0.property, "\(builder.internalName)()") }
+					},
 				uniquingKeysWith: { first, _ in first },
 			)
 		}

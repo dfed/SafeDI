@@ -3372,7 +3372,12 @@ struct TypeBodies: Sendable {
 			let made = Set(body.items.lazy.filter { $0.origin == .madeForTypesBeneath }.map(\.property.instanceOrValue))
 			let received = receivedFromAbove.subtracting(valuesInstantiatedOnlyIfAvailable(by: body)).subtracting(made)
 			guard !received.isEmpty else { continue }
-			let positionsOfValuesTaken = Dictionary(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)) == .takenForInstantiatingType }.map { (body.forwarded[$0], Int32($0)) }, uniquingKeysWith: { first, _ in first })
+			let valuesTaken = body.forwarded.indices.filter { body.origin(ofForwarded: Int32($0)) == .takenForInstantiatingType }.map { (property: body.forwarded[$0], position: Int32($0)) }
+			let positionsOfValuesTaken = Dictionary(
+				valuesTaken.map { ($0.property, $0.position) }
+					+ valuesTaken.compactMap { taken in taken.property.asLazilyInstantiatedInstanceProperty.map { ($0, taken.position) } },
+				uniquingKeysWith: { first, _ in first },
+			)
 			for (call, called) in body.calls.enumerated() {
 				for (row, answer) in called.answers.enumerated() where body.origin(of: answer) == .overrideOfOnlyIfAvailable {
 					let held = bodies[Int(called.body)].rows[row]
