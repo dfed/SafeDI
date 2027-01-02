@@ -63,8 +63,7 @@ extension [TypeDescription: Instantiable] {
 
 extension Instantiable {
 	/// Returns a copy of this Instantiable whose receives labeled by one of `labels`, and what its initializers take for them,
-	/// spell `Db?` in place of `Db??`.
-	/// A `nil` handed to those that `labelsWhoseNilIsNotAvailable` holds stays `nil`.
+	/// spell `Db?` in place of `Db??`. A `nil` handed to those that `labelsWhoseNilIsNotAvailable` holds stays `nil`.
 	fileprivate func readingAsOptional(receivesLabeled labels: Set<String>, whoseNilIsNotAvailable labelsWhoseNilIsNotAvailable: Set<String>) -> Instantiable {
 		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
 			labels.contains(argument.innerLabel) ? argument.withUpdatedTypeDescription(argument.typeDescription.withOneOptionalOfSeveral) : argument
