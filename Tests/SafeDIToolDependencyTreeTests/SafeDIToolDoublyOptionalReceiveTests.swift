@@ -339,7 +339,7 @@ struct SafeDIToolDoublyOptionalReceiveTests: ~Copyable {
 	/// `Panel` can take the `Db??` that `Page` is forwarded or the `Db` that `Hall` makes, not both.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsHiddenReceive_whenDoublyOptionalReceiverStandsBeneathDoubleOptionalAndPlainValue() async throws {
+	mutating func generate_throwsHiddenReceive_whenDoublyOptionalReceiverStandsBeneathDoubleOptionalAndPlainValue() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
 			\(fixtures["Panel.swift"]):7:5: error: @Received property `db: Db??` is hidden in chain: Root -> Hall -> Panel. `Hall` declares `db: Db` with the same label, so the types below `Hall` receive `db: Db` instead. Give `db: Db` on `Hall` a different label to fix.
@@ -363,7 +363,7 @@ struct SafeDIToolDoublyOptionalReceiveTests: ~Copyable {
 	/// What fills the `slot` may hold a `Panel`, which SafeDI can’t know where a module list leaves out the type that fills it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsHiddenReceive_whenTypeBeneathForwardedDoubleOptionalIsUnknown() async throws {
+	mutating func generate_throwsHiddenReceive_whenTypeBeneathForwardedDoubleOptionalIsUnknown() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
 			\(fixtures["Panel.swift"]):7:5: error: @Received property `db: Db??` is hidden in chain: Root -> Hall -> Panel. `Hall` declares `db: Db` with the same label, so the types below `Hall` receive `db: Db` instead. Give `db: Db` on `Hall` a different label to fix.
