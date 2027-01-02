@@ -208,6 +208,27 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		try await compareWithOneModule(Self.houseWithGates, reversed: true)
 	}
 
+	/// The badge’s package keeps the tint to itself, so the panel of another package can’t hand it on. Nothing that leads to the badge can move:
+	/// the feed’s module doesn’t see the screen’s, whose place the feed fills. So the error names no move.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesNoMove_whenModuleOfFillingTypeDoesNotSeeModuleOfPlace(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):8:2: error: SafeDI cannot hand `Mark` the `tint: Tint?` that `Root`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedOfModuleThatDoesNotSeeScreen(tintAccess: "package").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same app is right once every module can name the tint.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsMarkTheTintOfTheRoot_whenEveryModuleCanNameTint(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.feedOfModuleThatDoesNotSeeScreen(tintAccess: "public"), reversed: reversed)
+	}
+
 	/// Both libraries have a hat of their own for the shelf, and neither sees the shelf’s module, so neither asks it for the place that its own
 	/// code would fill.
 	@Test(arguments: [false, true])
@@ -742,6 +763,48 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(type("StepRow", conformance: "Row", fulfilling: "(any Row)", ["@Instantiated let step1Builder: Instantiator<Step1>"]))
 		\(type("Root", isRoot: true, ["@Instantiated let screen: Screen"]))
 		""")
+	}
+
+	/// A screen of one module whose feed is of another one, which holds a panel with the badge. Only the app sees both modules.
+	private static func feedOfModuleThatDoesNotSeeScreen(tintAccess: String) -> LibraryOwnTreeApp {
+		var app = app("a feed of a module that doesn’t see the screen’s, with a \(tintAccess) tint", """
+		// module: Base package: kit
+		public protocol Feed: AnyObject {}
+		// module: BadgeKit package: kit
+		@Instantiable
+		\(tintAccess) final class Tint: Instantiable, Sendable {
+			\(tintAccess) init() {}
+		}
+		@Instantiable
+		public final class Mark: Instantiable, Sendable {
+			\(tintAccess) init(tint: Tint?) { self.tint = tint }
+			@Received(onlyIfAvailable: true) \(tintAccess) let tint: Tint?
+		}
+		\(type("Badge", isLibraryType: true, ["@Instantiated let mark: Mark"]))
+		// module: PanelKit package: other
+		import BadgeKit
+		\(type("Panel", isLibraryType: true, ["@Instantiated let badge: Badge"]))
+		// module: FeedKit package: kit
+		import Base
+		import PanelKit
+		\(type("LiveFeed", conformance: "Feed", fulfilling: "(any Feed)", ["@Instantiated let panel: Panel"]))
+		// module: ScreenKit package: other
+		import Base
+		\(type("Screen", isLibraryType: true, ["@Instantiated let feed: any Feed"]))
+		// module: Shell package: kit
+		import BadgeKit
+		import FeedKit
+		import PanelKit
+		import ScreenKit
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			\(tintAccess) init(tint: Tint, screen: Screen) { self.tint = tint; self.screen = screen }
+			@Instantiated \(tintAccess) let tint: Tint
+			@Instantiated public let screen: Screen
+		}
+		""")
+		app.dependsOnlyOnImports = true
+		return app
 	}
 
 	private static func towerOfRoomsWithLamps(ventModule: String) -> LibraryOwnTreeApp {
