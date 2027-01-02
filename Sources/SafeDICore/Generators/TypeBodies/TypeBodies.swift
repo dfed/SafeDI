@@ -4057,10 +4057,11 @@ struct TypeBodies: Sendable {
 	}
 
 	/// The form `declared` gives `value` in, or `nil` where it does not give it. A read of `Db??` asks for the value `Db?`, which
-	/// a declaration of `Db` gives too, as it gives a read of `Db?`: Swift wraps it at the read.
+	/// a declaration of `Db` gives too, as it gives a read of `Db?`: Swift wraps it at the read. No further layer is taken off: a
+	/// library whose tree receives `Db??` takes it as `Db???`, and hands none of what a `Db?` gives to its receiver.
 	static func form(of value: TypeBody.ReadValue, givenBy declared: Property) -> ReadForm? {
 		let type = declared.typeDescription
-		let typeBeneathOptional: TypeDescription? = if value.acceptsOptional, case let .optional(wrapped) = value.property.typeDescription {
+		let typeBeneathOptional: TypeDescription? = if value.acceptsOptional, case let .optional(wrapped) = value.property.typeDescription, !wrapped.isOptional {
 			wrapped
 		} else {
 			nil

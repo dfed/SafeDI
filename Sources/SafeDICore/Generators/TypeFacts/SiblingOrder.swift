@@ -428,24 +428,46 @@ enum SiblingOrder {
 			}
 			return siblingPositionsByReadProperty
 		}()
+		func wait(childAt index: Int, on sibling: Int) {
+			if reaches(index, from: sibling, graph.dependencies) {
+				graph.receivesLeftNil.append((receiver: index, sibling: sibling))
+			} else {
+				graph.dependencies[index].insert(sibling)
+			}
+		}
+		// A receive of `Db??` reads `Db?`, which a sibling declared as `Db` gives too, as `TypeBodies.form(of:givenBy:)` says.
+		var receivesOfDoubleOptionals = [(receiver: Int, sibling: Int)]()
 		for considersAliases in [true, false] {
 			for (index, child) in children.enumerated() where (child.onlyIfAvailableAliasFulfilling >= 0) == considersAliases {
 				let node = Int(child.node)
 				var positions = Set<Int>()
+				var positionsReadAsDoubleOptional = Set<Int>()
 				for property in receives.onlyIfAvailableUnwrapped.columns(inRow: node) {
 					positions.formUnion(siblingPositionsByReadProperty[property, default: []])
-					// A receive of `Db??` reads `Db?`, which a sibling declared as either `Db?` or `Db` gives.
 					if facts.isOptional[Int(property)] {
-						positions.formUnion(siblingPositionsByReadProperty[facts.unwrapped[Int(property)], default: []])
+						positionsReadAsDoubleOptional.formUnion(siblingPositionsByReadProperty[facts.unwrapped[Int(property)], default: []])
 					}
 				}
-				GenerationWork.record(1 + positions.count, by: .orderingSiblings)
-				for sibling in positions.sorted().map({ graph.siblings[$0] }) {
-					if reaches(index, from: sibling.index, graph.dependencies) {
-						graph.receivesLeftNil.append((receiver: index, sibling: sibling.index))
-					} else {
-						graph.dependencies[index].insert(sibling.index)
-					}
+				positionsReadAsDoubleOptional.subtract(positions)
+				GenerationWork.record(1 + positions.count + positionsReadAsDoubleOptional.count, by: .orderingSiblings)
+				for position in positions.sorted() {
+					wait(childAt: index, on: graph.siblings[position].index)
+				}
+				receivesOfDoubleOptionals += positionsReadAsDoubleOptional.sorted().map { (index, graph.siblings[$0].index) }
+			}
+		}
+		if !receivesOfDoubleOptionals.isEmpty {
+			// Where siblings receive each other, only one gets the other’s value. So these wait after every other receive, and of
+			// them those first that the order without them fulfills already: none takes a value from a receive that has one.
+			GenerationWork.record(children.count, by: .orderingSiblings)
+			let orderWithoutThem = orderedIndices(startingFrom: Array(children.indices), of: children, graph: graph, unitByIndex: Array(children.indices), dependencies: graph.dependencies, membersByUnit: [:])
+			var placeByIndex = [Int](repeating: 0, count: children.count)
+			for (place, index) in orderWithoutThem.enumerated() {
+				placeByIndex[index] = place
+			}
+			for isFulfilledAlready in [true, false] {
+				for (receiver, sibling) in receivesOfDoubleOptionals where (placeByIndex[sibling] < placeByIndex[receiver]) == isFulfilledAlready {
+					wait(childAt: receiver, on: sibling)
 				}
 			}
 		}
