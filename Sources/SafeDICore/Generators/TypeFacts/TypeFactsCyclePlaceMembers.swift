@@ -99,8 +99,8 @@ struct TypeFactsCyclePlaceMembers {
 	}
 
 	/// The list of `declaration`'s place beneath `path`, or one that no place keeps where there is none. `path` may leave out types
-	/// between two of its own: only where one type of it calls the next can the types farther up stay unread. Read from the top, so that a route of a walk that asked at each call
-	/// (`list(of:calledBy:keeping:on:in:)`) asks nothing new.
+	/// between two of its own: only where one type of it calls the next can the types farther up stay unread. Read from the top, so
+	/// that a route of a walk that asked at each call (`list(of:calledBy:keeping:on:in:)`) asks nothing new.
 	mutating func list(of declaration: DeclarationID, on path: some BidirectionalCollection<DeclarationID>, in world: TypeFactsGraph) -> ListID {
 		let type = position(of: declaration)
 		guard type.loop >= 0 else { return Self.listOfNoLoop }
