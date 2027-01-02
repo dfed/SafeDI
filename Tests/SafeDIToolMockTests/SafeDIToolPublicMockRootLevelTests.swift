@@ -636,7 +636,11 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 		try await expectPublicMock(
 			feature: Self.labelNamedApartFeature(names: .canonical),
 			app: Self.labelNamedApartApp(names: .canonical),
-			probes: [DifferentialValueProbe("Root.mock(id: Badge(), id_Badge: Badge(), id_Token: Token()).detailBuilder.instantiate()")],
+			probes: [DifferentialValueProbe(
+				name: "detailBuilder",
+				expression: "Root.mock(id: Badge(), id_Badge: Badge(), id_Token: Token()).detailBuilder.instantiate()",
+				knownRightExpression: "Root.mock(id_Badge: Badge(), id_Token: Token()).detailBuilder.instantiate()",
+			)],
 			expectedFeature: """
 			#if DEBUG
 			extension Detail {
