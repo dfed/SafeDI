@@ -1202,6 +1202,9 @@ extension DependencyTreeGenerator {
 		var noTierCallTier: AccessLevel?
 		/// For a no-tier receive, the nested seam call that omits it.
 		var nestedSeamCall: SeamSignature.NestedSeamCall?
+		/// For a no-tier receive, what keeps the type of the parameter that the nested seam’s tier omits from being more visible, as the nested
+		/// seam’s signature has it. This seam’s module may not be able to name that type, and then can’t tell its access.
+		var omittedAccessCause: TypeAccessProof.Cause?
 		/// The alias's own property when the receive is an alias's fulfilling property, else `nil`. See
 		/// `SeamSignature.Receiver.aliasProperty`.
 		let aliasProperty: Property?
@@ -3338,8 +3341,10 @@ extension DependencyTreeGenerator {
 				// A parameter on no tier is taken by none, so its tier access records the level of the nested seam's tier that
 				// omits it instead: what that seam would have to take it at, which a caller holding a value is told.
 				// Of the nested calls that omit it, the one an error names is one at the widest tier, the first by seam type.
-				let nestedSeamCall = labelReceivers.compactMap(\.nestedSeamCall).min { left, right in
-					left.tier != right.tier ? left.tier > right.tier : left.seamType < right.seamType
+				let nestedCall = labelReceivers.compactMap { receiver in
+					receiver.nestedSeamCall.map { (seamCall: $0, omittedAccessCause: receiver.omittedAccessCause) }
+				}.min { left, right in
+					left.seamCall.tier != right.seamCall.tier ? left.seamCall.tier > right.seamCall.tier : left.seamCall.seamType < right.seamCall.seamType
 				}
 				noTierParameters.append(SeamSignature.Parameter(
 					property: property,
@@ -3348,8 +3353,8 @@ extension DependencyTreeGenerator {
 					tierAccess: labelReceivers.compactMap(\.noTierCallTier).max() ?? access.level,
 					isOnlyIfAvailable: true,
 					receivers: labelReceivers.map { $0.with(access: access.level).asSignatureReceiver },
-					accessCause: access.cause,
-					nestedSeamCall: nestedSeamCall,
+					accessCause: access.cause ?? nestedCall?.omittedAccessCause,
+					nestedSeamCall: nestedCall?.seamCall,
 				))
 				continue
 			}

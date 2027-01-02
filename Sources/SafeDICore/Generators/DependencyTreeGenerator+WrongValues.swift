@@ -38,6 +38,7 @@ extension DependencyTreeGenerator {
 					location: nil,
 					moduleName: types[value.type]?.moduleName,
 					moduleNamesToList: [],
+					tooNarrow: nil,
 					move: nil,
 					missingImport: nil,
 				))
@@ -64,7 +65,16 @@ extension DependencyTreeGenerator {
 				location: dependency?.declarationLocation,
 				moduleName: types[value.type]?.moduleName,
 				moduleNamesToList: value.kind == .emptyPlace ? seams.modulesNotListed?.moduleNamesToList ?? [] : [],
-				move: moduleOfFulfillingType == nil ? movedType.flatMap { search.move(soThatLibraryBuilds: $0) } : nil,
+				tooNarrow: value.kind == .missing ? types[value.type].flatMap { type in
+					dependency.flatMap { search.typesTooNarrow(toHand: $0.property, to: type, fromTypeNamed: value.declaringType) }
+				} : nil,
+				move: moduleOfFulfillingType == nil ? movedType.flatMap { type in
+					if value.kind == .emptyPlace {
+						types[value.type].flatMap { search.move(soThatLibraryBuilds: type, forPlaceOf: $0) }
+					} else {
+						search.move(soThatLibraryBuilds: type, fromTypeNamed: value.declaringType)
+					}
+				} : nil,
 				missingImport: moduleOfFulfillingType.flatMap { importing in
 					types[value.type]?.moduleName.map { DependencyTreeGeneratorError.ValueHandedWrongly.MissingImport(moduleName: $0, importingModuleName: importing) }
 				},
@@ -99,7 +109,17 @@ extension DependencyTreeGenerator {
 		let moduleName: String
 	}
 
-	/// Finds the moves that the errors of one run name. It reads each declaration of the app at most a few times, and gives up at a limit, so
+	/// The types of a value that a library on its way can’t name, since it belongs to another package than they do.
+	struct TooNarrowTypes: Hashable {
+		/// How an error names each type, in the order of the types.
+		let types: [String]
+		/// The access of the first of them, and the module that declares it.
+		let access: AccessLevel
+		let declaringModule: ModuleIdentity
+		let libraryModule: ModuleIdentity
+	}
+
+	/// Finds the ways out that the errors of one run name. It reads each declaration of the app at most a few times, and gives up at a limit, so
 	/// an error costs no more than a fixed time in an app of any size. Only a run that fails makes one.
 	private struct MoveSearch {
 		init(generator: DependencyTreeGenerator, declarations: SeamResolution.VisibleDeclarations) {
@@ -114,21 +134,68 @@ extension DependencyTreeGenerator {
 				}
 			}
 			self.buildersByType = buildersByType.mapValues { $0.sorted() }
-			moduleNameByPlainType = Dictionary(declarations.plainTypeDeclarations.lazy.compactMap { declaration in
-				declaration.moduleName.map { (declaration.typeDescription, $0) }
-			}) { first, second in min(first, second) }
+			// A type declared in several clauses of an `#if` block has several declarations, and counts as the narrowest of them.
+			plainTypeDeclarationByType = Dictionary(declarations.plainTypeDeclarations.lazy.filter { $0.moduleName != nil }.map { ($0.typeDescription, $0) }) { first, second in
+				(second.moduleName ?? "", second.levelBeforeExtendedTypeCap) < (first.moduleName ?? "", first.levelBeforeExtendedTypeCap) ? second : first
+			}
+		}
+
+		/// The types that `property` of `type` names and that a library type between `type` and the type named `declaringTypeName` can’t name.
+		/// No move helps there: a library can’t build a type that it can’t name either.
+		mutating func typesTooNarrow(toHand property: Property, to type: Instantiable, fromTypeNamed declaringTypeName: String?) -> TooNarrowTypes? {
+			let narrowTypes = Set(TypeAccessProof.mentionedTypes(in: property.typeDescription)).compactMap { named in
+				narrowDeclaration(of: named)
+			}.sorted { $0.type < $1.type }
+			guard !narrowTypes.isEmpty else { return nil }
+			let way = way(to: type.concreteInstantiable, fromTypeNamed: declaringTypeName)
+			var typesMet: Set = [type.concreteInstantiable]
+			var toVisit = [type.concreteInstantiable]
+			var next = 0
+			while next < toVisit.count, typeCount < Self.typeLimit {
+				let visited = toVisit[next]
+				next += 1
+				typeCount += 1
+				guard visited.asSource != declaringTypeName else { continue }
+				if let library = module(of: visited), library.moduleName != generator.seams.currentModule.moduleName {
+					let typesOutOfReach = narrowTypes.filter { narrow in
+						!narrow.access.satisfies(AccessLevel.required(toConstructFrom: library, declaredIn: narrow.module, isOwnFile: false))
+					}
+					if let first = typesOutOfReach.first {
+						return TooNarrowTypes(
+							types: typesOutOfReach.map { "`\($0.type.asSource)`" },
+							access: first.access,
+							declaringModule: first.module,
+							libraryModule: library,
+						)
+					}
+				}
+				toVisit += (way[visited] ?? []).filter { typesMet.insert($0).inserted }
+			}
+			return nil
 		}
 
 		/// The move after which a library builds `type`, or a type that leads to it, by itself: of the first type at or above `type` that
 		/// fills a place of another module, with whatever that module can’t import. `nil` where no such type is found, or where a root of
-		/// the app would have to move.
-		mutating func move(soThatLibraryBuilds type: Instantiable) -> Move? {
-			if let known = moves[type.concreteInstantiable] {
+		/// the app would have to move. Only the types beneath the type named `declaringTypeName`, which makes the value, count: a library
+		/// that builds `type` elsewhere in the app has no part in losing it.
+		mutating func move(soThatLibraryBuilds type: Instantiable, fromTypeNamed declaringTypeName: String?) -> Move? {
+			let ends = WayEnds(type: type.concreteInstantiable, declaringTypeName: declaringTypeName)
+			if let known = moves[ends] {
 				return known
 			}
-			let move = foundMove(from: type.concreteInstantiable)
-			moves[type.concreteInstantiable] = .some(move)
+			let way = way(to: type.concreteInstantiable, fromTypeNamed: declaringTypeName)
+			let move = foundMove(of: type.concreteInstantiable, builtBy: way[type.concreteInstantiable] ?? [], on: way)
+			moves[ends] = .some(move)
 			return move
+		}
+
+		/// The same for the type that fills an empty place of `owner`. Only a library that the code of the owner’s module sees can build `type`
+		/// for that place.
+		mutating func move(soThatLibraryBuilds type: Instantiable, forPlaceOf owner: Instantiable) -> Move? {
+			guard let ownerModule = moduleName(of: owner.concreteInstantiable) else { return nil }
+			let modulesSeen = modulesBeneath(ownerModule).union([ownerModule])
+			let builders = (buildersByType[type.concreteInstantiable] ?? []).filter { moduleName(of: $0).map(modulesSeen.contains) == true }
+			return foundMove(of: type.concreteInstantiable, builtBy: builders, on: buildersByType)
 		}
 
 		// MARK: Private
@@ -138,12 +205,53 @@ extension DependencyTreeGenerator {
 		private let generator: DependencyTreeGenerator
 		private let instantiables: [TypeDescription: Instantiable]
 		private let buildersByType: [TypeDescription: [TypeDescription]]
-		private let moduleNameByPlainType: [TypeDescription: String]
-		private var moves = [TypeDescription: Move?]()
+		private let plainTypeDeclarationByType: [TypeDescription: PlainTypeDeclaration]
+		private var moves = [WayEnds: Move?]()
+		private var ways = [WayEnds: [TypeDescription: [TypeDescription]]]()
 		private var moduleNamesBeneath = [String: Set<String>]()
 		private var typeCount = 0
 
-		private mutating func foundMove(from type: TypeDescription) -> Move? {
+		/// A type that gets a wrong value, and the name of the type that makes the right one.
+		private struct WayEnds: Hashable {
+			let type: TypeDescription
+			let declaringTypeName: String?
+		}
+
+		/// The builders of each type on a way from the type named `declaringTypeName` down to `type`, as far as they are on such a way themselves.
+		/// All builders where no type makes the value. It looks at each type above `type` twice at most.
+		private mutating func way(to type: TypeDescription, fromTypeNamed declaringTypeName: String?) -> [TypeDescription: [TypeDescription]] {
+			guard let declaringTypeName else { return buildersByType }
+			let ends = WayEnds(type: type, declaringTypeName: declaringTypeName)
+			if let known = ways[ends] {
+				return known
+			}
+			var builtOnWay = [TypeDescription: [TypeDescription]]()
+			var typesAbove: Set = [type]
+			var toVisit = [type]
+			while let visited = toVisit.popLast(), typeCount < Self.typeLimit {
+				typeCount += 1
+				guard visited.asSource != declaringTypeName else { continue }
+				for builder in buildersByType[visited] ?? [] {
+					builtOnWay[builder, default: []].append(visited)
+					if typesAbove.insert(builder).inserted {
+						toVisit.append(builder)
+					}
+				}
+			}
+			var typesOnWay = typesAbove.filter { $0.asSource == declaringTypeName }
+			toVisit = Array(typesOnWay)
+			while let visited = toVisit.popLast() {
+				toVisit += (builtOnWay[visited] ?? []).filter { typesOnWay.insert($0).inserted }
+			}
+			let way = typesOnWay.reduce(into: [TypeDescription: [TypeDescription]]()) { way, built in
+				guard built.asSource != declaringTypeName else { return }
+				way[built] = (buildersByType[built] ?? []).filter(typesOnWay.contains)
+			}
+			ways[ends] = way
+			return way
+		}
+
+		private mutating func foundMove(of type: TypeDescription, builtBy buildersOfType: [TypeDescription], on way: [TypeDescription: [TypeDescription]]) -> Move? {
 			var typesMet: Set = [type]
 			var toVisit = [type]
 			var next = 0
@@ -151,7 +259,7 @@ extension DependencyTreeGenerator {
 				let visited = toVisit[next]
 				next += 1
 				typeCount += 1
-				let builders = buildersByType[visited] ?? []
+				let builders = visited == type ? buildersOfType : way[visited] ?? []
 				guard let moduleName = moduleName(of: visited) else { continue }
 				let placeModules = Set(builders.compactMap { self.moduleName(of: $0) }.filter { $0 != moduleName && modulesBeneath(moduleName).contains($0) })
 				if placeModules.isEmpty {
@@ -192,11 +300,29 @@ extension DependencyTreeGenerator {
 			)
 		}
 
+		/// The access and the module of the declaration of `type`, where it is narrower than `public`.
+		private func narrowDeclaration(of type: TypeDescription) -> (type: TypeDescription, access: AccessLevel, module: ModuleIdentity)? {
+			let (access, module): (AccessLevel, ModuleIdentity?) = if let instantiable = instantiables[type], instantiable.concreteInstantiable == type {
+				(.effective(ofTypeDeclaredBy: instantiable), self.module(of: type))
+			} else if let declaration = plainTypeDeclarationByType[type] {
+				(declaration.levelBeforeExtendedTypeCap, ModuleIdentity(moduleName: declaration.moduleName, packageName: declaration.packageName))
+			} else {
+				(.public, nil)
+			}
+			guard let module, !access.satisfies(.public) else { return nil }
+			return (type, access, module)
+		}
+
+		private func module(of type: TypeDescription) -> ModuleIdentity? {
+			guard let instantiable = instantiables[type], instantiable.concreteInstantiable == type else { return nil }
+			return instantiable.moduleName == nil ? generator.seams.currentModule : ModuleIdentity(moduleName: instantiable.moduleName, packageName: instantiable.packageName)
+		}
+
 		private func moduleName(of type: TypeDescription) -> String? {
 			if let instantiable = instantiables[type], instantiable.concreteInstantiable == type {
 				instantiable.moduleName ?? generator.seams.currentModule.moduleName
 			} else {
-				moduleNameByPlainType[type]
+				plainTypeDeclarationByType[type]?.moduleName
 			}
 		}
 
@@ -226,6 +352,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		let moduleName: String?
 		/// The modules that the app's own list leaves out, one of which may be on the way to a place that stays empty.
 		let moduleNamesToList: [String]
+		/// The types of the value that a library on the way can’t name.
+		let tooNarrow: DependencyTreeGenerator.TooNarrowTypes?
 		let move: DependencyTreeGenerator.Move?
 		let missingImport: MissingImport?
 
@@ -256,14 +384,29 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			}
 			let listing = moduleNamesToList.isEmpty ? nil : " This module doesn’t list \(moduleNamesToList.count == 1 ? "module" : "modules") \(moduleNamesToList.map { "`\($0)`" }.joinedAsList). First list every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."
 			let renaming = value.isOfOtherTypeOfItsName ? " This \(type) isn’t the one that module `\(moduleName ?? "")` declares, but another type of that name, and SafeDI doesn’t tell the two apart everywhere. First rename one of them." : nil
-			let remedy = renaming ?? listing ?? move.map { move in
+			let widening = tooNarrow.map { tooNarrow in
+				let list = Self.listed(tooNarrow.types)
+				let library = "module `\(tooNarrow.libraryModule.moduleName ?? "")`"
+				let fix = if let packageNameRemedy = ModuleIdentity.packageNameRemedy(emitter: tooNarrow.libraryModule, declarer: tooNarrow.declaringModule, declaredLevel: tooNarrow.access) {
+					"\(packageNameRemedy.prefix(1).uppercased())\(packageNameRemedy.dropFirst()), or make \(list) `public`"
+				} else {
+					"Make \(list) `public`"
+				}
+				return " The way leads through \(library), whose code can’t name \(list), since \(tooNarrow.types.count > 1 ? "they aren’t" : "it isn’t") `public`. \(fix) to fix."
+			}
+			let remedy = renaming ?? listing ?? widening ?? move.map { move in
 				let names = move.types
-				let list = names.count > 2 ? "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")" : names.joined(separator: " and ")
-				return " One way to fix this is to move \(list) to module `\(move.moduleName)`, so that the code of that module builds \(names.count > 1 ? "them" : "it")."
+				return " One way to fix this is to move \(Self.listed(names)) to module `\(move.moduleName)`, so that the code of that module builds \(names.count > 1 ? "them" : "it")."
 			} ?? missingImport.map { missingImport in
 				" One way to fix this is to add module `\(missingImport.moduleName)` to the dependencies of module `\(missingImport.importingModuleName)`, and to import it there, so that the code of module `\(missingImport.importingModuleName)` builds it."
 			}
 			return [SourceDiagnostic(severity: .error, location: location, message: fault + (remedy ?? ""))]
+		}
+
+		// MARK: Private
+
+		private static func listed(_ names: [String]) -> String {
+			names.count > 2 ? "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")" : names.joined(separator: " and ")
 		}
 	}
 }
