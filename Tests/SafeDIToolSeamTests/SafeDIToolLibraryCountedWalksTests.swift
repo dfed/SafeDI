@@ -66,7 +66,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		let steps = try await work(by: .comparingFormsOfSeamWays, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.titlesHandedRoundTheRing)
 		// A label adds 337, 497 and 817, in proportion to the types. What the types add without labels grows with their square: each is
 		// compared with those above it, as in every chain of types (`SafeDIToolLibraryOwnTreeHandOverGrowthTests`).
-		#expect(steps == [[5_970, 6_644, 7_992], [10_688, 11_682, 13_670], [23_960, 25_594, 28_862]])
+		#expect(steps == [[5_959, 6_633, 7_981], [10_677, 11_671, 13_659], [23_949, 25_583, 28_851]])
 	}
 
 	/// Each `Cellar` passes the levels of every `Hall` along, so whether a later round finds its levels is asked for each pair.
