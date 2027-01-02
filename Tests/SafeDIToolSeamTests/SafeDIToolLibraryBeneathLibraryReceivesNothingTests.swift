@@ -49,9 +49,12 @@ struct SafeDIToolLibraryBeneathLibraryReceivesNothingTests: ~Copyable {
 		let household = Household(shape: shape, reversed: reversed)
 		let probe = """
 		{ () -> [Bool] in
-			let room = Root().street.\(shape == .twoLibrariesBetween ? "manor.houseBuilder.instantiate()" : "house").\(shape == .typeOfLibraryBetween ? "hall." : "")roomBuilder.instantiate()
-			let visitor = room.nook.door.next.instance as! Visitor
-			return [room.study.desk.penBuilder == nil, visitor.study.instance.desk.penBuilder == nil, visitor.study.instance === visitor.study.instance]
+			let street = Root().street
+			let rooms = [street.\(shape == .twoLibrariesBetween ? "manor.houseBuilder.instantiate()" : "house").\(shape == .typeOfLibraryBetween ? "hall." : "")roomBuilder.instantiate()]\(shape == .calledInSendableFunctionToo ? " + [street.secondHouseBuilder.instantiate().roomBuilder.instantiate()]" : "")
+			return rooms.flatMap { room -> [Bool] in
+				let visitor = room.nook.door.next.instance as! Visitor
+				return [room.study.desk.penBuilder == nil, visitor.study.instance.desk.penBuilder == nil, visitor.study.instance === visitor.study.instance]
+			}
 		}()
 		"""
 		var files = [URL]()
@@ -85,16 +88,24 @@ struct SafeDIToolLibraryBeneathLibraryReceivesNothingTests: ~Copyable {
 		await expectError(in: Household(shape: .direct, makingPenIn: .secondStreet, reversed: reversed), chain: "Root -> \(reversed ? "SecondStreet" : "Street") -> House -> Visitor -> Study -> Desk")
 	}
 
+	/// `House` is forwarded the value and hands it to a place of its own, so nothing that the caller leaves out makes it `nil`.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsNonSendableCapture_whenTheCalledLibraryIsForwardedWhatItsPlaceReceives(reversed: Bool) async {
+		await expectError(in: Household(shape: .direct, makingPenIn: .callerOfHouse, reversed: reversed), capturing: "House", builtOn: "Bell", chain: "Root -> Street -> House -> Bell -> Study -> Desk")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	private mutating func expectError(in household: Household, chain: String) async {
+	private mutating func expectError(in household: Household, capturing capturingType: String = "Desk", builtOn readingType: String = "Visitor", chain: String) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let deskPath = fixtures["HouseKit"]!["Desk.swift"]
+			// Of the two properties of `House`, the second stands a line further down.
+			let line = capturingType == "House" ? household.reversed ? 9 : 8 : 7
 			return """
-			\(deskPath):7:5: error: @Received property `penBuilder: Instantiator<Pen>?` cannot be received inside a `@Sendable` function in chain: \(chain). SafeDI builds `study: SendableLazilyInstantiated<Study>` on `Visitor` in a `@Sendable` function, which cannot capture `penBuilder: Instantiator<Pen>?` on `Desk`, because `Instantiator<Pen>` is not `Sendable`. Declare `penBuilder` on `Desk`, and this property, as `SendableInstantiator<Pen>` to fix. `SendableInstantiator<Pen>` builds `Pen` in a `@Sendable` function, so what the tree of `Pen` receives from outside that function must be `Sendable` too.
-			\(deskPath):7:5: note: `penBuilder: Instantiator<Pen>?` is declared here
+			\(deskPath):7:5: error: @Received property `penBuilder: Instantiator<Pen>?` cannot be received inside a `@Sendable` function in chain: \(chain). SafeDI builds `study: SendableLazilyInstantiated<Study>` on `\(readingType)` in a `@Sendable` function, which cannot capture `penBuilder: Instantiator<Pen>?` on `\(capturingType)`, because `Instantiator<Pen>` is not `Sendable`. Declare `penBuilder` on `\(capturingType)`, and this property, as `SendableInstantiator<Pen>` to fix. `SendableInstantiator<Pen>` builds `Pen` in a `@Sendable` function, so what the tree of `Pen` receives from outside that function must be `Sendable` too.
+			\(fixtures["HouseKit"]!["\(capturingType).swift"]):\(line):5: note: `penBuilder: Instantiator<Pen>?` is declared here
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: household.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -110,6 +121,8 @@ enum HouseholdShape: CaseIterable {
 	case typeOfLibraryBetween
 	case twoLibrariesBetween
 	case libraryInModuleOfItsOwn
+	/// The app calls `House` both in a `@Sendable` function and outside one.
+	case calledInSendableFunctionToo
 }
 
 /// The app of `SafeDIToolLibraryBeneathLibraryReceivesNothingTests`.
@@ -119,6 +132,8 @@ private struct Household {
 		case house
 		case hall
 		case secondStreet
+		/// The code that calls the builder of `House`, which forwards the value.
+		case callerOfHouse
 	}
 
 	let shape: HouseholdShape
@@ -157,11 +172,16 @@ private struct Household {
 	private var house: [String] {
 		let opensRoom = "@Instantiated public let roomBuilder: Instantiator<Room>"
 		let pen = makingPenIn == .house ? [Self.madePen] : []
+		let ringing = "public protocol Ringing: AnyObject, Sendable {}"
+		let bell = "@Instantiated public let bell: any Ringing"
+		guard makingPenIn != .callerOfHouse else {
+			return [ringing, type("House", isLibrary: true, declaring: ["@Forwarded public let penBuilder: Instantiator<Pen>?", bell])]
+		}
 		return switch shape {
-		case .direct, .libraryInModuleOfItsOwn:
+		case .direct, .libraryInModuleOfItsOwn, .calledInSendableFunctionToo:
 			[type("House", isLibrary: true, declaring: pen + [opensRoom])]
 		case .libraryReceivesItToo:
-			["public protocol Ringing: AnyObject, Sendable {}", type("House", isLibrary: true, declaring: [Self.receivedPen, opensRoom, "@Instantiated public let bell: any Ringing"])]
+			[ringing, type("House", isLibrary: true, declaring: [Self.receivedPen, opensRoom, bell])]
 		case .typeOfLibraryBetween:
 			[type("House", isLibrary: true, declaring: pen + ["@Instantiated public let hall: Hall"]), type("Hall", declaring: (makingPenIn == .hall ? [Self.madePen] : []) + [opensRoom])]
 		case .twoLibrariesBetween:
@@ -170,17 +190,18 @@ private struct Household {
 	}
 
 	private var app: [String] {
-		let opensHouse = "@Instantiated public let house: House"
+		let opensHouse = "@Instantiated public let house: \(makingPenIn == .callerOfHouse ? "Instantiator<House>" : "House")"
+		let opensHouseAgain = shape == .calledInSendableFunctionToo ? ["@Instantiated public let secondHouseBuilder: SendableInstantiator<House>"] : []
 		var types = [
 			type("Root", isRoot: true, declaring: ["@Instantiated public let street: Street"] + (makingPenIn == .secondStreet ? ["@Instantiated public let second: SecondStreet"] : [])),
-			type("Street", declaring: [shape == .twoLibrariesBetween ? "@Instantiated public let manor: Manor" : opensHouse]),
+			type("Street", declaring: [shape == .twoLibrariesBetween ? "@Instantiated public let manor: Manor" : opensHouse] + opensHouseAgain),
 			type("Visitor", fulfilling: "Visiting", declaring: ["@Instantiated public let study: SendableLazilyInstantiated<Study>"]),
 		]
 		if makingPenIn == .secondStreet {
 			types.append(type("SecondStreet", declaring: [Self.madePen, opensHouse]))
 		}
-		if shape == .libraryReceivesItToo {
-			types.append(type("Bell", fulfilling: "Ringing", declaring: ["@Instantiated public let study: Study"]))
+		if shape == .libraryReceivesItToo || makingPenIn == .callerOfHouse {
+			types.append(type("Bell", fulfilling: "Ringing", declaring: ["@Instantiated public let study: \(makingPenIn == .callerOfHouse ? "SendableLazilyInstantiated<Study>" : "Study")"]))
 		}
 		return types
 	}
