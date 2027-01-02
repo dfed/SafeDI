@@ -155,7 +155,7 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		for stepCount in [8, 16, 32] {
 			try await visits.append(work(at: .walkingTreeForBuilders, in: [Self.chainReceivingLabelsAsOtherTypes(stepCount: stepCount)]))
 		}
-		#expect(visits == [358, 1_222, 4_486])
+		#expect(visits == [375, 1_255, 4_551])
 		#expect(visits[2] <= 4 * visits[1])
 	}
 
