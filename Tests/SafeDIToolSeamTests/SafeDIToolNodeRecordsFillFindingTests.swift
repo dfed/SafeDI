@@ -184,7 +184,7 @@ struct SafeDIToolNodeRecordsFillFindingTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_outer() -> Outer {
 			            _ = Outer.__safeDI_Outer_D6B4CE84EE1CB0DE.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer(__safeDI_token: token.instance, __safeDI_serviceBuilder: __safeDI_serviceBuilder())
+			            return Outer(__safeDI_token: .init { token.instance }, __safeDI_serviceBuilder: __safeDI_serviceBuilder())
 			        }
 			        let outer: Outer = __safeDI_outer()
 			        self.init(outer: outer)

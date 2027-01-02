@@ -308,7 +308,7 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_screenBuilder(onForward: @escaping OnTap, onTap: @escaping OnTap) -> Screen {
 		            _ = Screen.__safeDI_Screen_09F3399971E0C31B.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Screen"))
-		            return Screen(__safeDI_onForward: onForward, __safeDI_onTap: onTap)
+		            return Screen(__safeDI_onForward: onForward, __safeDI_onTap: .init { onTap })
 		        }
 		        func __safeDI_hostBuilder(onTap: @escaping OnTap) -> Host {
 		            let screenBuilder = Instantiator<Screen> {

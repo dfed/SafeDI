@@ -199,7 +199,7 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 		        }
 		        func __safeDI_share(number: Int) -> Share {
 		            _ = Share.__safeDI_Share_DD7BC934E6A8377A.self // If this line does not compile, compile the code SafeDI generates for module Shares into Shares: under Bazel, add Shares’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Share(__safeDI_number: number, __safeDI_lamp: lamp, __safeDI_toolBuilder: __safeDI_toolBuilder_())
+		            return Share(__safeDI_number: number, __safeDI_lamp: .init { lamp }, __safeDI_toolBuilder: __safeDI_toolBuilder_())
 		        }
 		        func __safeDI_toolBuilder_() -> __safeDI_Shares_Share.__safeDI_ToolCarrier<any Tool> {
 		            .init(album: __safeDI_album_())
@@ -209,7 +209,7 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 		        }
 		        func __safeDI_album(number: Int) -> Album {
 		            _ = Album.__safeDI_Album_99C6A527932E5990.self // If this line does not compile, compile the code SafeDI generates for module Albums into Albums: under Bazel, add Albums’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Album(__safeDI_number: number, __safeDI_lamp: lamp, __safeDI_toolBuilder: __safeDI_toolBuilder())
+		            return Album(__safeDI_number: number, __safeDI_lamp: .init { lamp }, __safeDI_toolBuilder: __safeDI_toolBuilder())
 		        }
 		        let album = ErasedInstantiator<Int, any Page> {
 		            __safeDI_album(number: $0)

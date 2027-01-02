@@ -122,7 +122,7 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_4032B0AD9FD0B9F5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_cache: cache.instance, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_cache: cache, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(cache: cache, host: host)
@@ -188,7 +188,7 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		        }
 		        func __safeDI_middle() -> Middle {
 		            _ = Middle.__safeDI_Middle_7592335C6690E503.self // If this line does not compile, compile the code SafeDI generates for module Fills into Fills: under Bazel, add Fills’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Middle(__safeDI_token: token.instance, __safeDI_workBuilder: __safeDI_workBuilder())
+		            return Middle(__safeDI_token: token, __safeDI_workBuilder: __safeDI_workBuilder())
 		        }
 		        let middle: Middle = __safeDI_middle()
 		        self.init(token: token, middle: middle)
@@ -255,7 +255,7 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		        }
 		        func __safeDI_middle() -> Middle {
 		            _ = Middle.__safeDI_Middle_BCFCBB3D10A70F83.self // If this line does not compile, compile the code SafeDI generates for module Fills into Fills: under Bazel, add Fills’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Middle(__safeDI_token: token.instance, __safeDI_workBuilder: __safeDI_workBuilder())
+		            return Middle(__safeDI_token: .init { token.instance }, __safeDI_workBuilder: __safeDI_workBuilder())
 		        }
 		        let middle: Middle = __safeDI_middle()
 		        self.init(token: token, middle: middle)

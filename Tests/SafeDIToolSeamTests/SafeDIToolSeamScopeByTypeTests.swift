@@ -160,7 +160,7 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_B7F0BEA9B2D49F3A.self // \(Self.moduleInfoComment)
-		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return Home(__safeDI_service: .init { service }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(service: service, home: home)

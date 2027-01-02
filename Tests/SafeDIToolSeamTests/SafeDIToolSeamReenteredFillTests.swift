@@ -2330,7 +2330,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_41A1837E388EE2AF.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_x: nil, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_x: .init { nil }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2938,7 +2938,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_17A6D5BCB913588E.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_x: nil, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_x: .init { nil }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2999,7 +2999,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_2424E2AF2B5FE163.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_x: nil, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_x: .init { nil }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -3061,7 +3061,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_4D735532D4B8270C.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_x: nil, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_x: .init { nil }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -3186,7 +3186,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_9A2093DC16C41D0F.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_x: x, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_x: .init { x }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(x: x, host: host)
@@ -4193,7 +4193,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_48F9968190970D95.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_x: nil, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+		            return Host(__safeDI_x: .init { nil }, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -5695,7 +5695,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_relay(label: Label, up: __safeDI_Feature_Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Relay {
 		            _ = Relay.__safeDI_Relay_99722E4B9CAA2E57.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Relay(__safeDI_label: label, __safeDI_secondBuilder: __safeDI_secondBuilder(up: up))
+		            return Relay(__safeDI_label: .init { label }, __safeDI_secondBuilder: __safeDI_secondBuilder(up: up))
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_secondBuilder(up: __safeDI_Feature_Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Relay.__safeDI_SecondCarrier<any Second> {
 		            .init(subB: __safeDI_subB(up: up.subB))
@@ -5719,7 +5719,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_top(up: SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, up_above: __safeDI_Feature_Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_B9BC0362D4B5B1E9.self\(seamCallComment(seam: "Top", module: "Feature"))
-		            return Top(__safeDI_label: label, __safeDI_firstBuilder: __safeDI_firstBuilder(up: up), __safeDI_secondBuilder: __safeDI_secondBuilder_(up: up_above))
+		            return Top(__safeDI_label: .init { label }, __safeDI_firstBuilder: __safeDI_firstBuilder(up: up), __safeDI_secondBuilder: __safeDI_secondBuilder_(up: up_above))
 		        }
 		        let top: Top = __safeDI_top(up: __safeDI_gadgetSendableBuilder.top_firstBuilder_Sendable(SafeDISendableScope_Gadget.top_firstBuilder_Sendable_Values()), up_above: __safeDI_gadgetSendableBuilder.top_secondBuilder(SafeDISendableScope_Gadget.top_secondBuilder_Values()))
 		        self.init(label: label, top: top)
