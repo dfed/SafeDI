@@ -474,6 +474,81 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		}
 	}
 
+	/// The app lists only the library whose own `Tower` has no place, and so sees nothing of the place that the other one has.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesBothTypes_whenTypeOfNameOfUnlistedLibrarysTypeHasNoPlace(reversed: Bool) async {
+		var app = Self.app("two towers, one with a banner", """
+		\(Self.yardWithTowerAndShop)
+		// module: Top package: shop
+		import Feature
+		import Kit
+		\(Self.type("Hall", isLibraryType: true, ["@Instantiated let shop: Shop"]))
+		\(Self.type("Tower", isLibraryType: true, []))
+		// module: App package: shop
+		import Kit
+		import Top
+		\(Self.type("SaleBanner", conformance: "Banner", fulfilling: "(any Banner)", []))
+		\(Self.type("Root", isRoot: true, ["@Instantiated let hall: Hall", "@Instantiated let tower: Tower"]))
+		""")
+		app.dependsOnlyOnImports = true
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
+			"""
+			error: SafeDI cannot build `banner` of `Tower` everywhere: on some way to `Tower` through a library type of another module, it would be `nil`, although `SaleBanner` fulfills it. This `Tower` isn’t the one that module `Top` declares, but another type of that name, and SafeDI doesn’t tell the two apart everywhere. First rename one of them.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Every place is filled, but Swift finds the name `Tower` ambiguous in the app’s code, which imports both modules.
+	///
+	/// Bazel’s lists refer to the modules, whose own files hold what each library’s code does. Tuist’s hold copies, which leave that out for two
+	/// library types of one name, so `generate` computes everything again.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsThatRootIsNotChecked_whenAppCallsOneOfTwoLibraryTypesOfOneName(listsReferToModules: Bool, reversed: Bool) async throws {
+		var app = Self.app("two towers whose banners the library fills", """
+		\(Self.yardWithTowerAndShop)
+		// module: Top package: shop
+		import Feature
+		import Kit
+		\(Self.type("SaleBanner", conformance: "Banner", fulfilling: "(any Banner)", []))
+		\(Self.type("Hall", isLibraryType: true, ["@Instantiated let shop: Shop"]))
+		\(Self.type("Tower", isLibraryType: true, ["@Instantiated let hall: Hall", "@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]))
+		// module: App package: shop
+		import Top
+		\(Self.type("Root", isRoot: true, ["@Instantiated let tower: Tower"]))
+		""")
+		app.dependsOnlyOnImports = true
+		let modules = app.modules(reversed: reversed)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		var output: MultiModuleTestOutput?
+		try await withKnownIssue("the run that reads copies without the steps of a library throws") {
+			output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, modulesBeneath: listsReferToModules ? { $0 } : nil, viewsReferToModules: listsReferToModules, writesModuleProjections: listsReferToModules, filesToDelete: &files)
+		} when: {
+			!listsReferToModules
+		} matching: { issue in
+			issue.comments.contains { $0.rawValue.hasSuffix("MissingBodySteps()") }
+		}
+		#expect(output?.modules["App"]?.warnings.map(\.message) == ["SafeDI didn’t check every value that `Root` hands to library types of other modules, because the code that builds them does something that SafeDI can’t follow. A type beneath `Root` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `Root` and compares the optional values beneath it with the ones you expect."])
+	}
+
+	/// A library type `Tower` with a place, which the library type of the module above builds again and again.
+	private static var yardWithTowerAndShop: String {
+		"""
+		// module: Kit package: shop
+		public protocol Banner: AnyObject {}
+		// module: Yard package: shop
+		import Kit
+		\(type("Tower", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]))
+		// module: Feature package: shop
+		import Yard
+		\(type("Shop", isLibraryType: true, ["@Instantiated let towerBuilder: Instantiator<Tower>"]))
+		"""
+	}
+
 	/// The table’s cards stand in more ways than SafeDI follows. No app is left unchecked without a word.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
