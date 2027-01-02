@@ -416,7 +416,8 @@ public struct GenerationWork: Sendable {
 		case findingReceivesHandedOnInLoops
 		/// Finding the receives of `Db??` that a run reads as `Db?`
 		/// (`Dictionary.readReceivesOfSeveralOptionalsAsOptional()`): each dependency the run’s types declare, once
-		/// per run, and those that another module sees, once per module whose signatures the run computes.
+		/// per run, and those that another module sees, once per module whose signatures the run computes. Where one
+		/// declares a `Db??` that a receive spells, each dependency of the types beneath is visited once more.
 		case findingReceivesOfSeveralOptionals
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:hasRoot:recordFacts:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.

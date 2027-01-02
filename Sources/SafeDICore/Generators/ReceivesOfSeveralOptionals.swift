@@ -24,12 +24,14 @@ extension [TypeDescription: Instantiable] {
 	///
 	/// Such a receive asks for what one of `Db?` asks for, and Swift adds the layer where the value is passed. A generator that
 	/// took only one layer off would look for a `Db?` and miss a `Db`, so every declaration is read this way before anything else
-	/// reads it. A value that the run declares as `Db??` itself is handed on with both layers, so the receives of its label that
-	/// spell its type stay as they are written.
+	/// reads it. A value declared as `Db??` itself is handed on with both layers, so the receives of its label that spell its type
+	/// and may stand beneath it stay as they are written. One that may also stand beneath a `Db` can’t be read either way, which
+	/// fulfillment validation reports as hidden (`FulfillmentRead.losesValue(declaredAs:)`).
 	///
 	/// `Db??` tells a value that isn’t available, `nil`, from one that is and is empty, `.some(nil)`. Only a value declared as
 	/// `Db?` can be empty, so where the run declares none of the label, each `nil` handed to such a receive stays `nil`
-	/// (`Instantiable.labelsWhoseNilIsNotAvailable`). Takes one step for each dependency declared.
+	/// (`Instantiable.labelsWhoseNilIsNotAvailable`). Takes one step for each dependency declared, and where the run declares a
+	/// `Db??` that a receive spells, one more for each dependency of the types beneath.
 	mutating func readReceivesOfSeveralOptionalsAsOptional() {
 		GenerationWork.record(values.reduce(0) { $0 + $1.dependencies.count }, by: .findingReceivesOfSeveralOptionals)
 		let receivers = filter { $0.value.dependencies.contains(where: \.isReceiveOfSeveralOptionals) }
@@ -44,10 +46,18 @@ extension [TypeDescription: Instantiable] {
 				}
 			}
 		}
+		func isDeclaredAsWritten(_ dependency: Dependency) -> Bool {
+			let received = dependency.propertyReceivedFromAbove
+			return typesByLabel[received.label]?.contains(received.typeDescription) == true
+		}
+		let typesBeneathSeveralOptionals: TypesBeneath = if receivers.values.contains(where: { $0.dependencies.contains { $0.isReceiveOfSeveralOptionals && isDeclaredAsWritten($0) } }) {
+			typesBeneathDeclarationsOfSeveralOptionals()
+		} else {
+			.types([])
+		}
 		for (type, instantiable) in receivers {
 			let receives = instantiable.dependencies.filter { dependency in
-				let received = dependency.propertyReceivedFromAbove
-				return dependency.isReceiveOfSeveralOptionals && typesByLabel[received.label]?.contains(received.typeDescription) != true
+				dependency.isReceiveOfSeveralOptionals && !(isDeclaredAsWritten(dependency) && typesBeneathSeveralOptionals.mayContain(instantiable.concreteInstantiable))
 			}
 			guard !receives.isEmpty else { continue }
 			self[type] = instantiable.readingAsOptional(
@@ -57,6 +67,38 @@ extension [TypeDescription: Instantiable] {
 					return typesByLabel[received.label]?.contains(received.typeDescription.withOneOptionalOfSeveral) != true
 				}.map(\.property.label)),
 			)
+		}
+	}
+
+	/// The types that a declaration of a `Db??`, of any label, may hand its value to: each that declares one, and each that is built
+	/// beneath it.
+	private func typesBeneathDeclarationsOfSeveralOptionals() -> TypesBeneath {
+		var instantiablesToVisit = values.filter { instantiable in
+			instantiable.dependencies.contains { !$0.isReceivedOnlyIfAvailable && $0.property.typeDescription.beneathSeveralOptionals != nil }
+		}
+		var types = Set<TypeDescription>()
+		while let instantiable = instantiablesToVisit.popLast() {
+			guard types.insert(instantiable.concreteInstantiable).inserted else { continue }
+			GenerationWork.record(instantiable.dependencies.count, by: .findingReceivesOfSeveralOptionals)
+			for dependency in instantiable.dependencies where dependency.source.isInstantiated {
+				guard let built = self[dependency.asInstantiatedType] else { return .unknown }
+				instantiablesToVisit.append(built)
+			}
+		}
+		return .types(types)
+	}
+}
+
+/// The types that may be built beneath some declarations.
+private enum TypesBeneath {
+	case types(Set<TypeDescription>)
+	/// A type beneath them is one that the run doesn’t know, as where a module list leaves it out, so any type may be beneath it.
+	case unknown
+
+	func mayContain(_ type: TypeDescription) -> Bool {
+		switch self {
+		case let .types(types): types.contains(type)
+		case .unknown: true
 		}
 	}
 }
@@ -126,7 +168,7 @@ extension Dependency {
 
 extension TypeDescription {
 	/// `Db` for a `Db??`, or with more layers, and `nil` for a type with one layer or none.
-	fileprivate var beneathSeveralOptionals: TypeDescription? {
+	var beneathSeveralOptionals: TypeDescription? {
 		guard case let .optional(.optional(wrapped)) = self else { return nil }
 		var innermost = wrapped
 		while case let .optional(wrapped) = innermost {
