@@ -373,24 +373,37 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	}
 
 	/// The badge’s package keeps the tint to itself, so the panel of another package can’t hand it on. Nothing that leads to the badge can move:
-	/// the feed’s module doesn’t see the screen’s, whose place the feed fills. So the error names no move.
+	/// the feed’s module doesn’t see the screen’s, whose place the feed fills. Making the tint `public` helps all the same.
 	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorThatNamesNoMove_whenModuleOfFillingTypeDoesNotSeeModuleOfPlace(reversed: Bool, integration: MultiModuleIntegration) async {
+	mutating func generate_throwsErrorThatSaysToMakeValuePublic_whenModuleOfFillingTypeDoesNotSeeModuleOfPlace(reversed: Bool, integration: MultiModuleIntegration) async {
 		await assertThrowsMultiModuleError(inModule: "Shell", diagnostics: { fixtures in
 			"""
-			\(Self.path(of: "BadgeKit", in: fixtures, integration)):8:2: error: SafeDI cannot hand `Mark` the `tint: Tint?` that `Root`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead.
+			\(Self.path(of: "BadgeKit", in: fixtures, integration)):8:2: error: SafeDI cannot hand `Mark` the `tint: Tint?` that `Root`, the nearest type above it that makes one, makes: on some way to `Mark` through a library type of another module, it would get `nil` instead. The way leads through module `PanelKit`, whose code can’t name `Tint`, since it isn’t `public`. Make `Tint` `public` to fix.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.feedOfModuleThatDoesNotSeeScreen(tintAccess: "package").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
-	/// The same app is right once every module can name the tint.
+	/// The same app is right with the one change that its error asks for. Every other declaration keeps its access.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsMarkTheTintOfTheRoot_whenEveryModuleCanNameTint(reversed: Bool) async throws {
+	mutating func generate_handsMarkTheTintOfTheRoot_whenTintIsMadePublicAsErrorSays(reversed: Bool) async throws {
 		try await compareWithOneModule(Self.feedOfModuleThatDoesNotSeeScreen(tintAccess: "public"), reversed: reversed)
+	}
+
+	/// The lamp is `public`, and no module that fills a place on the way to `VentFill` sees the module of that place, so nothing can move there.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatNamesNoWayOut_whenEveryModuleCanNameValueAndNothingCanMove(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "Grilles", in: fixtures, integration)):5:2: error: SafeDI cannot hand `VentFill` the `lamp: Lamp` that `Den`, the nearest type above it that makes one, makes: on some way to `VentFill` through a library type of another module, it would get another one instead.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.towerWhoseFillsSeeNoPlace.modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 	}
 
 	/// Both libraries have a hat of their own for the shelf, and neither sees the shelf’s module, so neither asks it for the place that its own
@@ -1111,12 +1124,12 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		// module: BadgeKit package: kit
 		@Instantiable
 		\(tintAccess) final class Tint: Instantiable, Sendable {
-			\(tintAccess) init() {}
+			package init() {}
 		}
 		@Instantiable
 		public final class Mark: Instantiable, Sendable {
-			\(tintAccess) init(tint: Tint?) { self.tint = tint }
-			@Received(onlyIfAvailable: true) \(tintAccess) let tint: Tint?
+			package init(tint: Tint?) { self.tint = tint }
+			@Received(onlyIfAvailable: true) package let tint: Tint?
 		}
 		\(type("Badge", isLibraryType: true, ["@Instantiated let mark: Mark"]))
 		// module: PanelKit package: other
@@ -1136,14 +1149,64 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		import ScreenKit
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
-			\(tintAccess) init(tint: Tint, screen: Screen) { self.tint = tint; self.screen = screen }
-			@Instantiated \(tintAccess) let tint: Tint
+			package init(tint: Tint, screen: Screen) { self.tint = tint; self.screen = screen }
+			@Instantiated package let tint: Tint
 			@Instantiated public let screen: Screen
 		}
 		""")
 		app.dependsOnlyOnImports = true
 		return app
 	}
+
+	/// `towerOfRoomsWithLamps` with each protocol in a module of its own beneath all the others, and each filling type in one that sees that alone.
+	/// The libraries above them see them, so `Dens` fills the hat’s place, and `Up` the vent’s.
+	private static let towerWhoseFillsSeeNoPlace: LibraryOwnTreeApp = {
+		var tower = app("a den is opened with a lamp and opens the room again, and no filling type’s module sees its place", """
+		// module: Base package: shop
+		public protocol Hat: Sendable {}
+		public protocol Vent: Sendable {}
+		public protocol Grille: Sendable {}
+		public protocol Door: Sendable {}
+		\(type("Lamp", []))
+		// module: Kit package: shop
+		import Base
+		\(type("Room", isLibraryType: true, ["@Instantiated let shelfBuilder: Instantiator<Shelf>"]))
+		\(type("Shelf", ["@Received let lamp: Lamp", "@Instantiated let hat: any Hat"]))
+		// module: Hats package: shop
+		import Base
+		\(type("HatFill", conformance: "Hat", fulfilling: "(any Hat)", ["@Instantiated(onlyIfAvailable: true) let vent: (any Vent)?", "@Instantiated(fulfilledByType: \"Den\") let denBuilder: SendableErasedInstantiator<Lamp, any Door>"]))
+		// module: Dens package: shop
+		import Base
+		import Hats
+		import Kit
+		\(type("Den", conformance: "Door", fulfilling: "(any Door)", ["@Forwarded let lamp: Lamp", "@Instantiated let roomBuilder: SendableInstantiator<Room>"]))
+		\(type("House", isLibraryType: true, ["@Instantiated let roomBuilder: Instantiator<Room>"]))
+		// module: Vents package: shop
+		import Base
+		\(type("UpVent", conformance: "Vent", fulfilling: "(any Vent)", ["@Instantiated(fulfilledByType: \"VentFill\") let grilleBuilder: SendableErasedInstantiator<(), any Grille>"]))
+		// module: Up package: shop
+		import Base
+		import Dens
+		import Hats
+		import Kit
+		import Vents
+		\(type("Tower", isLibraryType: true, ["@Instantiated let houseBuilder: Instantiator<House>"]))
+		// module: Grilles package: shop
+		import Base
+		\(type("VentFill", conformance: "Grille", fulfilling: "(any Grille)", ["@Received let lamp: Lamp"]))
+		// module: App package: shop
+		import Base
+		import Dens
+		import Grilles
+		import Hats
+		import Kit
+		import Up
+		import Vents
+		\(type("Root", isRoot: true, ["@Instantiated let lamp: Lamp", "@Instantiated let towerBuilder: Instantiator<Tower>"]))
+		""")
+		tower.dependsOnlyOnImports = true
+		return tower
+	}()
 
 	private static func towerOfRoomsWithLamps(ventModule: String) -> LibraryOwnTreeApp {
 		let vent = type("VentFill", conformance: "Grille", fulfilling: "(any Grille)", ["@Received let lamp: Lamp"])
