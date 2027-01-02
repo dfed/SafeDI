@@ -189,6 +189,8 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case builderOfAnotherPlace
 		/// The same, where the place is in a library type that the mocked one holds, and no type is built again.
 		case builderOfAnotherPlaceBeneath
+		/// The same, where another library declares that library type.
+		case builderOfAnotherPlaceInAnotherLibrary
 		/// What the functions of a loop’s types take is named so.
 		case placesEntered
 		/// A type beneath builds a child of its own under the label.
@@ -488,12 +490,16 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			"final class TestEntered: Entered {}",
 		]
 		let next = "@Instantiated public let nextBuilder: Instantiator<Screen>"
-		func app(_ types: [String], mock: String, checks: [String]) -> App {
-			App(modules: [("Feature", values + types)], setUp: ["let screen = Screen.mock(\(mock))"], checks: checks)
+		func app(ofLibrary library: [String]? = nil, _ types: [String], mock: String, checks: [String]) -> App {
+			let protocols = values.filter { $0.hasPrefix("public") }
+			let classes = values.filter { !$0.hasPrefix("public") }
+			return App(modules: library.map { [("Library", protocols + $0), ("Feature", classes + types)] } ?? [("Feature", values + types)], setUp: ["let screen = Screen.mock(\(mock))"], checks: checks)
 		}
 		func inBothRounds(_ checks: String...) -> [String] {
 			["screen", "screen.nextBuilder.instantiate()"].flatMap { round in checks.map { "\(round).\($0)" } }
 		}
+		let footerDetail = type("Detail", isSeam: true, erased("Footer", as: "footerBuilder"))
+		let screenHoldingDetail = mocked(type("Screen", isSeam: true, "@Instantiated public let footer: any Footer", "@Instantiated public let detail: Detail"))
 		return switch place {
 		case .ownBuilder:
 			app(
@@ -527,10 +533,14 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			)
 		case .builderOfAnotherPlaceBeneath:
 			app(
-				[
-					type("Detail", isSeam: true, erased("Footer", as: "footerBuilder")),
-					mocked(type("Screen", isSeam: true, "@Instantiated public let footer: any Footer", "@Instantiated public let detail: Detail")),
-				],
+				[footerDetail, screenHoldingDetail],
+				mock: "footerBuilder: { TestFooter() }",
+				checks: ["screen.footer is TestFooter", "screen.detail.footerBuilder.instantiate() is TestFooter"],
+			)
+		case .builderOfAnotherPlaceInAnotherLibrary:
+			app(
+				ofLibrary: [footerDetail],
+				[screenHoldingDetail],
 				mock: "footerBuilder: { TestFooter() }",
 				checks: ["screen.footer is TestFooter", "screen.detail.footerBuilder.instantiate() is TestFooter"],
 			)
