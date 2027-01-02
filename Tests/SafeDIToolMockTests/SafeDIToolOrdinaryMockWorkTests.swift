@@ -334,41 +334,6 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
-	/// `Side` makes a `Tone` of its own after its `panel`, which leads back to `Harbor`, so the loop hides each `Tone` that `Home`
-	/// forwards from what it builds there. Each step of a longer loop adds the same work. More values bring calls of their own,
-	/// and each value is followed through the calls, so that work grows with both and no more.
-	@Test(arguments: [false, true])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_hidesValuesInWorkThatGrowsWithTheLoop_whenTypeOfLoopMakesItsOwnLater(growsValues: Bool) async throws {
-		var steps = [Int]()
-		for count in [5, 10, 20] {
-			let tones = 0..<(growsValues ? count : 1)
-			let stepCount = growsValues ? 1 : count
-			var types = [
-				Self.type("Home", tones.map { "@Forwarded tone\($0): Tone\($0)" } + ["@Instantiated harborBuilder: Instantiator<Harbor>"], hasMock: true),
-				Self.type("Harbor", tones.map { "@Instantiated live\($0): Live\($0)" } + ["@Instantiated sideBuilder: Instantiator<Side>"]),
-				Self.type("Side", ["@Instantiated panel: Panel"] + tones.map { "@Instantiated tone\($0): Tone\($0)" }),
-				Self.type("Panel", ["@Instantiated step0Builder: Instantiator<Step0>"]),
-			]
-			types += tones.flatMap { tone in
-				[
-					Self.type("Tone\(tone)", ["@Received panel: Panel"]),
-					Self.type("Live\(tone)", ["@Received(onlyIfAvailable:true) tone\(tone): Tone\(tone)?"]),
-				]
-			}
-			types += (0..<stepCount).map { step in
-				Self.type("Step\(step)", [step == stepCount - 1 ? "@Instantiated harborBuilder: Instantiator<Harbor>" : "@Instantiated step\(step + 1)Builder: Instantiator<Step\(step + 1)>"])
-			}
-			try await steps.append(cost(ofFiles: ["Home.swift": Self.file(types)]).work[.findingLoopsOfMock, default: 0])
-		}
-		#expect(steps[0] > 0)
-		if growsValues {
-			#expect(steps[2] - steps[1] <= 4 * (steps[1] - steps[0]), "\(steps)")
-		} else {
-			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
-		}
-	}
-
 	/// `Screen`’s public mock takes each `Tone`, which needs the `Desk` that the mock makes for it, and each `Desk` builds a
 	/// `Live` that receives the `Tone` only if available. More tones bring more labels, and each is asked against what its item
 	/// needs. Longer chains between a `Tone` and its `Desk` add the same work for each link.
@@ -771,7 +736,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			}
 			steps.append(stepsByLinkCount)
 		}
-		#expect(steps == [[235, 875], [1_312, 4_662]])
+		#expect(steps == [[262, 1_027], [379, 1_359]])
 	}
 
 	/// `Page` builds values only if available that nothing builds, in a loop of `Stop`s with one way round through a `Sendable`

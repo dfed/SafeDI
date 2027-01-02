@@ -39,8 +39,6 @@ struct InventedName {
 		case takers
 		/// A parameter that takes a value from above a function whose body has the label for another value.
 		case fromAbove
-		/// A value a loop of a mock's types was entered with, where the places entered don't hide it (`TypeBodies.valuesKeptByLoops(_:)`).
-		case keptByLoop
 		/// A parameter of a closure that takes a value a library type hands it, where the label is in use around the closure.
 		case handed
 		/// The struct of values a library type hands a closure, and the values taken by themselves or captured out of it:
@@ -93,7 +91,6 @@ struct InventedName {
 		case .sharer: "\(ReservedName.builderFunctionNamePrefix)shared\(copy)"
 		case .takers: "\(ReservedName.builderFunctionNamePrefix)takersOf_\(label)\(copy)".spelledAsJoinedIdentifier
 		case .fromAbove: "\(label)_above\(number)".spelledAsJoinedIdentifier
-		case .keptByLoop: "\(label)_unlessHidden\(number)".spelledAsJoinedIdentifier
 		case .handed: "\(label)_handed\(number)".spelledAsJoinedIdentifier
 		case .values: "values\(String(repeating: "_", count: attempt))"
 		case .level: "\(label)\(number)".spelledAsJoinedIdentifier

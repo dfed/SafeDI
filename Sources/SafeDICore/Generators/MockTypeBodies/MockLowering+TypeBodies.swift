@@ -28,18 +28,14 @@ extension MockLowering {
 	///   `mock()` takes.
 	static func typeBodyStatements(of instantiable: Instantiable, at position: Int, from types: MockTypeBodies, bindings: RootBindings, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>) {
 		let module = types.module
-		var reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
+		let reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
 		try reads.throwPlacesLostInFills(in: module, root: instantiable)
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
-		let hiddenValues = types.valuesKeptByLoops.hidden(inMockWriting: reads, of: module)
-		reads.leaveOut(hiddenValues.rowsLeftOut)
-		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, hiddenValues: hiddenValues, callsSharingCreation: reads.callsSharingCreation)
+		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, callsSharingCreation: reads.callsSharingCreation)
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
-		moduleEnteredPlacesUse?.hidesValues = !hiddenValues.valuesAskedFor.isEmpty
-		moduleEnteredPlacesUse?.keepsValuesHidden = !hiddenValues.valuesAskedFor.isEmpty && reads.functions.contains { module.bodies[$0.body].calls.contains { !hiddenValues.valuesHidden(by: $0).forGood.isEmpty } }
 		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(RootCode.rootStatementIndentation)\($0.line)" }
 		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(RootCode.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
 		var rootCode = RootCode(of: reads, in: module, writtenAs: form)
@@ -50,6 +46,7 @@ extension MockLowering {
 		}
 		var bindings = bindings
 		bindings.namesOfValuesUnread = reads.namesUnreadByRoot
+		bindings.readersPassedNilByName = module.bodies[module.roots[position]].readersPassedNilByName
 		return (
 			(
 				statements: lines.joined(separator: "\n"),

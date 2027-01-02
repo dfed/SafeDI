@@ -68,6 +68,16 @@ extension MockLowering {
 		/// The names of what `mock()` takes, offers or wraps that nothing it builds reads (`RootReads.namesUnreadByRoot`). The
 		/// mock binds no override, and no wrapper around one, under such a name, since the compiler warns of a value nothing reads.
 		var namesOfValuesUnread = Set<String>()
+		/// By the name of a value that `mock()` takes or offers, who gets `nil` in its place
+		/// (`TypeBody.readersPassedNilByName`).
+		var readersPassedNilByName = [String: [String]]()
+	}
+
+	/// What the comment at a value that `mock()` offers says of `readers`, which get `nil` in place of it though other types
+	/// get the value.
+	static func sentence(onReadersPassedNil readers: [String]) -> String {
+		let list = readers.map { "`\($0.spelledWithoutBackticks)`" } + [readers.count > 1 ? "anything they build" : "anything it builds"]
+		return "Not passed to \(list.joinedAsList(conjunction: "or")), which always get `nil` for it in an app."
 	}
 
 	/// The name each node of one level, `nodes` in generation order, is bound under, `nil` for a node that is no property

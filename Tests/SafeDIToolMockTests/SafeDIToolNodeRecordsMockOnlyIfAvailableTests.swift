@@ -2568,6 +2568,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        var token: (() -> Badge)? { __safeDI_storage.token }
 		        var other: Other.SafeDIMockConfiguration { __safeDI_storage.other }
 		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+		        /// Not passed to `other` or anything it builds, which always get `nil` for it in an app.
 		        let token_Token_: Token?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -2779,6 +2780,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        var token: (() -> Badge)? { __safeDI_storage.token }
 		        var other: Other.SafeDIMockConfiguration { __safeDI_storage.other }
 		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+		        /// Not passed to `other` or anything it builds, which always get `nil` for it in an app.
 		        let token_Token_: Token?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -6523,7 +6525,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	mutating func mock_handsEntryToRenameInFirstRoundAlone_whenLaterSiblingInLoopDeclaresLabelItRenames() async throws {
 		let fixture = [
 			"Root.swift": """
-			@Instantiable(isRoot: true, generateMock: true)
+			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
 			    public init(v4: T4) {
 			        self.v4 = v4
@@ -6609,20 +6611,19 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		    ) -> Root {
 		        let v3: T3? = safeDIOverrides.v3
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_v4(__safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
-		            let v3_unlessHidden: T3? = __safeDI_entered.hiddenValues.contains(0) ? nil : v3
-		            let yv3: T3? = v3_unlessHidden // Declared as T4.yv3
+		        func __safeDI_v4(v3: T3?, __safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
+		            let yv3: T3? = v3 // Declared as T4.yv3
 		            let v2Builder = Instantiator<T2> {
-		                __safeDI_v2Builder(v3_above: v3, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.v2Builder))
+		                __safeDI_v2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.v2Builder))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(yv3, v2Builder) } else { T4(yv3: yv3, v2Builder: v2Builder) }
 		        }
-		        func __safeDI_v2Builder(v3_above: T3?, __safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
-		            let v4: T4 = __safeDI_v4(__safeDI_entered: __safeDI_entered.hiding([0, -1]).entering(0, T4.SafeDIMockConfiguration()))
+		        func __safeDI_v2Builder(__safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
+		            let v4: T4 = __safeDI_v4(v3: nil, __safeDI_entered: __safeDI_entered.entering(0, T4.SafeDIMockConfiguration()))
 		            let v3 = if let safeDIBuilder = __safeDI_entered.configuration.v3 { safeDIBuilder(v4) } else { T3(v4: v4) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(v3, v4) } else { T2(v3: v3, v4: v4) }
 		        }
-		        let v4: T4 = __safeDI_v4(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.v4))
+		        let v4: T4 = __safeDI_v4(v3: v3, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.v4))
 		        return Root(v4: v4)
 		    }
 		}

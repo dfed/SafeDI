@@ -12926,7 +12926,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_optionalReceivedNotSuppressedByNonOptionalWithSameLabelDifferentType() async throws {
+	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenSiblingRequiresLabelAsAnotherType() async throws {
 		// ChildA @Receives `service: ExternalService` (non-optional).
 		// ChildB @Receives(onlyIfAvailable: true) `service: LocalService?` (optional, different type).
 		// The optional LocalService? must NOT be suppressed by the non-optional ExternalService
@@ -12986,19 +12986,16 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		    struct SafeDIOverrides {
 		        init(
 		            childA: ((ExternalService) -> ChildA)? = nil,
-		            childB: ((LocalService?) -> ChildB)? = nil,
-		            service: LocalService? = nil
+		            childB: ((LocalService?) -> ChildB)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                childA: childA,
 		                childB: childB
 		            )
-		            self.service = service
 		        }
 
 		        var childA: ((ExternalService) -> ChildA)? { __safeDI_storage.childA }
 		        var childB: ((LocalService?) -> ChildB)? { __safeDI_storage.childB }
-		        let service: LocalService?
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -13017,12 +13014,11 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		    }
 
 		    static func mock(
-		        service_ExternalService: ExternalService,
+		        service: ExternalService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let service: LocalService? = safeDIOverrides.service
-		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_ExternalService) } else { ChildA(service: service_ExternalService) }
-		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service) } else { ChildA(service: service) }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(nil) } else { ChildB(service: nil) }
 		        return Root(childA: childA, childB: childB)
 		    }
 		}

@@ -110,7 +110,7 @@ struct SafeDIToolMockCountedStepTests: ~Copyable {
 			case .actorAboveMentionsOfNameThatManyModulesDeclare:
 				[(.readingMentionedDeclarations, [7, 12, 22])]
 			case .mockThatReceivesLabelInTwoForms:
-				[(.foldingReceivesBeneathOwnLabel, [50, 70, 110])]
+				[(.findingReadsPinnedInMocks, [42, 47, 57])]
 			}
 		}
 

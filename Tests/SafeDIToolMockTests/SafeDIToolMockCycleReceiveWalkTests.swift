@@ -817,7 +817,7 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		// passes the override, as 2.4.5's mock does.
 		let fixture = [
 			"""
-			@Instantiable(isRoot: true, generateMock: true)
+			@Instantiable(generateMock: true)
 			public final class Root: Instantiable, Sendable {
 			    public init(holder: Holder, middleBuilder: SendableInstantiator<Middle>) {
 			        self.holder = holder

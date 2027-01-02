@@ -29,7 +29,7 @@ extension ScopeGenerator {
 	/// The mock of `instantiable` whose tree's top-level nodes are `nodes`, in generation order, bound by `bindingLines`:
 	/// its `SafeDIOverrides` where a node has an override, its members in the inline order of `inlineOrderedNodes`, and `mock()`, which takes `signature`'s parameters, the builders
 	/// `builders` (each label and declaration, in label order, listed among the flat received parameters) and the overrides, binds each node and returns the type built from them.
-	static func mockWithTree(of instantiable: Instantiable, signature: MockLowering.RootSignature, surface: MockLowering.RootSurface, bindingLines: [String], builders: [(label: String, declaration: String)], rootRenames: [String: [TypeDescription: String]], unavailableProperties: Set<Property>, instancesReadByValue: Set<Property>, context: MockContext) -> String {
+	static func mockWithTree(of instantiable: Instantiable, signature: MockLowering.RootSignature, surface: MockLowering.RootSurface, bindingLines: [String], builders: [(label: String, declaration: String)], rootRenames: [String: [TypeDescription: String]], readersPassedNilByName: [String: [String]], unavailableProperties: Set<Property>, instancesReadByValue: Set<Property>, context: MockContext) -> String {
 		let indent = standardIndent
 		let bodyIndent = "\(indent)\(indent)"
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -41,7 +41,7 @@ extension ScopeGenerator {
 		// The builders `mock()` takes, listed among the flat received parameters by label.
 		var parameterLines = signature.parameterLines(indent: bodyIndent, builders: builders)
 		if !overridesFields.isEmpty || !signature.onlyIfAvailableOverrides.isEmpty {
-			lines.append(contentsOf: overridesStruct(of: overridesFields, onlyIfAvailableOverrides: signature.onlyIfAvailableOverrides, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames, tellingWhetherSet: context.typeBodies.configurations.tellingWhetherSet, indent: indent))
+			lines.append(contentsOf: overridesStruct(of: overridesFields, onlyIfAvailableOverrides: signature.onlyIfAvailableOverrides, readersPassedNilByName: readersPassedNilByName, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames, indent: indent))
 			lines.append("")
 			parameterLines.append("\(bodyIndent)\(ReservedName.mockOverridesParameterName): \(ReservedName.mockOverridesTypeName) = .init()")
 		} else if surface.buildsPropertyNode {
@@ -78,7 +78,7 @@ extension ScopeGenerator {
 	}
 
 	/// The mock's `SafeDIOverrides`: the member that configures each node, in generation order.
-	private static func overridesStruct(of fields: [MockLowering.OverridesField], onlyIfAvailableOverrides: [OnlyIfAvailableOverride], sendableConfigurationTypeNames: Set<String>, tellingWhetherSet: MockConfigurationsTellingWhetherSet?, indent: String) -> [String] {
+	private static func overridesStruct(of fields: [MockLowering.OverridesField], onlyIfAvailableOverrides: [OnlyIfAvailableOverride], readersPassedNilByName: [String: [String]], sendableConfigurationTypeNames: Set<String>, indent: String) -> [String] {
 		let innerIndent = "\(indent)\(standardIndent)"
 		let memberIndent = "\(innerIndent)\(standardIndent)"
 		var lines = [
@@ -97,7 +97,7 @@ extension ScopeGenerator {
 		})
 		lines.append("\(innerIndent)init(")
 		var initParameters = zip(storage.fields, fields).map { storageField, field in
-			"\(memberIndent)\(storageField.name.spelledAsAssigningParameter(labeled: storageField.name)): \(storageField.typeSource) = \(field.configuredTypeName.flatMap { tellingWhetherSet?.defaultValue(ofConfigurationOf: $0) } ?? field.defaultValue)"
+			"\(memberIndent)\(storageField.name.spelledAsAssigningParameter(labeled: storageField.name)): \(storageField.typeSource) = \(field.defaultValue)"
 		}
 		// Each override of what the mock receives only if available, after the storage's fields and
 		// stored beside the storage (`generateSafeDIOverridesStruct`).
@@ -116,6 +116,9 @@ extension ScopeGenerator {
 		lines.append("")
 		lines.append(contentsOf: storage.readers(indent: innerIndent))
 		for override in onlyIfAvailableOverrides {
+			if let readers = readersPassedNilByName[override.name] {
+				lines.append("\(innerIndent)/// \(MockLowering.sentence(onReadersPassedNil: readers))")
+			}
 			lines.append("\(innerIndent)let \(override.name.spelledAsMemberDeclarationName): \(override.typeDescription.asSource)")
 		}
 		if !storage.fields.isEmpty {
@@ -157,14 +160,6 @@ extension MockLowering {
 			case never
 			/// The configuration of the named type, `Sendable` where it is `@Sendable`-typed.
 			case whenConfigurationIsTypedSendable(String)
-		}
-
-		/// The type whose configuration the member is; `nil` for any other member.
-		var configuredTypeName: String? {
-			switch sendability {
-			case .always, .never: nil
-			case let .whenConfigurationIsTypedSendable(typeName): typeName
-			}
 		}
 
 		/// Whether SafeDI proves the member `Sendable`, given the types whose configurations are `@Sendable`-typed.

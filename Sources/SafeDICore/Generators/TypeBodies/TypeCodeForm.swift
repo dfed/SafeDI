@@ -59,20 +59,6 @@ protocol TypeCodeForm {
 	/// Whether the root’s function takes places’ builders and constructs the root’s type itself, as a public mock’s does, and
 	/// doesn’t call `self.init`. Swift 6.2 checks what an `actor`’s initializer is handed only where another function calls it.
 	var constructsTypeOfRoot: Bool { get }
-	/// The mock’s form, which knows what a test sets and which values the mock’s loops hide; `nil` in production.
-	/// Production has nothing to ask it: only `TypeBodies.finish(forMockGeneration:)` of a mock makes a read that takes what a
-	/// test sets (`ReadForm.isOnlyWhereSet`) or an item that a loop keeps (`TypeBody.Item.Kind.keptByLoop`).
-	var mockForm: MockTypeCodeForm? { get }
-}
-
-/// What a function in a loop hands readers outside the loop of a value that the loop keeps.
-enum ValueHandedOnInLoop: Equatable {
-	/// The value that the loop was entered with.
-	case asEntered
-	/// Nothing: a type hides the value on every way to the function.
-	case nothing
-	/// The value, or nothing where `condition` holds.
-	case unless(condition: String)
 }
 
 extension TypeCodeForm {
@@ -151,8 +137,6 @@ struct TypeConstruction {
 
 /// A production root's form: nothing is added, and each type is constructed as it is.
 struct ProductionTypeCodeForm: TypeCodeForm {
-	let mockForm: MockTypeCodeForm? = nil
-
 	func parameters(ofBody _: Int) -> [Property] {
 		[]
 	}

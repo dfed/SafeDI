@@ -3664,7 +3664,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        self.formFeed4 = formFeed4
 			    }
 
-			    @Instantiated let formFeed1: FormFeed1
+			    @Received let formFeed1: FormFeed1
 			    @Instantiated let formFeed2: FormFeed2
 			    @Received let formFeed4: FormFeed4
 			}
@@ -3722,65 +3722,67 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    nonisolated public struct SafeDIOverrides {
 		        public init(
+		            formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)? = nil,
 		            formSession: (() -> FormMark)? = nil,
 		            formFeed1: ((FormMark) -> FormFeed1)? = nil,
-		            formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)? = nil,
 		            formFeed4: ((FormSession) -> FormFeed4)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
+		                formFeed2: formFeed2,
 		                formSession: formSession,
 		                formFeed1: formFeed1,
-		                formFeed2: formFeed2,
 		                formFeed4: formFeed4
 		            )
 		        }
 
+		        public var formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)? { __safeDI_storage.formFeed2 }
 		        public var formSession: (() -> FormMark)? { __safeDI_storage.formSession }
 		        public var formFeed1: ((FormMark) -> FormFeed1)? { __safeDI_storage.formFeed1 }
-		        public var formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)? { __safeDI_storage.formFeed2 }
 		        public var formFeed4: ((FormSession) -> FormFeed4)? { __safeDI_storage.formFeed4 }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
+		                formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)?,
 		                formSession: (() -> FormMark)?,
 		                formFeed1: ((FormMark) -> FormFeed1)?,
-		                formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)?,
 		                formFeed4: ((FormSession) -> FormFeed4)?
 		            ) {
+		                self.formFeed2 = formFeed2
 		                self.formSession = formSession
 		                self.formFeed1 = formFeed1
-		                self.formFeed2 = formFeed2
 		                self.formFeed4 = formFeed4
 		            }
 
+		            let formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)?
 		            let formSession: (() -> FormMark)?
 		            let formFeed1: ((FormMark) -> FormFeed1)?
-		            let formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)?
 		            let formFeed4: ((FormSession) -> FormFeed4)?
 		        }
 		    }
 
 		    public static func mock(
 		        formSession_FormSession: LazilyInstantiated<FormSession>,
+		        formFeed1: FormFeed1? = nil,
 		        formFeed4: FormFeed4? = nil,
 		        formSession: FormMark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
-		        FormScreen.__safeDI_mock(formSession_FormSession: formSession_FormSession, formFeed4: formFeed4, formSession: formSession, safeDIOverrides: safeDIOverrides)
+		        FormScreen.__safeDI_mock(formSession_FormSession: formSession_FormSession, formFeed1: formFeed1, formFeed4: formFeed4, formSession: formSession, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        formSession_FormSession: LazilyInstantiated<FormSession>,
+		        formFeed1: FormFeed1? = nil,
 		        formFeed4: FormFeed4? = nil,
 		        formSession: FormMark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
-		        let formSession = if let formSession { formSession } else { if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() } }
-		        let formFeed1 = if let safeDIBuilder = safeDIOverrides.formFeed1 { safeDIBuilder(formSession) } else { FormFeed1(formSession: formSession) }
 		        let formFeed2 = if let safeDIBuilder = safeDIOverrides.formFeed2 { safeDIBuilder(formSession_FormSession) } else { FormFeed2(formSession: formSession_FormSession) }
+		        let formSession = if let formSession { formSession } else { if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() } }
+		        let formFeed1 = if let formFeed1 { formFeed1 } else { if let safeDIBuilder = safeDIOverrides.formFeed1 { safeDIBuilder(formSession) } else { FormFeed1(formSession: formSession) } }
 		        func __safeDI_formFeed4(safeDIBuilder: ((FormSession) -> FormFeed4)?) -> FormFeed4 {
 		            let currentFormSession: FormSession = formSession_FormSession.instance // Declared as FormFeed4.currentFormSession
 		            return if let safeDIBuilder { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
@@ -3791,7 +3793,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		}
 
 		extension FormScreen {
-		    public enum __safeDI_FormScreen_mock_3F578390ADA0A2AE {}
+		    public enum __safeDI_FormScreen_mock_5F79CCA93AFC7951 {}
 		}
 		#endif
 		"""])

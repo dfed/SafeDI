@@ -253,12 +253,13 @@ struct SafeDIToolMockReleasedErrorTests: ~Copyable {
 	}
 
 	/// The mocked type forwards `account: Account`, and the dependency it promotes receives `account` as an instantiator above a type that receives `Account`.
+	/// 2.4.6 refuses it in other words, which name the forwarded value: no app hands that one to `List`.
 	@Test
-	mutating func mock_throwsReleasedHiddenForwardedPropertyError_whenPromotedDependencyReceivesForwardedLabelInOtherForm() async {
+	mutating func mock_throwsHiddenReceiveError_whenPromotedDependencyReceivesForwardedLabelInOtherForm() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Types.swift"]):17:5: error: @Received property `account: Account` is hidden in chain: List -> Item. In the mock of `Page`, `Item` is passed the `account: Account` that `Page` forwards, but `List` receives `account: Instantiator<Account>` with the same label, so the types below `List` receive `account: Instantiator<Account>` instead. Receive `account: Account` on `Item` and `account: Instantiator<Account>` on `List` under different labels to fix.
+				\(fixtures["Types.swift"]):17:5: error: @Received property `account: Account` is hidden in chain: List -> Item. In the mock of `Page`, `List` stands for a dependency built above `Page`, and `List` receives `account: Instantiator<Account>` with the same label, so the types below `List` receive `account: Instantiator<Account>` instead, as they do wherever `List` is built. Receive `account: Account` and `account: Instantiator<Account>` under different labels to fix.
 				\(fixtures["Types.swift"]):10:5: note: `account: Instantiator<Account>` is received here
 				"""
 			},

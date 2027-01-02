@@ -187,7 +187,7 @@ struct MockTypePlaces: Sendable {
 		findBodiesThatMayBeLeftOut(in: module, callers: callers, bodiesBySlot: bodiesBySlot)
 		leavesRepeatsOut = readsFieldBeforeNearest && mayBeLeftOut.contains(true)
 		for (index, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill {
-			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || body.rows.contains(where: \.isEnteredWithLoop) || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
+			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
 		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		GenerationWork.record(calls.reduce(bodies.count + callsHandedOn) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
@@ -435,7 +435,6 @@ struct MockTypePlaces: Sendable {
 			readsFieldBeforeNearest: readsFieldBeforeNearest,
 			sharesWalkKeys: sharedWalkKeyBySlot.contains { $0 != nil },
 			tellsConstructionsApart: constructionBySlot.contains { $0 != nil },
-			hidesValues: module.bodies.contains { $0.rows.contains(where: \.isEnteredWithLoop) },
 			slotCount: MockEnteredSlot.numberCount(slotCount: slotCount, sharedWalkKeys: sharedWalkKeyBySlot),
 			readsNearestOfType: calls.contains { $0.contains(where: \.readsNearestOfType) },
 			mostPlacesOnPath: slotCount + bodiesEnteredUnderNoSlot,

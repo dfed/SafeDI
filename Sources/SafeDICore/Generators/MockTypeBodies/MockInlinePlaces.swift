@@ -241,7 +241,7 @@ extension MockTypeCodeForm {
 		case let .built(_, call, _):
 			isInLoopWithSendableWay = types.loopsWithSendableWay.isLoop(around: index, and: Int(body.calls[Int(call)].body))
 			isNotOverridden = hasNoOverride(at: TypeCodeCall(caller: index, call: call))
-		case .alias, .evaluated, .keptByLoop, .unavailable, .place:
+		case .alias, .evaluated, .unavailable, .place:
 			// Outside a call's fills, `mock()` takes a value of its own for a property that nothing builds.
 			guard body.isBuiltInFill else { return nil }
 			isInLoopWithSendableWay = false

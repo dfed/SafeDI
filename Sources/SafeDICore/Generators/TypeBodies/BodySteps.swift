@@ -290,7 +290,7 @@ extension BodySteps {
 					case let .alias(_, read, _, _): .alias(read: Int(read))
 					case let .place(use): .place(use: Int(use))
 					case .unavailable: .unavailable
-					case .evaluated, .keptByLoop: .ofMock
+					case .evaluated: .ofMock
 					}
 					return Item(
 						kind: kind,

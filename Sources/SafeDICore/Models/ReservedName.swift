@@ -226,10 +226,6 @@ public enum ReservedName: Hashable, Sendable {
 	/// The member of that struct a call along an edge the configurations leave out reads the value it enters a place
 	/// with from: the same configuration and places, entered left out.
 	static let mockEnteredLeavingOutMemberName = "leavingOut"
-	/// The member of that struct that holds the numbers of the values hidden at its place, which a type in a loop hands no
-	/// reader beneath it, and the function that gives the struct with more of them hidden.
-	static let mockEnteredHiddenValuesMemberName = "hiddenValues"
-	static let mockEnteredHidingValuesFunctionName = "hiding"
 
 	/// The name of the static function in a type's extension that a public mock builds the type with when it is built with
 	/// its hand-written mock, and of the function of a public mock that only generated code calls, which takes builder

@@ -2835,6 +2835,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        var token: (() -> Token)? { __safeDI_storage.token }
 		        var child: ((Instantiator<Token>) -> Child)? { __safeDI_storage.child }
 		        var promoted: ((Token?) -> Promoted)? { __safeDI_storage.promoted }
+		        /// Not passed to `Screen` or anything it builds, which always get `nil` for it in an app.
 		        let token_Token: Token?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -5992,7 +5993,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 				counts[feedCount, default: 0] += work.elementCount
 			}
 		}
-		#expect(counts == [5: 19 * 5 + 11, 10: 19 * 10 + 11, 20: 19 * 20 + 11])
+		#expect(counts == [5: 20 * 5 + 9, 10: 20 * 10 + 9, 20: 20 * 20 + 9])
 	}
 
 	// MARK: Private

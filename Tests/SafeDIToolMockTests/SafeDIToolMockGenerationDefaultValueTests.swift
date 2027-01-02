@@ -2638,7 +2638,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
-				@Instantiable(isRoot: true, generateMock: true)
+				@Instantiable(generateMock: true)
 				public struct Root: Instantiable {
 				    public init(childA: ChildA, childB: ChildB) {
 				        self.childA = childA

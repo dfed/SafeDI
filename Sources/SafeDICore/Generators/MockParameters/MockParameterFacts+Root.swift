@@ -146,7 +146,7 @@ extension MockParameterFacts {
 		}
 		return RootNames(
 			treeNames: ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))),
-			inputs: inputs(ofRoot: index, instantiable: instantiable, spelledAs: bound, surfacedByPublicMockCalls: surfacedByPublicMockCalls).readingUnbuiltDependencies(of: names),
+			inputs: inputs(ofRoot: index, instantiable: instantiable, spelledAs: bound, surfacedByPublicMockCalls: surfacedByPublicMockCalls),
 		)
 	}
 
@@ -170,8 +170,7 @@ extension MockParameterFacts {
 		let required = values(receives.required).union(values(receives.requiredIncludingFills))
 		let allReceived = values(receives.received)
 		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
-		var offeredUnread = pins.rootLevels[node]?.offeredUnread ?? []
-		let receivedAsNil = (pins.rootLevels[node]?.passedNil ?? []).subtracting(offeredUnread)
+		let receivedAsNil = pins.rootLevels[node]?.passedNil ?? []
 		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: node) ?? []
 		// An alias received only if available reads the optional form that the mocked type forwards, so promotion binds nothing
 		// for the property it names. The mock still offers an override of it, unless only such calls receive it.
@@ -179,7 +178,7 @@ extension MockParameterFacts {
 		func isReadAsForwardedOptional(_ property: Property) -> Bool {
 			forwarded.contains(property.asOptionalProperty) && !propertiesReceivedOnlyByCalls.contains(property)
 		}
-		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }).union(readByFills) {
+		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }).union(readByFills.filter { required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }) {
 			if let index = bound.firstIndex(of: property) {
 				received.insert(bound[index])
 			} else {
@@ -189,33 +188,22 @@ extension MockParameterFacts {
 				}
 			}
 		}
-		offeredUnread.subtract(required.map(\.asUnwrappedProperty))
-		let neitherReadNorOffered = MockTreeNamesFromWorld.unreadAndNotOffered(
-			offeredUnread.subtracting(pins.rootLevels[node]?.offeredUnreadBesideLoop ?? []),
-			by: instantiable,
-			receivedProperties: received,
-			childProperties: rootChildren[index].map(\.property),
-		)
-		offeredUnread.subtract(neitherReadNorOffered)
-		received = received.filter { !neitherReadNorOffered.contains($0.asUnwrappedProperty) }
 		// A public mock takes such a value as a parameter, which a function captures; only an internal mock leaves it out.
 		let passedInside = instantiable.generateMock == .public ? [] : receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node) { surfacedByPublicMockCalls.contains(properties[Int($0)]) } ?? []
 		return MockRootParameterInputs(
 			receivedProperties: received,
 			requiredReceivedProperties: required,
 			onlyIfAvailableUnwrappedReceivedProperties: values(receives.onlyIfAvailableUnwrapped)
-				.subtracting(receivedAsNil)
 				.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
+				.subtracting(receivedAsNil)
 				// What anything requires is required, though a fill reads it only if available.
-				.subtracting(required.map(\.asUnwrappedProperty))
-				.subtracting(neitherReadNorOffered),
+				.subtracting(required.map(\.asUnwrappedProperty)),
 			typesDeclaredEscaping: typesDeclaredEscaping(beneath: node),
 			propertiesToDeclare: graph.nodes[node].scope.propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls.union(omittedByEveryPublicMockCall),
 			passedByPublicMockCalls: surfacedByPublicMockCalls,
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInside.map { properties[Int($0)].label }),
 			mockBuilders: nil,
-			offeredUnread: offeredUnread,
 		)
 	}
 

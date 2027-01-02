@@ -1266,7 +1266,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilOnlyBeneathPin_whenOverrideOfReceiveOnlyIfAvailableIsBoundUnderItsLabelAndRequiredReceiveOfOtherTypePinsIt() async throws {
-		// `Leaf` receives `token: Token?` only if available, which `mock()` binds from its override under the label itself. `Panel`’s required `token: Badge` pins the label, so the `Leaf` beneath `Panel` is passed `nil` and the one beneath `header` the override: `Section`’s one function takes `token`, which `Panel`’s body binds to `nil`, and `Panel` reads `mock()`’s `token_Badge`.
+		// `Leaf` receives `token: Token?` only if available, which `mock()` binds from its override under the label itself. `Panel`’s required `token: Badge` pins the label for what `Screen` builds, and an app builds `header` above `Screen`, so the `Leaf` beneath `Panel` is passed `nil` and the one beneath `header` the override: `Section`’s one function takes `token`, which `Panel`’s body binds to `nil`, and `Panel` reads `mock()`’s `token_Badge`.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -1277,7 +1277,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 				        self.panel = panel
 				    }
 
-				    @Instantiated let header: Section
+				    @Received let header: Section
 				    @Instantiated let panel: Panel
 				}
 				""",
@@ -1335,34 +1335,35 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            header: Section.SafeDIMockConfiguration = .init(),
 		            panel: Panel.SafeDIMockConfiguration = .init(),
+		            header: Section.SafeDIMockConfiguration = .init(),
 		            token: Token? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                header: header,
-		                panel: panel
+		                panel: panel,
+		                header: header
 		            )
 		            self.token = token
 		        }
 
-		        var header: Section.SafeDIMockConfiguration { __safeDI_storage.header }
 		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+		        var header: Section.SafeDIMockConfiguration { __safeDI_storage.header }
+		        /// Not passed to `panel` or anything it builds, which always get `nil` for it in an app.
 		        let token: Token?
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                header: Section.SafeDIMockConfiguration,
-		                panel: Panel.SafeDIMockConfiguration
+		                panel: Panel.SafeDIMockConfiguration,
+		                header: Section.SafeDIMockConfiguration
 		            ) {
-		                self.header = header
 		                self.panel = panel
+		                self.header = header
 		            }
 
-		            let header: Section.SafeDIMockConfiguration
 		            let panel: Panel.SafeDIMockConfiguration
+		            let header: Section.SafeDIMockConfiguration
 		        }
 		    }
 
@@ -1371,16 +1372,16 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let token: Token? = safeDIOverrides.token
-		        func __safeDI_header(token: Token?, safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+		        func __safeDI_section(token: Token?, safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Section(leaf: leaf) }
 		        }
-		        let header: Section = __safeDI_header(token: token, safeDIOverrides: safeDIOverrides.header)
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let section: Section = __safeDI_header(token: nil, safeDIOverrides: safeDIOverrides.section)
+		            let section: Section = __safeDI_section(token: nil, safeDIOverrides: safeDIOverrides.section)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section, token_Badge) } else { Panel(section: section, token: token_Badge) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        let header: Section = __safeDI_section(token: token, safeDIOverrides: safeDIOverrides.header)
 		        return Screen(header: header, panel: panel)
 		    }
 		}
@@ -1391,7 +1392,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsRenameToNilOnlyBeneathPin_whenOverrideOfRenamedLabelIsBoundUnderItsLabelAndRequiredReceiveOfOtherTypePinsIt() async throws {
-		// `Leaf` renames `token` only if available, which `mock()` binds from its override under the label itself. `Panel`’s required `token: Badge` pins the label, so the rename beneath `Panel` is `nil` and the one beneath `header` the override.
+		// `Leaf` renames `token` only if available, which `mock()` binds from its override under the label itself. `Panel`’s required `token: Badge` pins the label for what `Screen` builds, so the rename beneath `Panel` is `nil`. An app builds `header` above `Screen`, so the one beneath it is the override.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -1402,7 +1403,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 				        self.panel = panel
 				    }
 
-				    @Instantiated let header: Section
+				    @Received let header: Section
 				    @Instantiated let panel: Panel
 				}
 				""",
@@ -1460,34 +1461,35 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            header: Section.SafeDIMockConfiguration = .init(),
 		            panel: Panel.SafeDIMockConfiguration = .init(),
+		            header: Section.SafeDIMockConfiguration = .init(),
 		            token: Token? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                header: header,
-		                panel: panel
+		                panel: panel,
+		                header: header
 		            )
 		            self.token = token
 		        }
 
-		        var header: Section.SafeDIMockConfiguration { __safeDI_storage.header }
 		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+		        var header: Section.SafeDIMockConfiguration { __safeDI_storage.header }
+		        /// Not passed to `panel` or anything it builds, which always get `nil` for it in an app.
 		        let token: Token?
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                header: Section.SafeDIMockConfiguration,
-		                panel: Panel.SafeDIMockConfiguration
+		                panel: Panel.SafeDIMockConfiguration,
+		                header: Section.SafeDIMockConfiguration
 		            ) {
-		                self.header = header
 		                self.panel = panel
+		                self.header = header
 		            }
 
-		            let header: Section.SafeDIMockConfiguration
 		            let panel: Panel.SafeDIMockConfiguration
+		            let header: Section.SafeDIMockConfiguration
 		        }
 		    }
 
@@ -1496,7 +1498,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let token: Token? = safeDIOverrides.token
-		        func __safeDI_header(token: Token?, safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+		        func __safeDI_section(token: Token?, safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
 		            let leaf: Leaf = __safeDI_leaf(token: token, safeDIBuilder: safeDIOverrides.leaf)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Section(leaf: leaf) }
 		        }
@@ -1504,12 +1506,12 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            let currentToken: Token? = token // Declared as Leaf.currentToken
 		            return if let safeDIBuilder { safeDIBuilder(currentToken) } else { Leaf(currentToken: currentToken) }
 		        }
-		        let header: Section = __safeDI_header(token: token, safeDIOverrides: safeDIOverrides.header)
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let section: Section = __safeDI_header(token: nil, safeDIOverrides: safeDIOverrides.section)
+		            let section: Section = __safeDI_section(token: nil, safeDIOverrides: safeDIOverrides.section)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section, token_Badge) } else { Panel(section: section, token: token_Badge) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        let header: Section = __safeDI_section(token: token, safeDIOverrides: safeDIOverrides.header)
 		        return Screen(header: header, panel: panel)
 		    }
 		}
@@ -1578,6 +1580,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 
 		        var session: ((Token?) -> Session)? { __safeDI_storage.session }
 		        var backupSession: ((Token?) -> Session)? { __safeDI_storage.backupSession }
+		        /// Not passed to `backupSession` or anything it builds, which always get `nil` for it in an app.
 		        let session_Token: Token?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -1617,7 +1620,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilOnlyBeneathPin_whenReceivePassedNameApartIsPinnedAboveTypeWhoseRenameReadsLabel() async throws {
-		// `Feed` receives `user: Account?` only if available and is passed `mock()`’s `user_Account` by name, since `Row` beneath it reads `user` itself. `Profile`’s required `user: User` pins the label, so `Profile`’s body binds `user_Account` to `nil`, and the `Feed` beneath it and its `Row`’s rename `account` read `nil`, while the `Feed` `mock()` builds reads the override.
+		// `Feed` receives `user: Account?` only if available and is passed `mock()`’s `user_Account` by name, since `Row` beneath it reads `user` itself. `Profile`’s required `user: User` pins the label for what `Screen` builds, so `Profile`’s body binds `user_Account` to `nil`, and the `Feed` beneath it and its `Row`’s rename `account` read `nil`, while the `Feed` that `Screen` receives, which an app builds above it, reads the override.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -1637,7 +1640,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 				    }
 
 				    @Instantiated let profile: Profile
-				    @Instantiated let feed: Feed
+				    @Received let feed: Feed
 				}
 				""",
 				"""
@@ -1706,6 +1709,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		        var user: (() -> User)? { __safeDI_storage.user }
 		        var profile: Profile.SafeDIMockConfiguration { __safeDI_storage.profile }
 		        var feed: Feed.SafeDIMockConfiguration { __safeDI_storage.feed }
+		        /// Not passed to `profile` or anything it builds, which always get `nil` for it in an app.
 		        let user_Account: Account?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -1755,8 +1759,8 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesNilAtMockRootsCallAndBeneathPin_whenReceiveIsPinnedByMockedTypeAndByTypeBeneath() async throws {
-		// `Badge` receives `user: Account?` only if available. `Screen`’s own required `user: User` pins the label at the `badge` `mock()` builds, and `Panel`’s at the `Badge` beneath it, while the `Badge` `Menu` builds reads the override: `Panel`’s body binds `user_Account` to `nil` for the `Badge` it builds.
+	mutating func mock_passesNilEverywhere_whenReceiveIsPinnedInMockedTypesTreeAndInReceivedDependencysTree() async throws {
+		// `Badge` receives `user: Account?` only if available. `Screen`’s own required `user: User` pins the label for the `Badge` that `Screen` builds, and `Panel`’s for both in the tree of `Menu`, which an app builds elsewhere. No `Badge` is left, so the mock offers no `Account`.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -1831,21 +1835,18 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		        init(
 		            badge: ((Account?) -> Badge)? = nil,
 		            user: (() -> User)? = nil,
-		            menu: Menu.SafeDIMockConfiguration = .init(),
-		            user_Account: Account? = nil
+		            menu: Menu.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                badge: badge,
 		                user: user,
 		                menu: menu
 		            )
-		            self.user_Account = user_Account
 		        }
 
 		        var badge: ((Account?) -> Badge)? { __safeDI_storage.badge }
 		        var user: (() -> User)? { __safeDI_storage.user }
 		        var menu: Menu.SafeDIMockConfiguration { __safeDI_storage.menu }
-		        let user_Account: Account?
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -1869,7 +1870,6 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let user_Account: Account? = safeDIOverrides.user_Account
 		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(nil) } else { Badge(user: nil) }
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
@@ -1877,7 +1877,7 @@ struct SafeDIToolMockPassedNilByPlaceTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(badge, user) } else { Panel(badge: badge, user: user) }
 		        }
 		        func __safeDI_menu(safeDIOverrides: Menu.SafeDIMockConfiguration) -> Menu {
-		            let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(user_Account) } else { Badge(user: user_Account) }
+		            let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(nil) } else { Badge(user: nil) }
 		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(badge, panel) } else { Menu(badge: badge, panel: panel) }
 		        }

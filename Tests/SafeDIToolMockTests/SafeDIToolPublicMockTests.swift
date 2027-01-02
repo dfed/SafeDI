@@ -2379,7 +2379,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.token = token
 				    }
 
-				    @Received(onlyIfAvailable: true) let token: Token?
+				    @Instantiated(onlyIfAvailable: true) let token: Token?
 				}
 				""",
 				"struct Token {}",
@@ -2440,28 +2440,13 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			    @MainActor public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        Root.__safeDI_mock(token: nil, safeDIOverrides: safeDIOverrides)
-			    }
-
-			    @MainActor static func mock(
-			        token: Token? = nil,
-			        safeDIOverrides: SafeDIOverrides = .init()
-			    ) -> Root {
-			        Root.__safeDI_mock(token: token, safeDIOverrides: safeDIOverrides)
-			    }
-
-			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
-			    @MainActor static func __safeDI_mock(
-			        token: Token? = nil,
-			        safeDIOverrides: SafeDIOverrides = .init()
-			    ) -> Root {
-			        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(token) } else { Child(token: token) }
+			        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(nil) } else { Child(token: nil) }
 			        return Root(child: child)
 			    }
 			}
 
 			extension Root {
-			    public enum __safeDI_Root_mock_C173F970333E7425 {}
+			    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
 			}
 			#endif
 			""",

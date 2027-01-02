@@ -400,9 +400,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPublicMocksCalled: Unit(of: .module, asserting: .flatInRoots),
 		.findingOwedFacts: Unit(of: .world, asserting: .noInteraction),
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
-		// Folds each mock root's own world, as release 2.4.6 folds the receives its pins apply to: "Each mock root writes its own
-		// tree" under "Listed growth debt". `SafeDIToolMockLibraryTypesGrowthTests` holds what it adds per mock and type.
-		.foldingReceivesBeneathOwnLabel: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
+		.findingReadsPinnedInMocks: Unit(of: .record, asserting: .noInteraction),
 		.findingReceivesHandedOnInLoops: Unit(of: .world, asserting: .noInteraction),
 		.askingWhetherFileIsOwn: Unit(of: .record, asserting: .flatInRoots),
 		.sharingFillFieldsAsPrefixes: Unit(of: .record, asserting: .flatInRoots),

@@ -274,6 +274,7 @@ extension DependencyTreeGenerator {
 				type: type,
 				tier: tier,
 				passedParameters: passedParameters,
+				dependenciesRequiredFromAbove: typeDescriptionToScopeMap[type].map { Self.dependenciesRequiredFromAbove(by: $0.instantiable) } ?? [],
 				// Every parameter a narrower tier takes is a received dependency or a default-valued parameter: a narrower
 				// required one keeps the public tier from being generated.
 				omittedParameters: plan.parameters.filter { parameter in

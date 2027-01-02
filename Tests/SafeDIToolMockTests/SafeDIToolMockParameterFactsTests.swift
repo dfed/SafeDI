@@ -74,7 +74,7 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 	}
 
 	@Test
-	func mockParameterFacts_namesParameterApart_whenASiblingReadsAnotherFormOnlyIfAvailable() async throws {
+	func mockParameterFacts_givesParameterItsPlainName_whenASiblingReadsAnotherFormOnlyIfAvailable() async throws {
 		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		public protocol Parsing {}
 
@@ -109,7 +109,7 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 
 		#expect(parameters == [
 			"Screen": [
-				"parser_Parsing: (any Parsing)?",
+				"parser: (any Parsing)?",
 			],
 		])
 	}

@@ -359,6 +359,7 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		        var token: (() -> Token)? { __safeDI_storage.token }
 		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
 		        var source: Source.SafeDIMockConfiguration { __safeDI_storage.source }
+		        /// Not passed to `holder` or anything it builds, which always get `nil` for it in an app.
 		        let token_Token: Token?
 
 		        private let __safeDI_storage: __safeDI_Storage

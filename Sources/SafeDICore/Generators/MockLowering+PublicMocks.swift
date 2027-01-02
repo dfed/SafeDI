@@ -80,6 +80,7 @@ extension ScopeGenerator {
 	/// and `__safeDI_mock` pair of each tier, which takes `signature`'s parameters, the overrides last, the narrowest tier's
 	/// binding each node and returning the type built from them, and the guard enum. `plan` is the plan the promoted nodes'
 	/// parameters and the calls' builders are named from: the walk's, or, for a root that builds no tree, its world's.
+	/// `readersPassedNilByName` names, by parameter, who gets `nil` in place of it (`RootBindings.readersPassedNilByName`).
 	static func publicMock(
 		of instantiable: Instantiable,
 		plan: PublicMockPlan,
@@ -88,6 +89,7 @@ extension ScopeGenerator {
 		surface: MockLowering.RootSurface,
 		bindingLines: [String],
 		rootRenames: [String: [TypeDescription: String]],
+		readersPassedNilByName: [String: [String]],
 		unavailableProperties: Set<Property>,
 		instancesReadByValue: Set<Property>,
 		context: MockContext,
@@ -156,6 +158,7 @@ extension ScopeGenerator {
 			attributesPrefix: mockAttributesPrefix,
 			narrowestBody: body,
 			membersByPassedParameter: membersByPassedParameter,
+			readersPassedNilByName: readersPassedNilByName,
 			unreadTypeComment: publicMockContext.unreadTypeComment,
 		))
 		lines.append("}")

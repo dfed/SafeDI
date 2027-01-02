@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The configurations of a module's mocks that tell whether a test set them: those that a mock asks
+/// The configurations of a module's public mocks that tell whether a test set them: those that a mock asks
 /// (`MockOverridesBeforePassedValues`), and those that such a one holds.
 ///
 /// A configuration reads that from its fields. A field with a default other than `nil` can’t tell by itself: Swift makes the
@@ -29,77 +29,51 @@
 ///
 /// Made once per module. The work grows with the fields of the configurations.
 struct MockConfigurationsTellingWhetherSet: Sendable {
-	init(asked: Set<TypeDescription>, askedByPublicMocks: Set<TypeDescription>, recordsByRoot: [[MockLowering.ConfigurationRecord]], sendableConfigurationTypeNames: Set<String>) {
-		guard !asked.isEmpty || !askedByPublicMocks.isEmpty else { return }
-		var fields = [Kind: [String: Fields]]()
+	init(askedByPublicMocks: Set<TypeDescription>, recordsByRoot: [[MockLowering.ConfigurationRecord]], sendableConfigurationTypeNames: Set<String>) {
+		guard !askedByPublicMocks.isEmpty else { return }
+		var fields = [String: Fields]()
 		for record in recordsByRoot.joined() {
+			guard let construction = record.publicConstruction else { continue }
 			let typeName = record.concreteType.asSource
-			let kind: Kind = record.publicConstruction == nil ? .internal : .public
 			let requiresSendable = sendableConfigurationTypeNames.contains(typeName)
-			var found = fields[kind, default: [:]][typeName] ?? Fields()
-			if let construction = record.publicConstruction {
-				GenerationWork.record(construction.childMembers.count, by: .recordingConfigurationsOfMockTypes)
-				for member in construction.childMembers {
-					switch member.source {
-					case .built(isConfigured: true, _, _, _):
-						found.configuredTypeNames.append(member.concreteType.asSource)
-					case .built(isConfigured: false, _, _, _):
-						continue
-					case let .calledMockOverrides(_, defaultValue, sendableForm):
-						let isNilWhereUnset = (requiresSendable ? sendableForm?.defaultValue ?? defaultValue : defaultValue) == "nil"
-						found.canTell = found.canTell && isNilWhereUnset
-						found.canCompare = found.canCompare && isNilWhereUnset
-					}
+			var found = fields[typeName] ?? Fields()
+			GenerationWork.record(construction.childMembers.count, by: .recordingConfigurationsOfMockTypes)
+			for member in construction.childMembers {
+				switch member.source {
+				case .built(isConfigured: true, _, _, _):
+					found.configuredTypeNames.append(member.concreteType.asSource)
+				case .built(isConfigured: false, _, _, _):
+					continue
+				case let .calledMockOverrides(_, defaultValue, sendableForm):
+					let isNilWhereUnset = (requiresSendable ? sendableForm?.defaultValue ?? defaultValue : defaultValue) == "nil"
+					found.canTell = found.canTell && isNilWhereUnset
+					found.canCompare = found.canCompare && isNilWhereUnset
 				}
-				found.canTell = found.canTell && !construction.defaultFields.contains { requiresSendable || $0.hasPublicProvider }
-				found.holdsValueAsClosure = found.holdsValueAsClosure || requiresSendable && !construction.defaultFields.isEmpty
-				found.canCompare = found.canCompare && !construction.defaultFields.contains { $0.hasPublicProvider && $0.publicDefaultLiteral == nil }
-			} else {
-				GenerationWork.record(record.childFieldSources.count, by: .recordingConfigurationsOfMockTypes)
-				for source in record.childFieldSources {
-					if let configuredTypeName = source.configuredTypeName {
-						found.configuredTypeNames.append(configuredTypeName)
-					} else {
-						found.canTell = found.canTell && source.childField.defaultValue == "nil"
-					}
-				}
-				found.canTell = found.canTell && !record.defaultFields.contains { !$0.isNilWhereUnset(requiresSendable: requiresSendable) }
 			}
-			fields[kind, default: [:]][typeName] = found
+			found.canTell = found.canTell && !construction.defaultFields.contains { requiresSendable || $0.hasPublicProvider }
+			found.holdsValueAsClosure = found.holdsValueAsClosure || requiresSendable && !construction.defaultFields.isEmpty
+			found.canCompare = found.canCompare && !construction.defaultFields.contains { $0.hasPublicProvider && $0.publicDefaultLiteral == nil }
+			fields[typeName] = found
 		}
-		(typeNames, typeNamesLeftOutApart) = Self.typeNames(askedOf: asked, among: fields[.internal, default: [:]])
-		let publicFields = fields[.public, default: [:]]
-		(publicTypeNames, publicTypeNamesLeftOutApart) = Self.typeNames(askedOf: askedByPublicMocks, among: publicFields)
-		publicTypeNamesEvaluated = Self.typeNamesEvaluated(of: publicTypeNames, among: publicFields)
+		(publicTypeNames, publicTypeNamesLeftOutApart) = Self.typeNames(askedOf: askedByPublicMocks, among: fields)
+		publicTypeNamesEvaluated = Self.typeNamesEvaluated(of: publicTypeNames, among: fields)
 	}
 
-	/// The names of the types whose internal configuration tells whether a test set it.
-	private(set) var typeNames = Set<String>()
-	/// Those of them that have a value of their own for being left out.
-	private(set) var typeNamesLeftOutApart = Set<String>()
-	/// The same two for the configurations of the module’s public mocks.
+	/// The names of the types whose configuration in a public mock tells whether a test set it.
 	private(set) var publicTypeNames = Set<String>()
+	/// Those of them that have a value of their own for being left out.
 	private(set) var publicTypeNamesLeftOutApart = Set<String>()
 	/// Those of them that hold values as closures, themselves or in a configuration that they hold, which tell once those are
 	/// evaluated.
 	private(set) var publicTypeNamesEvaluated = Set<String>()
 
-	/// The default of a member that holds the configuration of the type named `typeName`.
-	func defaultValue(ofConfigurationOf typeName: String) -> String {
-		typeNamesLeftOutApart.contains(typeName) ? Self.leftOut : ".init()"
-	}
-
-	/// The same for the member of a public mock’s overrides or configuration.
+	/// The default of a member of a public mock’s overrides or configuration that holds the configuration of the type named
+	/// `typeName`.
 	func publicDefaultValue(ofConfigurationOf typeName: String) -> String {
 		publicTypeNamesLeftOutApart.contains(typeName) ? Self.leftOut : ".init()"
 	}
 
 	// MARK: Private
-
-	private enum Kind {
-		case `internal`
-		case `public`
-	}
 
 	/// What the constructions of one type say of the fields of its configuration.
 	private struct Fields {

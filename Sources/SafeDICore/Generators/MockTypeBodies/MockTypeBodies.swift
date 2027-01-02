@@ -74,7 +74,6 @@ struct MockTypeBodies: Sendable {
 		}
 		unprovidedValues = MockUnprovidedValues(of: module, closuresOfPlainValuesByRoot: closuresOfPlainValuesByRoot, bodiesBuildingActors: bodiesBuildingActors, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		overridesBeforePassedValues = MockOverridesBeforePassedValues(of: module)
-		valuesKeptByLoops = MockValuesKeptByLoops(of: module)
 		configurations = MockTypeConfigurations(of: module, places: places, homes: homes, overridesBeforePassedValues: overridesBeforePassedValues, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 	}
 
@@ -86,7 +85,6 @@ struct MockTypeBodies: Sendable {
 	private let placesOfMocksBuildingEachTypeAsOne: MockTypePlaces?
 	private let typesBuiltAsTwo: TypesBuiltAsTwo
 	let overridesBeforePassedValues: MockOverridesBeforePassedValues
-	let valuesKeptByLoops: MockValuesKeptByLoops
 	let configurations: MockTypeConfigurations
 	let homes: MockTypeHomes
 	let inlinePlaces: MockInlinePlaces
@@ -271,8 +269,6 @@ struct MockTypeBodies: Sendable {
 		// The first value bound of each label and type.
 		var positionByValue = [Property: Int]()
 		func bind(_ property: Property, as name: String, from origin: TypeBody.ValueOrigin) {
-			// What nothing reads needs no name, and what `mock()` takes for it reaches no type.
-			guard !root.inputs.offeredUnread.contains(property.asUnwrappedProperty) else { return }
 			if positionByValue[property] == nil {
 				positionByValue[property] = bindings.values.count
 			}

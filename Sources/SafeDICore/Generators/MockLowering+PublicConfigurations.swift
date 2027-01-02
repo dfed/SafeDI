@@ -175,7 +175,7 @@ extension MockLowering {
 		var lines = [String]()
 		lines.append("/// Configuration for how `\(concreteType.asSource)` is constructed within the public mock trees of \(context.moduleName.map { "module `\($0)`" } ?? "this module").")
 		// A configuration `@Sendable`-typed whose every member is proven `Sendable` is `Sendable`, as an internal mock's
-		// configuration is (`ConfigurationRecord.configurationStruct(amongConfigurationsTypedSendable:tellingWhetherSet:)`), so the places a
+		// configuration is (`ConfigurationRecord.configurationStruct(amongConfigurationsTypedSendable:)`), so the places a
 		// mock's cycle hands into a `@Sendable` function can hold it.
 		let isSendable = requiresSendable && members.allSatisfy(\.isProvenSendable)
 		lines.append("nonisolated public struct \(configurationTypeName)\(isSendable ? ": Sendable" : "") {")

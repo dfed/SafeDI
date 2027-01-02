@@ -41,7 +41,7 @@ extension MockLowering {
 		// own configuration to it in place rather than holding a merged copy beside it.
 		let recordsByRoot = roots.map(\.lowered.configurations)
 		// A configuration `@Sendable`-typed, as a type a `Sendable` wrapper builds anywhere in the module has, takes
-		// `@Sendable` closures (`configurationStruct(amongConfigurationsTypedSendable:tellingWhetherSet:)`); a public mock's, and a public mock's
+		// `@Sendable` closures (`configurationStruct(amongConfigurationsTypedSendable:)`); a public mock's, and a public mock's
 		// module-level one too (`publicConfigurationDeclarations`).
 		let rootedTypeNames = Set(roots.map(\.mockedType.asSource))
 		var seenTypeNames = Set<String>()
@@ -74,14 +74,14 @@ extension MockLowering {
 			}
 		}
 		let sharedExtensions = sharedRecords.map { typeName, record in
-			(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames, tellingWhetherSet: tellingWhetherSet))
+			(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames))
 		}
 		// Each root's own configuration, which follows its code in its file.
 		let rootedConfigurationCodes = roots.map { root in
 			let typeName = root.mockedType.asSource
 			return rootedRecords[typeName].map { record in
 				Self.configurationCode(
-					extensions: [(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames, tellingWhetherSet: tellingWhetherSet))],
+					extensions: [(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames))],
 					publicDeclarations: [],
 					mockConditionalCompilation: mockConditionalCompilation,
 				)
@@ -150,32 +150,21 @@ extension MockLowering {
 extension MockLowering.ConfigurationRecord {
 	/// The `SafeDIMockConfiguration` this record describes, nested in an extension of its type: a field per child, one per
 	/// default-valued parameter, then the builder that overrides how the type is built, each held in the configuration's storage.
-	///
-	/// A configuration that tells whether a test set it reads that from its fields, or, where a field can’t tell, holds
-	/// whether it is the one that stands for being left out (`MockConfigurationsTellingWhetherSet`).
 	// A configuration `@Sendable`-typed, `typeNames` naming the types whose configurations are.
-	func configurationStruct(amongConfigurationsTypedSendable typeNames: Set<String>, tellingWhetherSet: MockConfigurationsTellingWhetherSet?) -> String {
+	func configurationStruct(amongConfigurationsTypedSendable typeNames: Set<String>) -> String {
 		let requiresSendable = typeNames.contains(concreteType.asSource)
-		let tellsWhetherSet = tellingWhetherSet?.typeNames.contains(concreteType.asSource) == true
-		let isLeftOutApart = tellingWhetherSet?.typeNamesLeftOutApart.contains(concreteType.asSource) == true
 		let indent = ScopeGenerator.standardIndent
 		let innerIndent = "\(indent)\(ScopeGenerator.standardIndent)"
 		let parameterIndent = "\(innerIndent)\(ScopeGenerator.standardIndent)"
 		var parameters = [String]()
 		var fields = [ConfigurationStorage.Field]()
-		// For each field, what says that no test set it, `nil` where the field can’t tell, and what it holds where the
-		// configuration is left out.
-		var unsetTests = [String?]()
-		var kindsCompared = Set<PlainLiteral.Kind>()
-		var omittedValues = [String]()
-		for (childField, source) in zip(childFields, childFieldSources) {
+		for childField in childFields {
 			// A child's field in a configuration `@Sendable`-typed is `@Sendable`, proven `Sendable` (`configurationField`).
-			let (typeSource, spelledDefaultValue, isProvenSendable) = if requiresSendable, let sendableForm = childField.sendableForm {
+			let (typeSource, defaultValue, isProvenSendable) = if requiresSendable, let sendableForm = childField.sendableForm {
 				(sendableForm.typeSource, sendableForm.defaultValue, sendableForm.configuredTypeName.map(typeNames.contains) ?? true)
 			} else {
 				(childField.typeSource, childField.defaultValue, false)
 			}
-			let defaultValue = source.configuredTypeName.flatMap { tellingWhetherSet?.defaultValue(ofConfigurationOf: $0) } ?? spelledDefaultValue
 			parameters.append("\(parameterIndent)\(childField.name): \(typeSource) = \(defaultValue)")
 			fields.append(ConfigurationStorage.Field(
 				name: childField.name,
@@ -185,8 +174,6 @@ extension MockLowering.ConfigurationRecord {
 				documentation: nil,
 				isProvenSendable: isProvenSendable,
 			))
-			unsetTests.append(source.configuredTypeName != nil ? "\(childField.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)" : defaultValue == "nil" ? "\(childField.name) == nil" : nil)
-			omittedValues.append(defaultValue)
 		}
 		for defaultField in defaultFields {
 			let (parameter, field) = requiresSendable
@@ -194,12 +181,6 @@ extension MockLowering.ConfigurationRecord {
 				: defaultField.configurationParameter(indent: parameterIndent)
 			parameters.append(parameter)
 			fields.append(field)
-			let literal = defaultField.literalWhereUnset(requiresSendable: requiresSendable)
-			unsetTests.append(defaultField.isNilWhereUnset(requiresSendable: requiresSendable) ? "\(defaultField.label) == nil" : literal?.isDefaultTest(of: defaultField.label))
-			if let literal {
-				kindsCompared.insert(literal.kind)
-			}
-			omittedValues.append(defaultField.omittedValue(requiresSendable: requiresSendable))
 		}
 		let builderType = "(\(requiresSendable ? "@Sendable " : "")\(concreteBuilderClosureType))?"
 		parameters.append("\(parameterIndent)_ \(ReservedName.configurationBuilderPropertyName): \(builderType) = nil")
@@ -211,9 +192,7 @@ extension MockLowering.ConfigurationRecord {
 			documentation: Self.builderDocumentation,
 			isProvenSendable: requiresSendable,
 		))
-		unsetTests.append("\(ReservedName.configurationBuilderPropertyName) == nil")
-		omittedValues.append("nil")
-		let storage = ConfigurationStorage(fields: fields, isLeftOutApart: isLeftOutApart)
+		let storage = ConfigurationStorage(fields: fields)
 		// A configuration built in a `@Sendable` function whose every field is proven `Sendable` is `nonisolated` and
 		// `Sendable`, so a `@Sendable nonisolated` function can take it and read its members in a module whose
 		// declarations default to the main actor. A plain configuration keeps the module's isolation: its default
@@ -233,17 +212,7 @@ extension MockLowering.ConfigurationRecord {
 		lines.append(contentsOf: storage.initialization(to: fields.map(\.name), indent: parameterIndent))
 		lines.append("\(innerIndent)}")
 		lines.append("")
-		if isLeftOutApart {
-			lines.append(contentsOf: storage.leftOutDeclarations(holding: omittedValues, accessPrefix: "", indent: innerIndent))
-			lines.append("")
-		}
 		lines.append(contentsOf: storage.readers(indent: innerIndent))
-		if tellsWhetherSet {
-			let tests = unsetTests.compactMap(\.self)
-			let canCompare = tests.count == unsetTests.count
-			lines.append(contentsOf: storage.isUnsetDeclaration(tests: canCompare ? tests : [], indent: innerIndent))
-			lines.append(contentsOf: PlainLiteral.isDefaultDeclarations(comparing: canCompare ? kindsCompared : [], indent: innerIndent))
-		}
 		lines.append("")
 		lines.append(contentsOf: storage.declarations(indent: innerIndent))
 		lines.append("\(indent)}")
@@ -254,35 +223,7 @@ extension MockLowering.ConfigurationRecord {
 	private static let builderDocumentation = "Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used."
 }
 
-extension MockLowering.ConfigurationRecord.ChildFieldSource {
-	/// The type whose configuration the field is; `nil` for any other field.
-	var configuredTypeName: String? {
-		switch self {
-		case let .built(_, hasConfiguration, _, concreteType, _, _):
-			hasConfiguration ? concreteType.asSource : nil
-		case .spelled:
-			nil
-		}
-	}
-}
-
 extension MockLowering.DefaultField {
-	/// Whether an internal configuration holds `nil` for the field exactly where a test sets nothing.
-	func isNilWhereUnset(requiresSendable: Bool) -> Bool {
-		!requiresSendable && !isAutoclosure && valueTypeDescription.isOptional && defaultExpression == "nil"
-	}
-
-	/// The literal that an internal configuration holds for the field where no test sets it, which it compares the field with;
-	/// `nil` for any other default, and for a field held as a closure, which would run what the test wrote once more.
-	func literalWhereUnset(requiresSendable: Bool) -> PlainLiteral? {
-		requiresSendable || isAutoclosure ? nil : PlainLiteral(defaultExpression, for: valueTypeDescription)
-	}
-
-	/// What a configuration holds for the field where its initializer doesn’t take it.
-	func omittedValue(requiresSendable: Bool) -> String {
-		isAutoclosure || requiresSendable && !isClosureType ? "{ \(ScopeGenerator.autoclosureDefault(defaultExpression)) }" : defaultExpression
-	}
-
 	// A default-valued field of a configuration `@Sendable`-typed.
 	/// The field's parameter of a configuration `@Sendable`-typed, at `indent`, and the field its storage holds: a closure
 	/// `@Sendable` at its top, or, for any other value, a `@Sendable` closure that returns it, which the construction calls

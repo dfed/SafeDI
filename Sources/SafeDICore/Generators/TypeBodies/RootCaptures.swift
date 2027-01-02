@@ -111,7 +111,6 @@ struct RootCaptures {
 	private let module: TypeBodies
 	/// Whether the roots are mocks.
 	private let isOfMocks: Bool
-	private let hiddenValues: MockValuesHiddenInLoops
 	private var states = [State]()
 	private var visitedBodies = Set<Int>()
 	private var stateByRow = [VisitedRow: Int]()
@@ -132,13 +131,10 @@ struct RootCaptures {
 
 	/// - Parameter roots: The indexes of the roots' bodies that the walk starts from.
 	///   - isOfMocks: Whether the roots are mocks.
-	///   - hiddenValues: Where a mock's loops hide the values they keep from the readers outside them: a function that hides one
-	///     hands `nil` on there, and captures nothing for it.
-	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies, isOfMocks: Bool, hiddenValues: MockValuesHiddenInLoops) {
+	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies, isOfMocks: Bool) {
 		self.reads = reads
 		self.module = module
 		self.isOfMocks = isOfMocks
-		self.hiddenValues = hiddenValues
 		visitedBodies.formUnion(roots)
 		states = roots.map { State(body: $0, caller: nil) }
 		var next = 0
@@ -151,20 +147,15 @@ struct RootCaptures {
 	}
 
 	init(of reads: RootReads, in module: TypeBodies) {
-		self.init(of: reads, from: [reads.functions[0].body], in: module, isOfMocks: false, hiddenValues: MockValuesHiddenInLoops())
+		self.init(of: reads, from: [reads.functions[0].body], in: module, isOfMocks: false)
 	}
 
 	/// The captures of every mock that `module` writes, each mock's own. One walk from all the roots together finds first whether any
-	/// root captures a wrapper, so only a module that is refused walks each root's functions once more, and one whose loops
-	/// hide such a wrapper: where they do depends on the mock.
+	/// root captures a wrapper, so only a module that is refused walks each root's functions once more.
 	static func captures(ofEveryRootOf module: TypeBodies) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let reads = RootReads(everyRootOf: module)
-		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module, isOfMocks: true, hiddenValues: MockValuesHiddenInLoops()).captures.isEmpty else { return [] }
-		let valuesKeptByLoops = MockValuesKeptByLoops(of: module)
-		return module.roots.flatMap { root in
-			let hiddenValues = module.numbersOfValuesKept.isEmpty ? MockValuesHiddenInLoops() : valuesKeptByLoops.hidden(inMockWriting: RootReads(root: root, in: module), of: module)
-			return RootCaptures(of: reads, from: [root], in: module, isOfMocks: true, hiddenValues: hiddenValues).captures
-		}
+		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module, isOfMocks: true).captures.isEmpty else { return [] }
+		return module.roots.flatMap { RootCaptures(of: reads, from: [$0], in: module, isOfMocks: true).captures }
 	}
 
 	private mutating func visit(_ index: Int) {
@@ -225,8 +216,6 @@ struct RootCaptures {
 			guard !isOfMocks || !body.reads[Int(read)].isHandedToPlace else { continue }
 			if body.reads[Int(read)].dependency >= 0 {
 				report(body.reads[Int(read)], of: passed, at: index)
-			} else {
-				followValueKeptByLoop(boundAt: body.reads[Int(read)].spot, to: passed, at: index)
 			}
 		}
 		// What a mock takes for a type that instantiates it is, to the types beneath, that type's declaration.
@@ -260,29 +249,6 @@ struct RootCaptures {
 			guard handed.builder != nil || handed.isInLibrarysFunction || !isMadeByOneObject(handed, handedTo: module.bodies[Int(call.body)]) else { continue }
 			let reached = reach(handed, in: Int(call.body), from: index)
 			states[reached].callers.append(index)
-		}
-	}
-
-	/// Follows the wrapper `passed` at the state of the index `index` through the item at `spot`, which binds it for the readers
-	/// outside a loop that keeps it for its later rounds (`TypeBody.Item.Kind.keptByLoop`).
-	///
-	/// The work grows with what the body reads and its calls hand, once for each value the loop keeps and way it is captured.
-	private mutating func followValueKeptByLoop(boundAt spot: Int32, to passed: Wrapper, at index: Int) {
-		let state = states[index]
-		let body = module.bodies[state.body]
-		guard case let .keptByLoop(_, number) = body.items[Int(spot)].kind, hiddenValues.isHidden(number, inBody: state.body) != true else { return }
-		steps += body.reads.count
-		for read in body.reads where read.answer == .item(spot) {
-			report(read, of: passed, at: index)
-		}
-		for call in body.calls {
-			steps += call.answers.count
-			for (row, answer) in call.answers.enumerated() where answer == .item(spot) {
-				let handed = handing(passed, answering: answer, to: Int32(row), by: call, in: body, ofIndex: state.body)
-				guard handed.builder != nil || handed.isInLibrarysFunction || !isMadeByOneObject(handed, handedTo: module.bodies[Int(call.body)]) else { continue }
-				let reached = reach(handed, in: Int(call.body), from: index)
-				states[reached].callers.append(index)
-			}
 		}
 	}
 
@@ -537,12 +503,7 @@ extension TypeBody {
 		guard form.contains(.isDeclaredLazy) || value.property.propertyType.isNonSendableWrapper else { return nil }
 		switch answer {
 		case let .item(item), let .made(item):
-			// What a loop keeps is declared above the body, which `followValueKeptByLoop(boundAt:to:at:)` follows.
-			return if case .keptByLoop = items[Int(item)].kind {
-				nil
-			} else {
-				(items[Int(item)].property, items[Int(item)].dependency)
-			}
+			return (items[Int(item)].property, items[Int(item)].dependency)
 		case let .forwarded(position):
 			return (forwarded[Int(position)], forwardedDependencies[Int(position)])
 		case let .field(member, field):

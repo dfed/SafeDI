@@ -73,7 +73,6 @@ struct MockTypeConfigurations: Sendable {
 			recordsByRoot.append(records)
 		}
 		tellingWhetherSet = MockConfigurationsTellingWhetherSet(
-			asked: overridesBeforePassedValues.configuredTypesOfInternalMocks,
 			askedByPublicMocks: overridesBeforePassedValues.configuredTypes,
 			recordsByRoot: recordsByRoot,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,

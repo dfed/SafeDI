@@ -952,7 +952,18 @@ extension DependencyTreeGenerator {
 				HidingReceive(dependency: dependency, property: $0.property, isRequired: $0.isRequired, hidingType: scopeType)
 			}
 		}
-		return (declaredLabels, receives)
+		// What the type of a called mock requires from above it, the leaf that makes the call may receive only if available.
+		return (declaredLabels, (publicMockCall?.dependenciesRequiredFromAbove ?? []).compactMap { dependency in
+			Self.propertyReceivedFromAbove(byReceiveOf: dependency, onTypeDeclaring: []).map {
+				HidingReceive(dependency: dependency, property: $0.property, isRequired: $0.isRequired, hidingType: scopeType)
+			}
+		} + receives)
+	}
+
+	/// The dependencies that the type `instantiable` declares requires from above it.
+	static func dependenciesRequiredFromAbove(by instantiable: Instantiable) -> [Dependency] {
+		let declaredLabels = Set(instantiable.dependencies.lazy.filter { !$0.source.isReceived }.map(\.property.label))
+		return instantiable.dependencies.filter { propertyReceivedFromAbove(byReceiveOf: $0, onTypeDeclaring: declaredLabels)?.isRequired == true }
 	}
 
 	/// The properties each required receive of `label` beneath `scope` reads, in the trees of the types `scope` builds,

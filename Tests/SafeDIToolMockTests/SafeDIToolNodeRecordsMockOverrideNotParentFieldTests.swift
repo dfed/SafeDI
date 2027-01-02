@@ -1954,7 +1954,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesNameApartAsParameter_whenRequiredReceiveAbovePinsOnePlaceOfTwo() async throws {
-		// The root builds `Lower` too, where nothing pins the label. One function builds both places, so it takes the
+		// The root receives `Lower` too, which an app builds elsewhere, where nothing pins the label. One function builds both places, so it takes the
 		// name apart as an optional parameter: `Upper`’s function binds the name to `nil` for what it builds, and the
 		// root’s call passes the value `mock()` binds under it.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceivePinnedFromAboveInOnePlace, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -2146,8 +2146,8 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		""",
 	]) { $1 }
 
-	/// `fixtureOfReceivePinnedFromAbove` with a root that builds `Lower` itself too, beneath no required receive of the
-	/// label, and a `Lower` that builds a child, so that one function builds it in both places.
+	/// `fixtureOfReceivePinnedFromAbove` with a root that receives `Lower` too, which an app builds beneath no required
+	/// receive of the label, and a `Lower` that builds a child, so that one function builds it in both places.
 	private static let fixtureOfReceivePinnedFromAboveInOnePlace: [String: String] = fixtureOfReceivePinnedFromAbove.merging([
 		"Root.swift": """
 		@Instantiable(generateMock: true)
@@ -2160,7 +2160,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		    @Instantiated let leaf: Leaf
 		    @Instantiated let upper: Upper
-		    @Instantiated let lower: Lower
+		    @Received let lower: Lower
 		    public var marker = "built"
 		}
 		""",
@@ -2923,11 +2923,10 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReceiveOnlyIfAvailableValueMockBuildsBeforeIt_whenMockedTypeRenamesLabelAsAnotherType() async throws {
+	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenMockedTypeRenamesLabelAsAnotherTypeThanAReceivedTypeRequires() async throws {
 		// `Root` receives `value` as a `Holder` through its rename `renamed`, and the `Keeper` in that `Holder` requires a
-		// `Token` under the label, which the mock builds. `Reader`’s `value: Token?` reads that `Token` where the rename is
-		// declared first, so that it stands before `Reader`, and `nil` where `reader` is, as in 2.4.5 and 2.4.6. Production
-		// refuses this graph: `Keeper`, in the tree of the `Holder` declared as `value`, receives `value` as a `Token`.
+		// `Token` under the label, which the mock builds. `Reader` gets `nil` for its `value: Token?` in both orders of the
+		// declarations, since an app’s `value` above `Root` is the `Holder`.
 		let leaves = [
 			"Token.swift": "@Instantiable public final class Token: Instantiable { public init() {} }",
 			"Keeper.swift": "@Instantiable public final class Keeper: Instantiable { public init(value: Token) { self.value = value }; @Received let value: Token }",

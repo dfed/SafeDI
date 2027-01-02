@@ -410,10 +410,10 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
-		/// Folding, for a mock root whose world pins a receive, what places receive beneath a node of their own label
-		/// (`TypeFactsGraph.rootLevelReceives`): each declaration of the world, and each such receive. Where no node of a
-		/// label holds one, nothing is folded.
-		case foldingReceivesBeneathOwnLabel
+		/// Finding the reads only if available of mocks’ trees that get `nil` in every app too (`TypeBodies.answersHiddenByDeclarations()`,
+		/// `TypeBodies.answersPinnedInTreesOfMocks()`): each answer of each body’s calls, and for each mock each answer of its root’s
+		/// calls and each read of the mocked type.
+		case findingReadsPinnedInMocks
 		/// The nodes and edges read to find what the functions of a loop hand on to the calls of other modules' public mocks
 		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that
 		/// holds such a call, and a loop's own again for each value its calls receive and it declares.
@@ -562,16 +562,12 @@ public struct GenerationWork: Sendable {
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
 		/// (`TypeBodies.markLevelsSentToActors()`). In a module of mocks with a type that instantiates only if available what
 		/// nothing builds, each item, forwarded value and handed field of a body once, to find the labels that anything gives
-		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`). Where a mock’s `Sendable` builder makes a type that reads the
-		/// builder’s own label only if available, what every call hands a few times, to find which such types get the mock’s
-		/// override (`TypeBodies.answersWithoutValue()`), with one more step for each 64 mocks that have such a builder.
+		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`).
 		/// And each level whose places an `actor` keeps the objects of, with its calls and those of its callers for the same member
 		/// (`TypeBodies.markLevelsBeneathActors()`).
 		/// And in a library’s module each read, each value a level carries and each call that hands a row
 		/// on, looked at for a builder that only levels read across a `@Sendable` function
 		/// (`TypeBodies.handNothingToPlacesFilledInSendableFunctions()`).
-		/// And where a mock makes a lazy wrapper that may be `nil` for the types beneath, what its root hands and what every
-		/// call hands on, to find which types get the wrapper’s instance (`TypeBodies.instancesThatTestsSet()`).
 		/// And where another module’s declaration spells a value with a name that this module hides, each answer of a call and each
 		/// call that hands such a row on (`TypeBodies.rowsGivenHiddenNames()`).
 		case answeringReadsFromAbove

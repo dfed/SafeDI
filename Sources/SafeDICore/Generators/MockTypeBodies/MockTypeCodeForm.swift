@@ -23,10 +23,9 @@
 ///
 /// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
-	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, hiddenValues: MockValuesHiddenInLoops = .init(), callsSharingCreation: Set<TypeCodeCall>) {
+	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, callsSharingCreation: Set<TypeCodeCall>) {
 		self.types = types
 		self.callsSharingCreation = callsSharingCreation
-		self.hiddenValues = hiddenValues
 		self.bodiesWithoutOverrides = bodiesWithoutOverrides
 		self.publicMock = publicMock
 		self.builders = builders
@@ -35,8 +34,6 @@ struct MockTypeCodeForm: TypeCodeForm {
 	let types: MockTypeBodies
 	/// The calls that create a lazy value that a `Sendable` builder reads too (`RootReads.itemsSharingCreation`).
 	let callsSharingCreation: Set<TypeCodeCall>
-	/// Where the mock hides the values its loops keep. A function that mocks share is in no loop.
-	let hiddenValues: MockValuesHiddenInLoops
 	/// The bodies whose functions construct their type, and those they build in place, without asking for a closure instead of
 	/// an initializer, since no override arrives there (`MockTypePlaces.bodiesWithoutOverrides(ofMockWriting:in:)`).
 	let bodiesWithoutOverrides: Set<Int>?
@@ -44,10 +41,6 @@ struct MockTypeCodeForm: TypeCodeForm {
 	let publicMock: PublicMockRootNames?
 	/// The builders `mock()` takes for the places that its calls of other modules' public mocks fill.
 	let builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
-
-	var mockForm: MockTypeCodeForm? {
-		self
-	}
 
 	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. The
 	/// closures of the values it takes, which differ from mock to mock, `RootCode` reserves beside them.
@@ -137,11 +130,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		} else {
 			types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
 		}
-		let (allHidden, hiddenForGood) = hiddenValues.valuesHidden(by: bodies[call.caller].calls[Int(call.call)])
-		// A value that stays hidden stands in the set with its complement (`MockEnteredSlot.hiddenValuesOfPlace`).
-		let hidden = allHidden + hiddenForGood.map { ~$0 }
-		let hiding = hidden.isEmpty ? "" : ".\(ReservedName.mockEnteredHidingValuesFunctionName)([\(hidden.map(String.init).joined(separator: ", "))])"
-		let places = held + hiding + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
+		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
 			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.sharedWalkKeyBySlot[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.constructionBySlot[Int(entered.slot)])))"
 		} else if entered.slot >= 0 {
@@ -179,15 +168,6 @@ struct MockTypeCodeForm: TypeCodeForm {
 			lines.append("let \(localName(of: call)) = \(types.places.mayBeLeftOut[call.caller] ? "\(isLeftOut) ? \(memberOfNoOverrides(at: call)) : " : "")\(member(at: call))")
 		}
 		return lines
-	}
-
-	/// What the body of the index `body` hands on of the value of the number `value`, which its loop keeps
-	/// (`TypeBodies.valuesKeptByLoops(_:)`). Only a type in a loop keeps a value, and each such type's function takes the places entered.
-	func valueHandedOn(_ value: Int32, fromBody body: Int) -> ValueHandedOnInLoop {
-		guard let isHidden = hiddenValues.isHidden(value, inBody: body) else {
-			return .unless(condition: "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredHiddenValuesMemberName).contains(\(value))")
-		}
-		return isHidden ? .nothing : .asEntered
 	}
 
 	/// Whether the caller's function was entered left out.

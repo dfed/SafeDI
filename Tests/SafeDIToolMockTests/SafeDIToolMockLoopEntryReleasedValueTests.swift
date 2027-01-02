@@ -1117,11 +1117,12 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// The value itself is a builder that isn’t `Sendable`, and the loop is entered through a `Sendable` one, which can’t hold it.
+	/// `Hall` requires `lamp` as a `Shade`, so `Nook` gets no builder of a `Tray` in any app. The mock offers none, and the loop’s
+	/// `Sendable` builders have nothing to capture.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_throwsErrorAtReader_whenSendableLoopKeepsBuilderThatIsNotSendable(reversesProperties: Bool) async {
-		let source = Self.source(
+	mutating func mock_handsReaderNil_whenTypeInLoopOfSendableBuildersRequiresLabelAsAnotherType(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
 					("@Instantiated", "nook", "Nook"),
@@ -1140,23 +1141,16 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 				]),
 				FixtureType("Tray", properties: []),
 			],
-			areSendable: false,
+			swiftLanguageMode: "6",
 			reversesProperties: reversesProperties,
+			running: #"""
+			let screen = Screen.mock(lamp: Shade())
+			print(screen.nook.lamp == nil, screen.pageBuilder.instantiate().nook.lamp == nil)
+			"""#,
+			printed: """
+			true true
+			""",
 		)
-		await assertThrowsError(
-			diagnostics: { fixtures in
-				"""
-				\(fixtures["Types.swift"]):46:5: error: @Received property `lamp: Instantiator<Tray>?` cannot be received inside a `@Sendable` function in chain: Screen -> Page -> Nook. SafeDI builds `pageBuilder: SendableInstantiator<Page>` on `Screen` in a `@Sendable` function, which cannot capture `lamp: Instantiator<Tray>?`, which the tree of `Screen` receives from outside it, because `Instantiator<Tray>` is not `Sendable`. Declare `lamp` as `SendableInstantiator<Tray>` where it is declared and where it is received as `Instantiator<Tray>` to fix. `SendableInstantiator<Tray>` builds `Tray` in a `@Sendable` function, so what the tree of `Tray` receives from outside that function must be `Sendable` too.
-				"""
-			},
-		) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [],
-				swiftFileContentByFilePath: ["Types.swift": source],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
 	}
 
 	/// `Hall` declares a lamp of its own, which needs the builder of `Page` and so comes after it. In an app the `Page` that

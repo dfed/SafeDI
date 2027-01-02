@@ -477,24 +477,6 @@ struct RootReads {
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
 	}
 
-	/// Has no function take the rows `rowsByBody`, which lead to nothing that reads them (`MockValuesHiddenInLoops.rowsLeftOut`).
-	mutating func leaveOut(_ rowsByBody: [Int: [Int]]) {
-		guard !rowsByBody.isEmpty else { return }
-		for function in functions {
-			for row in rowsByBody[function.body, default: []] {
-				rows[function.firstRow + row].form = []
-				rows[function.firstRow + row].rootValue = Row.noValue
-				rows[function.firstRow + row].capturedValue = nil
-			}
-		}
-		let firstForwarded = bodies[functions[0].body].items.count
-		let firstLevel = firstForwarded + bodies[functions[0].body].forwarded.count
-		let captured = Set(rows.lazy.compactMap(\.capturedValue))
-		forwardedPositionsCaptured = Set(captured.lazy.filter { (firstForwarded..<firstLevel).contains($0) }.map { $0 - firstForwarded })
-		levelsOfRootCaptured = Set(captured.lazy.filter { $0 >= firstLevel }.map { $0 - firstLevel })
-		GenerationWork.record(rows.count, by: .settlingReadsOfRoot)
-	}
-
 	/// Finds, for each of `parameters`, the rows of the root's calls that it is handed, from the library whose
 	/// level hands it out to the one that the root calls, and returns those that some caller may always hand a value.
 	private mutating func parametersAlwaysHandedValues(among parameters: [ParameterOfLibrary], callersByLevel: [Int: [(function: Int, spot: Int32)]]) -> [ParameterOfLibrary] {
@@ -697,7 +679,7 @@ struct RootReads {
 	/// function captures takes its instance.
 	func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
 		guard !leavesOut(row, handedBy: call, of: caller) else { return [] }
-		let form = form(of: call.answers[row], given: call.forms[row], in: caller).subtracting([.isOnlyWhereSet, .isBehindOverride])
+		let form = form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isBehindOverride)
 		guard !rows[called].takesInstance else { return form.subtracting([.isLazy, .isDeclaredLazy, .isNotSendableWrapper]) }
 		guard case .field = call.answers[row], rows[called].isCaptured, form.isSuperset(of: [.isLazy, .isNotSendableWrapper]), !form.contains(.isDeclaredLazy) else { return form }
 		return form.subtracting(.isLazy)
@@ -1283,7 +1265,7 @@ struct RootReads {
 		guard case .type = body.kind, case let .item(item) = answer else { return false }
 		return switch body.items[Int(item)].kind {
 		case .built, .evaluated, .place: true
-		case .alias, .keptByLoop, .unavailable: false
+		case .alias, .unavailable: false
 		}
 	}
 
@@ -1419,7 +1401,7 @@ struct RootReads {
 			}
 			switch reads.answer(toRow: row, handedBy: call, of: caller) {
 			case let .item(index):
-				value = caller == 0 && call.forms[row].isDisjoint(with: [.isOnlyWhereSet, .isBehindOverride]) ? index : Row.severalValues
+				value = caller == 0 && !call.forms[row].contains(.isBehindOverride) ? index : Row.severalValues
 			case let .forwarded(position):
 				value = caller == 0 ? Int32(root.items.count) + position : Row.severalValues
 			case let .row(above):
@@ -1427,7 +1409,7 @@ struct RootReads {
 				// A caller that has no value hands `nil`. What a shared function takes is no value it makes.
 				value = above.exists && caller > 0 ? above.rootValue : Row.severalValues
 			case let .level(use):
-				value = caller == 0 && call.forms[row].isDisjoint(with: [.isOnlyWhereSet, .isBehindOverride]) ? reads.levelsOfRootByUse[use].map { Int32(root.items.count + root.forwarded.count + $0) } ?? Row.severalValues : Row.severalValues
+				value = caller == 0 && !call.forms[row].contains(.isBehindOverride) ? reads.levelsOfRootByUse[use].map { Int32(root.items.count + root.forwarded.count + $0) } ?? Row.severalValues : Row.severalValues
 			case .made, .nothing, .field, .handed, .notBoundYet:
 				value = Row.severalValues
 			}

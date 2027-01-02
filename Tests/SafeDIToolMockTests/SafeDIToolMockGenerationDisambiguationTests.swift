@@ -387,7 +387,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childB = childB
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				}
 				""",
 				"""
@@ -902,7 +902,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childB = childB
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				}
 				""",
 				"""
@@ -3785,7 +3785,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				    }
 				    @Instantiated let childA: ChildA
 				    @Received let childB: ChildB
-				    @Instantiated let childC: ChildC
+				    @Received let childC: ChildC
 				}
 				""",
 				"""
@@ -3826,26 +3826,26 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        init(
 		            service_ServiceA: (() -> ServiceA)? = nil,
 		            childA: ((ServiceA) -> ChildA)? = nil,
-		            childC: ((Draft?) -> ChildC)? = nil,
 		            service_ServiceB: (() -> ServiceB)? = nil,
 		            childB: ((ServiceB) -> ChildB)? = nil,
+		            childC: ((Draft?) -> ChildC)? = nil,
 		            service: Draft? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                service_ServiceA: service_ServiceA,
 		                childA: childA,
-		                childC: childC,
 		                service_ServiceB: service_ServiceB,
-		                childB: childB
+		                childB: childB,
+		                childC: childC
 		            )
 		            self.service = service
 		        }
 
 		        var service_ServiceA: (() -> ServiceA)? { __safeDI_storage.service_ServiceA }
 		        var childA: ((ServiceA) -> ChildA)? { __safeDI_storage.childA }
-		        var childC: ((Draft?) -> ChildC)? { __safeDI_storage.childC }
 		        var service_ServiceB: (() -> ServiceB)? { __safeDI_storage.service_ServiceB }
 		        var childB: ((ServiceB) -> ChildB)? { __safeDI_storage.childB }
+		        var childC: ((Draft?) -> ChildC)? { __safeDI_storage.childC }
 		        let service: Draft?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -3854,22 +3854,22 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            init(
 		                service_ServiceA: (() -> ServiceA)?,
 		                childA: ((ServiceA) -> ChildA)?,
-		                childC: ((Draft?) -> ChildC)?,
 		                service_ServiceB: (() -> ServiceB)?,
-		                childB: ((ServiceB) -> ChildB)?
+		                childB: ((ServiceB) -> ChildB)?,
+		                childC: ((Draft?) -> ChildC)?
 		            ) {
 		                self.service_ServiceA = service_ServiceA
 		                self.childA = childA
-		                self.childC = childC
 		                self.service_ServiceB = service_ServiceB
 		                self.childB = childB
+		                self.childC = childC
 		            }
 
 		            let service_ServiceA: (() -> ServiceA)?
 		            let childA: ((ServiceA) -> ChildA)?
-		            let childC: ((Draft?) -> ChildC)?
 		            let service_ServiceB: (() -> ServiceB)?
 		            let childB: ((ServiceB) -> ChildB)?
+		            let childC: ((Draft?) -> ChildC)?
 		        }
 		    }
 
@@ -3879,9 +3879,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let service: Draft? = safeDIOverrides.service
 		        let service_ServiceA = if let safeDIBuilder = safeDIOverrides.service_ServiceA { safeDIBuilder() } else { ServiceA() }
 		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_ServiceA) } else { ChildA(service: service_ServiceA) }
-		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service) } else { ChildC(service: service) }
 		        let service_ServiceB = if let safeDIBuilder = safeDIOverrides.service_ServiceB { safeDIBuilder() } else { ServiceB() }
 		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_ServiceB) } else { ChildB(service: service_ServiceB) }
+		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service) } else { ChildC(service: service) }
 		        return Root(childA: childA, childB: childB, childC: childC)
 		    }
 		}

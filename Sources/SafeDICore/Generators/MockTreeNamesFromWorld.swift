@@ -142,24 +142,6 @@ enum MockTreeNamesFromWorld {
 }
 
 extension MockTreeNamesFromWorld {
-	/// Of `unread`, the values of the tree of `instantiable`'s mock that nothing reads (`TypeFactsReceives.offeredUnread`),
-	/// those `mock()` doesn’t offer. 2.4.6 offers such a value, so a test may set it, in a public mock; where the mock itself
-	/// builds two or more values under the label; where the value is read lazily while a `Sendable` builder has the label; and
-	/// where a loop, or a call of another module’s public mock that takes a builder, stands beside it
-	/// (`TypeFactsReceives.offeredUnreadBesideLoop`), whose values `unread` leaves out. It offers no other.
-	static func unreadAndNotOffered(_ unread: Set<Property>, by instantiable: Instantiable, receivedProperties: Set<Property>, childProperties: [Property]) -> Set<Property> {
-		guard !unread.isEmpty, instantiable.generateMock != .public else { return [] }
-		var childrenByLabel = [String: [Property]]()
-		for property in childProperties {
-			childrenByLabel[property.label, default: []].append(property)
-		}
-		let readLazily = Set(receivedProperties.lazy.filter(\.propertyType.isLazilyInstantiated).map(\.asUnwrappedProperty))
-		return unread.filter { value in
-			let children = childrenByLabel[value.label, default: []]
-			return children.count < 2 && !(readLazily.contains(value) && children.contains(where: \.propertyType.isSendable))
-		}
-	}
-
 	/// The declaration of each type the root of `tree`, one of the trees of `world`, builds, as
 	/// `builtInstantiables(ofWorld:)` lists those of a world's one root.
 	static func builtInstantiables(ofTree tree: TypeFactsTree, of world: TypeFactsGraph) -> [Instantiable] {

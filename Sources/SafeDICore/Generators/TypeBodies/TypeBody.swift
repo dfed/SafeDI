@@ -41,22 +41,6 @@ struct TypeBody: Sendable {
 		/// needs the label from above in another form, so an app has no value to give what it builds, but an override that a
 		/// test sets reaches its reader in every round.
 		var isGivenOnlyByOverride = false
-		/// Whether such a value is one that a loop hands on to a type that receives it, and not one that a type instantiates: an
-		/// override may reach the one and not the other.
-		var isHandedOnInLoop = false
-		/// Whether the type that reads the value needs the label in another form, itself or beneath it. An app gives such a type
-		/// `nil`, and so does a public mock, whatever a test sets.
-		var isHiddenFromReaderInPublicMocks = false
-		/// The same for the mocks that are not public, where `loopEnteredFromOutside` is `nil`.
-		var isHiddenFromReaderInOtherMocks = false
-		/// The loop (`TypeBodies.loopsOfTypes()`) whose own types' mocks give the reader of such a value `nil`. The mock of a type
-		/// that stands outside the loop hands the reader the value when it enters the loop, and does so in every later round. Says
-		/// nothing about public mocks.
-		var loopEnteredFromOutside: Int?
-		/// The loop that hands such a value back to the type at which a public mock enters it, through the property by which the
-		/// mocked type builds that type too. Such a mock hands the reader the value in every round
-		/// (`TypeBody.loopsEnteredThroughOwnProperty`), and every other public mock does what `isHiddenFromReaderInPublicMocks` says.
-		var loopEnteredThroughOwnProperty: Int?
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
 		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
 		/// An override may, where it has a name apart from the label (`TypeBodies.leaveOutOverridesOfDeclaredValues()`).
@@ -64,9 +48,6 @@ struct TypeBody: Sendable {
 		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
 		/// lazy wrapper that another type declares under the label is another value.
 		var isTakenForItself = false
-		/// Whether a type reads the value under a rename and receives it under its own label too, each only if available. A mock
-		/// may hand it to the receive and not to the rename (`TypeBodies.answersWithoutValue()`).
-		var isRenamedBesideReceive = false
 		/// Whether a type renames the value as an optional (`ofType: Lamp?.self`), where a public mock's type may forward it as
 		/// one. Such a rename names what is forwarded, and not the override that `mock()` takes in front of it
 		/// (`TypeBody.ValueOrigin.declaredByTypeBesideOverride`).
@@ -308,10 +289,6 @@ struct TypeBody: Sendable {
 			case unavailable
 			/// An open place of a library's own tree, by the given index among the body's uses of levels.
 			case place(use: Int32)
-			/// The value that a loop of a mock's types was entered with, by the read of the given index, or `nil` where the places
-			/// entered say that the value of the given number is hidden (`TypeBodies.valuesKeptByLoops(_:)`). It binds no
-			/// dependency of the type.
-			case keptByLoop(read: Int32, hiddenAs: Int32)
 		}
 
 		let property: Property
@@ -393,6 +370,8 @@ struct TypeBody: Sendable {
 		/// Whether another module's public mock, which the body calls, receives the value itself. A builder the call hands on
 		/// for a place of that mock is no such value.
 		var isReceivedByCalledMock = false
+		/// What the public mock that receives the value so, and its type, do with it: nothing for any other read.
+		var readersOfCalledMock: Readers = []
 		/// Whether the type reads the value only to hand it to the builder of a place, which may read it and may not.
 		var isHandedToPlace = false
 	}
@@ -412,11 +391,6 @@ struct TypeBody: Sendable {
 		var isInLoopWithSendableWay = false
 		/// Whether the call is on a way around a loop, so that what the caller is handed is what the loop was entered with.
 		var isInLoop = false
-		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
-		var valuesHidden = [Int32]()
-		/// Those of `valuesHidden` that stay hidden where the loop comes back to a place entered before, as in an app: the caller
-		/// declares the label itself, and binds it after the call or with what the call builds.
-		var valuesHiddenForGood = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -453,6 +427,10 @@ struct TypeBody: Sendable {
 		static let receivingOutsideFills = Readers(rawValue: 1 << 2)
 		/// Told in a mock alone: one takes the value that isn't a public mock the mock calls and that receives it itself.
 		static let receivingButByCalledMock = Readers(rawValue: 1 << 3)
+		/// Told in a mock alone: one is a type whose public mock the mock calls, which builds the value where it is handed `nil`.
+		static let builtByCalledMock = Readers(rawValue: 1 << 4)
+		/// Told in a mock alone: one is such a type, and requires the value itself, so that an app must declare it above the type.
+		static let requiredByTypeOfCalledMock = Readers(rawValue: 1 << 5)
 	}
 
 	/// What the body, or a body it calls, reads and no item of the body answers.
@@ -477,13 +455,6 @@ struct TypeBody: Sendable {
 		/// Whether the value is a level that goes to the initializer of an `actor`, the body's own or one beneath it, and that
 		/// every caller can give away (`TypeBodies.markLevelsSentToActors()`).
 		var isSentToActor = false
-		/// Whether only types beneath the body's, or what fills its open places, read the value here, where the body's own type
-		/// reads it through another row.
-		var isReadOnlyBeneath = false
-		/// Whether the row holds the value that the loop of the body was entered with (`TypeBodies.valuesKeptByLoops(_:)`).
-		var isEnteredWithLoop = false
-		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
-		var isHiddenFromReaders = false
 		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
 		/// that may not be `Sendable`, or any value where it is a loop’s: the function takes a closure that reads the level, and
 		/// calls it for each read.
@@ -1469,12 +1440,6 @@ struct TypeBody: Sendable {
 	/// By item of a mock's root that makes a value: which of the values handed to the root is the override that stands before it
 	/// (`TypeBodies.valuesMadeBehindOverrides()`).
 	var overridesBeforeMadeValues = [Int32: Int32]()
-	/// The loops (`TypeBodies.loopsOfTypes()`) in which other types build a mock root's type again, empty for every other body
-	/// and where no type reads a value only if available.
-	var loopsOfMockedType = Set<Int>()
-	/// The loops that a public mock's root enters from outside through a property by which a type in the loop builds the same
-	/// type, empty for every other body and where no type reads a value only if available.
-	var loopsEnteredThroughOwnProperty = Set<Int>()
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -1526,6 +1491,10 @@ struct TypeBody: Sendable {
 	/// The body’s places that a public mock would hand `nil` though a type around the body reads the builder for them, which
 	/// no mock that reaches the body may.
 	var placesLostInFill = [PlaceLostInFill]()
+	/// For a mock’s root, by the name of a value that the mock takes or offers, who gets `nil` in its place, as in
+	/// every app (`TypeBodies.noteReadersPassedNil(byAnswers:andReads:)`): the mocked type by its name, and then the
+	/// properties it builds by their labels.
+	private(set) var readersPassedNilByName = [String: [String]]()
 	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
 	var fulfillers = Set<FulfillerImports.Fulfiller>()
 	/// For a level of a library, whether an `actor` keeps what its places hold: the level's own type is one, or a level that leads
@@ -1657,6 +1626,14 @@ struct TypeBody: Sendable {
 		namesApart[property] ?? property.label
 	}
 
+	/// Notes that `reader` gets `nil` in place of the value at `position` of `forwarded` (`readersPassedNilByName`).
+	mutating func note(_ reader: String, isPassedNilForValueAt position: Int) {
+		let name = boundName(ofForwarded: position)
+		if !readersPassedNilByName[name, default: []].contains(reader) {
+			readersPassedNilByName[name, default: []].append(reader)
+		}
+	}
+
 	/// What reads the value `forwarded` holds at `position`: in the body's own code or, where `isHandedOn`, in that of a type
 	/// the body builds.
 	func name(ofForwarded position: Int, isHandedOn: Bool = false) -> String {
@@ -1741,9 +1718,6 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
-	/// The value is the instance of a lazy wrapper that a mock makes, and is there only where a test sets what makes it
-	/// (`TypeBodies.instancesThatTestsSet()`). Only what a mock’s root hands has this form, never a row.
-	static let isOnlyWhereSet = ReadForm(rawValue: 32)
 	/// The value is one that a mock makes for a type that requires it, and an override that the mock also offers for it stands
 	/// before it where a test sets one (`TypeBodies.valuesMadeBehindOverrides()`). Only what a mock’s root hands has this
 	/// form, never a row.

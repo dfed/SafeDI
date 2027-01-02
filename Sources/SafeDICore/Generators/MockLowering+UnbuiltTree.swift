@@ -227,14 +227,13 @@ extension ScopeGenerator {
 		let overridesSource = publicMockRoot == nil ? "\(ReservedName.mockOverridesParameterName)." : ""
 		// A public mock binds only parameters again, which it takes whether something reads them or not.
 		let unreadNames = publicMockRoot == nil ? layout.bindings.namesOfValuesUnread : []
-		let overridesRead = root.inputs.overridesRead(among: overridesBoundBeforeNodes)
 		// Each comes before the binding under the override’s own name, which hides a public mock’s parameter.
-		bindingLines += overridesRead.compactMap { override in
+		bindingLines += overridesBoundBeforeNodes.compactMap { override in
 			guard override.forwardedParameterName != nil, let name = override.nameBesideForwardedValue, !layout.bindings.namesOfValuesUnread.contains(name) else { return nil }
 			return "\(bodyIndent)let \(name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)"
 		}
 		// Only a type beneath the mocked one reads the forwarded value here, so nothing may read it in a public mock either.
-		bindingLines += signature.overridesBound(among: overridesRead, leavingOut: layout.bindings.namesOfValuesUnread).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
+		bindingLines += signature.overridesBound(among: overridesBoundBeforeNodes, leavingOut: layout.bindings.namesOfValuesUnread).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
@@ -256,13 +255,21 @@ extension ScopeGenerator {
 			case .other: nil
 			}
 		}).union(signature.instancesReadThroughWrapperParameters))
+		// The bodies know who beneath the mocked type gets `nil` in place of an override. The mocked type’s own receives are
+		// passed `nil` here.
+		var readersPassedNilByName = layout.bindings.readersPassedNilByName
+		let valuesPassedNil = Set(unavailableProperties.map(\.asUnwrappedProperty))
+		let mockedTypeName = instantiable.concreteInstantiable.asSource
+		for override in signature.onlyIfAvailableOverrides where valuesPassedNil.contains(override.receivedProperty.asUnwrappedProperty) && readersPassedNilByName[override.name]?.first != mockedTypeName {
+			readersPassedNilByName[override.name, default: []].insert(mockedTypeName, at: 0)
+		}
 		if let publicMockRoot {
 			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
-			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
+			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, readersPassedNilByName: readersPassedNilByName, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
 			return MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse, fulfillersOfWorld: fulfillersOfWorld)
 		}
 		return MockLowering.Result(
-			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
+			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, readersPassedNilByName: readersPassedNilByName, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
 			configurations: layout.surface.configurations,
 			calledHomeRows: layout.calledHomeRows,
 			moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse,

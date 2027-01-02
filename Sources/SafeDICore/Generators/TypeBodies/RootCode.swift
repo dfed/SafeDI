@@ -683,8 +683,7 @@ struct RootCode {
 			case .unavailable, .place:
 				break
 			case let .alias(_, read, _, _),
-			     let .evaluated(_, read, _),
-			     let .keptByLoop(read, _):
+			     let .evaluated(_, read, _):
 				record(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, at: index)
 			case let .built(built, call, _):
 				let call = body.calls[Int(call)]
@@ -1900,7 +1899,7 @@ struct RootCode {
 	/// which any of them calls to have a mate made again, then the bindings.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard !isStoodInFor(spot, of: body, in: function), sourceOfKeptValue(at: spot, in: function) == nil else { return [] }
+		guard !isStoodInFor(spot, of: body, in: function) else { return [] }
 		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] }
 		var members = [Int]()
 		var member = spot
@@ -1923,7 +1922,7 @@ struct RootCode {
 		let caller = reads.functions[function].body
 		return switch module.bodies[caller].items[spot].kind {
 		case let .built(_, call, _): form.lines(before: TypeCodeCall(caller: caller, call: call))
-		case .alias, .evaluated, .keptByLoop, .place, .unavailable: []
+		case .alias, .evaluated, .place, .unavailable: []
 		}
 	}
 
@@ -1994,8 +1993,6 @@ struct RootCode {
 					? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
 					: "let \(property.asSource) = nil"
 				return ScopeGenerator.referencingDeclaration(of: code, by: reference)
-			case .keptByLoop:
-				return "let \(property.asSource) = \(value(at: spot, in: function))"
 			case .evaluated:
 				return "let \(property.label) = \(value(at: spot, in: function))"
 			case let .built(built, call, isErased):
@@ -2044,15 +2041,6 @@ struct RootCode {
 			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(built))" : "\(wrapper) { \(built) }"
 		case let .alias(_, read, _, _):
 			return source(ofRead: body.reads[Int(read)], in: function).value
-		case let .keptByLoop(read, number):
-			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
-			guard source.exists else { return "nil" }
-			// Only a mock has a value that a loop keeps, so production, which has no `mockForm`, never gets here.
-			return switch form.mockForm?.valueHandedOn(number, fromBody: reads.functions[function].body) ?? .asEntered {
-			case .asEntered: source.value
-			case .nothing: "nil"
-			case let .unless(condition): "\(condition) ? nil : \(source.value)"
-			}
 		case let .evaluated(_, read, isBuilder):
 			let closure = source(ofRead: body.reads[Int(read)], in: function).value
 			guard isBuilder, !property.propertyType.isConstant else { return "\(closure)()" }
@@ -2633,17 +2621,6 @@ struct RootCode {
 		)
 	}
 
-	/// The instance of the lazy wrapper that is the item `item` of the function `function`, or `nil` where no test sets what makes
-	/// it (`ReadForm.isOnlyWhereSet`).
-	private func instanceOnlyWhereSet(ofItem item: Int, given form: ReadForm, in function: Int) -> Source {
-		let body = reads.functions[function].body
-		// Only a mock’s read takes what a test sets, so production, which has no `mockForm`, never gets here. A value that no
-		// override replaces is one that no test sets.
-		guard case let .built(_, call, _) = module.bodies[body].items[item].kind, let isUnset = self.form.mockForm?.conditionOfUnsetOverride(at: TypeCodeCall(caller: body, call: call)) else { return Source() }
-		let instance = Source(expression: name(ofItem: item, in: function), form: [.exists, .isLazy]).value
-		return Source(expression: "\(isUnset) ? nil : \(instance)", form: form.subtracting(.isOnlyWhereSet))
-	}
-
 	/// What a test sets for the value that the item `item` of the function `function` makes, and that value where no test sets one
 	/// (`ReadForm.isBehindOverride`).
 	private func valueBehindOverride(ofItem item: Int, given form: ReadForm, in function: Int) -> Source {
@@ -2662,19 +2639,6 @@ struct RootCode {
 			: source
 	}
 
-	/// What reads the item at `spot` where it is a value that a loop keeps, and the root knows whether the function hands it on:
-	/// the value itself or nothing, so the function binds no name for it. `nil` for any other item.
-	private func sourceOfKeptValue(at spot: Int, in function: Int) -> Source? {
-		let index = reads.functions[function].body
-		guard case let .keptByLoop(read, number) = module.bodies[index].items[spot].kind else { return nil }
-		// Only a mock has such an item, so production, which has no `mockForm`, never gets here.
-		return switch form.mockForm?.valueHandedOn(number, fromBody: index) ?? .asEntered {
-		case .asEntered: source(of: module.bodies[index].reads[Int(read)].answer, given: module.bodies[index].reads[Int(read)].form, in: function)
-		case .nothing: Source()
-		case .unless: nil
-		}
-	}
-
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, forItemAt spot: Int32? = nil, in function: Int) -> Source {
 		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
@@ -2682,12 +2646,8 @@ struct RootCode {
 		case let .item(item):
 			if form.contains(.isLazy), let name = namesOfSharedLazyValues[RootReads.LoopMember(function: function, item: Int(item))] {
 				Source(expression: name, form: reads.form(of: answer, given: form, in: function))
-			} else if form.contains(.isOnlyWhereSet) {
-				instanceOnlyWhereSet(ofItem: Int(item), given: form, in: function)
 			} else if form.contains(.isBehindOverride) {
 				valueBehindOverride(ofItem: Int(item), given: form, in: function)
-			} else if let source = sourceOfKeptValue(at: Int(item), in: function) {
-				source
 			} else {
 				Source(expression: name(ofItem: Int(item), in: function), form: form)
 			}

@@ -1191,6 +1191,7 @@ extension ScopeGenerator {
 		attributesPrefix: String,
 		narrowestBody: [String],
 		membersByPassedParameter: [String: String],
+		readersPassedNilByName: [String: [String]],
 		unreadTypeComment: UnreadTypeComment?,
 	) -> [String] {
 		let indent = standardIndent
@@ -1214,7 +1215,12 @@ extension ScopeGenerator {
 			) {
 				lines.append(marker)
 			}
-			lines.append(contentsOf: parameters.flatMap(\.sharedValueDocumentation).map { "\(indent)\($0)" })
+			for parameter in parameters {
+				lines.append(contentsOf: parameter.sharedValueDocumentation.map { "\(indent)\($0)" })
+				if case .received(_, isRequired: false) = parameter.role, let readers = readersPassedNilByName[parameter.name] {
+					lines.append("\(indent)/// - Parameter \(parameter.name.spelledWithoutBackticks): \(MockLowering.sentence(onReadersPassedNil: readers))")
+				}
+			}
 			let accessPrefix = "\(indent)\(attributesPrefix)\(tier == .internal ? "" : "\(tier.spelledOnGeneratedDeclaration) ")"
 			// Every tier is a pair: `mock()`, which code people write calls, calls the tier's function only generated code calls,
 			// which builds the tree, or forwards to the next narrower tier's. Generated code calls only the latter, so no call
@@ -1673,6 +1679,9 @@ struct PublicMockCall: Sendable {
 	let tier: AccessLevel
 	/// The parameters of `tier` that stand for a dependency, in signature order, which the call passes by name.
 	let passedParameters: [PassedParameter]
+	/// The dependencies that the type itself requires from above it, as it declares them: one the mock can build is a
+	/// parameter that defaults to `nil` all the same, which says nothing of what an app must declare above the type.
+	let dependenciesRequiredFromAbove: [Dependency]
 	/// The parameters `tier` omits, which the call passes `nil` for by leaving them out.
 	let omittedParameters: [StoredPublicMockPlan.Parameter]
 	/// Whether the mock takes `safeDIOverrides`, which the call passes the calling mock's entry for the type.
@@ -1774,6 +1783,17 @@ struct PublicMockCall: Sendable {
 	var receivedBuilders: [SeamSignature.Builder] {
 		let unreadLabels = sendableLabelByUnreadPlainLabel
 		return passedUpBuilders.filter { unreadLabels[$0.label] == nil }
+	}
+
+	/// The properties, unwrapped, that the type itself requires from above it. The call passes one that the type requires in a lazy
+	/// wrapper by the instance, which isn’t among them.
+	var propertiesRequiredByType: Set<Property> {
+		Set(dependenciesRequiredFromAbove.map { ($0.source.fulfillingProperty ?? $0.property).asUnwrappedProperty })
+	}
+
+	/// The properties the call passes that the called mock builds where it is handed `nil`.
+	var propertiesBuiltWhenNil: Set<Property> {
+		Set(passedParameters.lazy.filter(\.isBuiltWhenNil).map(\.dependency.property))
 	}
 
 	/// Whether the leaf that makes the call receives `property` as a builder it passes up, which an internal mock takes as a

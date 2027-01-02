@@ -472,18 +472,18 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// The overrides offer the plain `leaf` that `Bough` receives only if available, which `Orchard`’s own builder `leaf` hides
-	/// from it, so `mock()` binds only `tag`, which `Bough` reads. 2.4.6 offers both as well.
+	/// `Picker` requires `leaf` as a builder, so no app that holds `Orchard` declares the plain `leaf` that `Bough` receives only
+	/// if available: the overrides offer only `tag`, which `Bough` reads.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_bindsOnlyOverrideATypeReads_whenItAlsoOffersValueNothingReads() async throws {
+	mutating func mock_offersOnlyOverrideATypeReads_whenTypeBesideItRequiresLabelAsBuilder() async throws {
 		try await expect(
 			generated: Self.valueNothingReadsText,
 			of: Self.valueNothingReadsFixture,
 			running: Self.valueNothingReadsProgram,
 			printed: #"""
 			Orchard.mock: leaf nil, tag nil > leaf nil, tag nil
-			Orchard.mock, leaf L and tag T: leaf nil, tag T > leaf nil, tag T
+			Orchard.mock, tag T: leaf nil, tag T > leaf nil, tag T
 			"""#,
 		)
 	}
@@ -1641,21 +1641,18 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        init(
 	            leaf: Leaf.SafeDIMockConfiguration = .init(),
 	            leafRow: Leaf.SafeDIMockConfiguration = .init(),
-	            basket: ((LazilyInstantiated<Tag>) -> Basket)? = nil,
-	            leaf_Tag: Tag? = nil
+	            basket: ((LazilyInstantiated<Tag>) -> Basket)? = nil
 	        ) {
 	            __safeDI_storage = __safeDI_Storage(
 	                leaf: leaf,
 	                leafRow: leafRow,
 	                basket: basket
 	            )
-	            self.leaf_Tag = leaf_Tag
 	        }
 
 	        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 	        var leafRow: Leaf.SafeDIMockConfiguration { __safeDI_storage.leafRow }
 	        var basket: ((LazilyInstantiated<Tag>) -> Basket)? { __safeDI_storage.basket }
-	        let leaf_Tag: Tag?
 
 	        private let __safeDI_storage: __safeDI_Storage
 
@@ -1769,7 +1766,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	    return [first, second].map { "leaf \($0.leaf?.mark ?? "nil"), tag \($0.tag?.name ?? "nil")" }.joined(separator: " > ")
 	}
 	print("Orchard.mock: \(rounds(Orchard.mock()))")
-	print("Orchard.mock, leaf L and tag T: \(rounds(Orchard.mock(safeDIOverrides: .init(leaf_Orchard: Orchard.mock(mark: "L"), tag: Tag("T")))))")
+	print("Orchard.mock, tag T: \(rounds(Orchard.mock(safeDIOverrides: .init(tag: Tag("T")))))")
 	"""#
 
 	private static let valueNothingReadsText = #"""
@@ -1930,7 +1927,6 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	            boughBuilder: Bough.SafeDIMockConfiguration = .init(),
 	            caneBuilder: Cane.SafeDIMockConfiguration = .init(),
 	            pickerBuilder: ((Instantiator<Orchard>) -> Picker)? = nil,
-	            leaf_Orchard: Orchard? = nil,
 	            tag: Tag? = nil
 	        ) {
 	            __safeDI_storage = __safeDI_Storage(
@@ -1939,7 +1935,6 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	                caneBuilder: caneBuilder,
 	                pickerBuilder: pickerBuilder
 	            )
-	            self.leaf_Orchard = leaf_Orchard
 	            self.tag = tag
 	        }
 
@@ -1947,7 +1942,6 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        var boughBuilder: Bough.SafeDIMockConfiguration { __safeDI_storage.boughBuilder }
 	        var caneBuilder: Cane.SafeDIMockConfiguration { __safeDI_storage.caneBuilder }
 	        var pickerBuilder: ((Instantiator<Orchard>) -> Picker)? { __safeDI_storage.pickerBuilder }
-	        let leaf_Orchard: Orchard?
 	        let tag: Tag?
 
 	        private let __safeDI_storage: __safeDI_Storage

@@ -2436,6 +2436,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 		        var pane: Pane.SafeDIMockConfiguration { __safeDI_storage.pane }
 		        var paneBuilder: Pane.SafeDIMockConfiguration { __safeDI_storage.paneBuilder }
+		        /// Not passed to `pane` or anything it builds, which always get `nil` for it in an app.
 		        let entry: Instantiator<Entry>?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -2506,6 +2507,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
 		        var paneBuilder: Pane.SafeDIMockConfiguration { __safeDI_storage.paneBuilder }
+		        /// Not passed to `mid` or anything it builds, which always get `nil` for it in an app.
 		        let entry: Instantiator<Entry>?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -2701,7 +2703,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		@Instantiated let lazyHolder: LazyHolder
 	}
 
-	@Instantiable(isRoot: true, generateMock: true)
+	@Instantiable(generateMock: true)
 	public final class Root: Instantiable {
 		public init(plain: Plain, owner: Owner, flag: Int = 0) { self.plain = plain; self.owner = owner }
 		@Instantiated let plain: Plain
@@ -2713,7 +2715,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	private static let callerBuildsValueBesideMockRootsInReverse = """
 	import SafeDI
 
-	@Instantiable(isRoot: true, generateMock: true)
+	@Instantiable(generateMock: true)
 	public final class Root: Instantiable {
 		public init(plain: Plain, owner: Owner, flag: Int = 0) { self.plain = plain; self.owner = owner }
 		@Instantiated let plain: Plain

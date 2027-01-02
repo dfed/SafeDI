@@ -59,10 +59,6 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let sharesWalkKeys: Bool
 	/// Whether some call names the way it builds its type (`MockTypePlaces.constructionBySlot`).
 	var tellsConstructionsApart = false
-	/// Whether some type hides a value that a test sets from what it builds in a loop (`TypeBodies.valuesKeptByLoops(_:)`).
-	var hidesValues = false
-	/// Whether some such value stays hidden at a place entered before (`TypeBody.Call.valuesHiddenForGood`).
-	var keepsValuesHidden = false
 	/// How many slots the calls enter, and walk keys these share, numbered after them: a call names each by its position.
 	let slotCount: Int
 	/// Whether some call of a slot enters a new place with the nearest configuration of its type.
@@ -98,8 +94,6 @@ extension MockEnteredPlacesUse {
 			alsoEntersNearestFirst: uses.contains(where: \.readsFieldBeforeNearest) && uses.contains { !$0.readsFieldBeforeNearest && $0.slotCount > 0 },
 			sharesWalkKeys: uses.contains(where: \.sharesWalkKeys),
 			tellsConstructionsApart: uses.contains(where: \.tellsConstructionsApart),
-			hidesValues: uses.contains(where: \.hidesValues),
-			keepsValuesHidden: uses.contains(where: \.keepsValuesHidden),
 			slotCount: most,
 			readsNearestOfType: uses.contains(where: \.readsNearestOfType),
 			mostPlacesOnPath: places.count == uses.count ? places.max() : nil,
