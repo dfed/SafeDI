@@ -376,7 +376,7 @@ struct SeamLoopsThroughFills {
 		} else {
 			let type = world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
 			guard levels.hasLevel(type, leadingTo: holeType) else {
-				stepsBackByFrame[key] = .some(nil)
+				stepsBackByFrame.setValue(nil, for: key)
 				return nil
 			}
 			let place = SeamLevelsOfSteps.Place(holeType: levels.firstPlace(withSameWaysAs: holeType), handing: handing)
@@ -400,7 +400,7 @@ struct SeamLoopsThroughFills {
 				number: numberOfStepsBack,
 			)
 			numberOfStepsBack += 1
-			stepsBackByFrame[key] = stepsBack
+			stepsBackByFrame.setValue(stepsBack, for: key)
 			return stepsBack
 		}
 	}
@@ -456,7 +456,7 @@ struct SeamLoopsThroughFills {
 				bound = known
 			} else {
 				bound = boundOnWaysRound(to: Set(partsByType[stepsBack.type, default: []]), stepsWithLevel: stepsWithoutLevel.isEmpty ? stepsBack.stepsWithLevel : stepsBack.stepsWithLevel.subtracting(stepsWithoutLevel))
-				boundOnWaysRound[boundKey] = bound
+				boundOnWaysRound.setValue(bound, for: boundKey)
 			}
 			let handed = HandedAround(
 				bound: bound.contains { $0.property.label != property.label } ? bound : [],
@@ -465,7 +465,7 @@ struct SeamLoopsThroughFills {
 				numbers: &numbers,
 			)
 			GenerationWork.record(handed.bound.count + handed.handedBack.count, by: .findingValuesMadeAnew)
-			handedAroundByStepsBack[key] = handed
+			handedAroundByStepsBack.setValue(handed, for: key)
 			return handed
 		}
 	}
@@ -524,9 +524,9 @@ struct SeamLoopsThroughFills {
 		let holeType: SeamSignature.HoleType
 	}
 
-	private var stepsBackByFrame = [FrameAndPlace: StepsBack?]()
+	private var stepsBackByFrame = TableByKey<FrameAndPlace, StepsBack?>()
 	private var numberOfStepsBack = 0
-	private var handedAroundByStepsBack = [StepsBackOnRoute: HandedAround]()
+	private var handedAroundByStepsBack = TableByKey<StepsBackOnRoute, HandedAround>()
 	private var typesWithLevelByHoleType = [SeamSignature.HoleType: SeamTypesWithLevel]()
 	private var stepsBuildingAgainByType = [TypeDescription: Set<SeamLevelsOfSteps.Step>]()
 
@@ -1761,7 +1761,7 @@ struct SeamLoopsThroughFills {
 	private var knownLoopsByGroup = [Int32: [(type: TypeDescription, loops: LoopsOfType)]]()
 	/// The group of each `LoopsOfType.component` that is asked together with another.
 	private var knownGroupByComponent = [Int32: Int32]()
-	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
+	private var boundOnWaysRound = TableByKey<TypeAndPlace, [Bound]>()
 	private var knownLevelsMadeAnew: SeamLevelsMadeAnew?
 	private var boundLeftOutOfMadeLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
 	private var boundBeforeEarlierLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
@@ -1809,15 +1809,15 @@ struct SeamLoopsThroughFills {
 	}
 
 	private mutating func readTree(from root: DeclarationID, in world: TypeFactsGraph) -> OrderedGraph<Int> {
-		var numberByPartID = [PartID: Int]()
+		var numberByPartID = TableByKey<PartID, Int>()
 		var toVisit = [DeclarationID]()
 		var steps = 0
-		var callingProperties = [DeclarationID: Set<CallingProperty>]()
+		var callingProperties = [DeclarationID: TableByKey<CallingProperty, Void>]()
 		var filledPlaces = [(step: NumberPair, call: DeclarationID, hole: SeamSignature.Hole, filled: DeclarationID)]()
 		var placesByDeclaration = [DeclarationID: [TypeDescription: Int]]()
 		/// What fills a place and isn’t itself another library type.
 		var fillingByDeclaration = [DeclarationID: Int]()
-		var firstPlaceByFill = [SeamLevelsOfSteps.Fill: Int]()
+		var firstPlaceByFill = TableByKey<SeamLevelsOfSteps.Fill, Int>()
 		/// The places of the library type that one fill fills together, by the part that they are.
 		var fillKeysByPlace = [Int: Set<String>]()
 		/// The number of the part `id`, for which `binders` bind too.
@@ -1825,7 +1825,7 @@ struct SeamLoopsThroughFills {
 			let part = numberByPartID[id] ?? parts.count
 			if part == parts.count {
 				parts.append(Part(type: type, isPlace: isPlace))
-				numberByPartID[id] = part
+				numberByPartID.setValue(part, for: id)
 				if case let .type(instantiable) = binders.first {
 					partsByType[instantiable.concreteInstantiable, default: []].append(part)
 					typeByPart[part] = instantiable.concreteInstantiable
@@ -1876,7 +1876,7 @@ struct SeamLoopsThroughFills {
 				let place = part(.place(declaration, of: hole.scopeSeamType), of: hole.scopeSeamType, isPlace: true, boundBy: isAnotherSeam ? [binder, binderAbovePlace] : [binderAbovePlace])
 				placesByDeclaration[declaration, default: [:]][hole.scopeSeamType] = place
 				fillKeysByPlace[place] = [hole.fillKey]
-				firstPlaceByFill[fill] = firstPlaceByFill[fill] ?? place
+				firstPlaceByFill.setValue(firstPlaceByFill[fill] ?? place, for: fill)
 				if isAnotherSeam {
 					partByDeclaration[declaration] = place
 				} else {
@@ -1924,7 +1924,7 @@ struct SeamLoopsThroughFills {
 					// that another module’s public mock builds.
 					let callingType = (hole == nil ? world.graph.nodes[Int(declaration)] : node).scope.instantiable.concreteInstantiable
 					if let property = hole?.property ?? node.property {
-						callingProperties[target, default: []].insert(CallingProperty(type: callingType, property: property))
+						callingProperties[target, default: TableByKey()].setValue((), for: CallingProperty(type: callingType, property: property))
 					}
 				} else if hole == nil, let property = node.property {
 					levelsByStep[NumberPair(source, beneath), default: []].insert(SeamLevelsOfSteps.Step(
@@ -1947,7 +1947,7 @@ struct SeamLoopsThroughFills {
 			let labelsHanded = isBehindBothBuilders ? place.hole.labelsHandedOnEveryWay : Set(place.hole.fields.map(\.property.label))
 			labelsHandedByPlace[place.step.second] = labelsHandedByPlace[place.step.second]?.intersection(labelsHanded) ?? labelsHanded
 			steps += labelsHanded.count
-			for calling in callingProperties[place.call, default: []] {
+			for calling in callingProperties[place.call]?.keys ?? [] {
 				let step = SeamLevelsOfSteps.Step(
 					type: calling.type,
 					property: calling.property,
@@ -1985,7 +1985,7 @@ struct SeamLoopsThroughFills {
 			return known
 		} else {
 			let bound = boundOnWaysRound(way, onLoop: loop, loopByPart: findLoopsOfTypes().loopByPart, steps: &steps)
-			boundByWayRound[way] = bound
+			boundByWayRound.setValue(bound, for: way)
 			return bound
 		}
 	}
@@ -2031,7 +2031,7 @@ struct SeamLoopsThroughFills {
 
 	/// What `boundOnWaysRound(to:stepsWithLevel:)` found for each way round: sets of steps that differ only in steps the loop doesn’t
 	/// come back by share it.
-	private var boundByWayRound = [WayRound: [Bound]]()
+	private var boundByWayRound = TableByKey<WayRound, [Bound]>()
 
 	private mutating func boundOnWaysRound(_ way: WayRound, onLoop loop: Int32, loopByPart: [Int32?], steps: inout Int) -> [Bound] {
 		let (comingBackTo, comingBack) = (way.comingBackTo, way.comingBack)
@@ -2106,7 +2106,7 @@ struct SeamLoopsThroughFills {
 					bound = known
 				} else {
 					bound = boundOnWaysRound(to: Set(partsByType[type, default: []]), stepsWithLevel: levels.steps(to: type, leadingTo: placeOfLevels))
-					boundOnWaysRound[key] = bound
+					boundOnWaysRound.setValue(bound, for: key)
 				}
 				guard !bound.isEmpty else { continue }
 				lost[part] = bound

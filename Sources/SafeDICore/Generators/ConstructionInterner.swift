@@ -256,7 +256,7 @@ final class ConstructionInterner: Sendable {
 				let alikeID = typeAlikeIDByKey[alikeKey] ?? TypeAlikeID(typeAlikeIDByKey.count)
 				typeAlikeIDByKey[alikeKey] = alikeID
 				let id = TypeID(typeClass.count)
-				typeIDByExactKey[exactKey] = id
+				typeIDByExactKey.setValue(id, for: exactKey)
 				typeClass.append(classID)
 				typeAlike.append(alikeID)
 				values.type.append(type)
@@ -505,14 +505,14 @@ final class ConstructionInterner: Sendable {
 			if let classID = typeClassIDByKey[key] {
 				return classID
 			} else {
-				let classID = TypeClassID(typeClassIDByKey.count)
-				typeClassIDByKey[key] = classID
+				let classID = TypeClassID(typeClassIDByKey.keys.count)
+				typeClassIDByKey.setValue(classID, for: key)
 				return classID
 			}
 		}
 
-		private var typeIDByExactKey = [ExactKey: TypeID]()
-		private var typeClassIDByKey = [ClassKey: TypeClassID]()
+		private var typeIDByExactKey = TableByKey<ExactKey, TypeID>()
+		private var typeClassIDByKey = TableByKey<ClassKey, TypeClassID>()
 		/// By the bytes of the type's spelling and, after them, the four bytes of its class's ID.
 		private var typeAlikeIDByKey = [[UInt8]: TypeAlikeID]()
 		private var labelIDByBytes = [[UInt8]: LabelID]()

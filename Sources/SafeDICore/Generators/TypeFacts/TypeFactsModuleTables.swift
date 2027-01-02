@@ -254,18 +254,18 @@ extension TypeFactsModuleIDs {
 			if let id = idByDeclaration[declaration] {
 				return id
 			} else {
-				let id = -2 - Int32(idByDeclaration.count)
-				idByDeclaration[declaration] = id
+				let id = -2 - Int32(idByDeclaration.keys.count)
+				idByDeclaration.setValue(id, for: declaration)
 				return id
 			}
 		}
 
 		/// How many declarations the builder numbered.
 		fileprivate var count: Int {
-			idByDeclaration.count
+			idByDeclaration.keys.count
 		}
 
 		/// For lookup only, never iterated. Each key holds its declaration's record, so its identity names one record.
-		private var idByDeclaration = [TypeFactsDeclaration: Int32]()
+		private var idByDeclaration = TableByKey<TypeFactsDeclaration, Int32>()
 	}
 }

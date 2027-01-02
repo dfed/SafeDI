@@ -130,6 +130,7 @@ extension DependencyTreeGenerator {
 				proof: publicMockContext.proof,
 				instantiables: typeDescriptionToFulfillingInstantiableMap,
 				refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) },
+				holesOnceShaped: { _, _ in nil },
 			)
 			SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes)
 			return holes

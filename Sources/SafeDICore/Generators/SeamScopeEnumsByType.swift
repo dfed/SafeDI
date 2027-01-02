@@ -1245,10 +1245,10 @@ extension DependencyTreeGenerator {
 			bindsReceivesAgain: Bool,
 			namesApartAtRoot: PublicMockRootLevel.NamesApart,
 		) {
-			var holeTypeByOwnedProperty = [SeamDeclarationGraph.TypeAndProperty: SeamSignature.HoleType]()
+			var holeTypeByOwnedProperty = TableByKey<SeamDeclarationGraph.TypeAndProperty, SeamSignature.HoleType>()
 			// Every site of one declaration builds one hole type.
 			for hole in holes where hole.innerSeamType == nil {
-				holeTypeByOwnedProperty[SeamDeclarationGraph.TypeAndProperty(type: hole.ownerType, property: hole.property)] = hole.holeType
+				holeTypeByOwnedProperty.setValue(hole.holeType, for: SeamDeclarationGraph.TypeAndProperty(type: hole.ownerType, property: hole.property))
 			}
 			self.holeTypeByOwnedProperty = holeTypeByOwnedProperty
 			cycleParametersOfAnyBuild = DependencyTreeGenerator.cycleParametersOfAnyBuild(inTreeRootedAt: generator)
@@ -1480,7 +1480,7 @@ extension DependencyTreeGenerator {
 		}
 
 		/// The hole type of each place, by its owner and property.
-		private let holeTypeByOwnedProperty: [SeamDeclarationGraph.TypeAndProperty: SeamSignature.HoleType]
+		private let holeTypeByOwnedProperty: TableByKey<SeamDeclarationGraph.TypeAndProperty, SeamSignature.HoleType>
 		/// Whether a call that fills a place and is filled itself has a level, as in a seam's enums.
 		private let fulfillersHaveLevels: Bool
 		private var placesOfEveryHoleType: SeamDeclarationGraph.PlacesOfEveryHoleType<Node>?

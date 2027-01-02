@@ -681,7 +681,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [164, 308, 596])
 		// Each way tells of the builder of every cellar, so this grows with the cellars times the labels.
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [7_852, 23_916, 81_388])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [7_790, 23_790, 81_134])
 	}
 
 	/// `House` enters one loop at each of its yards, beneath each of three foyers, which fill the places of `Passage`’s doors. For each

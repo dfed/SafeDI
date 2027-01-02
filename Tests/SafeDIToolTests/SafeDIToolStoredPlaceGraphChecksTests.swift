@@ -121,7 +121,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 	@Test
 	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherRecordOfPublicMockOrMockTheRunDidNotCompute() throws {
 		func plan(of mockedType: String, takingValuesPositionally: [Bool]) -> StoredPublicMockPlan {
-			StoredPublicMockPlan(
+			StoredPublicMockPlan(StoredPublicMockPlan.InFile(
 				mockedType: .simple(name: mockedType),
 				parameters: [],
 				noTierParameters: [],
@@ -130,7 +130,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 				levelsRecord: Self.record(of: mockedType, takingValuesPositionally: takingValuesPositionally),
 				receivers: [],
 				typesDeclaredEscaping: [],
-			)
+			))
 		}
 		let written = [plan(of: "Host", takingValuesPositionally: [false]), plan(of: "Panel", takingValuesPositionally: [false, true])]
 		let file = try ModuleInfoFile(moduleInfoData: ModuleInfoFile(
@@ -166,7 +166,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 
 	@Test
 	func expectGraphsReadBackAsComputed_recordsIssue_whenPublicMocksRecordHoldsDeferredParametersField() throws {
-		let plan = StoredPublicMockPlan(
+		let plan = StoredPublicMockPlan(StoredPublicMockPlan.InFile(
 			mockedType: .simple(name: "Host"),
 			parameters: [],
 			noTierParameters: [],
@@ -193,7 +193,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 			]),
 			receivers: [],
 			typesDeclaredEscaping: [],
-		)
+		))
 		let file = try ModuleInfoFile(moduleInfoData: ModuleInfoFile(
 			moduleName: "Feature",
 			packageName: nil,

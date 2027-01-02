@@ -625,9 +625,10 @@ struct MergedModuleInfoView {
 
 	/// The declarations the views carry of modules whose files the run was not given, sorted by module name.
 	var viewOnlyDeclarations: [ViewedModule] {
-		declarationsByModuleName.values
-			.filter { !directModuleNames.contains($0.moduleName) }
-			.sorted { Array($0.moduleName.utf8).lexicographicallyPrecedes(Array($1.moduleName.utf8)) }
+		declarationsByModuleName.keys
+			.filter { !directModuleNames.contains($0) }
+			.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+			.compactMap { declarationsByModuleName[$0] }
 	}
 
 	/// Of the modules `copiedModuleNames`, those with a library type of the name of a library type of another of `entries`.
@@ -962,7 +963,7 @@ struct ModulePublicMockPlans: Sendable {
 			case let .decoded(plans, _):
 				plans
 			case let .encoded(encoding):
-				try Self.plans(decodingFrom: encoding)
+				try Self.plans(decodingFrom: encoding).map(StoredPublicMockPlan.init)
 			}
 		}
 	}
@@ -971,7 +972,7 @@ struct ModulePublicMockPlans: Sendable {
 	/// the encoding, so only a SafeDITool that wrote a malformed one makes the read throw, never trap; a run that throws
 	/// after it was handed a stored plan runs again computing every plan (`Generate.generate(buildLog:)`).
 	var stored: StoredPublicMockPlans {
-		StoredPublicMockPlans(compilesGeneratedMocks: compilesGeneratedMocks) { try StoredBlockDecodeObservation.reading(.publicMockPlans) { () throws(BinaryDecodingError) in try decoded } }
+		StoredPublicMockPlans(compilesGeneratedMocks: compilesGeneratedMocks) { try StoredBlockDecodeObservation.reading(.publicMockPlans) { () throws(BinaryDecodingError) in try Self.plans(decodingFrom: encoding(writingPositionsAsAbsent: true)) } }
 	}
 
 	/// The encoding the file holds: the bytes read, written back unchanged, or the plans encoded each type description
@@ -1011,13 +1012,13 @@ struct ModulePublicMockPlans: Sendable {
 		return (writer.encoded, writer.isNestedTooDeeply)
 	}
 
-	private static func plans(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredPublicMockPlan] {
+	private static func plans(decodingFrom encoding: [UInt8]) throws(BinaryDecodingError) -> [StoredPublicMockPlan.InFile] {
 		// `withUnsafeBytes` rethrows untyped, so the read is carried out of it as a result.
 		try encoding.withUnsafeBytes { bytes in
 			Result { () throws(BinaryDecodingError) in
 				var reader = try BinaryReader(bytes: bytes)
 				let plans = try reader.readSharingSignatureValues { reader throws(BinaryDecodingError) in
-					try reader.read() as [StoredPublicMockPlan]
+					try reader.read() as [StoredPublicMockPlan.InFile]
 				}
 				try reader.finish()
 				return plans

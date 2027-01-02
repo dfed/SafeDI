@@ -75,6 +75,17 @@ extension StoredPublicMockPlan: BinarySchemaMember {
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(reader.read() as InFile)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(inFile)
+	}
+}
+
+/// Read and written as `StoredPublicMockPlan` lays it out.
+extension StoredPublicMockPlan.InFile: BinaryCodable {
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
 			mockedType: reader.read(),
 			parameters: reader.read(),

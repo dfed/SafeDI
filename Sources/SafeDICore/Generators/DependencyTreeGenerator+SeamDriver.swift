@@ -2252,8 +2252,10 @@ extension DependencyTreeGenerator {
 			guard let assembledPlaces = reading.assembledPlaces else { return }
 			reading.siteWalk = SeamSiteWalk(view: world, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
 		}
-		// The holes of the seam's own sites and the places its calls pass up.
-		func readHoles(of reading: inout SeamReading) throws {
+		// The holes of the seam's own sites and the places its calls pass up. With `shapesFirst`, `isReplacedOnceShaped` shapes
+		// the builders of `reading` from them before the ways to each place are joined, and says whether the places are read again,
+		// which needs no joined ways.
+		func readHoles(of reading: inout SeamReading, shapesFirst: Bool = false, isReplacedOnceShaped: (inout SeamReading) -> Bool = { _ in false }) throws {
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, var siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
 			// Held once, so that what the walk keeps is freed as it is read.
 			reading.siteWalk = nil
@@ -2271,6 +2273,18 @@ extension DependencyTreeGenerator {
 				proof: proof,
 				instantiables: instantiables,
 				refusal: TreeFallback.seamOwnRootTree,
+				holesOnceShaped: { siteWalk, holesOfFirstWays in
+					guard shapesFirst else { return nil }
+					let holes = holesOfFirstWays()
+					reading.holes = holes
+					reading.siteWalk = siteWalk
+					defer { reading.siteWalk = nil }
+					let isReplaced = isReplacedOnceShaped(&reading)
+					if let siteWalkOnceShaped = reading.siteWalk {
+						siteWalk = siteWalkOnceShaped
+					}
+					return isReplaced ? holes : nil
+				},
 			)
 			reading.siteWalk = siteWalk
 		}
@@ -2318,23 +2332,37 @@ extension DependencyTreeGenerator {
 				// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
 				// from the builders. The places are read with the levels that the reading before this one found, and once more only
 				// where the builders show others, or where no reading came before and such a loop has a step without a level of its own.
-				func canTell(ofLevelsIn scopeEnums: [SeamSignature.ScopeEnum]) -> Bool {
+				func canTell(ofLevelsIn scopeEnums: [SeamSignature.ScopeEnum], for reading: inout SeamReading) -> Bool {
 					reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: scopeEnums, of: reading.seam.concreteInstantiable, in: world.world)
 					return reading.siteWalk?.reentryMemo.canTellOfLoops() == true
 				}
 				let scopeEnumsBefore = (knownSeamRoots[reading.seam.concreteInstantiable] ?? nil)?.signature.scopeEnums ?? []
-				let startsFromLevelsBefore = !scopeEnumsBefore.isEmpty && canTell(ofLevelsIn: scopeEnumsBefore)
+				let startsFromLevelsBefore = !scopeEnumsBefore.isEmpty && canTell(ofLevelsIn: scopeEnumsBefore, for: &reading)
 				if !startsFromLevelsBefore {
 					reading.siteWalk?.reentryMemo.levelsOfSteps = nil
 				}
 				reading.siteWalk?.sitesRead = .keepsFirstReading
-				try readHoles(of: &reading)
-				shapeBuilders(of: &reading, listing: labels)
-				let foundLevelsBefore = startsFromLevelsBefore && reading.shapedBuilders.scopeEnums == scopeEnumsBefore
-				if !foundLevelsBefore, canTell(ofLevelsIn: reading.shapedBuilders.scopeEnums) || startsFromLevelsBefore {
-					try readHoles(of: &reading)
-					reading.shapedBuilders.hold(placesToldMore: reading.holes)
+				var levelsShaped: SeamLevelsOfSteps?
+				var readsAgain = false
+				try readHoles(of: &reading, shapesFirst: true) { reading in
+					shapeBuilders(of: &reading, listing: labels)
+					let foundLevelsBefore = startsFromLevelsBefore && reading.shapedBuilders.scopeEnums == scopeEnumsBefore
+					if !foundLevelsBefore {
+						readsAgain = canTell(ofLevelsIn: reading.shapedBuilders.scopeEnums, for: &reading) || startsFromLevelsBefore
+						if !readsAgain {
+							// The ways to each place were read without levels, and are joined so.
+							levelsShaped = reading.siteWalk?.reentryMemo.levelsOfSteps
+							reading.siteWalk?.reentryMemo.levelsOfSteps = nil
+						}
+					}
+					return readsAgain
 				}
+				if readsAgain {
+					try readHoles(of: &reading)
+				} else if let levelsShaped {
+					reading.siteWalk?.reentryMemo.levelsOfSteps = levelsShaped
+				}
+				reading.shapedBuilders.hold(placesToldMore: reading.holes)
 			} else {
 				try readHoles(of: &reading)
 				shapeBuilders(of: &reading, listing: labels)

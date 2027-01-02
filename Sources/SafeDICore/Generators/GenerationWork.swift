@@ -116,12 +116,12 @@ public struct GenerationWork: Sendable {
 		/// The calls beneath a level share its list: with a list for each call, it grew with the calls times what is declared
 		/// above them.
 		case listingDeclarationsOnTheWayToCalls
-		/// Collecting what a cycle's scopes declare from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`):
+		/// Collecting what a cycle's scopes declare from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(along:to:answers:labelsLostByLevelsMadeAnew:memo:)`):
 		/// each type of the loop beneath a place a cycle closes on, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
 		/// Finding the types that a seam's tree builds between a place a cycle closes on and the calls that close it
-		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`): each call of each type of a loop, when the types built
+		/// (`SeamAssembledPlaces.cycleReentries(along:to:answers:labelsLostByLevelsMadeAnew:memo:)`): each call of each type of a loop, when the types built
 		/// above a place are taken out of it one after another and once more for the place itself. A loop without one of its types is
 		/// read once, whatever the places beneath, and no way around a loop is walked.
 		case findingSeamReentrySteps

@@ -85,7 +85,7 @@ struct SeamPlaceTrees {
 		}
 		var lists = [[Int]()]
 		var listByNumbers = [[Int](): 0]
-		var listByParts = [Parts: Int]()
+		var listByParts = TableByKey<Parts, Int>()
 		var listByLoop = [Int](repeating: 0, count: scopes.count)
 		// A loop comes after all that it builds.
 		for (loop, scopesOfLoop) in scopesByLoop.enumerated() where scopesOfLoop.allSatisfy({ isInTreeAskedFor[$0] }) {
@@ -111,7 +111,7 @@ struct SeamPlaceTrees {
 					listByLoop[loop] = lists.count
 					lists.append(numbers)
 				}
-				listByParts[parts] = listByLoop[loop]
+				listByParts.setValue(listByLoop[loop], for: parts)
 			}
 		}
 		return PlacesByScope(lists: lists.map { $0.map { places[$0] } }, listByScope: loopByScope.map { listByLoop[$0] })

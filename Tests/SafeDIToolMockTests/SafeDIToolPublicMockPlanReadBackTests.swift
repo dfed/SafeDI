@@ -487,6 +487,62 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
 	}
 
+	/// `Gates` and `Porches` are built without `DEBUG`, so `Halls` works their mocks’ plans out anew. `Pole`, which fills the post of
+	/// `Porch`, opens `Gate` again, whose `lamp` the builder of the post isn’t handed. So `Glass`, which fills the window that `Pier`
+	/// holds beneath `Pole`, gets no lamp in the later rounds, and the file of `Halls` says so. Left out of the file, `App` built
+	/// `Glass` with the lamp of `Home` in every round.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_throwsError_whenFillReceivesWhatAMockWithoutStoredPlanBuildsAroundALaterRound() async {
+		let modules = [
+			ModuleFixture(name: "Porches", packageName: "porches", swiftFileContentByFilePath: ["Porches.swift": """
+			import SafeDI
+
+			public protocol Post: AnyObject, Sendable {}
+			public protocol Window: AnyObject, Sendable {}
+
+			\(Self.type("Lamp", properties: []))
+
+			\(Self.type("Porch", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let post: any Post"]))
+
+			\(Self.type("Pier", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+			"""]),
+			ModuleFixture(name: "Gates", packageName: "gates", swiftFileContentByFilePath: ["Gates.swift": """
+			import Porches
+			import SafeDI
+
+			\(Self.type("Gate", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let lamp: Lamp", "@Instantiated public let porch: Porch"]))
+			"""], dependencies: ["Porches"]),
+			ModuleFixture(name: "Halls", packageName: "halls", swiftFileContentByFilePath: ["Halls.swift": """
+			import Gates
+			import Porches
+			import SafeDI
+
+			\(Self.type("Pole", attribute: "(fulfillingAdditionalTypes: [(any Post).self])", conformances: "Post, ", initializerAccess: "", properties: ["@Instantiated public let pier: Pier", "@Instantiated public let gateBuilder: Instantiator<Gate>"]))
+
+			\(Self.type("Hall", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let porch: Porch"]))
+			"""], dependencies: ["Gates", "Porches"], activeCompilationConditions: ["DEBUG"]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Gates
+			import Halls
+			import Porches
+			import SafeDI
+
+			\(Self.type("Glass", attribute: "(fulfillingAdditionalTypes: [(any Window).self])", conformances: "Window, ", properties: ["@Received public let lamp: Lamp"]))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let lamp: Lamp", "@Instantiated public let hall: Hall"]))
+			"""], dependencies: ["Gates", "Halls", "Porches"], activeCompilationConditions: ["DEBUG"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):12:5: error: `Glass` receives `lamp: Lamp`, which `Gate` builds where it calls `Porch`, but `Gate` passes the builder for `Porch`’s `post: any Post` (`post` of `postBuilder`) on from its own caller, which cannot hand it `Gate`’s values. Declare `@Received let lamp: Lamp` on `Porch`, so SafeDI hands it to the builder, or move the type that fulfills `Post`, and the types it instantiates, to module `Gates` or a module that `Gates` lists among its SafeDI dependencies, so `Gate` fills the builder itself.
+			\(fixtures["Gates"]!["Gates.swift"]):11:5: note: `Gate` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `Page` opens each pane itself and through `Side`, which it builds first, so the plan is told of the longer way first and the file
 	/// of the shorter. The place in a pane lies beneath the builders that both declare, and `Side` lacks the `side` that `Page` hands
 	/// on: the file names `Side` beside the types on its own way. With no plan stored, `App` worked the mock out again.
@@ -2015,12 +2071,38 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	}
 
 	/// The libraries as above. Each place says from the start which declarations a mock hands on after all, so that reading the
-	/// record back corrects none and reads each place once. It took 116,572 steps while such places were corrected and read again.
+	/// record back corrects none and reads each place once. It took 116,572 steps while such places were corrected and read again, and
+	/// 95,879 while a loop that names one value more than its mock hands on sent the mock to a slower comparison.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsEachStoredPlaceOnce_whenThreeMocksOfEachLibraryOpenOneAnother() async throws {
 		let work = try await workReadingRecords(in: Self.chainOfCircles(count: 8, sharesLabels: true))
-		#expect(work < 100_000)
+		#expect(work < 90_000)
+	}
+
+	/// The libraries as above, each listing the next alone and reading what the others declare from their projections, as under Bazel. A
+	/// library knows which modules the next one's run read, so that it needs no more of them to tell that a screen of the next one holds
+	/// no place for it to fill. Asking for all that the next one sees had every library read the whole files and start over.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsNoWholeFileBeneathTheNextLibrary_whenThreeMocksOfEachOpenOneAnother() async throws {
+		let modules = Self.chainOfCircles(count: 4, sharesLabels: true, listsNextLibraryAlone: true)
+		let (fromFiles, fromProjections) = try await outputsReadingFilesAndProjections(modules)
+		#expect((0..<4).map { fromProjections.modules["Floor\($0)"]?.generateOutput?.followsDiscardedRunThatReadProjections } == [false, false, false, false])
+		for name in fromFiles.moduleNames {
+			#expect(fromProjections.modules[name]?.generatedFiles == fromFiles.modules[name]?.generatedFiles, "\(name)")
+		}
+	}
+
+	/// The libraries as above, beneath an app whose own public mock fills the first library's places with a type that the library doesn't
+	/// see: what the library sees is read from the whole files, and the app's mock hands the library's the builder it is given.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWholeFiles_whenAPublicMockFillsAPlaceOfTheNextLibrary() async throws {
+		let modules = Self.chainOfCircles(count: 3, sharesLabels: true, listsNextLibraryAlone: true, appHasPublicMock: true)
+		let (fromFiles, fromProjections) = try await outputsReadingFilesAndProjections(modules)
+		#expect(fromProjections.modules["App"]?.generateOutput?.followsDiscardedRunThatReadProjections == true)
+		#expect(fromProjections.modules["App"]?.generatedFiles == fromFiles.modules["App"]?.generatedFiles)
 	}
 
 	/// The libraries as above, all of whose screens declare a `gate` and a `token` of their own. A mock tells each place beneath it
@@ -2085,6 +2167,20 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		let holes = try fault.planted(in: plan.holes)
 		#expect(holes != plan.holes)
 		#expect(Self.plan(plan, holding: record, holes: holes).holdingRecordForFile()?.mockedType == nil)
+	}
+
+	/// A loop hands each place anew what the types on the way make, which a plan names once for each round and its record once for
+	/// each type, so a value named more often is no fault. One more value that the loop binds is, and so is a place that the loop
+	/// leaves `nil`.
+	@Test(arguments: PlantedLoopValue.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func holdingRecordForFile_holdsTheRecord_onlyWhenLoopsBindWhatItSays(loopValue: PlantedLoopValue) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.chainOfCircles(count: 2, sharesLabels: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let plans = try #require(output.modules["Floor0"]?.moduleInfoFile).publicMockPlans.decoded
+		let plan = try #require(plans.first { $0.mockedType.asSource == "Screen0x0" })
+		let holes = try loopValue.planted(in: plan.holes)
+		#expect(holes != plan.holes)
+		#expect((Self.plan(plan, holding: plan.recordInFile, holes: holes).holdingRecordForFile() != nil) == (loopValue == .namedTwice))
 	}
 
 	/// A plan that withholds one declaration less than its record, here for another one twice, is stored with that declaration listed
@@ -2169,6 +2265,40 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 					reason: declaration.reason,
 				)
 			}
+			return holes
+		}
+	}
+
+	enum PlantedLoopValue: CaseIterable, Sendable {
+		case namedTwice
+		case ofAnotherType
+		case ofAnotherLabel
+		case ofThePlaceItself
+
+		func planted(in holes: [SeamSignature.Hole]) throws -> [SeamSignature.Hole] {
+			var holes = holes
+			let index = try #require(holes.firstIndex { !$0.cycleReentryDeclarations.isEmpty })
+			let value = holes[index].cycleReentryDeclarations[0]
+			let property = switch self {
+			case .namedTwice:
+				value.property
+			case .ofAnotherType:
+				Property(label: value.property.label, typeDescription: .simple(name: "Stranger", generics: []))
+			case .ofAnotherLabel:
+				Property(label: "stranger", typeDescription: .simple(name: "Stranger", generics: []))
+			case .ofThePlaceItself:
+				holes[index].property
+			}
+			holes[index].cycleReentryDeclarations.append(SeamSignature.Hole.CycleReentryDeclaration(
+				property: property,
+				declaringType: value.declaringType,
+				declarationLocation: value.declarationLocation,
+				parameterTakingType: value.parameterTakingType,
+				closedOnProperty: value.closedOnProperty,
+				closedOnBuiltType: value.closedOnBuiltType,
+				closedOnDeclaringType: value.closedOnDeclaringType,
+				reenteringType: value.reenteringType,
+			))
 			return holes
 		}
 	}
@@ -2295,7 +2425,12 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 
 	/// Libraries `Floor0` and on, each with three screens that open one another in a circle, and `App`, which fills their places. The
 	/// first screen of each holds the next library's first.
-	private static func chainOfCircles(count: Int, sharesLabels: Bool) -> [ModuleFixture] {
+	private static func chainOfCircles(count: Int, sharesLabels: Bool, listsNextLibraryAlone: Bool = false, appHasPublicMock: Bool = false) -> [ModuleFixture] {
+		/// The libraries that one above `floor` lists.
+		func libraries(from floor: Int) -> [String] {
+			(floor..<(listsNextLibraryAlone ? min(floor + 1, count) : count)).map { "Floor\($0)" }
+		}
+
 		let base = ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
 		import SafeDI
 
@@ -2317,7 +2452,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 					"@Instantiated public let screen\((screen + 1) % 3)\(labelSuffix)Builder: Instantiator<Screen\(floor)x\((screen + 1) % 3)>",
 				] + (holdsNext && screen == 0 ? ["@Instantiated public let next\(labelSuffix): Screen\(floor + 1)x0"] : []))
 			}.joined(separator: "\n\n"))
-			"""], dependencies: ["Base"] + (floor + 1..<count).map { "Floor\($0)" })
+			"""], dependencies: ["Base"] + libraries(from: floor + 1))
 		}
 		let app = ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
 		import Base
@@ -2326,8 +2461,8 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 
 		\(type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: ["@Received(onlyIfAvailable: true) public let token: Token?"]))
 
-		\(type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let screen: Screen0x0"]))
-		"""], dependencies: ["Base"] + (0..<count).map { "Floor\($0)" })
+		\(type("Home", attribute: appHasPublicMock ? "(generateMock: .public)" : "(generateMock: true)", properties: ["@Instantiated public let screen: Screen0x0"]))
+		"""], dependencies: ["Base"] + libraries(from: 0))
 		return [base] + floors + [app]
 	}
 
@@ -2391,6 +2526,14 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
 			"""], dependencies: ["Kit"]),
 		]
+	}
+
+	/// What `modules` generate as the Bazel rule runs them: with whole files alone, and with a projection beside each.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func outputsReadingFilesAndProjections(_ modules: [ModuleFixture]) async throws -> (fromFiles: MultiModuleTestOutput, fromProjections: MultiModuleTestOutput) {
+		let fromFiles = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, modulesBeneath: { $0 }, viewsReferToModules: true, writesModuleTypes: true, filesToDelete: &filesToDelete)
+		let fromProjections = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, modulesBeneath: { $0 }, viewsReferToModules: true, writesModuleTypes: true, writesModuleProjections: true, filesToDelete: &filesToDelete)
+		return (fromFiles, fromProjections)
 	}
 
 	/// How much is read of the records that the files hold, or made of them, while every module of `modules` is generated.

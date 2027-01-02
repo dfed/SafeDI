@@ -234,7 +234,9 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [290, 1_602, 10_370])
 		// 16 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [4_572, 25_656, 164_976])
+		// The places are read twice, as only the builders shaped from the first reading show which levels a later round hands on. The
+		// ways to a place are joined after the second reading alone: joined after both, it was 4,572, 25,656 and 164,976.
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [4_452, 24_900, 159_876])
 		// 9, 9 and 10 levels and labels a way. With the levels of each way listed anew, it was 23, 30 and 35.
 		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [2_484, 15_034, 100_326])
 	}
@@ -250,8 +252,9 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.libraryOfShelvesWhoseFillsLeadBackToTheRoom(shelves))[.hashingFormsOfSeamWays, default: 0])
 		}
 		// Hashed whenever a way tells a lamp, it was 352, 10,162 and 100,924. With few shelves the ways now differ in nothing that asks
-		// for a hash. From 16 shelves on it grows with the square of them: with 32 it’s 43,901.
-		#expect(work == [0, 451, 9_757])
+		// for a hash. From 16 shelves on it grows with the square of them: where the ways were
+		// joined after both readings of the places, it was 451, 9,757 and 43,901 with 8, 16 and 32.
+		#expect(work == [0, 380, 7_970])
 	}
 
 	/// N screens each hold four services of the hub that opens them and a library's bar whose place the hub fills again. A route
