@@ -85,14 +85,16 @@ struct TypeFactsCycleFunctionParameters {
 	/// (`TypeFactsGraph.closableCycles(cycleGroups:)`): a member of its group above it that none of them shares is closed on
 	/// by no call beneath it, so it is no part of a place.
 	let closableCycles: ClosableCycles
+	/// Which members above it each place keeps (`Place.componentMembersAbove`).
+	let placeMembers: TypeFactsCyclePlaceMembers
 
 	/// Each declaration's closable cycle identities as bits, one bit for each identity of the declarations of its group, so
 	/// that joining two declarations' identities copies a few words. A declaration's calls can close on no member of another
 	/// group, so each group has its own bits and words: separate cycles add up, and a declaration of no group has none.
 	struct ClosableCycles {
 		/// The closable identities of each of `declarations`, none of any at first. `cycleGroups` gives each declaration's group,
-		/// and `cycle` its cycle identity.
-		init(of declarations: DeclarationsBeneath, cycleGroups: [Int32], cycle: (Int32) -> CycleID) {
+		/// and `cycle` its cycle identity. `groupsJoinedByTwins` are the groups of more than one component.
+		init(of declarations: DeclarationsBeneath, cycleGroups: [Int32], groupsJoinedByTwins: Set<Int32>, cycle: (Int32) -> CycleID) {
 			var bitByIdentity = [Identity: Int]()
 			var bitCountByGroup = [Int32: Int]()
 			bits = declarations.declarations.map { declaration in
@@ -116,6 +118,7 @@ struct TypeFactsCycleFunctionParameters {
 			}
 			self.declarations = declarations
 			self.cycleGroups = cycleGroups
+			self.groupsJoinedByTwins = groupsJoinedByTwins
 			self.bitByIdentity = bitByIdentity
 			words = [UInt64](repeating: 0, count: wordCount)
 			GenerationWork.record(wordCount, by: .sizingClosableCycles)
@@ -123,7 +126,7 @@ struct TypeFactsCycleFunctionParameters {
 
 		/// No identities, of no declaration.
 		init() {
-			self.init(of: DeclarationsBeneath(count: 0), cycleGroups: [], cycle: { $0 })
+			self.init(of: DeclarationsBeneath(count: 0), cycleGroups: [], groupsJoinedByTwins: [], cycle: { $0 })
 		}
 
 		/// Adds `cycle` to what `declaration`, of a group, can close on, where its group holds that identity: one outside the
@@ -143,6 +146,9 @@ struct TypeFactsCycleFunctionParameters {
 			let bit = bits[declarations.index(of: member)]
 			return words[firstWords[declarations.index(of: declaration)] + bit / 64] & (1 << UInt64(bit % 64)) != 0
 		}
+
+		/// The groups that twins join from several components.
+		let groupsJoinedByTwins: Set<Int32>
 
 		/// The identities that any of some declarations of one group can close on.
 		struct UnionOfOneGroup {
@@ -239,7 +245,8 @@ extension TypeFactsGraph {
 	/// A visit of the walk that finds the places: a declaration's place, with the members above it of each group joined by
 	/// twins that the declaration, itself no member, leads back into.
 	private struct CycleVisit: Hashable {
-		let place: CyclePlace
+		let declaration: Int32
+		let membersAbove: TypeFactsCyclePlaceMembers.ListID
 		let membersOfOtherGroupsAbove: [Int32]
 	}
 
@@ -274,7 +281,7 @@ extension TypeFactsGraph {
 	private struct BodyWalk {
 		struct State: Hashable {
 			let declaration: Int32
-			let membersAbove: [Int32]
+			let membersAbove: TypeFactsCyclePlaceMembers.ListID
 			let hidden: Set<Property>
 		}
 
@@ -317,7 +324,7 @@ extension TypeFactsGraph {
 		}
 		// Where no function can take a parameter no place is kept apart: the places are one per route into the groups.
 		guard root != nil || mayPassCycleFunctionParameter(in: cycleFacts) else {
-			return TypeFactsCycleFunctionParameters(places: [], unpassableLabels: [], closingCallsByPlace: [:], cycleGroups: cycleFacts.cycleGroups, closableCycles: closableCycles(of: read, cycleGroups: cycleFacts.cycleGroups, dominators: dominators))
+			return TypeFactsCycleFunctionParameters(places: [], unpassableLabels: [], closingCallsByPlace: [:], cycleGroups: cycleFacts.cycleGroups, closableCycles: closableCycles(of: read, cycleGroups: cycleFacts.cycleGroups, dominators: dominators), placeMembers: TypeFactsCyclePlaceMembers())
 		}
 		var ownReceives = [[(property: Property, isRequired: Bool)]]()
 		var declaredLabels = [[String: CycleParameter.Redeclaration]]()
@@ -415,9 +422,7 @@ extension TypeFactsGraph {
 		}
 		let cycleGroups = cycleFacts.cycleGroups
 		let closableCycles = closableCycles(of: read, cycleGroups: cycleGroups, dominators: dominators)
-		func componentMembers(of declaration: Int32, in path: [Int32]) -> [Int32] {
-			self.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
-		}
+		var placeMembers = TypeFactsCyclePlaceMembers(of: read, cycleGroups: cycleGroups, closableCycles: closableCycles, in: self)
 		var mergedLabelCount = 0
 		defer { GenerationWork.record(mergedLabelCount, by: .mergingLabelsOfLoopBodies) }
 		/// `redeclarations` with those of `others`, each label keeping the declaration that comes first in source order.
@@ -427,32 +432,33 @@ extension TypeFactsGraph {
 		}
 		// Every place of a declaration on a cycle, in the order a walk from the root first meets each.
 		var places = [CyclePlace]()
-		var visitedPlaces = Set<CyclePlace>()
+		var membersAbovePlaces = [TypeFactsCyclePlaceMembers.ListID]()
+		var visitedPlaces = Set<CycleVisit>()
 		// What lies beneath a declaration depends on the members above it of a group it leads back into, too. Only twins'
 		// components lie so: the members of a component have none but members between them.
-		let entriesOfJoinedGroups = entriesOfGroupsJoinedByTwins(cycleGroups: cycleGroups)
+		let entriesOfJoinedGroups = entriesOfGroupsJoinedByTwins(closableCycles.groupsJoinedByTwins, cycleGroups: cycleGroups)
 		var visits = Set<CycleVisit>()
 		// An explicit stack keeps the recursive order (a place before the places beneath it, children in edge order), so a
 		// deep tree takes no frame per level. `visitPath` holds the declaration of each frame, outermost first.
 		var visitPath = [Int32]()
-		var visitFrames = [(declaration: Int32, children: ArraySlice<Int32>)]()
-		func enterVisit(_ declaration: Int32) {
-			let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: visitPath))
+		var visitFrames = [(declaration: Int32, membersAbove: TypeFactsCyclePlaceMembers.ListID, children: ArraySlice<Int32>)]()
+		func enterVisit(_ declaration: Int32, membersAbove: TypeFactsCyclePlaceMembers.ListID) {
 			let entriesBeneath = entriesOfJoinedGroups.isEmpty ? [:] : entriesOfJoinedGroups[Int(graph.componentByNode[Int(declaration)])]
 			let membersOfOtherGroupsAbove = entriesBeneath.isEmpty ? [] : entriesBeneath.keys.sorted().filter { $0 != cycleGroups[Int(declaration)] }.flatMap { group in
-				self.componentMembers(ofGroup: group, closedOnBeneath: entriesBeneath[group] ?? [], in: visitPath, cycleGroups: cycleGroups, closableCycles: closableCycles)
+				self.componentMembers(ofGroup: group, closableBeneath: entriesBeneath[group] ?? [], in: visitPath, cycleGroups: cycleGroups, closableCycles: closableCycles)
 			}
-			guard visits.insert(CycleVisit(place: place, membersOfOtherGroupsAbove: membersOfOtherGroupsAbove)).inserted else { return }
+			guard visits.insert(CycleVisit(declaration: declaration, membersAbove: membersAbove, membersOfOtherGroupsAbove: membersOfOtherGroupsAbove)).inserted else { return }
 			// A declaration no call beneath it can build again has no function a cycle closes on: its body hands nothing to
 			// one above it that the body of that one's own place does not walk.
-			if visitedPlaces.insert(place).inserted, cycleGroups[Int(declaration)] >= 0, closableCycles.containsOwnCycle(of: declaration) {
-				places.append(place)
+			if cycleGroups[Int(declaration)] >= 0, closableCycles.containsOwnCycle(of: declaration), visitedPlaces.insert(CycleVisit(declaration: declaration, membersAbove: membersAbove, membersOfOtherGroupsAbove: [])).inserted {
+				places.append(CyclePlace(declaration: declaration, componentMembersAbove: placeMembers.members(of: membersAbove)))
+				membersAbovePlaces.append(membersAbove)
 			}
-			visitFrames.append((declaration, edges(from: declaration)))
+			visitFrames.append((declaration, membersAbove, edges(from: declaration)))
 			visitPath.append(declaration)
 		}
 		for start in root.map({ [$0] }) ?? graph.rootNodes.map(Int32.init) {
-			enterVisit(start)
+			enterVisit(start, membersAbove: placeMembers.list(of: start, on: [], in: self))
 			while let frame = visitFrames.last {
 				guard let child = frame.children.first else {
 					visitFrames.removeLast()
@@ -461,7 +467,7 @@ extension TypeFactsGraph {
 				}
 				visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
 				if !isBuiltAbove(child, on: visitPath, cycleGroups: cycleGroups) {
-					enterVisit(child)
+					enterVisit(child, membersAbove: placeMembers.list(of: child, calledBy: frame.declaration, keeping: frame.membersAbove, on: visitPath, in: self))
 				}
 			}
 		}
@@ -503,7 +509,7 @@ extension TypeFactsGraph {
 				return forms
 			}
 		}
-		for place in places {
+		for (place, membersAbovePlace) in zip(places, membersAbovePlaces) {
 			var body = BodyReceives()
 			var closedOnPlaces = Set<CyclePlace>()
 			var closedOnReceives = [(closedOn: CyclePlace, hidden: Set<Property>)]()
@@ -514,9 +520,12 @@ extension TypeFactsGraph {
 			// An explicit stack keeps the recursive order, so a deep body takes no frame per level. `walkPath` holds the
 			// component members above the place, then the declaration of each frame, outermost first.
 			var walkPath = place.componentMembersAbove
-			var walkFrames = [(state: Int, hiddenBeneath: Set<Property>, children: ArraySlice<Int32>)]()
-			func enterWalk(_ declaration: Int32, hidden: Set<Property>, from parent: Int?) {
-				let key = BodyWalk.State(declaration: declaration, membersAbove: componentMembers(of: declaration, in: walkPath), hidden: hidden)
+			let placesAbove = place.componentMembersAbove.enumerated().map { position, member in
+				CyclePlace(declaration: member, componentMembersAbove: placeMembers.members(above: member, on: place.componentMembersAbove[..<position], in: self))
+			}
+			var walkFrames = [(state: Int, declaration: Int32, membersAbove: TypeFactsCyclePlaceMembers.ListID, hiddenBeneath: Set<Property>, children: ArraySlice<Int32>)]()
+			func enterWalk(_ declaration: Int32, membersAbove: TypeFactsCyclePlaceMembers.ListID, hidden: Set<Property>, from parent: Int?) {
+				let key = BodyWalk.State(declaration: declaration, membersAbove: membersAbove, hidden: hidden)
 				if let state = walk.indexByState[key] {
 					if let parent {
 						walk.parents[state].insert(parent)
@@ -530,10 +539,10 @@ extension TypeFactsGraph {
 				for ownReceive in ownReceives[read.index(of: declaration)] {
 					body.receive(ownReceive.property, isRequired: ownReceive.isRequired, beneath: hidden, hides: hides)
 				}
-				walkFrames.append((state, hidden.union(declaredForms[read.index(of: declaration)]).intersection(receivedForms), edges(from: declaration)))
+				walkFrames.append((state, declaration, membersAbove, hidden.union(declaredForms[read.index(of: declaration)]).intersection(receivedForms), edges(from: declaration)))
 				walkPath.append(declaration)
 			}
-			enterWalk(place.declaration, hidden: [], from: nil)
+			enterWalk(place.declaration, membersAbove: membersAbovePlace, hidden: [], from: nil)
 			while let frame = walkFrames.last {
 				guard let child = frame.children.first else {
 					walk.finishingOrder.append(frame.state)
@@ -549,7 +558,11 @@ extension TypeFactsGraph {
 					walk.closers.append((closer: child, state: frame.state))
 				} else if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
 					// A call that closes a cycle on another function hands it its parameters.
-					let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
+					let closedOn = if position < place.componentMembersAbove.count {
+						placesAbove[position]
+					} else {
+						CyclePlace(declaration: pathBeneath[position], componentMembersAbove: placeMembers.members(of: walkFrames[position - place.componentMembersAbove.count].membersAbove))
+					}
 					// Only a function above this one is called again wherever this one is: one built inside this
 					// function's body is called beneath this function's own declarations alone.
 					if position < place.componentMembersAbove.count {
@@ -562,7 +575,7 @@ extension TypeFactsGraph {
 					}
 				} else {
 					let handed = graph.nodes[Int(child)].key.isFill ? formsHandedToFill(at: frame.children.startIndex, before: frame.children.endIndex - 1) : []
-					enterWalk(child, hidden: frame.hiddenBeneath.union(handed), from: frame.state)
+					enterWalk(child, membersAbove: placeMembers.list(of: child, calledBy: frame.declaration, keeping: frame.membersAbove, on: pathBeneath, in: self), hidden: frame.hiddenBeneath.union(handed), from: frame.state)
 				}
 			}
 			GenerationWork.record(walk.declarations.count, by: .walkingCycleFunctionBodies)
@@ -682,6 +695,7 @@ extension TypeFactsGraph {
 			closingCallsByPlace: closingCallsByPlace,
 			cycleGroups: cycleGroups,
 			closableCycles: closableCycles,
+			placeMembers: placeMembers,
 		)
 	}
 
@@ -695,7 +709,7 @@ extension TypeFactsGraph {
 	///
 	/// `dominators` are those of the declarations `read` from the world's root, by their index in it.
 	private func closableCycles(of read: TypeFactsCycleFunctionParameters.DeclarationsBeneath, cycleGroups: [Int32], dominators: [Int]) -> TypeFactsCycleFunctionParameters.ClosableCycles {
-		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles(of: read, cycleGroups: cycleGroups, cycle: cycle(of:))
+		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles(of: read, cycleGroups: cycleGroups, groupsJoinedByTwins: groupsJoinedByTwins(cycleGroups: cycleGroups), cycle: cycle(of:))
 		for (index, declaration) in read.declarations.enumerated() where cycleGroups[Int(declaration)] >= 0 {
 			var dominatingCycles = Set<CycleID>()
 			var dominator = index
@@ -733,21 +747,20 @@ extension TypeFactsGraph {
 		path.contains { cycleGroups[Int($0)] == cycleGroups[Int(declaration)] && closesCycle(declaration, on: $0) }
 	}
 
-	/// The members of `declaration`'s group (`TypeFactsCycleFunctionParameters.cycleGroups`) on `path`, outermost first;
-	/// none for a declaration in no group.
-	/// A member a call beneath `declaration` can close on (`closableCycles`) is part of the place, as is each member the
-	/// place of such a member keeps, since a call that closes on it names that member's place, and a fill, which such a
-	/// call reenters (`reentersFill(_:in:closesOn:)`). Keeping the others would make a place for every path through a
-	/// group. The members are read innermost first, so each kept member adds what its own place keeps above it.
+	/// The members of `declaration`'s group (`TypeFactsCycleFunctionParameters.cycleGroups`) on `path`, outermost first, that a
+	/// call beneath it on any path can close on (`closableCycles`), with those such a member can close on in turn and each fill;
+	/// none for a declaration in no group. They are every member its place keeps (`TypeFactsCyclePlaceMembers`) and, in a loop of
+	/// several ways, more: those that lie only behind others. The members are read innermost first, so each kept member adds
+	/// what lies above it.
 	func componentMembers(of declaration: Int32, in path: some BidirectionalCollection<Int32>, cycleGroups: [Int32], closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles) -> [Int32] {
 		let group = cycleGroups[Int(declaration)]
 		guard group >= 0 else { return [] }
-		return componentMembers(ofGroup: group, closedOnBeneath: [declaration], in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
+		return componentMembers(ofGroup: group, closableBeneath: [declaration], in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
 	}
 
 	/// The members of `group` on `path`, outermost first, that a call beneath one of `declarations`, members of it, can
 	/// close on, with those the places of these keep.
-	private func componentMembers(ofGroup group: Int32, closedOnBeneath declarations: [Int32], in path: some BidirectionalCollection<Int32>, cycleGroups: [Int32], closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles) -> [Int32] {
+	private func componentMembers(ofGroup group: Int32, closableBeneath declarations: [Int32], in path: some BidirectionalCollection<Int32>, cycleGroups: [Int32], closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles) -> [Int32] {
 		// The declarations, then each kept member whose own closable identities count too.
 		guard var closing = TypeFactsCycleFunctionParameters.ClosableCycles.UnionOfOneGroup(of: declarations, in: closableCycles) else { return [] }
 		var kept = [Int32]()
@@ -762,9 +775,8 @@ extension TypeFactsGraph {
 		return kept.reversed()
 	}
 
-	/// For each component, the members beneath it, of each group that twins join from several components, that a declaration
-	/// outside the group builds: where a route enters the group again. Empty where twins join no group.
-	private func entriesOfGroupsJoinedByTwins(cycleGroups: [Int32]) -> [[Int32: [Int32]]] {
+	/// The groups that twins join from several components.
+	private func groupsJoinedByTwins(cycleGroups: [Int32]) -> Set<Int32> {
 		var componentByGroup = [Int32: Int32]()
 		var joinedGroups = Set<Int32>()
 		for (group, component) in zip(cycleGroups, graph.componentByNode) where group >= 0 {
@@ -776,6 +788,12 @@ extension TypeFactsGraph {
 				componentByGroup[group] = component
 			}
 		}
+		return joinedGroups
+	}
+
+	/// For each component, the members beneath it, of each of `joinedGroups`, those that twins join from several components, that
+	/// a declaration outside the group builds: where a route enters the group again. Empty where twins join no group.
+	private func entriesOfGroupsJoinedByTwins(_ joinedGroups: Set<Int32>, cycleGroups: [Int32]) -> [[Int32: [Int32]]] {
 		guard !joinedGroups.isEmpty else { return [] }
 		// A component is numbered after every one it leads to, along every edge but a re-entered fill.
 		var entriesByComponent = [[Int32: Set<Int32>]](repeating: [:], count: Int(graph.componentByNode.max() ?? -1) + 1)

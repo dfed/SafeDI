@@ -101,9 +101,20 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	mutating func mock_walksEachCycleFunctionBodyOnce_whenLoopMemberReceivesLabelLoopDeclares() async throws {
 		// Every other member receives `mark`, which the members between declare again, so the loop's functions are solved for
 		// their parameters: once for the mock root. Solved apart for the root's builders and for the places they are read in,
-		// each count doubled. That the count follows the routes is known growth, which one hole per case of a public mock removes.
-		let work = try await work(of: .walkingCycleFunctionBodies, memberCounts: [4, 6, 8], receivesMark: true)
-		#expect(work == [4: 116, 6: 419, 8: 1_352])
+		// each count doubled. A function's body ends at the first member above on each way, so routes that leave it the same
+		// members to end at share one function, and the steps grow with about the cube of the members. With a function for each
+		// route, 8, 12 and 16 members took 1,352, 12,258 and 102,930 steps.
+		let work = try await work(of: .walkingCycleFunctionBodies, memberCounts: [4, 8, 12, 16], receivesMark: true)
+		#expect(work == [4: 105, 8: 604, 12: 1_835, 16: 4_134])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_readsLoopOnceForEachListOfMembersAboveFunctions_whenLoopMemberReceivesLabelLoopDeclares() async throws {
+		// The ring is read once for each list of members that some function's body meets above it, and each place found once from the
+		// list of its caller. A search for each step of each body took 656, 8,604, 38,256 and 111,026 steps.
+		let work = try await work(of: .findingTypesOfLoopThatFunctionMeets, memberCounts: [4, 8, 12, 16], receivesMark: true)
+		#expect(work == [4: 94, 8: 462, 12: 1_166, 16: 2_270])
 	}
 
 	@Test(arguments: [(false, [4: 161, 8: 661, 12: 1_495, 16: 2_657]), (true, [4: 218, 8: 851, 12: 1_914, 16: 3_354])])

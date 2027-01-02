@@ -31,10 +31,11 @@ extension TypeFactsGraph {
 		for (place, parameters) in solved.places {
 			parameterLabels[place] = Set(parameters.map(\.property.label))
 		}
+		var placeMembers = solved.placeMembers
 		var values = [UnpassableCycleLabel]()
 		var seen = Set<UnpassableCycleLabel>()
 		for unpassableLabel in solved.unpassableLabels {
-			guard let receiver = firstReceive(of: unpassableLabel.label, at: unpassableLabel.place, parameterLabels: parameterLabels, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles, walking: []) else { continue }
+			guard let receiver = firstReceive(of: unpassableLabel.label, at: unpassableLabel.place, parameterLabels: parameterLabels, placeMembers: &placeMembers, walking: []) else { continue }
 			let value = UnpassableCycleLabel(
 				builtType: graph.nodes[Int(unpassableLabel.place.declaration)].scope.instantiable.concreteInstantiable,
 				receiver: receiver,
@@ -60,8 +61,7 @@ extension TypeFactsGraph {
 		of label: String,
 		at place: CyclePlace,
 		parameterLabels: [CyclePlace: Set<String>],
-		cycleGroups: [Int32],
-		closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles,
+		placeMembers: inout TypeFactsCyclePlaceMembers,
 		walking: Set<CyclePlace>,
 	) -> CycleParameter.Receiver? {
 		let walking = walking.union([place])
@@ -82,9 +82,9 @@ extension TypeFactsGraph {
 			let pathBeneath = path + [declaration]
 			for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath, closesOn: { closesCycle(child, on: $0) }) {
 				if let position = pathBeneath.firstIndex(where: { closesCycle(child, on: $0) }) {
-					let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: pathBeneath[..<position], cycleGroups: cycleGroups, closableCycles: closableCycles))
+					let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: placeMembers.members(above: pathBeneath[position], on: pathBeneath[..<position], in: self))
 					if !closesCycle(child, on: place.declaration), !walking.contains(closedOn), parameterLabels[closedOn]?.contains(label) == true,
-					   let receiver = firstReceive(of: label, at: closedOn, parameterLabels: parameterLabels, cycleGroups: cycleGroups, closableCycles: closableCycles, walking: walking)
+					   let receiver = firstReceive(of: label, at: closedOn, parameterLabels: parameterLabels, placeMembers: &placeMembers, walking: walking)
 					{
 						return CycleParameter.Receiver(property: receiver.property, declarationLocation: receiver.declarationLocation, chain: chain + receiver.chain)
 					}

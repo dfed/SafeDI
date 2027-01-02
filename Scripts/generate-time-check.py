@@ -249,6 +249,8 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                one module: a public mock over a loop of types that each instantiate an `Engine` nothing
                                fulfills and hold an `Instantiator` of every other type of the loop.
   RP-public-mock-over-ring     the same, where each type holds an `Instantiator` of the next two of a ring.
+  RL-public-mock-over-ring-that-hands-label-on
+                               the same ring, where every other type receives a label that the types between declare.
   SP-public-mocks-with-places-over-shared-chain
                                one module: public mocks that each build the first of one chain of types, the last of
                                which instantiates an `Engine` nothing fulfills.
@@ -989,14 +991,20 @@ def shape_k(layers, width=4):
     return [("Feature", [], source)]
 
 
-def shape_public_mock_over_loop(members, links=None):
+def shape_public_mock_over_loop(members, links=None, hands_label_on=False):
     """One module: a public mock of the first of `members` types, each of which instantiates an `Engine` no type fulfills,
     so each is a place of the mock's builder, and holds an `Instantiator` of the next `links` of them, or of every other
-    one: a loop whose routes grow by a factor with each type, where the mock's builder has one level per type."""
+    one: a loop whose routes grow by a factor with each type, where the mock's builder has one level per type. With
+    `hands_label_on`, the first and every odd type also instantiates a `mark`, and each other one receives it, so the
+    functions of the loop hand it on."""
     module = "import SafeDI\n\npublic final class Engine {\n    public init() {}\n}\n\n"
+    if hands_label_on:
+        module += declaration("@Instantiable", "Mark", [])
     for index in range(members):
         targets = [(index + offset) % members for offset in range(1, members if links is None else links + 1)]
         properties = [("@Instantiated", "engine", "Engine")]
+        if hands_label_on:
+            properties.append(("@Instantiated" if index == 0 or index % 2 else "@Received", "mark", "Mark"))
         properties += [("@Instantiated", f"member{target}Builder", f"Instantiator<Member{target}>") for target in targets]
         module += declaration("@Instantiable(generateMock: .public)" if index == 0 else "@Instantiable", f"Member{index}", properties)
     return [("App", [], module)]
@@ -2271,6 +2279,10 @@ GROWTH_ROWS = {
     # code (2.10). `Documentation/Design/growth-debt.md` says what still grows with the routes.
     "DP-public-mock-over-dense-loop": (lambda members: shape_public_mock_over_loop(members), (4, 6), {"time": 2.7, "code": 2.3, "instructions": 2.6}),
     "RP-public-mock-over-ring": (lambda members: shape_public_mock_over_loop(members, links=2), (12, 24), {"time": 2.5, "code": 2.1, "instructions": 3.3}),
+    # In RL a function takes the label at each list of types above that its body still meets, which grows with the square of
+    # the ring: 0.07 s and 0.18 s (2.81), 0.438 and 1.642 billion instructions (3.75), 72,661 and 143,875 bytes of code
+    # (1.98). A tool that tells the functions apart by every route above them takes 0.12 s and 33 s, 49 MB and 2.9 GB.
+    "RL-public-mock-over-ring-that-hands-label-on": (lambda members: shape_public_mock_over_loop(members, links=2, hands_label_on=True), (12, 24), {"time": 3.5, "code": 2.1, "instructions": 4.1}),
     "Q-seam-own-module-paths": (lambda layers: shape_q(layers), 9, {}),
     # These two start at few layers because more take minutes today. Once a row's growth is removed, give it more
     # layers with its limits' removal: from two layers to four, work that grows with the graph doubles.
