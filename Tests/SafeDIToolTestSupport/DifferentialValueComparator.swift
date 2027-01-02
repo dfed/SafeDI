@@ -610,16 +610,19 @@ struct DifferentialValueCreationOrders {
 	let feature: [String]
 	/// The known-right path’s objects that pair with one of the feature path.
 	let knownRight: [String]
+	/// Those of `knownRight` that a lazily instantiated wrapper makes.
+	var lazyInstances = Set<String>()
 
 	/// The feature path’s objects that the known-right path has no partner of.
 	var objectsOnlyOfFeature: Set<String> {
 		Set(feature).subtracting(knownRight)
 	}
 
-	/// Whether the feature path creates `object` after just those paired objects that the known-right path creates it after.
-	func createsAsOnKnownRight(_ object: String) -> Bool {
+	/// Whether the feature path creates `object` after just those paired objects that the known-right path creates it after,
+	/// without a look at `objectsLeftOut`.
+	func createsAsOnKnownRight(_ object: String, leavingOut objectsLeftOut: Set<String> = []) -> Bool {
 		func objectsBefore(in order: [String]) -> Set<String>? {
-			order.firstIndex(of: object).map { Set(order[..<$0]).intersection(knownRight) }
+			order.firstIndex(of: object).map { Set(order[..<$0]).intersection(knownRight).subtracting(objectsLeftOut) }
 		}
 		return objectsBefore(in: knownRight) != nil && objectsBefore(in: feature) == objectsBefore(in: knownRight)
 	}
@@ -3309,6 +3312,7 @@ private struct ProbeComparison {
 		DifferentialValueCreationOrders(
 			feature: feature.creationOrder,
 			knownRight: knownRight.creationOrder.compactMap { featureTokenByKnownRightToken[$0] },
+			lazyInstances: Set(knownRight.tokensOfLazyInstances.compactMap { featureTokenByKnownRightToken[$0] }),
 		)
 	}
 

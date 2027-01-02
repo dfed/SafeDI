@@ -448,8 +448,10 @@ extension GraphFuzzerReleaseAcceptance {
 			}
 			if !isBuiltAsInOneModule, let orders = comparisonWithTruth.creationOrders.first {
 				// The older release’s order says nothing of an object that it doesn’t create. One module’s does.
-				let objectsOnlyOfThisTree = comparisonOfReleases.creationOrders.first?.objectsOnlyOfFeature ?? []
-				guard objectsOnlyOfThisTree.allSatisfy(orders.createsAsOnKnownRight) else {
+				let ordersOfReleases = comparisonOfReleases.creationOrders.first
+				// A lazy value of both releases is made when the older one makes it, or later, which one module can do later still.
+				let lazyInstancesOfBothReleases = orders.lazyInstances.intersection(ordersOfReleases?.knownRight ?? [])
+				guard (ordersOfReleases?.objectsOnlyOfFeature ?? []).allSatisfy({ orders.createsAsOnKnownRight($0, leavingOut: lazyInstancesOfBothReleases) }) else {
 					return .somethingElseChanges("\(name) creates an object that the older release doesn’t at another time than one module")
 				}
 			}

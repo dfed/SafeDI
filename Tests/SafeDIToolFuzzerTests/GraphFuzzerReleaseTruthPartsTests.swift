@@ -432,6 +432,16 @@ struct GraphFuzzerReleaseTruthPartsTests {
 	}
 
 	@Test
+	func createsAsOnKnownRight_isTrue_whenOnlyAnObjectLeftOutIsCreatedEarlier() {
+		#expect(DifferentialValueCreationOrders(feature: ["1", "lazy", "2"], knownRight: ["1", "2", "lazy"]).createsAsOnKnownRight("2", leavingOut: ["lazy"]) == true)
+	}
+
+	@Test
+	func createsAsOnKnownRight_isFalse_whenAnotherObjectThanThatLeftOutIsCreatedEarlier() {
+		#expect(DifferentialValueCreationOrders(feature: ["1", "3", "lazy", "2"], knownRight: ["1", "2", "3", "lazy"]).createsAsOnKnownRight("2", leavingOut: ["lazy"]) == false)
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func repaired_writesEscapingWhereTheCompilerNamesItsParameterAlone() {
 		#expect(GraphFuzzerMissingEscaping.repaired(["S1_Root+SafeDI.swift": Self.codeWithoutEscaping], compilerOutput: """
