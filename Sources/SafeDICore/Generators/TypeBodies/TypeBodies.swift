@@ -387,7 +387,7 @@ struct TypeBodies: Sendable {
 				bodies[root].calls[call].answers[row] = wrapper
 				bodies[root].calls[call].forms[row] = form
 			}
-			let bodiesWithPinnableRows = self.bodiesWithPinnableRows()
+			let bodiesWithPinnableRows = bodiesWithPinnableRows()
 			let pinned = answersPinnedInTreesOfMocks(bodiesWithPinnableRows: bodiesWithPinnableRows)
 			let pinnedReads = readsPinnedInTreesOfMocks()
 			noteReadersPassedNil(byAnswers: pinned, andReads: pinnedReads)

@@ -25,8 +25,9 @@
 ///
 /// Every row is keyed by a declaration, never by a root. A column is a receive only if available, or a required receive's
 /// read set, of a label that some required receive of the module can pin, so a module whose labels have one form each
-/// folds nothing. The two folds follow each edge once, and a root reads the rows of itself and of its children. What a required receive pins is kept as what it leaves (`Pins`), so judging it grows
-/// with the forms one label is received in, never with their square.
+/// folds nothing. The two folds follow each edge once, and a root reads the rows of itself and of its children. What a
+/// required receive pins is kept as what it leaves (`Pins`), so judging it grows with the forms one label is received in,
+/// never with their square.
 struct MockParameterPins {
 	/// - Parameters:
 	///   - receives: What each declaration's tree receives from above it, by the positions of `properties`.
