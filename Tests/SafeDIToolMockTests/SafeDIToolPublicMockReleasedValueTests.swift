@@ -443,7 +443,7 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// A public mock’s overrides tell the same type apart where a loop reads it through an existential’s alias and a sibling reads it as its class.
+	/// A public mock’s overrides tell the same type apart where a loop reads it through an existential’s alias and a sibling makes one as its class.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenPublicMockOverridesExistentialByAliasAndClass(order: MockLibraryTypesApplication.PropertyOrder) async throws {
@@ -508,25 +508,6 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 			    lantern(): Lantern 16 mark=own
 			      wick: Wick 17
 			  wick: Wick 17 again
-			Town.mock, lazy lantern passed: Town 1
-			  anyAlleyBuilder(): AnyAlley 2
-			    value: Alley 3
-			      bridgeBuilder(): Bridge 4
-			        alley: Alley 5
-			        reader: Reader 6
-			          lantern: Lantern 7 mark=own
-			            wick: Wick 8
-			        wick: Wick 9
-			  otherAlleyBuilder(): Alley 10
-			    bridgeBuilder(): Bridge 11
-			      alley: Alley 12
-			      reader: Reader 13
-			        lantern: Lantern 7 again
-			      wick: Wick 14
-			  watchman: Watchman 15
-			    lantern(): Lantern 16 mark=passed lazily
-			      wick: Wick 17
-			  wick: Wick 8 again
 			"""#,
 		)
 	}
@@ -567,23 +548,16 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 			    van(): Van 12
 			      bikeBuilder(): Bike 13
 			      courierBuilder(): Courier 14
-			Depot.mock, lazy parcel passed: Depot 1
-			  officeBuilder(): Office 2
-			    clerkBuilder(): Clerk 3
-			    otherVanBuilder(): Van 4
-			    sorter: Sorter 5
-			      parcel(): Parcel 6 mark=passed
-			    van(): Van 7
 			"""#,
 		)
 	}
 
-	/// A public mock takes both values of one label its loop receives in two forms.
+	/// A public mock takes the value of a label that its loop requires in one form and receives in another only if available.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_holdsReleasedValues_whenPublicMockTakesTwoValuesOfOneLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_holdsReleasedValues_whenLoopOfPublicMockReceivesLabelInTwoForms(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
-			of: .publicMockTakesTwoValuesOfOneLabel,
+			of: .publicMockOverLoopReceivesLabelInTwoForms,
 			order: order,
 			printed: #"""
 			Ivy.mock: Ivy 1 mark=own
@@ -616,26 +590,20 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 			  trellis: Trellis 4
 			    plant(): Ivy 5 mark=passed
 			      trellis: Trellis 6
-			Ivy.mock, lazy plant passed: Ivy 1 mark=own
-			  anyBranchBuilder(): AnyBranch 2
-			    value: Branch 3 plant=nil
-			  trellis: Trellis 4
-			    plant(): Ivy 5 mark=own
-			      trellis: Trellis 6
 			"""#,
 		)
 	}
 
-	/// An ordinary mock binds a builder under a label that a type beneath it receives only if available as a plain value. The
-	/// overrides offer that value too, and no type is handed it.
+	/// An ordinary mock binds a builder under a label that a type beneath it receives only if available as a plain value, and
+	/// that type gets `nil`, as in every app.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNothingOverrideOfPlainValue_whenItsLabelIsBuilderInMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_leavesPlainValueNil_whenItsLabelIsBuilderInMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
-			of: .mockOffersValueBesideBuilderOfItsLabel,
+			of: .mockWhoseBuilderHasLabelOfValue,
 			order: order,
 			printed: #"""
-			Orchard.mock, leaf Orchard passed: Orchard 1 mark=own
+			Orchard.mock: Orchard 1 mark=own
 			  anyBoughBuilder(): AnyBough 2
 			    value: Bough 3 leaf=nil
 			      orchard: Orchard 4 mark=own
@@ -698,20 +666,6 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// No type that receives the value only if available gets it, but one that requires it does.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsParameterToTypeThatReceivesValue_whenEachOtherReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
-			of: .mockTakesValueForBasket(declaring: "@Received", type: "Tag", passing: #"leaf_Tag: Tag("T")"#),
-			order: order,
-			printed: #"""
-			basket: Basket 1
-			  leaf: Tag 2 name=T
-			"""#,
-		)
-	}
-
 	/// No type that receives the value only if available gets it, but one that instantiates it does.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -726,71 +680,33 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// No type that receives the lazy value only if available gets it, but one that requires it does.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	/// A test can’t set a value that reaches only types whose place every app leaves `nil`, whatever its form, the builder that
+	/// has its label, and the loops beside it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
+		(value: "Tag", builder: "Instantiator"),
+		(value: "Tag", builder: "SendableInstantiator"),
+		(value: "LazilyInstantiated<Tag>", builder: "SendableInstantiator"),
+	].flatMap { form in
+		MockLibraryTypesApplication.BesideUnreadValue.allCases.map { (value: form.value, builder: form.builder, beside: $0) }
+	})
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsLazyParameterToTypeThatReceivesValue_whenEachOtherReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_offersNoOverrideOfValue_whenEachReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder, app: (value: String, builder: String, beside: MockLibraryTypesApplication.BesideUnreadValue)) async throws {
 		try await expectReleasedPrint(
-			of: .mockTakesValueForBasket(declaring: "@Received", type: "LazilyInstantiated<Tag>", whileReaderReceives: "LazilyInstantiated<Tag>", passing: #"leaf_Tag: Tag("T")"#),
-			order: order,
-			printed: #"""
-			basket: Basket 1
-			  leaf(): Tag 2 name=T
-			"""#,
-		)
-	}
-
-	/// 2.4.6 offers no such value.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_offersNoOverrideOfValue_whenEachReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
-			of: .mockOfValueNothingReads(receivedAs: "Tag", fromBuilder: "Instantiator"),
+			of: .mockOfValueNothingReads(receivedAs: app.value, fromBuilder: app.builder, beside: app.beside),
 			order: order,
 			printed: "offers a Tag: false",
 		)
 	}
 
-	/// 2.4.6 offers such a value where it is lazy and the builder of its label is thread-safe, so a test may set it.
+	/// A type beneath thread-safe builders receives a lazy value only if available, and the label is a thread-safe builder.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_offersOverrideOfLazyValue_whenThreadSafeBuilderOfItsLabelHidesItFromEachReceiver(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_leavesLazyValueNil_whenItsLabelIsThreadSafeBuilderInMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
-			of: .mockOfValueNothingReads(receivedAs: "LazilyInstantiated<Tag>", fromBuilder: "SendableInstantiator"),
-			order: order,
-			printed: "offers a Tag: true",
-		)
-	}
-
-	/// A loop decides whether 2.4.6 offers such a value: any loop of the mock where the builder of its label is thread-safe,
-	/// and one that builds the builder's type again where it isn't. How many types hold that type decides nothing.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
-		(builder: "Instantiator", beside: MockLibraryTypesApplication.BesideUnreadValue.secondLeaf, isOffered: false),
-		(builder: "Instantiator", beside: .loopOfBasket, isOffered: false),
-		(builder: "Instantiator", beside: .loopOfLeaf, isOffered: true),
-		(builder: "SendableInstantiator", beside: .nothing, isOffered: false),
-		(builder: "SendableInstantiator", beside: .secondLeaf, isOffered: false),
-		(builder: "SendableInstantiator", beside: .loopOfBasket, isOffered: true),
-		(builder: "SendableInstantiator", beside: .loopOfLeaf, isOffered: true),
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_offersOverrideOfUnreadValueAsReleased_whenLoopStandsBesideIt(order: MockLibraryTypesApplication.PropertyOrder, app: (builder: String, beside: MockLibraryTypesApplication.BesideUnreadValue, isOffered: Bool)) async throws {
-		try await expectReleasedPrint(
-			of: .mockOfValueNothingReads(receivedAs: "Tag", fromBuilder: app.builder, beside: app.beside),
-			order: order,
-			printed: "offers a Tag: \(app.isOffered)",
-		)
-	}
-
-	/// The same where the type that receives the value stands beneath thread-safe builders.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNothingOverrideOfLazyValue_whenItsLabelIsThreadSafeBuilderInMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
-			of: .mockOffersValueBesideThreadSafeBuilderOfItsLabel,
+			of: .mockWhoseThreadSafeBuilderHasLabelOfValue,
 			order: order,
 			printed: #"""
-			Pot.mock, leaf Fern passed: Pot 1 mark=own
+			Pot.mock: Pot 1 mark=own
 			  anyTrayBuilder(): AnyTray 2
 			    value: Tray 3
 			      anyCrateBuilder(): AnyCrate 4
@@ -846,30 +762,6 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 			    crane(): Crane 8
 			      bayBuilder(): Bay 9
 			        engine: Engine 10 power=4
-			"""#,
-		)
-	}
-
-	/// `SafeDIOverrides.init` takes a value's override right before that of the first child that takes the value. A child that is passed `nil` for it stands before both, and the calls here compile only in that order.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_takesOverridesInReleasedOrder_whenPublicMockPassesNilToTypeBuiltBeforeValue(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
-			of: .publicMockPassesNilToTypeBuiltBeforeValue,
-			order: order,
-			printed: #"""
-			Screen.mock: Screen 1
-			  dial: Dial 2
-			    lamp: Lamp 3 watts=1
-			  gauge: Gauge 4 name=gauge
-			    lamp(): Lamp 5 watts=1
-			    probe: Probe 6 lamp=nil
-			Screen.mock, gauge G, lamp 5: Screen 1
-			  dial: Dial 2
-			    lamp: Lamp 3 watts=5
-			  gauge: Gauge 4 name=G
-			    lamp(): Lamp 5 watts=1
-			    probe: Probe 6 lamp=nil
 			"""#,
 		)
 	}

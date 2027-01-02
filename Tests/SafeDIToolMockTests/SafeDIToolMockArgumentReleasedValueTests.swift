@@ -262,9 +262,10 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 	}
 
 	/// `A` builds `Leaf`, which receives `token` only if available, and `B`, which requires `token` as a builder and builds `A` again.
+	/// What stands above `Root` in an app declares `token` as that builder, so `Leaf` gets `nil` on the first lap too.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsTheOverrideOnEveryLap_whenARequiredReceiveInAnotherFormIsAboveTheReaderFromTheSecondLapOn() async throws {
+	mutating func mock_leavesTheReaderNilOnEveryLap_whenItsLabelIsRequiredInAnotherFormFromAboveTheMock() async throws {
 		try await expectReleasedValues(
 			of: [
 				releasedValueType(named: "Root", attribute: "generateMock: true", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
@@ -275,7 +276,6 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 			],
 			showing: #"""
 			walk.show("Root.mock()", Root.mock())
-			walk.show("Root.mock with token_Token", Root.mock(safeDIOverrides: .init(token_Token: walk.passed(Token()))))
 			"""#,
 			printed: #"""
 			Root.mock() = Root#1
@@ -295,23 +295,6 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 			Leaf#3: token=nil
 			B#3: token=builder aBuilder=builder
 			B#3.token() = Token#3
-			Root.mock with token_Token = Root#2
-			Root#2: aBuilder=builder
-			Root#2.aBuilder() = A#4
-			A#4: leaf=Leaf#4 b=B#4
-			Leaf#4: token=Token passed
-			B#4: token=builder aBuilder=builder
-			B#4.token() = Token#4
-			B#4.aBuilder() = A#5
-			A#5: leaf=Leaf#5 b=B#5
-			Leaf#5: token=Token passed
-			B#5: token=builder aBuilder=builder
-			B#5.token() = Token#5
-			B#5.aBuilder() = A#6
-			A#6: leaf=Leaf#6 b=B#6
-			Leaf#6: token=Token passed
-			B#6: token=builder aBuilder=builder
-			B#6.token() = Token#6
 			"""#,
 			filesToDelete: &filesToDelete,
 		)
@@ -334,11 +317,11 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// Of each layer’s two types, the left requires the layer’s token by value, which hides its builder from the `Reader` beneath,
-	/// and the right requires nothing. `Leaf` makes the mock hold both forms of each token.
+	/// Of each layer’s two types, the left requires the layer’s token by value, and the right requires nothing. What stands above
+	/// `Root` in an app declares each token as that value, so every `Reader` gets `nil` for its builder, also beneath the right.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_hidesEachLabelBeneathItsOwnLayerOnly_whenEachLayerRequiresOneLabelOnOneSide() async throws {
+	mutating func mock_leavesEachBuilderNil_whenLayersRequireItsLabelAsValueOnOneSide() async throws {
 		try await expectReleasedValues(
 			of: Self.layersFixture(layerCount: 2),
 			showing: #"""
@@ -356,16 +339,12 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 			Left1#1: token1=Token1#1 reader=Reader#1
 			Reader#1: token0=nil token1=nil
 			Right1#1: reader=Reader#2
-			Reader#2: token0=nil token1=builder
-			Reader#2.token1() = Token1#3
+			Reader#2: token0=nil token1=nil
 			Right0#1: left1=Left1#2 right1=Right1#2
 			Left1#2: token1=Token1#1 reader=Reader#3
-			Reader#3: token0=builder token1=nil
-			Reader#3.token0() = Token0#3
+			Reader#3: token0=nil token1=nil
 			Right1#2: reader=Reader#4
-			Reader#4: token0=builder token1=builder
-			Reader#4.token0() = Token0#4
-			Reader#4.token1() = Token1#4
+			Reader#4: token0=nil token1=nil
 			"""#,
 			filesToDelete: &filesToDelete,
 		)

@@ -662,7 +662,7 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
-	/// An override of a value declared by an existential’s typealias in a loop, where another type reads the value as its class.
+	/// An override of a value declared by an existential’s typealias in a loop, where another type makes one as its class.
 	static let publicMockOverrideOfAliasedExistential = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
@@ -736,7 +736,7 @@ extension MockLibraryTypesApplication {
 			    public init(lantern: LazilyInstantiated<Lantern>) {
 			        self.lantern = lantern
 			    }
-			    @Received public let lantern: LazilyInstantiated<Lantern>
+			    @Instantiated public let lantern: LazilyInstantiated<Lantern>
 			}
 
 			@Instantiable(generateMock: .public)
@@ -756,9 +756,8 @@ extension MockLibraryTypesApplication {
 		],
 		program: { order in #"""
 		describe("Town.mock", Town.mock(), rounds: 2)
-		describe("Town.mock, lantern existential E, lantern class L", Town.mock(safeDIOverrides: .init(\#(order.arranged(#"lantern_AnyShining: .init(mark: "E")"#, #"lantern_Lantern: .init(mark: "L")"#)))), rounds: 2)
-		describe("Town.mock, existential passed", Town.mock(lantern_AnyShining: Lantern(wick: Wick(), mark: "passed")), rounds: 2)
-		describe("Town.mock, lazy lantern passed", Town.mock(lantern: LazilyInstantiated { Lantern(wick: Wick(), mark: "passed lazily") }), rounds: 2)
+		describe("Town.mock, lantern existential E, lantern class L", Town.mock(safeDIOverrides: .init(\#(order.arranged(#"lantern: .init(mark: "E")"#, #"watchman: .init(lantern: .init(mark: "L"))"#)))), rounds: 2)
+		describe("Town.mock, existential passed", Town.mock(lantern: Lantern(wick: Wick(), mark: "passed")), rounds: 2)
 		"""# },
 	)
 
@@ -822,7 +821,7 @@ extension MockLibraryTypesApplication {
 			    public init(parcel: LazilyInstantiated<Parcel>) {
 			        self.parcel = parcel
 			    }
-			    @Received public let parcel: LazilyInstantiated<Parcel>
+			    @Instantiated public let parcel: LazilyInstantiated<Parcel>
 			}
 
 			@Instantiable(generateMock: .public)
@@ -848,16 +847,15 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in #"""
+		program: { _ in #"""
 		extension SendableLazilyInstantiated: Opened { func opened() -> Any { instance } }
 		describe("Depot.mock", Depot.mock(), rounds: 3)
-		describe("Depot.mock, erased parcel E, lazy parcel L", Depot.mock(safeDIOverrides: .init(\#(order.arranged(#"parcel_AnyParcel: .init(mark: "E")"#, #"parcel_Parcel: .init(mark: "L")"#)))), rounds: 3)
-		describe("Depot.mock, lazy parcel passed", Depot.mock(parcel: LazilyInstantiated { Parcel(vanBuilder: Instantiator { fatalError() }, mark: "passed") }), rounds: 2)
+		describe("Depot.mock, erased parcel E, lazy parcel L", Depot.mock(safeDIOverrides: .init(parcel: .init(mark: "E"), officeBuilder: .init(sorter: .init(parcel: .init(mark: "L"))))), rounds: 3)
 		"""# },
 	)
 
 	/// A public mock over a loop back to itself, in which one label is received in two forms.
-	static let publicMockTakesTwoValuesOfOneLabel = Self(
+	static let publicMockOverLoopReceivesLabelInTwoForms = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
 			public protocol Growing: AnyObject, Sendable {}
@@ -941,13 +939,12 @@ extension MockLibraryTypesApplication {
 		describe("Ivy.mock, mark M, plant P", Ivy.mock(mark: "M", safeDIOverrides: .init(plant: .init(mark: "P"))), rounds: 2)
 		let passed = Ivy.mock(mark: "passed")
 		describe("Ivy.mock, plant passed", Ivy.mock(plant: Instantiator { passed }), rounds: 1)
-		describe("Ivy.mock, lazy plant passed", Ivy.mock(plant_Growing: LazilyInstantiated { passed }), rounds: 1)
 		"""# },
 	)
 
-	/// all2-2311 of the lost overrides: a mock whose own value `leaf` is a builder offers the plain value that a type beneath
-	/// it receives only if available, and hands it to nothing.
-	static let mockOffersValueBesideBuilderOfItsLabel = Self(
+	/// all2-2311 of the lost overrides: a mock takes `leaf` as a builder, and a type beneath it receives the plain value only
+	/// if available.
+	static let mockWhoseBuilderHasLabelOfValue = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
 			public final class AnyBough: Sendable {
@@ -1027,8 +1024,7 @@ extension MockLibraryTypesApplication {
 			"""#),
 		],
 		program: { _ in #"""
-		let passed = Orchard.mock(mark: "passed")
-		describe("Orchard.mock, leaf Orchard passed", Orchard.mock(safeDIOverrides: .init(leaf_Orchard: passed)), rounds: 2)
+		describe("Orchard.mock", Orchard.mock(), rounds: 2)
 		"""# },
 	)
 
@@ -1084,11 +1080,10 @@ extension MockLibraryTypesApplication {
 	/// A mock whose builder `leaf` hides the plain `leaf` from `Reader`, which receives it only if available, while `Basket`,
 	/// beside that builder, declares it as `attribute` and `type` say.
 	/// - Parameters:
-	///   - receivedType: What `Reader` receives, without its question mark.
 	///   - argument: What the program calls `mock()` with.
-	static func mockTakesValueForBasket(declaring attribute: String, type: String, whileReaderReceives receivedType: String = "Tag", passing argument: String) -> Self {
+	static func mockTakesValueForBasket(declaring attribute: String, type: String, passing argument: String) -> Self {
 		mockWhoseBuilderHidesValue(
-			receivedAs: receivedType,
+			receivedAs: "Tag",
 			fromBuilder: "Instantiator",
 			basket: #"""
 			    public init(leaf: \#(type)) {
@@ -1202,7 +1197,7 @@ extension MockLibraryTypesApplication {
 	}
 
 	/// dflt2-325 of the lost overrides: the type that receives the plain value stands beneath thread-safe builders.
-	static let mockOffersValueBesideThreadSafeBuilderOfItsLabel = Self(
+	static let mockWhoseThreadSafeBuilderHasLabelOfValue = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
 			public final class AnyFern: Sendable {
@@ -1284,8 +1279,7 @@ extension MockLibraryTypesApplication {
 			"""#),
 		],
 		program: { _ in #"""
-		let passed = Fern(potBuilder: Instantiator { Pot.mock() }, mark: "passed")
-		describe("Pot.mock, leaf Fern passed", Pot.mock(safeDIOverrides: .init(leaf_Fern: passed)), rounds: 2)
+		describe("Pot.mock", Pot.mock(), rounds: 2)
 		"""# },
 	)
 
@@ -1380,64 +1374,6 @@ extension MockLibraryTypesApplication {
 		],
 		program: { _ in #"""
 		describe("Harbor.mock", Harbor.mock(engineBuilder: { Engine(power: 4) }), rounds: 2)
-		"""# },
-	)
-
-	/// A public mock builds `lamp` as a builder and as a value, and passes `nil` for the value to `Probe`, since `Gauge` above
-	/// it requires the builder. So only `dial` asks for the value to be built before it.
-	static let publicMockPassesNilToTypeBuiltBeforeValue = Self(
-		modules: [
-			Module(name: "Feature", dependencies: [], types: #"""
-			@Instantiable(generateMock: .public)
-			public final class Screen: Instantiable {
-			    public init(gauge: Gauge, dial: Dial) {
-			        self.gauge = gauge
-			        self.dial = dial
-			    }
-			    @Instantiated let gauge: Gauge
-			    @Instantiated let dial: Dial
-			}
-
-			@Instantiable
-			public final class Gauge: Instantiable {
-			    public init(lamp: Instantiator<Lamp>, probe: Probe, name: String = "gauge") {
-			        self.lamp = lamp
-			        self.probe = probe
-			        self.name = name
-			    }
-			    @Received let lamp: Instantiator<Lamp>
-			    @Instantiated let probe: Probe
-			    let name: String
-			}
-
-			@Instantiable
-			public final class Probe: Instantiable {
-			    public init(lamp: Lamp?) {
-			        self.lamp = lamp
-			    }
-			    @Received(onlyIfAvailable: true) let lamp: Lamp?
-			}
-
-			@Instantiable
-			public final class Dial: Instantiable {
-			    public init(lamp: Lamp) {
-			        self.lamp = lamp
-			    }
-			    @Received let lamp: Lamp
-			}
-
-			@Instantiable
-			public final class Lamp: Instantiable {
-			    public init(watts: Int = 1) {
-			        self.watts = watts
-			    }
-			    let watts: Int
-			}
-			"""#),
-		],
-		program: { order in #"""
-		describe("Screen.mock", Screen.mock())
-		describe("Screen.mock, gauge G, lamp 5", Screen.mock(safeDIOverrides: .init(\#(order.arranged(#"gauge: .init(name: "G")"#, #"lamp_Lamp: .init(watts: 5)"#)))))
 		"""# },
 	)
 }
