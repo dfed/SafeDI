@@ -125,6 +125,9 @@ struct TypeFactsVariantCycleParameters {
 	let closingCallsByVariant: [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]
 	/// The parameters each place's function takes, for the places a variant is met at whose function takes one.
 	let parametersByPlace: [TypeFactsCycleFunctionParameters.Place: [Parameter]]
+	/// The properties that each declaration's function takes as parameters at any of its places, in every form a place takes one.
+	/// `parametersByVariant` keeps the first form of a label alone.
+	let parameterPropertiesByDeclaration: [DeclarationID: Set<Property>]
 	/// Each declaration's group (`TypeFactsCycleFunctionParameters.cycleGroups`).
 	let cycleGroups: [Int32]
 	/// The cycles a call beneath each declaration can close on (`TypeFactsCycleFunctionParameters.closableCycles`).
@@ -238,6 +241,10 @@ extension TypeFactsGraph {
 				variantsToVisit.append(contentsOf: callees.reversed())
 			}
 		}
-		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, closingCallsByVariant: closingCallsByVariant, parametersByPlace: placeParametersByPlace, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
+		var parameterPropertiesByDeclaration = [DeclarationID: Set<Property>]()
+		for (place, parameters) in placeParametersByPlace {
+			parameterPropertiesByDeclaration[place.declaration, default: []].formUnion(parameters.lazy.map(\.parameter.property))
+		}
+		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, closingCallsByVariant: closingCallsByVariant, parametersByPlace: placeParametersByPlace, parameterPropertiesByDeclaration: parameterPropertiesByDeclaration, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
 	}
 }
