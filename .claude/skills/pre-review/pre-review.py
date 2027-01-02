@@ -984,7 +984,7 @@ def release_build(runner, worktree, linux):
     build beside it keeps its products. Gives the exit status, the seconds and every line printed."""
     # The toolchain's default build system, as CI's release build uses (Swift Build from Swift 6.4, whose handling of
     # macros and plugins the loop below works around).
-    build = runner + ["swift", "build", "-c", "release", "--scratch-path", ".build/pre-push-release"] + (["--static-swift-stdlib"] if linux else [])
+    build = runner + ["swift", "build", "-c", "release", "--scratch-path", ".build/pre-push-release"] + (["--static-swift-stdlib"] if linux else []) + ["-Xswiftc", "-Xfrontend", "-Xswiftc", "-disable-concrete-type-metadata-mangled-name-accessors"]
     status_code, seconds, lines = timed(build + ["--product", "SafeDITool"], worktree)
     if status_code != 0:
         return status_code, seconds, lines

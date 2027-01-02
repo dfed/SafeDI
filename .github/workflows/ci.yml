@@ -3695,7 +3695,10 @@ jobs:
         run: |
           set -eo pipefail
           log="$RUNNER_TEMP/swift-build.log"
-          build=(swift build -c release --product SafeDITool --static-swift-stdlib)
+          # The flags of `.github/actions/build-release-tool-on-linux`, which every build of this step passes, since a build
+          # with others would compile each module again.
+          flags=(--static-swift-stdlib -Xswiftc -Xfrontend -Xswiftc -disable-concrete-type-metadata-mangled-name-accessors)
+          build=(swift build -c release --product SafeDITool "${flags[@]}")
           "${build[@]}" 2>&1 | tee "$log"
           echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
           # Each target's name and the first `Type:` of its own description (a plugin's capability is indented further).
@@ -3707,14 +3710,14 @@ jobs:
           while read -r target type; do
             case "$type" in
               library|executable)
-                swift build -c release --target "$target" --static-swift-stdlib 2>&1 | tee -a "$log" ;;
+                swift build -c release --target "$target" "${flags[@]}" 2>&1 | tee -a "$log" ;;
               # Swift 6.4's Swift Build refuses `--target` for a macro ("Found multiple targets named 'SafeDIMacros'",
               # since it plans a macro once for the host and once for the destination), and builds a macro only as a
               # dependency: building SafeDI, which depends on it, compiles SafeDIMacros and reports its warnings.
               macro) ;;
               # Swift 6.4's Swift Build compiles a plugin but prints its diagnostics only in verbose output.
               plugin)
-                swift build -c release --target "$target" --static-swift-stdlib -v 2>&1 | tee -a "$log" ;;
+                swift build -c release --target "$target" "${flags[@]}" -v 2>&1 | tee -a "$log" ;;
               *)
                 echo "::error::swift package describe gave $target the type '$type', which this step does not build."
                 exit 1 ;;

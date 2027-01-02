@@ -42,7 +42,7 @@ of the three. They answer for a time or a peak that is undecided, and only then:
 Build both tools alike. The compiler moves the CPU time of one source by a tenth or more, so the script prints the
 compiler each Linux binary names and gives no YES or NO when they differ (`--allow-other-compiler` overrules it). How
 the static libraries are linked is part of that: it moved the resident set by 7 MB for one source. Use release
-builds: `swift build -c release --product SafeDITool --static-swift-stdlib`, stripped, as publish.yml does.
+builds with the command of `.github/actions/build-release-tool-on-linux`, stripped, as publish.yml does.
 Run nothing beside it, no build above all.
 
 The shapes (invented names; every screen, and every second view model, has a mock):
