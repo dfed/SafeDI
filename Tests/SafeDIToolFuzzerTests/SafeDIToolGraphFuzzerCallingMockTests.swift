@@ -534,8 +534,8 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func check_reportsOtherValues_whenMocksDeferredFillBuildsValueTwinsFillReceivesFromCaller() async throws {
-		// The fill is built only when its builder is called, so the probe must describe the caller and the fill together for
-		// the twin's fill to show the caller's `Database` and the mock's a second one.
+		// The fill is built only when its builder is called, so the probe describes the caller and the fill together: the
+		// twin's fill shows the caller's `Database` and the mock's a second one, there and where the describer opens the builder.
 		let mockGraph = Self.innerSeamGraph(named: "the mock's fill", innerModule: Self.deferredInnerModule, tests: Self.deferredFillReading(database: "@Instantiated"), expectedTwinErrorSite: nil)
 		let twinGraph = Self.innerSeamGraph(named: "the twin's fill", innerModule: Self.deferredInnerModule, tests: Self.deferredFillReading(database: "@Received"), expectedTwinErrorSite: nil)
 		let graph = GraphFuzzerCallingMockGraph(
@@ -559,7 +559,9 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 		#expect(result.comparedValues)
 		#expect(result.failure?.kind == .callingMockBuildsOtherValuesThanTwin)
 		#expect(result.failure?.valueDifferences == [
-			"probe `(Host, Host.inner.apiBuilder.instantiate(7))` at (Host, Api) > .1 > database:\n  feature:     database: <6> Database\n  known right: database: <2> Database (seen, first at (Host, Api) > .0 > database)",
+			"probe `(Host, Host.inner.apiBuilder.instantiate(7))` at (Host, Api) > .0 > inner > apiBuilder > instantiate(sample) > database:\n  feature:     database: <6> Database\n  known right: database: <2> Database (seen, first at (Host, Api) > .0 > database)",
+			"probe `(Host, Host.inner.apiBuilder.instantiate(7))` at (Host, Api) > .0 > inner > apiBuilder > instantiate(sample) again > database:\n  feature:     database: <9> Database\n  known right: database: <2> Database (seen, first at (Host, Api) > .0 > database)",
+			"probe `(Host, Host.inner.apiBuilder.instantiate(7))` at (Host, Api) > .1 > database:\n  feature:     database: <11> Database\n  known right: database: <2> Database (seen, first at (Host, Api) > .0 > database)",
 		])
 	}
 
@@ -599,14 +601,14 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 		// outer place, the level between's for each place built again.
 		#expect(result.failure?.valueDifferences == [
 			"probe `App.Host` at <1> Host > service > gadget > logger:\n  feature:     logger: <5> Logger\n  known right: logger: <2> Logger (seen, first at <1> Host > logger)",
-			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <12> Logger\n  known right: logger: <7> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > logger)",
-			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <19> Logger\n  known right: logger: <13> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() > logger)",
-			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() > serviceBuilder > instantiate() again > gadget > logger:\n  feature:     logger: <23> Logger\n  known right: logger: <13> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() > logger)",
-			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() again > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <30> Logger\n  known right: logger: <22> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() again > logger)",
-			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() again > gadget > logger:\n  feature:     logger: <34> Logger\n  known right: logger: <7> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > logger)",
-			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() again > xBuilder > instantiate() > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <41> Logger\n  known right: logger: <31> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() again > xBuilder > instantiate() > logger)",
-			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() again > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <48> Logger\n  known right: logger: <37> Logger (seen, first at <1> Host > service > xBuilder > instantiate() again > logger)",
-			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() again > serviceBuilder > instantiate() > xBuilder > instantiate() > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <55> Logger\n  known right: logger: <43> Logger (seen, first at <1> Host > service > xBuilder > instantiate() again > serviceBuilder > instantiate() > xBuilder > instantiate() > logger)",
+			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <10> Logger\n  known right: logger: <6> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > logger)",
+			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <15> Logger\n  known right: logger: <10> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() > logger)",
+			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() > serviceBuilder > instantiate() again > gadget > logger:\n  feature:     logger: <18> Logger\n  known right: logger: <10> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() > logger)",
+			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() again > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <23> Logger\n  known right: logger: <16> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() > xBuilder > instantiate() again > logger)",
+			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() again > gadget > logger:\n  feature:     logger: <26> Logger\n  known right: logger: <6> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > logger)",
+			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() again > xBuilder > instantiate() > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <31> Logger\n  known right: logger: <22> Logger (seen, first at <1> Host > service > xBuilder > instantiate() > serviceBuilder > instantiate() again > xBuilder > instantiate() > logger)",
+			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() again > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <36> Logger\n  known right: logger: <26> Logger (seen, first at <1> Host > service > xBuilder > instantiate() again > logger)",
+			"probe `App.Host` at <1> Host > service > xBuilder > instantiate() again > serviceBuilder > instantiate() > xBuilder > instantiate() > serviceBuilder > instantiate() > gadget > logger:\n  feature:     logger: <41> Logger\n  known right: logger: <30> Logger (seen, first at <1> Host > service > xBuilder > instantiate() again > serviceBuilder > instantiate() > xBuilder > instantiate() > logger)",
 		])
 	}
 
@@ -1549,8 +1551,8 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 	/// Seed 1270 draws the first graph of `fillBuildsTypeCallerBuildsToo/internal/plain`, the first of its block: an internal
 	/// calling mock whose fill instantiates `Dial`, which reads the caller's value, and `Knob`, which builds `Dial` again,
 	/// while the caller builds `Dial` too, before the called type. Its twin fills the place, and so does the mock, whose
-	/// values the probe compares with the twin's. It fails on the 2.4.7 tag, whose records refuse the root
-	/// (`publicMockCallFills`): a type the fill builds that a body outside the fill builds too had no body of its own.
+	/// values the probe compares with the twin's. It fails on the 2.4.7 tag, whose records refuse the root:
+	/// a type the fill builds that a body outside the fill builds too had no body of its own.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func callingMock_buildsTwinsValues_whenDrawnFillBuildsTypeCallerBuildsToo() async throws {
@@ -2549,8 +2551,30 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 		#expect(result.failure == nil, "\(result.failure?.details ?? "")")
 	}
 
+	/// Seed 1366 draws the seventh graph of `fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry/internal/plain`, the
+	/// first whose fill also instantiates a builder of `Spoke1`: its tree enters `Wheel`'s cycles at two states, `Wheel`
+	/// and `Spoke1`, and no call re-entering the fill is beneath them. Its twin fills the place, and so does the mock, whose
+	/// values the probe compares with the twin's. It fails where the fold declines cycles entered at more than one state
+	/// (refused "mock keeps tree"), and passes once the fold leaves out cycles nothing re-entering is beneath.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func callingMock_buildsTwinsValues_whenDrawnFillEntersItsCyclesAtTwoStates() async throws {
+		let draw = GraphFuzzerCallingMockDraw(seed: 1_366)
+
+		let result = try await GraphFuzzerCallingMockCheck.run(draw.graph, seed: 1_366)
+
+		#expect(draw.cell == GraphFuzzerCallingMockCell(shape: .fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntry, caller: .internal, place: .plain))
+		#expect(draw.oneEntryCycles?.kind == .twoSpokes)
+		#expect(draw.oneEntryCycles?.fillEntersAtSpoke == true)
+		#expect(result.twinHasIntendedOutcome, "\(result.drawingDefect ?? "")")
+		#expect(result.passUps.isEmpty)
+		#expect(result.comparedValues)
+		#expect(result.failure == nil, "\(result.failure?.details ?? "")")
+	}
+
 	/// The graphs of the shape whose fill re-enters the called type through one entry of its cycles draw two spokes, three
-	/// spokes, or a join that two paths reach before the entry, `Wheel` reading the caller's value or not, and each caller
+	/// spokes, or a join that two paths reach before the entry, `Wheel` reading the caller's value or not, the fill entering
+	/// at one state or two, and each caller
 	/// and place, in the pinned number of graphs, each at least ten.
 	@Test
 	func fillBuildingCalledTypeAgainHoldsCyclesThroughOneEntryDraw_drawsEachVariation_inPinnedNumberOfGraphs() {
@@ -2560,6 +2584,7 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 			guard let oneEntryCycles = draw.oneEntryCycles else { continue }
 			counts["\(oneEntryCycles.kind)", default: 0] += 1
 			counts[oneEntryCycles.wheelReadsValue ? "wheelReads" : "wheelReadsNothing", default: 0] += 1
+			counts[oneEntryCycles.fillEntersAtSpoke ? "entersAtTwoStates" : "entersAtOneState", default: 0] += 1
 			counts[draw.cell.caller.rawValue, default: 0] += 1
 			counts[draw.cell.place.rawValue, default: 0] += 1
 		}
@@ -2571,6 +2596,8 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 			"joinBeforeEntry": 18,
 			"wheelReads": 36,
 			"wheelReadsNothing": 24,
+			"entersAtOneState": 36,
+			"entersAtTwoStates": 24,
 			"internal": 20,
 			"public": 20,
 			"listed": 20,

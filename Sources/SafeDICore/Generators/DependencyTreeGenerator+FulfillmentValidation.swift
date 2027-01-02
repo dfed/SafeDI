@@ -19,10 +19,9 @@
 // SOFTWARE.
 
 extension DependencyTreeGenerator {
-	/// Validates scopes for cycles and optionally for unfulfillable properties.
-	/// When `cyclesOnly` is true, unfulfillable property collection is skipped —
-	/// used for mock-only types where unfulfillable received properties are expected
-	/// (they become required mock parameters).
+	/// The trees a validation of `typeDescriptionToScopeMap` judges for cycles, and for unfulfillable properties unless
+	/// `cyclesOnly`: used for mock-only types, whose unfulfillable received properties are expected (they become required mock
+	/// parameters).
 	/// - Parameters:
 	///   - additionalMockRootScopes: The scopes of types whose mock is generated because `additionalMocksToGenerate`
 	///     lists them. Their trees are validated for hidden received dependencies only, unless
@@ -33,7 +32,7 @@ extension DependencyTreeGenerator {
 	///     each as the tree of a type with `generateMock` is, binding every property it receives from above it.
 	///   - receivedCycleFacts: The facts of `typeDescriptionToScopeMap`'s scopes, folded once for every call that shares
 	///     them, or `nil` for the fold to fold them itself.
-	func validatePropertiesAreFulfillable(
+	func treesToValidate(
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		additionalMockRootScopes: Set<Scope> = [],
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
@@ -41,7 +40,7 @@ extension DependencyTreeGenerator {
 		excludingMockRootsOf typesExcludedAsMockRoots: Set<TypeDescription> = [],
 		validatesAdditionalMockRootsForCycles: Bool = false,
 		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts? = nil,
-	) throws {
+	) -> TreesToValidate {
 		// Every tree is validated, and the errors are reported in source order, so neither depends on the order of the
 		// trees; they are validated in type order regardless. A root receives nothing, so its tree binds nothing above
 		// its own properties. A seam this module generates receives, as the parameters of its generated initializer,
@@ -84,8 +83,8 @@ extension DependencyTreeGenerator {
 				.sorted { ($0.instantiable.concreteInstantiable, $0.dependenciesLeftOut.count) < ($1.instantiable.concreteInstantiable, $1.dependenciesLeftOut.count) }
 				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: true) }
 		}
-		try validatePropertiesAreFulfillable(
-			onRootScopes: rootScopes,
+		return TreesToValidate(
+			rootScopes: rootScopes,
 			additionalMockRootScopes: additionalMockRootScopes
 				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
 				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: !scope.instantiable.isRoot) },
@@ -103,11 +102,13 @@ extension DependencyTreeGenerator {
 	/// judges each cycle of a seam's tree as a walk from the seam's own root would, since a cycle is accepted where any
 	/// dependency along it is an instantiator, wherever the walk enters it. Whether that holds for a called type, whose
 	/// mock roots bind what their trees receive from above them, is not shown, so the called types keep their walk.
+	/// - Parameter endOfTreesWalk: What each walk starts after, where another generator makes the module's trees.
 	func validateCyclesOfCallsWithPlaces(
 		publicMockCalls: [TypeDescription: PublicMockCall],
 		inlineTypeDescriptionToScopeMap: [TypeDescription: Scope],
 		additionalMocksToGenerate: Set<String>,
-	) throws {
+		endOfTreesWalk: EndOfTreesWalk?,
+	) async throws {
 		let calledTypesWithPlaces = publicMockCalls.keys.filter { publicMockCalls[$0]?.holes.isEmpty == false }.sorted()
 		guard !calledTypesWithPlaces.isEmpty else { return }
 		// A cache of its own: the inline map's scopes are not the mock scope map's.
@@ -124,7 +125,7 @@ extension DependencyTreeGenerator {
 		// beneath a declaration of the label in its tree.
 		let foreignPublicMockTypes = Set(seams.foreignPublicMocks.keys)
 		do {
-			try validatePropertiesAreFulfillable(
+			let mockTrees = treesToValidate(
 				typeDescriptionToScopeMap: inlineTypeDescriptionToScopeMap,
 				additionalMockRootScopes: additionalMockRootScopes,
 				receivedPropertiesCache: &receivedPropertiesCache,
@@ -135,6 +136,7 @@ extension DependencyTreeGenerator {
 				// type's is, and reports the cycle its production twin reports.
 				validatesAdditionalMockRootsForCycles: true,
 			)
+			try await validatePropertiesAreFulfillable(in: mockTrees, walkingAfter: endOfTreesWalk)
 			// The walk above does not follow a received `Instantiator` to the scope it builds, which a fill's tree can close a
 			// cycle through, so siblings that capture one another are judged after it, as production judges them.
 			var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
@@ -158,7 +160,8 @@ extension DependencyTreeGenerator {
 				}
 				return ValidatedRootScope(scope: scope, boundProperties: [], isMock: false, receivedFromOutside: receivedFromOutside)
 			}
-			try validatePropertiesAreFulfillable(onRootScopes: rootScopes, typeDescriptionToScopeMap: inlineTypeDescriptionToScopeMap, cyclesOnly: true)
+			let calledTrees = TreesToValidate(rootScopes: rootScopes, additionalMockRootScopes: [], typeDescriptionToScopeMap: inlineTypeDescriptionToScopeMap, cyclesOnly: true, receivedCycleFacts: nil)
+			try await validatePropertiesAreFulfillable(in: calledTrees, walkingAfter: endOfTreesWalk)
 		} catch let error as DependencyTreeGeneratorError {
 			// A called type with places is built inline with the fills of its places, which its own module calls through its
 			// builders, as production builds a foreign seam. Only membership in what each fill declares is read.
@@ -169,7 +172,7 @@ extension DependencyTreeGenerator {
 
 	/// Throws the error for each place among `places`, the places of the public mock of `instantiable`, that forwards another
 	/// value than the first place of the builder among `builders` whose enums reach it, since a builder's places must forward
-	/// one value, as a seam's must. The mock's tree and its facts (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`)
+	/// one value, as a seam's must. The mock's tree and its facts (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`)
 	/// both shape its builders and ask this.
 	func throwIfPublicMockBuildersPlacesForwardOtherValues(of instantiable: Instantiable, places: [SeamSignature.Hole], builders: ShapedBuilders) throws {
 		let enumsByKey = Dictionary(builders.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
@@ -216,11 +219,7 @@ extension DependencyTreeGenerator {
 		instantiables: [TypeDescription: Instantiable],
 		declaredTypeNames: DeclaredTypeNames,
 	) -> [DependencyTreeGeneratorError] {
-		let comparison = ForwardedValueComparison(
-			fillingType: holeType.instantiatedType,
-			moduleNameByOwner: Dictionary(places.compactMap { place in instantiables[place.ownerType]?.moduleName.map { (place.ownerType, $0) } }, uniquingKeysWith: { first, _ in first }),
-			declaredTypeNames: declaredTypeNames,
-		)
+		let comparison = ForwardedValueComparison(ofPlaces: places, holeType: holeType, instantiables: instantiables, declaredTypeNames: declaredTypeNames)
 		return placesForwardingOtherValues(among: places, comparison: comparison).map { place, reference in
 			.seam(.init(seam: seam, kind: .placesForwardOtherValues(place: place, reference: reference, isSendable: isSendable)))
 		}
@@ -248,8 +247,12 @@ extension DependencyTreeGenerator {
 		// The facts each record gives a world, made once per record however many of the seams' worlds reach it.
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		// A world no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so its
-		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
-		for scope in foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap({ typeDescriptionToScopeMap[$0] }) where Self.canHoldUnpassableCycleLabel(inTreeRootedAt: scope) {
+		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`). Library types often reach one another, so all the
+		// worlds are walked as one first, and each by itself only where that finds a label, for that label alone.
+		let scopes = foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap { typeDescriptionToScopeMap[$0] }
+		let candidateLabels = Self.labelsThatMayBeUnpassable(inTreesRootedAt: scopes, countingWorkAs: .findingLabelsNoParameterCanPass)
+		guard !candidateLabels.isEmpty else { return [] }
+		for scope in scopes where scopes.count == 1 || !Self.labelsThatMayBeUnpassable(inTreesRootedAt: [scope], among: candidateLabels, countingWorkAs: .findingLabelsNoParameterCanPass).isEmpty {
 			let (table, record) = validatedWorld.frozenScopeMap.freezing(rootScope: scope)
 			// One walk per foreign seam with holes, until the module's shared fact set exists: the work grows with the number
 			// of such seams times the size of each one's world. A world with no declaration on a cycle and no twin has no cycle
@@ -259,7 +262,7 @@ extension DependencyTreeGenerator {
 			let nodes = walk.graph.nodes
 			guard walk.cycleShape != .none || TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count, declaration: { nodes[$0] }).twins.contains(where: { $0 >= 0 }) else { continue }
 			GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
-			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
+			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, hasRoot: true, recordFacts: &recordFacts)
 			if let cycleFacts = world.cycleFacts {
 				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
 			}
@@ -520,6 +523,10 @@ extension DependencyTreeGenerator {
 		/// been receivable on this path. A property the root's own scope offers has no entry. Empty in the validation of
 		/// mocks, which never reads it.
 		let receivableDepthByProperty: LayeredMap<Property, Int>
+		/// Those of `receivableProperties` that only renames under their own label declare, which read nothing where they are
+		/// declared and so are `nil`: a rename beneath one of them is provided nothing by it. Nearly always empty, and always
+		/// in the validation of mocks, which never reads it. See `enterRenamesPassedNil(of:given:into:)`.
+		let renamesPassedNil: Set<Property>
 		/// The property `scope` is built for, as cycle validation sees it. `nil` at the root of the tree.
 		let property: Property?
 		/// The properties of the scopes `scope` is built inside, innermost first.
@@ -623,10 +630,14 @@ extension DependencyTreeGenerator {
 		let closestDeclarationDepthByLabel: [String: Int]
 		/// The properties the scopes `scope` is built inside make available to it.
 		let receivableProperties: Set<Property>
+		/// See `ScopeToValidate.renamesPassedNil`.
+		let renamesPassedNil: Set<Property>
 		/// The labels whose closest declaration here the tree's first build did not see: declarations between the scope the
 		/// cycle closes on and the cycle-closing scope, which bind the parameters of the function the cycle closes on,
 		/// that no scope the function builds above `scope` declares again.
 		let newLabels: Set<String>
+		/// The closest declaration of each of `newLabels`, handed on from scope to scope, since nothing between changes it.
+		let newDeclarationByLabel: [String: DependencyTreeGeneratorError.LabelDeclaration]
 		/// Those of `receivableProperties` that were not receivable where `scope` was first built: provided by a scope
 		/// between, and by no scope the function builds above `scope`.
 		let newReceivableProperties: Set<Property>
@@ -647,6 +658,8 @@ extension DependencyTreeGenerator {
 		let newDeclarationByLabel: [String: DependencyTreeGeneratorError.LabelDeclaration]
 		/// The properties receivable at the cycle-closing scope that were not where the tree was first built.
 		let newReceivableProperties: Set<Property>
+		/// See `ScopeToValidate.renamesPassedNil`.
+		let renamesPassedNil: Set<Property>
 	}
 
 	/// The property that `validateNoCycleInReceivedProperties` walked for a required receive of an `onlyIfAvailable`
@@ -725,6 +738,35 @@ extension DependencyTreeGenerator {
 		static let builtByInstantiator = Self(rawValue: 1 << 3)
 		/// A scope declares the label any other way: a constant it builds, a rename, a hole.
 		static let declaredOtherwise = Self(rawValue: 1 << 4)
+		/// A scope requires the label, or renames a property of it to another label: whether the label is receivable then
+		/// decides more than what the label's own receives read.
+		static let requiredOrRenamed = Self(rawValue: 1 << 5)
+	}
+
+	/// The properties that the scopes a walk of a scope's subtree can reach read or declare under one label.
+	private enum CleanSubtreeLabelForm {
+		/// Each of them is this property, unwrapped.
+		case one(Property)
+		case several
+
+		func union(_ other: Self) -> Self {
+			switch (self, other) {
+			case let (.one(property), .one(otherProperty)) where property == otherProperty:
+				self
+			case (.one, .one), (.several, _), (_, .several):
+				.several
+			}
+		}
+
+		/// Whether each of them is `property`, unwrapped or not.
+		func isOnly(_ property: Property) -> Bool {
+			switch self {
+			case let .one(onlyProperty):
+				onlyProperty == property.asUnwrappedProperty
+			case .several:
+				false
+			}
+		}
 	}
 
 	/// What the scopes a walk of a scope's subtree can reach, its own included, do with each label: what tells which parts
@@ -733,6 +775,8 @@ extension DependencyTreeGenerator {
 		var usesByLabel = [String: CleanSubtreeLabelUses]()
 		/// The properties the scopes forward or receive under each label.
 		var forwardedOrReceivedPropertiesByLabel = [String: Set<Property>]()
+		/// What the scopes read or declare under each label.
+		var formByLabel = [String: CleanSubtreeLabelForm]()
 		/// Every label a scope declares, or makes receivable where it was not: all but a required receive's.
 		var declaredLabels = Set<String>()
 		/// The labels `validateTreeBuiltAgainByCycle` can judge in the tree of a scope built for an instantiator.
@@ -747,6 +791,9 @@ extension DependencyTreeGenerator {
 			builtTypes.insert(scope.instantiable.concreteInstantiable)
 			for dependency in scope.instantiable.dependencies {
 				let label = dependency.property.label
+				for property in dependency.receivableProperties {
+					recordForm(of: property)
+				}
 				propertiesAskedOfReceivableProperties.formUnion(dependency.formsAskedOfReceivableProperties)
 				switch dependency.source {
 				case let .received(onlyIfAvailable):
@@ -755,10 +802,13 @@ extension DependencyTreeGenerator {
 					if onlyIfAvailable {
 						usesByLabel[label, default: []].insert(.readOtherThanByRequiredReceive)
 						declaredLabels.insert(label)
+					} else {
+						usesByLabel[label, default: []].insert(.requiredOrRenamed)
 					}
-				case let .aliased(fulfillingProperty, _, _):
+				case let .aliased(fulfillingProperty, _, onlyIfAvailable):
+					recordForm(of: fulfillingProperty)
 					usesByLabel[label, default: []].insert(.declaredOtherwise)
-					usesByLabel[fulfillingProperty.label, default: []].formUnion([.read, .readOtherThanByRequiredReceive])
+					usesByLabel[fulfillingProperty.label, default: []].formUnion(onlyIfAvailable && dependency.isRenameUnderItsOwnLabel ? [.read, .readOtherThanByRequiredReceive] : [.read, .readOtherThanByRequiredReceive, .requiredOrRenamed])
 					declaredLabels.insert(label)
 				case .forwarded:
 					usesByLabel[label, default: []].insert(.forwarded)
@@ -770,10 +820,12 @@ extension DependencyTreeGenerator {
 			}
 			for providedProperty in scope.providedProperties {
 				declaredLabels.insert(providedProperty.label)
+				recordForm(of: providedProperty)
 			}
 			for propertyToGenerate in scope.propertiesToGenerate {
 				let label = propertyToGenerate.property.label
 				declaredLabels.insert(label)
+				recordForm(of: propertyToGenerate.property)
 				switch propertyToGenerate {
 				case let .instantiated(property, builtScope, _):
 					if property.asValidatedForDependencyCycles.propertyType.isConstant {
@@ -788,9 +840,14 @@ extension DependencyTreeGenerator {
 			}
 		}
 
+		private mutating func recordForm(of property: Property) {
+			formByLabel.merge([property.label: .one(property.asUnwrappedProperty)]) { $0.union($1) }
+		}
+
 		mutating func formUnion(_ other: Self) {
 			usesByLabel.merge(other.usesByLabel) { $0.union($1) }
 			forwardedOrReceivedPropertiesByLabel.merge(other.forwardedOrReceivedPropertiesByLabel) { $0.union($1) }
+			formByLabel.merge(other.formByLabel) { $0.union($1) }
 			declaredLabels.formUnion(other.declaredLabels)
 			labelsJudgedInTreesBuiltByInstantiators.formUnion(other.labelsJudgedInTreesBuiltByInstantiators)
 			builtTypes.formUnion(other.builtTypes)
@@ -818,6 +875,10 @@ extension DependencyTreeGenerator {
 		let labelsOnlyInstantiatorsBuild: Set<String>
 		/// The labels `validateTreeBuiltAgainByCycle` can judge in the trees those instantiators build.
 		let labelsJudgedInTheirTrees: Set<String>
+		/// By label, the one property, unwrapped, that the scopes beneath read, only if available, and declare. None of them
+		/// hides another, so beneath a closest declaration of that property, or beneath none, no receive of the label is
+		/// judged, whatever is receivable. Empty for a scope that reaches a cycle of instantiators.
+		let onlyPropertyReadOnlyIfAvailableByLabel: [String: Property]
 	}
 
 	/// Everything a walk of `scope`'s subtree reads of the path it is reached by, projected to what that walk can read: the
@@ -829,6 +890,9 @@ extension DependencyTreeGenerator {
 		let property: Property?
 		let rootContextIndex: Int
 		let receivableProperties: Set<Property>
+		/// Those of `receivableProperties` that are in `ScopeToValidate.renamesPassedNil`, and that a judgement beneath can ask
+		/// about: see `cleanSubtreeKey(of:rootContextIndex:)`.
+		let renamesPassedNil: Set<Property>
 		let closestDeclarations: [String: CleanSubtreeDeclaration]
 		let stack: [CleanSubtreeStackToken]
 		/// The aliases above of a label a scope beneath receives or renames a property of: a walk looks an alias up only
@@ -852,7 +916,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Validates the trees rooted at `rootScopes` for cycles and optionally for
-	/// unfulfillable properties. See `validatePropertiesAreFulfillable(typeDescriptionToScopeMap:cyclesOnly:)`.
+	/// unfulfillable properties. See `treesToValidate(typeDescriptionToScopeMap:additionalMockRootScopes:receivedPropertiesCache:cyclesOnly:excludingMockRootsOf:validatesAdditionalMockRootsForCycles:receivedCycleFacts:)`.
 	/// Also validates, in production trees and in the trees of types that generate a mock, that no received
 	/// dependency is hidden by a closer ancestor's property with the same label.
 	/// - Parameter additionalMockRootScopes: The scopes of types whose mock is generated because
@@ -870,35 +934,80 @@ extension DependencyTreeGenerator {
 		cyclesOnly: Bool,
 		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts? = nil,
 	) throws {
-		guard !rootScopes.isEmpty || !additionalMockRootScopes.isEmpty else { return }
-		let routeThatMayFail = FulfillmentFold(
+		let trees = TreesToValidate(
 			rootScopes: rootScopes,
 			additionalMockRootScopes: additionalMockRootScopes,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: cyclesOnly,
 			receivedCycleFacts: receivedCycleFacts,
-		).firstRouteThatMayFail()
-		// The fold that folds the map's facts itself, uncounted, beside the one that reads them shared, where a test compares
-		// the two.
-		if receivedCycleFacts != nil, let factsComparison = ValidationWalkObservation.receivedCycleFactsComparison {
-			let routeFoldingItsOwnFacts = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-				FulfillmentFold(
-					rootScopes: rootScopes,
-					additionalMockRootScopes: additionalMockRootScopes,
-					typeDescriptionToScopeMap: typeDescriptionToScopeMap,
-					cyclesOnly: cyclesOnly,
-				).firstRouteThatMayFail()
-			}
-			factsComparison(ReceivedCycleFactsComparison(routeReadingSharedFacts: routeThatMayFail?.rawValue, routeFoldingItsOwnFacts: routeFoldingItsOwnFacts?.rawValue))
-		}
-		let comparison = ValidationWalkObservation.foldComparison
-		guard routeThatMayFail != nil || comparison != nil else { return }
-		do {
-			try validateEveryRouteIsFulfillable(
-				onRootScopes: rootScopes,
+		)
+		try validatePropertiesAreFulfillable(in: trees, routeThatMayFail: trees.firstRouteThatMayFail())
+	}
+
+	/// The trees one validation judges.
+	struct TreesToValidate {
+		/// The roots of the trees.
+		let rootScopes: [ValidatedRootScope]
+		/// The scopes of the types whose mock is generated because they are listed.
+		let additionalMockRootScopes: [ValidatedRootScope]
+		let typeDescriptionToScopeMap: [TypeDescription: Scope]
+		/// Whether only cycles are judged, as for mocks.
+		let cyclesOnly: Bool
+		/// The facts of `typeDescriptionToScopeMap`'s scopes, or `nil` for the fold to fold them itself.
+		let receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts?
+
+		/// What the fold over the facts of each type finds some route may fail, or `nil` where no route is to be walked.
+		func firstRouteThatMayFail() -> FulfillmentFold.RouteThatMayFail? {
+			guard !rootScopes.isEmpty || !additionalMockRootScopes.isEmpty else { return nil }
+			let routeThatMayFail = FulfillmentFold(
+				rootScopes: rootScopes,
 				additionalMockRootScopes: additionalMockRootScopes,
 				typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 				cyclesOnly: cyclesOnly,
+				receivedCycleFacts: receivedCycleFacts,
+			).firstRouteThatMayFail()
+			// The fold that folds the map's facts itself, uncounted, beside the one that reads them shared, where a test compares
+			// the two.
+			if receivedCycleFacts != nil, let factsComparison = ValidationWalkObservation.receivedCycleFactsComparison {
+				let routeFoldingItsOwnFacts = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
+					FulfillmentFold(
+						rootScopes: rootScopes,
+						additionalMockRootScopes: additionalMockRootScopes,
+						typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+						cyclesOnly: cyclesOnly,
+					).firstRouteThatMayFail()
+				}
+				factsComparison(ReceivedCycleFactsComparison(routeReadingSharedFacts: routeThatMayFail?.rawValue, routeFoldingItsOwnFacts: routeFoldingItsOwnFacts?.rawValue))
+			}
+			return routeThatMayFail
+		}
+	}
+
+	/// Validates `trees`, those of a module's mocks. Only a walk of their routes waits for `endOfTreesWalk`: where the fold
+	/// finds that no route may fail, the mocks are made beside the module's trees.
+	func validatePropertiesAreFulfillable(in trees: TreesToValidate, walkingAfter endOfTreesWalk: EndOfTreesWalk?) async throws {
+		let routeThatMayFail = trees.firstRouteThatMayFail()
+		if routeThatMayFail != nil, let endOfTreesWalk {
+			await endOfTreesWalk.wait()
+		}
+		try validatePropertiesAreFulfillable(in: trees, routeThatMayFail: routeThatMayFail)
+	}
+
+	/// Walks every route of `trees` where `routeThatMayFail`, what the fold answered of them, is one, or where a test compares
+	/// the fold with the walk.
+	func validatePropertiesAreFulfillable(in trees: TreesToValidate, routeThatMayFail: FulfillmentFold.RouteThatMayFail?) throws {
+		guard !trees.rootScopes.isEmpty || !trees.additionalMockRootScopes.isEmpty else { return }
+		let comparison = ValidationWalkObservation.foldComparison
+		guard routeThatMayFail != nil || comparison != nil else { return }
+		let walkObserver = ValidationWalkObservation.observer
+		walkObserver?(.startedWalkOfEveryRoute(ofMocks: trees.cyclesOnly))
+		defer { walkObserver?(.endedWalkOfEveryRoute(ofMocks: trees.cyclesOnly)) }
+		do {
+			try validateEveryRouteIsFulfillable(
+				onRootScopes: trees.rootScopes,
+				additionalMockRootScopes: trees.additionalMockRootScopes,
+				typeDescriptionToScopeMap: trees.typeDescriptionToScopeMap,
+				cyclesOnly: trees.cyclesOnly,
 			)
 		} catch {
 			comparison?(FulfillmentFoldComparison(routeThatMayFail: routeThatMayFail?.rawValue, walkRejected: true))
@@ -1187,7 +1296,7 @@ extension DependencyTreeGenerator {
 						declaredProperty: requiredReceivedProperty.aliasProperty ?? requiredReceivedProperty.property,
 						declarationLocation: requiredReceivedProperty.declarationLocation,
 						directParent: walks[walkIndex].directParent,
-						closingReceive: CycleClosingReceive(),
+						closesByReceive: true,
 						lazilyInstantiatedProperties: Self.lazilyInstantiatedProperties(
 							closingCycleWith: requiredReceivedProperty.property,
 							validatedPropertiesInCycle: propertiesInCycle,
@@ -1326,7 +1435,7 @@ extension DependencyTreeGenerator {
 							declarationsByLabel[dependency.property.label, default: []].append((dependency.property, dependency.lazilyInstantiatedInstanceProperty))
 						}
 						if let read = Self.readOfLabel(by: dependency) {
-							if read.acceptedProperties.isDisjoint(with: reachedScope.createdProperties) {
+							if dependency.isRenameUnderItsOwnLabel || read.acceptedProperties.isDisjoint(with: reachedScope.createdProperties) {
 								acceptedPropertiesOfReadsByLabel[read.label, default: []].append(read.acceptedProperties)
 							} else if acceptedPropertiesOfReadsByLabel[read.label] == nil {
 								// A label only its own declaring scopes read is still a label a tree reads.
@@ -1406,7 +1515,8 @@ extension DependencyTreeGenerator {
 								}
 								// The label is compared first: nearly every read is of another label, whose accepted properties no one asks for.
 								if let label = Self.labelRead(by: dependency), candidateLabels.contains(label),
-								   let read = Self.readOfLabel(by: dependency), read.acceptedProperties.isDisjoint(with: member.createdProperties)
+								   let read = Self.readOfLabel(by: dependency),
+								   dependency.isRenameUnderItsOwnLabel || read.acceptedProperties.isDisjoint(with: member.createdProperties)
 								{
 									let readIndex = readIndexByRead[read] ?? reads.count
 									if readIndex == reads.count {
@@ -1924,7 +2034,7 @@ extension DependencyTreeGenerator {
 					let uses = facts.usesByLabel[label, default: []]
 					guard uses.contains(.read) else { return false }
 					let properties = facts.forwardedOrReceivedPropertiesByLabel[label, default: []]
-					let isFulfilledBeneath = uses.isSubset(of: [.read, .forwarded])
+					let isFulfilledBeneath = uses.isSubset(of: [.read, .requiredOrRenamed, .forwarded])
 						&& properties.count == 1
 						&& properties.allSatisfy { $0 == $0.asUnwrappedProperty }
 						&& !labelsReadAbove.contains(label)
@@ -1940,6 +2050,12 @@ extension DependencyTreeGenerator {
 						? Set(facts.usesByLabel.lazy.filter { $0.value == .builtByInstantiator }.map(\.key))
 						: [],
 					labelsJudgedInTheirTrees: judgedLabels,
+					onlyPropertyReadOnlyIfAvailableByLabel: reachesInstantiationCycle(from: scope) ? [:] : facts.formByLabel.reduce(into: [:]) { propertyByLabel, entry in
+						let uses = facts.usesByLabel[entry.key, default: []]
+						if case let .one(property) = entry.value, uses.contains(.read), !uses.contains(.requiredOrRenamed) {
+							propertyByLabel[entry.key] = property
+						}
+					},
 				)
 				cleanSubtreeKeyLabelsByScope[scope] = keyLabels
 				return keyLabels
@@ -1987,9 +2103,15 @@ extension DependencyTreeGenerator {
 					firstEntryIndexNothingJudgedIsDeeperThan = max(firstEntryIndexNothingJudgedIsDeeperThan, depth - 1)
 				}
 			}
+			// Layers that each receive a label of their own only if available, which one way to them provides and another does
+			// not, give their paths one key. An entry of the label on the stack can end the walk where the label is received, so
+			// one keeps what the path declares.
+			let labelsNothingHides = keyLabels.onlyPropertyReadOnlyIfAvailableByLabel.isEmpty ? [] : Set(keyLabels.onlyPropertyReadOnlyIfAvailableByLabel.lazy.filter { label, property in
+				scopeToValidate.closestDeclarationByLabel[label].map { $0.property.asUnwrappedProperty == property } != false
+			}.map(\.key)).subtracting(scopeToValidate.propertyStack.map(\.label) + [scopeToValidate.property?.label].compactMap(\.self))
 			var closestDeclarations = [String: CleanSubtreeDeclaration]()
 			var labelsByDeclaringDepth = [Int: [String]]()
-			for label in labelsReadAbove {
+			for label in labelsReadAbove where !labelsNothingHides.contains(label) {
 				if let declaration = scopeToValidate.closestDeclarationByLabel[label] {
 					closestDeclarations[label] = CleanSubtreeDeclaration(
 						property: declaration.property,
@@ -2046,15 +2168,23 @@ extension DependencyTreeGenerator {
 			// which decides whether it walks the tree again and nothing it reports, since each of its judgements asks for a
 			// form a scope reads (`recordHiddenReceives`), which the key holds. They are kept so that a judgement added to
 			// that walk which reads a label's properties by label is still keyed.
-			let receivablePropertiesOfLabels = scopeToValidate.receivableProperties.properties(labeledAnyOf: keyLabels.receivableLabels)
+			let receivablePropertiesOfLabels = scopeToValidate.receivableProperties.properties(labeledAnyOf: keyLabels.receivableLabels.subtracting(labelsNothingHides))
 			let receivableProperties = receivablePropertiesOfLabels.filter {
 				keyLabels.propertiesAskedOfReceivableProperties.contains($0) || cycleKeyLabels?.labelsJudgedInTheirTrees.contains($0.label) == true
+			}
+			// Whether a rename above read nothing decides only whether a rename beneath that a nearer declaration hides is
+			// judged, which none is where nothing beneath hides the rename's own property.
+			let renamesPassedNil: Set<Property> = scopeToValidate.renamesPassedNil.isEmpty ? [] : scopeToValidate.renamesPassedNil.intersection(receivableProperties).filter { property in
+				let closestProperty = scopeToValidate.closestDeclarationByLabel[property.label]?.property
+				return closestProperty?.asUnwrappedProperty != property.asUnwrappedProperty
+					|| cleanSubtreeLabelFacts(of: scope).formByLabel[property.label]?.isOnly(property) != true
 			}
 			return CleanSubtreeKey(
 				scope: scope,
 				property: scopeToValidate.property,
 				rootContextIndex: rootContextIndex,
 				receivableProperties: receivableProperties,
+				renamesPassedNil: renamesPassedNil,
 				closestDeclarations: closestDeclarations,
 				stack: stack,
 				receivableAliases: receivableAliases,
@@ -2115,6 +2245,10 @@ extension DependencyTreeGenerator {
 				}
 				return cleanSubtreeKey(of: cycleClosingScope.asScopeToValidate, rootContextIndex: rootContextIndex) == closedOnKey
 			}
+			// The root's own properties are receivable in its tree, a rename's among them: it reads only what the root's
+			// generated initializer takes.
+			var renamesPassedNilAtRoot = Set<Property>()
+			enterRenamesPassedNil(of: rootScope.scope, given: rootScope.receivedFromOutside, into: &renamesPassedNilAtRoot)
 			var walkItems = [WalkItem.step(.scope(ScopeToValidate(
 				scope: rootScope.scope,
 				receivableProperties: ReceivableProperties(Set(rootScope.scope.properties).union(rootScope.receivedFromOutside)),
@@ -2122,6 +2256,7 @@ extension DependencyTreeGenerator {
 				closestDeclarationByLabel: LayeredMap([:]),
 				closestDeclarationDepthByLabel: LayeredMap([:]),
 				receivableDepthByProperty: LayeredMap([:]),
+				renamesPassedNil: renamesPassedNilAtRoot,
 				property: nil,
 				propertyStack: [],
 				parentTypeStack: [],
@@ -2129,6 +2264,9 @@ extension DependencyTreeGenerator {
 			)), key: nil)]
 			let root = rootScope.scope.instantiable.concreteInstantiable
 			while let walkItem = walkItems.popLast() {
+				// The walk of a loop can take minutes, and the mocks' runs beside the trees': once the trees throw, nothing reads what
+				// it finds (`GenerateCommand.generatingTreesAndMocks`).
+				try Task.checkCancellation()
 				switch walkItem {
 				case let .step(.scope(scopeToValidate), key):
 					validationWalkObserver?(.validatedScope)
@@ -2215,6 +2353,7 @@ extension DependencyTreeGenerator {
 						closestDeclarationDepthByLabel: cycleClosingScope.closestDeclarationDepthByLabel,
 						receivableProperties: cycleClosingScope.receivableProperties,
 						receivableDepthByProperty: cycleClosingScope.receivableDepthByProperty,
+						renamesPassedNil: cycleClosingScope.asScopeToValidate.renamesPassedNil,
 						validatesCycles: validatesCycles,
 						validatesHiddenProperties: validatesHiddenProperties,
 						root: root,
@@ -2260,6 +2399,7 @@ extension DependencyTreeGenerator {
 		/// type a cycle-closing scope builds again, so the two cannot differ.
 		/// - Parameters:
 		///   - receivableProperties: What the scopes `scope` is built inside make available to it.
+		///   - renamesPassedNil: See `ScopeToValidate.renamesPassedNil`.
 		///   - propertyStack: The properties of the scopes `scope` is built inside, innermost first.
 		///   - parentTypeStack: The concrete types of those scopes, beside `propertyStack`.
 		///   - depths: In the walk of a tree, `ScopeToValidate.closestDeclarationDepthByLabel` and
@@ -2271,15 +2411,21 @@ extension DependencyTreeGenerator {
 			of scope: Scope,
 			closestDeclarationByLabel: some LabelDeclarations,
 			receivableProperties: some PropertyMembership,
+			renamesPassedNil: Set<Property>,
 			propertyStack: [Property],
 			parentTypeStack: [TypeDescription],
 			root: TypeDescription,
 			depths: (closestDeclarationDepthByLabel: LayeredMap<String, Int>, receivableDepthByProperty: LayeredMap<Property, Int>)? = nil,
 			changedContext: (newLabels: Set<String>, newReceivableProperties: Set<Property>)? = nil,
 		) {
-			// Whether the tree's first build received `property` here.
+			// Whether the tree's first build received `property`, which is receivable here.
 			func firstBuildReceives(_ property: Property) -> Bool {
-				receivableProperties.contains(property) && changedContext?.newReceivableProperties.contains(property) != true
+				changedContext?.newReceivableProperties.contains(property) != true
+			}
+			// The property of a rename under its own label above, which read nothing there, is `nil` and provides nothing to
+			// a rename that reads it here.
+			func provides(_ property: Property, to dependency: Dependency) -> Bool {
+				receivableProperties.contains(property) && !(dependency.isRenameUnderItsOwnLabel && renamesPassedNil.contains(property))
 			}
 			// Whether each of `properties` that is receivable here has been only since a scope built beneath the one that
 			// makes the closest declaration of `label`. Never in the walk of a tree a cycle builds again, which is handed
@@ -2317,8 +2463,9 @@ extension DependencyTreeGenerator {
 				// Nearly every receive is answered by the nearest declaration of its label, which no judgement fires for, so
 				// the read and what else the place answers it with are gathered only for one that is not.
 				guard !closestDeclaration.fulfills(anyOf: acceptedProperties),
-				      // An alias of a property this scope declares refers to that declaration: it reads nothing above.
-				      acceptedProperties.isDisjoint(with: scope.createdProperties)
+				      // An alias of a property this scope declares refers to that declaration: it reads nothing above. One that
+				      // keeps its label declares a form it accepts itself, which is not what it reads.
+				      dependency.isRenameUnderItsOwnLabel || acceptedProperties.isDisjoint(with: scope.createdProperties)
 				else {
 					continue
 				}
@@ -2333,7 +2480,16 @@ extension DependencyTreeGenerator {
 					continue
 				}
 				let read = FulfillmentRead(channel: .value, label: receivedProperty.label, acceptedProperties: acceptedProperties)
-				let answer = DeclaredLabelAnswer(nearest: closestDeclaration.forms, isProvidedAbove: acceptedProperties.contains(where: receivableProperties.contains))
+				// The generated initializer of a type with a tree of its own takes what a rename in its tree reads as a parameter
+				// of the label, which the type's own declaration of the label hides, whatever a caller passes.
+				let isHiddenByRootsOwnDeclaration = dependency.isRenameUnderItsOwnLabel
+					&& closestDeclaration.declaringType == root
+					&& closestDeclaration.enclosingDeclarations.isEmpty
+					&& generatedSeamTypes.contains(root)
+				let answer = DeclaredLabelAnswer(
+					nearest: closestDeclaration.forms,
+					isProvidedAbove: isHiddenByRootsOwnDeclaration || acceptedProperties.contains { provides($0, to: dependency) },
+				)
 				if let changedContext {
 					// A declaration between the function and the cycle-closing scope hides the receive; or the function's
 					// own tree hides it, as on its first build, which passed it `nil`, since only a scope between provides it.
@@ -2341,7 +2497,7 @@ extension DependencyTreeGenerator {
 						read,
 						firstBuild: changedContext.newLabels.contains(receivedProperty.label)
 							? nil
-							: DeclaredLabelAnswer(nearest: answer.nearest, isProvidedAbove: acceptedProperties.contains(where: firstBuildReceives)),
+							: DeclaredLabelAnswer(nearest: answer.nearest, isProvidedAbove: acceptedProperties.contains { provides($0, to: dependency) && firstBuildReceives($0) }),
 						builtAgain: answer,
 						rootBindsEveryReceive: cyclesOnly,
 					) else { continue }
@@ -2384,6 +2540,30 @@ extension DependencyTreeGenerator {
 					replacing: closestDeclarationByLabel[dependency.property.label],
 				)
 				entering(dependency.property.label)
+			}
+		}
+		/// Enters in `renamesPassedNil` (see `ScopeToValidate.renamesPassedNil`) the property of each rename only if available
+		/// that `scope` declares under its own label and that reads nothing of `receivableProperties`, and takes out each that
+		/// `scope` declares otherwise. Mocks bind every receive, so their validation reads none.
+		func enterRenamesPassedNil(
+			of scope: Scope,
+			given receivableProperties: some PropertyMembership,
+			into renamesPassedNil: inout Set<Property>,
+		) {
+			guard !cyclesOnly else { return }
+			for dependency in scope.instantiable.dependencies {
+				switch dependency.source {
+				case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) where dependency.isRenameUnderItsOwnLabel:
+					if fulfillingProperty.formsReadByOnlyIfAvailableReceive.contains(where: { receivableProperties.contains($0) && !renamesPassedNil.contains($0) }) {
+						renamesPassedNil.remove(dependency.property)
+					} else {
+						renamesPassedNil.insert(dependency.property)
+					}
+				case .aliased, .instantiated, .forwarded:
+					renamesPassedNil.remove(dependency.property)
+				case .received:
+					continue
+				}
 			}
 		}
 		/// Inserts into `properties` what `scope` makes available to the scopes it builds, given `receivableProperties`, what
@@ -2484,6 +2664,7 @@ extension DependencyTreeGenerator {
 			closestDeclarationDepthByLabel layeredClosestDeclarationDepthByLabel: LayeredMap<String, Int>,
 			receivableProperties: @autoclosure () -> Set<Property>,
 			receivableDepthByProperty layeredReceivableDepthByProperty: LayeredMap<Property, Int>,
+			renamesPassedNil: Set<Property>,
 			validatesCycles: Bool,
 			validatesHiddenProperties: Bool,
 			root: TypeDescription,
@@ -2523,6 +2704,7 @@ extension DependencyTreeGenerator {
 				closedOnProperty: property,
 				newDeclarationByLabel: newDeclarationByLabel,
 				newReceivableProperties: newReceivableProperties,
+				renamesPassedNil: renamesPassedNil,
 			)]
 			var scopesToWalk = [ScopeBuiltAgain(
 				scope: scope,
@@ -2532,11 +2714,15 @@ extension DependencyTreeGenerator {
 				closestDeclarationByLabel: closestDeclarationByLabel,
 				closestDeclarationDepthByLabel: closestDeclarationDepthByLabel,
 				receivableProperties: receivableProperties,
+				renamesPassedNil: renamesPassedNil,
 				newLabels: Set(newDeclarationByLabel.keys),
+				newDeclarationByLabel: newDeclarationByLabel,
 				newReceivableProperties: newReceivableProperties,
 				closedOnStackCount: closedOnDepth,
 			)]
 			while let scopeToWalk = scopesToWalk.popLast() {
+				// One such tree can hold as many routes as the walk that found it, so it ends where that walk does.
+				try Task.checkCancellation()
 				let walkedScope = scopeToWalk.scope
 				let instantiationStack = [scopeToWalk.property] + scopeToWalk.propertyStack
 				if validatesHiddenProperties {
@@ -2544,6 +2730,7 @@ extension DependencyTreeGenerator {
 						of: walkedScope,
 						closestDeclarationByLabel: scopeToWalk.closestDeclarationByLabel,
 						receivableProperties: scopeToWalk.receivableProperties,
+						renamesPassedNil: scopeToWalk.renamesPassedNil,
 						propertyStack: scopeToWalk.propertyStack,
 						parentTypeStack: scopeToWalk.parentTypeStack,
 						root: root,
@@ -2581,7 +2768,7 @@ extension DependencyTreeGenerator {
 							declaredProperty: dependency.property,
 							declarationLocation: dependency.declarationLocation,
 							directParent: walkedScope.instantiable.concreteInstantiable,
-							closingReceive: CycleClosingReceive(),
+							closesByReceive: true,
 							lazilyInstantiatedProperties: [],
 						)
 					}
@@ -2591,8 +2778,11 @@ extension DependencyTreeGenerator {
 				var childClosestDeclarationByLabel = scopeToWalk.closestDeclarationByLabel
 				var childClosestDeclarationDepthByLabel = scopeToWalk.closestDeclarationDepthByLabel
 				var childNewLabels = scopeToWalk.newLabels
+				var childNewDeclarationByLabel = scopeToWalk.newDeclarationByLabel
 				enterDeclarations(of: walkedScope, into: &childClosestDeclarationByLabel) {
-					childNewLabels.remove($0)
+					if childNewLabels.remove($0) != nil {
+						childNewDeclarationByLabel[$0] = nil
+					}
 					childClosestDeclarationDepthByLabel[$0] = instantiationStack.count
 				}
 				let nearestDeclaration: (String) -> (properties: [Property], depth: Int)? = { label in
@@ -2618,6 +2808,8 @@ extension DependencyTreeGenerator {
 					) { _ in }
 					childNewReceivableProperties.subtract(firstBuildProvidedProperties)
 				}
+				var childRenamesPassedNil = scopeToWalk.renamesPassedNil
+				enterRenamesPassedNil(of: walkedScope, given: scopeToWalk.receivableProperties, into: &childRenamesPassedNil)
 				let childParentTypeStack = [walkedScope.instantiable.concreteInstantiable] + scopeToWalk.parentTypeStack
 				let firstChildIndex = scopesToWalk.endIndex
 				for childPropertyToGenerate in walkedScope.propertiesToGenerate {
@@ -2631,15 +2823,12 @@ extension DependencyTreeGenerator {
 						if let childClosedOnIndex = instantiationStack.indices.first(where: {
 							instantiationStack[$0] == childProperty && childParentTypeStack[$0] == childScope.instantiable.concreteInstantiable
 						}) {
-							var childNewDeclarationByLabel = [String: DependencyTreeGeneratorError.LabelDeclaration]()
-							for label in childNewLabels {
-								childNewDeclarationByLabel[label] = childClosestDeclarationByLabel[label]
-							}
 							guard treesBuiltAgain.insert(TreeBuiltAgain(
 								cycleClosingScopeParent: walkedScope,
 								closedOnProperty: childProperty,
 								newDeclarationByLabel: childNewDeclarationByLabel,
 								newReceivableProperties: childNewReceivableProperties,
+								renamesPassedNil: childRenamesPassedNil,
 							)).inserted else { continue }
 							scopesToWalk.append(ScopeBuiltAgain(
 								scope: childScope,
@@ -2650,7 +2839,9 @@ extension DependencyTreeGenerator {
 								closestDeclarationDepthByLabel: childClosestDeclarationDepthByLabel,
 								// As the tree of any child is given them, without the property it builds.
 								receivableProperties: childReceivableProperties.subtracting(childPropertyToGenerate.receivableProperties),
+								renamesPassedNil: childRenamesPassedNil,
 								newLabels: childNewLabels,
+								newDeclarationByLabel: childNewDeclarationByLabel,
 								newReceivableProperties: childNewReceivableProperties,
 								closedOnStackCount: instantiationStack.count - childClosedOnIndex,
 							))
@@ -2670,7 +2861,9 @@ extension DependencyTreeGenerator {
 								closestDeclarationByLabel: childClosestDeclarationByLabel,
 								closestDeclarationDepthByLabel: childClosestDeclarationDepthByLabel,
 								receivableProperties: receivablePropertiesInChildTree,
+								renamesPassedNil: childRenamesPassedNil,
 								newLabels: childNewLabels,
+								newDeclarationByLabel: childNewDeclarationByLabel,
 								newReceivableProperties: childNewReceivableProperties,
 								closedOnStackCount: scopeToWalk.closedOnStackCount,
 							))
@@ -2995,6 +3188,7 @@ extension DependencyTreeGenerator {
 					of: scope,
 					closestDeclarationByLabel: closestDeclarationByLabel,
 					receivableProperties: receivableProperties,
+					renamesPassedNil: scopeToValidate.renamesPassedNil,
 					propertyStack: propertyStack,
 					parentTypeStack: scopeToValidate.parentTypeStack,
 					root: root,
@@ -3014,14 +3208,14 @@ extension DependencyTreeGenerator {
 				let propertyForDependency = declaredPropertyForDependency.asValidatedForDependencyCycles
 				// A stack entry matches only a property of its label, and nearly every dependency's label is on no entry.
 				guard childPropertyStack.contains(where: { $0.label == propertyForDependency.label }) else { continue }
-				let closingReceive = Self.closingReceive(of: dependency, in: scope)
+				let closesByReceive = Self.closesByReceiving(of: dependency, in: scope)
 				// `throwIfInvalidCycle` throws for an instantiation only when every property on the cycle, its own included, is
 				// constant, so an instantiation of an instantiator closes no cycle it could report.
-				guard closingReceive != nil || propertyForDependency.propertyType.isConstant, let cycleIndex = Self.indexOfEntryClosedOn(
+				guard closesByReceive || propertyForDependency.propertyType.isConstant, let cycleIndex = Self.indexOfEntryClosedOn(
 					by: declaredPropertyForDependency,
 					builtType: { Self.concreteTypeBuilt(for: $0, by: scope) },
 					receivedForms: [propertyForDependency],
-					closesByReceive: closingReceive != nil,
+					closesByReceive: closesByReceive,
 					propertyStack: childPropertyStack,
 					concreteTypeOfEntry: { childParentTypeStack[$0] },
 					nearestDeclaration: nearestDeclaration,
@@ -3032,17 +3226,17 @@ extension DependencyTreeGenerator {
 				// cycle-closing scope appears to raise the count wherever this does, so this raise is one of those
 				// `cleanSubtreeKeyLabels(of:)` lists as kept with no graph that needs it. A receive is accepted only of an
 				// instantiator still being built, which judges nothing; any other throws.
-				if closingReceive == nil {
+				if !closesByReceive {
 					memoBlockingEventCount += 1
 				}
 				let propertiesInCycle = [propertyForDependency] + childPropertyStack[0...cycleIndex]
 				try throwIfInvalidCycle(
 					propertiesInCycle: propertiesInCycle,
 					// A receive is reported as declared; an instantiation as the property it instantiates.
-					declaredProperty: closingReceive == nil ? declaredPropertyForDependency : dependency.property,
+					declaredProperty: closesByReceive ? dependency.property : declaredPropertyForDependency,
 					declarationLocation: dependency.declarationLocation,
 					directParent: scope.instantiable.concreteInstantiable,
-					closingReceive: closingReceive,
+					closesByReceive: closesByReceive,
 					lazilyInstantiatedProperties: Self.lazilyInstantiatedProperties(
 						closingCycleWith: declaredPropertyForDependency,
 						validatedPropertiesInCycle: propertiesInCycle,
@@ -3077,6 +3271,8 @@ extension DependencyTreeGenerator {
 			}
 			childReceivableProperties = childReceivableProperties.compacted
 			childReceivableDepthByProperty = childReceivableDepthByProperty.compacted
+			var childRenamesPassedNil = scopeToValidate.renamesPassedNil
+			enterRenamesPassedNil(of: scope, given: receivableProperties, into: &childRenamesPassedNil)
 			let firstChildIndex = scopesToValidate.endIndex
 			for childPropertyToGenerate in scope.propertiesToGenerate {
 				switch childPropertyToGenerate {
@@ -3100,6 +3296,7 @@ extension DependencyTreeGenerator {
 						closestDeclarationByLabel: childClosestDeclarationByLabel,
 						closestDeclarationDepthByLabel: childClosestDeclarationDepthByLabel,
 						receivableDepthByProperty: childReceivableDepthByProperty,
+						renamesPassedNil: childRenamesPassedNil,
 						property: childProperty,
 						propertyStack: childPropertyStack,
 						parentTypeStack: childParentTypeStack,
@@ -3177,7 +3374,32 @@ extension DependencyTreeGenerator {
 		}
 		if !unfulfillableProperties.isEmpty {
 			let ownAccessProof = ownAccessProof()
-			throw DependencyTreeGeneratorError.unfulfillableProperties(unfulfillableProperties.map { $0.withForwardingAccess(proof: ownAccessProof.proof) })
+			var instancesBesideChain = InstancesBesideChain(productionRootScopes: rootScopes.filter { !$0.isMock }.map(\.scope))
+			let rootScopeByType = Dictionary(rootScopes.map { ($0.scope.instantiable.concreteInstantiable, $0.scope) }, uniquingKeysWith: { first, _ in first })
+			throw DependencyTreeGeneratorError.unfulfillableProperties(unfulfillableProperties.map { unfulfillableProperty in
+				var unfulfillableProperty = unfulfillableProperty.withForwardingAccess(proof: ownAccessProof.proof)
+				let suggestedProperty = unfulfillableProperty.property.asUnwrappedProperty
+				if case .possible = unfulfillableProperty.instantiatedDeclaration,
+				   unfulfillableProperty.suggestedAlternatives.isEmpty,
+				   let rootScope = rootScopeByType[unfulfillableProperty.root],
+				   let builtScope = typeDescriptionToScopeMap[suggestedProperty.typeDescription.asInstantiatedType]
+				{
+					// In a `@Sendable` function, the receiver can share only the property's `Sendable` form.
+					let sharedProperty: Property? = if let sendableBoundaryAdvice = unfulfillableProperty.sendableBoundaryAdvice {
+						sendableBoundaryAdvice.sendableForm.map { suggestedProperty.withUpdatedTypeDescription($0) }
+					} else {
+						suggestedProperty
+					}
+					unfulfillableProperty.otherInstances = instancesBesideChain.otherInstances(
+						of: suggestedProperty,
+						sharedAs: sharedProperty,
+						for: .init(property: unfulfillableProperty.property, receiver: unfulfillableProperty.instantiable.concreteInstantiable),
+						inTreeOf: rootScope,
+						labelsReadFromAbove: { labelsReadFromAbove(by: builtScope) },
+					)
+				}
+				return unfulfillableProperty
+			})
 		}
 		if !hiddenReceivedProperties.isEmpty {
 			throw DependencyTreeGeneratorError.hiddenReceivedProperties(Self.reportingEachSeamsChainOnce(hiddenReceivedProperties, seamTypes: generatedSeamTypes))

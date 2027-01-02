@@ -24,9 +24,9 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A seam that settles after its first signature pass, without the pass that would confirm it, only when that pass could
-/// find nothing new (`DependencyTreeGenerator.confirmingPassFindsNothingNew`). The test executors run the skipped pass
-/// anyway and compare (`SkippedConfirmingPassChecks`); these fixtures are the shapes where skipping it would be wrong.
+/// A seam that does not reach itself settles after its first signature pass, without the pass that would confirm it. The
+/// test executors run the skipped pass anyway and compare (`SkippedConfirmingPassChecks`); these fixtures are the shape
+/// where skipping it would be wrong, and the one where a second pass costs most.
 struct SafeDIToolSeamSkippedConfirmingPassTests: ~Copyable {
 	// MARK: Initialization
 
@@ -75,9 +75,9 @@ struct SafeDIToolSeamSkippedConfirmingPassTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let api: (Instantiator<Feature>) -> __safeDI_Built
-		        public let featureBuilder: () -> Feature.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let featureBuilder: () -> __safeDI_Feature_Feature.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(api: @escaping (Instantiator<Feature>) -> __safeDI_Built, featureBuilder: @escaping () -> Feature.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(api: @escaping (Instantiator<Feature>) -> __safeDI_Built, featureBuilder: @escaping () -> __safeDI_Feature_Feature.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.api = api
 		            self.featureBuilder = featureBuilder
 		        }
@@ -86,20 +86,80 @@ struct SafeDIToolSeamSkippedConfirmingPassTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_featureBuilder() -> Feature {
+		        @inline(never) func __safeDI_featureBuilder(up: __safeDI_ApiCarrier<any Api>) -> Feature {
 		            _ = Feature.__safeDI_Feature_57C4DCF55CDC41B4.self
-		            return Feature(__safeDI_apiBuilder: __safeDI_apiBuilder.featureBuilder())
+		            return Feature(__safeDI_apiBuilder: up)
 		        }
-		        let featureBuilder = Instantiator<Feature>(__safeDI_featureBuilder)
+		        let __safeDI_apiBuilder_featureBuilder = __safeDI_apiBuilder.featureBuilder
+		        let featureBuilder = Instantiator<Feature> {
+		            __safeDI_featureBuilder(up: __safeDI_apiBuilder_featureBuilder())
+		        }
 		        let api: any Api = __safeDI_apiBuilder.api(featureBuilder)
 		        self.init(api: api, featureBuilder: featureBuilder)
 		    }
 		}
 
+		public typealias __safeDI_Feature_Feature = Feature
+
 		extension Feature {
 		    public enum __safeDI_Feature_57C4DCF55CDC41B4 {}
 		}
 		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_settlesEachLibraryTypeAfterOnePass_whenLibraryTypeCallsAnotherWhosePlacesItFills() async throws {
+		let modules = [
+			ModuleFixture(name: "Cars", packageName: "Shop", swiftFileContent: [
+				"""
+				public protocol Drive: AnyObject {}
+
+				@Instantiable(generateDependencyTree: true)
+				public final class Car: Instantiable {
+				    public init(drive: any Drive) {
+				        self.drive = drive
+				    }
+
+				    @Instantiated(fulfilledByType: "Motor") let drive: any Drive
+				}
+				""",
+			]),
+			ModuleFixture(name: "Garages", packageName: "Shop", swiftFileContent: [
+				"""
+				import Cars
+
+				public protocol Spark: AnyObject {}
+
+				@Instantiable(fulfillingAdditionalTypes: [Drive.self])
+				public final class Motor: Instantiable, Drive {
+				    public init(spark: any Spark) {
+				        self.spark = spark
+				    }
+
+				    @Instantiated(fulfilledByType: "Plug") let spark: any Spark
+				}
+
+				@Instantiable(generateDependencyTree: true)
+				public final class Garage: Instantiable {
+				    public init(car: Car) {
+				        self.car = car
+				    }
+
+				    @Instantiated let car: Car
+				}
+				""",
+			], dependencies: ["Cars"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: SkippedConfirmingPass.self)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
+		}
+		continuation.finish()
+		let settledAfterOnePass = await stream.reduce(into: [String]()) { $0.append($1.skipped.seamType.asSource) }
+		#expect(settledAfterOnePass == ["Car", "Garage"])
 	}
 
 	// MARK: Private

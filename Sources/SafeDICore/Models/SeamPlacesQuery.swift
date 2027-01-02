@@ -26,6 +26,11 @@ extension SeamSignature.Places {
 		}
 
 		public let levels: [Int]
+
+		/// Each level's position on the route, the last where the route comes to a level again, for a reader that asks for many.
+		var lastPositionByLevel: [Int: Int] {
+			Dictionary(zip(levels, levels.indices)) { $1 }
+		}
 	}
 
 	/// What a seam's place graph says of one route to a case's owner level, and of the declarations a place of the case
@@ -37,27 +42,32 @@ extension SeamSignature.Places {
 
 		public let places: SeamSignature.Places
 
-		/// The uncarried declaration `answer` is for a place of the case at `caseIndex`, with the graph's declaration it is made
-		/// from and the level that declares it.
-		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
+		/// The uncarried declaration `answer` is for a place, with the level that declares it. `answers` is what `answer` is one of.
+		func uncarriedDeclarationAndLevel(of answer: SeamSignature.Places.Answer, among answers: SeamSignature.Places.RouteAnswers) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, level: Int) {
+			uncarriedDeclarationAndLevel(of: answer) { sendableFunction(at: $0, along: answers.route, levelOfFillOpened: answers.levelOfLastFillOpened) }
+		}
+
+		/// The same where `function` says which `@Sendable` function is opened at a level of the route.
+		func uncarriedDeclarationAndLevel(of answer: SeamSignature.Places.Answer, function sendableFunction: (Int) -> SeamSignature.Places.SendableFunctionOpened) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, level: Int) {
 			let reason: SeamSignature.Hole.UncarriedDeclaration.Reason
 			let builtAfter: Property?
 			let declaration: SeamSignature.Places.Declaration
 			let declaringLevel: Int
 			switch answer {
 			case let .uncarried(level, index):
-				declaration = places.declaration(level: level, declaration: index)
+				declaration = places.declarationLists[places.levels[level].declarationList][index]
 				declaringLevel = level
-				reason = declaration.reason
-				builtAfter = declaration.builtAfter
+				(_, builtAfter, reason) = declaration.bindingBeforeNextProperty(of: places.levels[level])
 			case let .boundOutsideSendableFunction(level, index, functionLevel):
-				declaration = places.declaration(level: level, declaration: index)
+				// Bound before the next property, so all that is read of it here is the same before every next property.
+				declaration = places.declarationsBeforeAnyNextProperty(ofLevel: level)[index]
 				declaringLevel = level
-				let function = sendableFunction(at: functionLevel, of: caseIndex)
+				let function = sendableFunction(functionLevel)
 				reason = .boundOutsideSendableFunction(functionProperty: function.property, function: function.function, isForwarded: declaration.isForwarded, cycleParameter: declaration.cycleParameterOrigin, alias: declaration.alias)
 				builtAfter = nil
 			}
-			var uncarried = SeamSignature.Hole.UncarriedDeclaration(
+			// Every value given at once: a write to one of a declaration's values makes its storage anew.
+			let uncarried = SeamSignature.Hole.UncarriedDeclaration(
 				property: declaration.field.property,
 				declaringType: declaration.field.declaringType,
 				declarationLocation: declaration.field.declarationLocation,
@@ -65,26 +75,31 @@ extension SeamSignature.Places {
 				builtAfter: builtAfter,
 				reason: reason,
 				isBoundFromCallersArgument: answer.isBoundOutsideSendableFunction && declaration.isBoundFromCallersArgument,
+				isBuildableAboveSeam: declaration.buildability != nil,
+				labelsHeldAboveSeam: declaration.buildability?.labelsHeldAboveSeam ?? [],
 			)
-			if let buildability = declaration.buildability {
-				uncarried.isBuildableAboveSeam = true
-				uncarried.labelsHeldAboveSeam = Set(buildability.labelsHeldAboveSeam)
-			}
-			return (uncarried, declaration, declaringLevel)
+			return (uncarried, declaringLevel)
 		}
 
-		/// The `@Sendable` function opened at `functionLevel` on a route to the case at `caseIndex`.
-		private func sendableFunction(at functionLevel: Int, of caseIndex: Int) -> SeamSignature.Places.SendableFunctionOpened {
+		/// The `@Sendable` function opened at `functionLevel` on `route`, by a closing call where the route enters a fill at
+		/// `levelOfFillOpened` (`RouteAnswers.levelOfLastFillOpened`).
+		private func sendableFunction(at functionLevel: Int, along route: Route, levelOfFillOpened: Int?) -> SeamSignature.Places.SendableFunctionOpened {
 			if functionLevel != SeamSignature.Places.Answer.siteFunction, let opened = places.levels[functionLevel].opensSendableFunction {
 				opened
+			} else if functionLevel != SeamSignature.Places.Answer.siteFunction,
+			          let builtType = places.levels[functionLevel].key.builtType,
+			          let filledProperty = levelOfFillOpened.flatMap({ places.levels[$0].key.nextProperty })
+			{
+				// What a fill builds is built in a `@Sendable` function where a call closes a loop on it, which its level doesn't say.
+				SeamSignature.Places.SendableFunctionOpened(property: filledProperty, function: DependencyTreeGenerator.sendableFunction(openedBy: filledProperty, building: builtType))
 			} else {
 				// A `Sendable` wrapper the seam builds around the builder is a function of its own, which binds nothing.
-				SeamSignature.Places.SendableFunctionOpened(property: sitePropertyOrPlaceholder(of: caseIndex), function: .other)
+				SeamSignature.Places.SendableFunctionOpened(property: sitePropertyOrPlaceholder(along: route), function: .other)
 			}
 		}
 
-		private func sitePropertyOrPlaceholder(of caseIndex: Int) -> Property {
-			places.levels[places.cases[caseIndex].ownerLevel].key.nextProperty ?? Property(label: "", typeDescription: .void(.tuple))
+		private func sitePropertyOrPlaceholder(along route: Route) -> Property {
+			route.levels.last.flatMap { places.levels[$0].key.nextProperty } ?? Property(label: "", typeDescription: .void(.tuple))
 		}
 
 		// MARK: Routes

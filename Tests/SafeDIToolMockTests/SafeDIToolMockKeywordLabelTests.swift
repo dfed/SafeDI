@@ -379,7 +379,7 @@ struct SafeDIToolMockKeywordLabelTests: ~Copyable {
 		            let `Self` = if let safeDIBuilder = safeDIOverrides.`Self` { safeDIBuilder() } else { Kind() }
 		            let `init` = if let safeDIBuilder = safeDIOverrides.`init` { safeDIBuilder() } else { Kind() }
 		            let `my leaf` = if let safeDIBuilder = safeDIOverrides.`my leaf` { safeDIBuilder() } else { Kind() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(Type, Protocol, `Self`, `init`, `my leaf`, safeDIOverrides.`default`) } else { Holder(Type: Type, Protocol: Protocol, Self: `Self`, init: `init`, `my leaf`: `my leaf`, default: safeDIOverrides.`default`) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(Type, Protocol, `Self`, `init`, `my leaf`, safeDIOverrides.default) } else { Holder(Type: Type, Protocol: Protocol, Self: `Self`, init: `init`, `my leaf`: `my leaf`, default: safeDIOverrides.default) }
 		        }
 		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
 		        return Root(holder: holder)
@@ -540,7 +540,7 @@ struct SafeDIToolMockKeywordLabelTests: ~Copyable {
 		            let `Self` = if let safeDIBuilder = safeDIOverrides.`Self` { safeDIBuilder() } else { Kind() }
 		            let `init` = if let safeDIBuilder = safeDIOverrides.`init` { safeDIBuilder() } else { Kind() }
 		            let `my leaf` = if let safeDIBuilder = safeDIOverrides.`my leaf` { safeDIBuilder() } else { Kind() }
-		            return Holder.__safeDI_init(Type: Type, Protocol: Protocol, Self: `Self`, init: `init`, `my leaf`: `my leaf`, default: safeDIOverrides.`default`, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		            return Holder.__safeDI_init(Type: Type, Protocol: Protocol, Self: `Self`, init: `init`, `my leaf`: `my leaf`, default: safeDIOverrides.default, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let Protocol: Holder = __safeDI_Protocol(safeDIOverrides: safeDIOverrides.Protocol)
 		        return Root(Type: Type, Protocol: Protocol)

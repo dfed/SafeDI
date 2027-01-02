@@ -797,6 +797,58 @@ struct SafeDIToolDiagnosticOrderTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsOfEachPropertyInSourceOrder_whenManyTypesReadOneCreatedWithThem() async throws {
+		// The types are looked at in the order of a set. With 25 pairs, some type is looked at before the one created with it,
+		// which then has to be looked at first, on all but one run in 2²⁵.
+		let numbers = Array(1...25)
+		let screens = numbers.map { number in
+			"""
+			@Instantiable
+			public struct Screen\(number): Instantiable {
+			    public init(foo: LazilyInstantiated<Foo>, child: Child\(number)) { self.foo = foo; self.child = child }
+			    @Instantiated let foo: LazilyInstantiated<Foo>
+			    @Instantiated let child: Child\(number)
+			}
+
+			@Instantiable
+			public struct Child\(number): Instantiable {
+			    public init(foo: Foo) { self.foo = foo }
+			    @Received let foo: Foo
+			}
+			"""
+		}
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: [
+				"Module.swift": """
+				import SafeDI
+
+				@Instantiable
+				public struct Foo: Instantiable {
+				    public init() {}
+				}
+
+				\(screens.joined(separator: "\n\n"))
+
+				@Instantiable(isRoot: true)
+				public struct Root: Instantiable {
+				    public init(\(numbers.map { "screen\($0): Screen\($0)" }.joined(separator: ", "))) { \(numbers.map { "self.screen\($0) = screen\($0)" }.joined(separator: "; ")) }
+				    \(numbers.map { "@Instantiated let screen\($0): Screen\($0)" }.joined(separator: "\n    "))
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.warnings.map(\.formatted) == numbers.map { number in
+			// Each pair takes 13 lines, and the first screen’s property is on line 11.
+			"\(output.fixtures["Module.swift"]):\(11 + (number - 1) * 13):5: warning: @Instantiated property `foo: LazilyInstantiated<Foo>` is instantiated whenever `Screen\(number)` is created: `Child\(number)` is created with `Screen\(number)` and receives the instance as `foo: Foo`. To instantiate it lazily, receive `foo: LazilyInstantiated<Foo>` on `Child\(number)`."
+		})
+	}
+
 	// MARK: Private
 
 	private var filesToDelete = [URL]()

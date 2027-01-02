@@ -43,18 +43,6 @@ struct SafeDIToolMockHomeUnfilledValueTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func homes_keepRowLocal_whenRowBuildsPropertyNothingInModuleFulfills() async throws {
-		let rows = try await Self.homesReport {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture(Shape(parentCount: 2)), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(rows == [
-			"0 repository: Repository: local, no function",
-			"1 opened: Instantiator<Child>: local, builds a property nothing fulfills",
-		])
-	}
-
 	@Test(arguments: [
 		Shape(parentCount: 2),
 		Shape(parentCount: 3),
@@ -67,8 +55,18 @@ struct SafeDIToolMockHomeUnfilledValueTests: ~Copyable {
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesValueEachMockRootTakes_whenParentsShareTypeWhoseTreeNeedsValueNothingFulfills(shape: Shape) async throws {
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: Self.fixture(shape),
+		try await RecordedMockValues.expect(
+			.digest(of: shape.testDescription, in: [
+				"2 parents, 1 levels, Instantiator": "9de7a58b7379fbf9",
+				"2 parents, 1 levels, Instantiator, only if available": "284d1e153b9fed07",
+				"2 parents, 1 levels, LazilyInstantiated": "adb86183fe876f0b",
+				"2 parents, 1 levels, SendableInstantiator": "9de7a58b7379fbf9",
+				"2 parents, 2 levels, Instantiator": "249ff7bb744814db",
+				"3 parents, 1 levels, Instantiator": "2e952ac49b686b8",
+				"3 parents, 2 levels, Instantiator": "aef23351071ea1d8",
+				"3 parents, 2 levels, SendableInstantiator, only if available": "10bcc181a09754bd",
+			]),
+			ofMocksIn: Self.fixture(shape),
 			probes: Self.probes(shape),
 			filesToDelete: &filesToDelete,
 		)
@@ -217,22 +215,6 @@ struct SafeDIToolMockHomeUnfilledValueTests: ~Copyable {
 		}
 		probes += checks(repository(from: "Child.mock(api: CountedApi(count: 3))")).map(DifferentialValueProbe.init)
 		return probes
-	}
-
-	private static func homesReport(_ body: () async throws -> some Any) async throws -> [String] {
-		let (stream, continuation) = AsyncStream.makeStream(of: MockBuilderHomesReport.self)
-		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await MockBuilderHomesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body()
-			}
-		}
-		continuation.finish()
-		var reports = [MockBuilderHomesReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		#expect(reports.count == 1, "The module’s mock generation handed the homes observer \(reports.count) reports")
-		return try #require(reports.first).rows
 	}
 
 	private var filesToDelete: [URL]

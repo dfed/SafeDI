@@ -103,6 +103,7 @@ extension DependencyTreeGenerator {
 		// The types reached whose instantiated types are not yet recorded. A worklist rather than recursion,
 		// since a chain of types can be as long as the module has types.
 		var typeDescriptionsToVisit = Array(roots)
+		var modulesTellingFulfillersApart = Set<String?>()
 		while let reachableTypeDescription = typeDescriptionsToVisit.popLast() {
 			guard reachableTypeDescriptions.insert(reachableTypeDescription).inserted else {
 				// We've visited this tree already. Ignore.
@@ -116,6 +117,10 @@ extension DependencyTreeGenerator {
 			for dependency in instantiable.dependencies where dependency.isInstantiated && instantiates(dependency) {
 				typeDescriptionsToVisit.append(dependency.asInstantiatedType)
 			}
+			// One library type of a module is enough, since each names the same types.
+			if let fulfillersToldApart = instantiable.fulfillersToldApart, modulesTellingFulfillersApart.insert(instantiable.moduleName).inserted {
+				typeDescriptionsToVisit.append(contentsOf: fulfillersToldApart)
+			}
 		}
 		return reachableTypeDescriptions
 	}
@@ -126,17 +131,18 @@ extension DependencyTreeGenerator {
 	/// declaration fulfills, no scope builds it, and generated code passes `nil` for it.
 	func instantiates(_ dependency: Dependency) -> Bool {
 		!dependency.isInstantiatedOnlyIfAvailable
-			|| typeDescriptionToFulfillingInstantiableMap[dependency.asInstantiatedType]?.mockOnly == false
+			|| Self.productionInstantiable(fulfilling: dependency.asInstantiatedType, in: typeDescriptionToFulfillingInstantiableMap) != nil
 	}
 
 	/// What a scope generates for `dependency`, an `@Instantiated(onlyIfAvailable: true)` one no production declaration
 	/// fulfills (`instantiates(_:)`): a scope of its own that builds nothing and binds the property to `nil`
 	/// (`Scope.isUnavailableDependency`), never erased, since there is no value to erase. The trees of a module that generates
-	/// no seam bind it so. In a module that generates or calls one, the property is a hole (`populatePropertiesToGenerate`):
-	/// a seam's tree takes a builder that returns the optional, and a root's tree, which takes none, binds `nil`
-	/// (`SeamHoles.takesBuilders`). Every mock binds it so too, a public mock's and a seam's own included, which take no
-	/// builder for it, a deliberate gap from the seam's initializer ("Instantiated only if available" in
-	/// `.claude/rules/test-design.md`).
+	/// no seam bind it so. In a module that generates or calls one, only a property whose spelling can’t be a hole
+	/// (`canBeHole`), such as an array, is bound so. Any other is a hole (`populatePropertiesToGenerate`): a seam's tree takes
+	/// a builder that returns the optional, and a root's tree, which takes none, binds `nil` (`SeamHoles.takesBuilders`).
+	/// An internal mock binds each so, a seam's own included, and takes no builder for it, a deliberate gap from the seam's
+	/// initializer ("Instantiated only if available" in `.claude/rules/test-design.md`). A public mock takes a builder for one
+	/// that can be a hole, as a seam does, and binds any other so.
 	static func unavailableDependency(_ dependency: Dependency) -> Scope.PropertyToGenerate {
 		.instantiated(
 			dependency.property,
@@ -176,11 +182,19 @@ extension DependencyTreeGenerator {
 		)
 	}
 
+	/// The declaration that builds `type` in production code, or `nil` when none of `instantiables` does: no declaration
+	/// fulfills it, or only a `mockOnly` one, which is used only to generate mocks. Every map of the scopes production code
+	/// is generated from, and every fill of a hole, finds a type's declaration here. A `mockOnly` declaration given a scope
+	/// would take the place of the production declaration of a type both fulfill, by whichever name is met first.
+	static func productionInstantiable(fulfilling type: TypeDescription, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
+		instantiables[type].flatMap { $0.mockOnly ? nil : $0 }
+	}
+
 	func createTypeDescriptionToScopeMapping() throws -> [TypeDescription: Scope] {
 		// Create the mapping.
 		let typeDescriptionToScopeMap: [TypeDescription: Scope] = reachableTypeDescriptions
 			.reduce(into: [TypeDescription: Scope]()) { partialResult, typeDescription in
-				if let instantiable = typeDescriptionToFulfillingInstantiableMap[typeDescription],
+				if let instantiable = Self.productionInstantiable(fulfilling: typeDescription, in: typeDescriptionToFulfillingInstantiableMap),
 				   partialResult[instantiable.concreteInstantiable] == nil
 				{
 					let scope = Scope(instantiable: instantiable, builtInlineSeamComment: builtInlineSeamComment(for: instantiable))
@@ -199,10 +213,12 @@ extension DependencyTreeGenerator {
 				switch dependency.source {
 				case let .instantiated(_, erasedToConcreteExistential):
 					let instantiatedType = dependency.asInstantiatedType
-					if let instantiable = typeDescriptionToFulfillingInstantiableMap[instantiatedType],
+					if let instantiable = Self.productionInstantiable(fulfilling: instantiatedType, in: typeDescriptionToFulfillingInstantiableMap),
 					   let instantiatedScope = typeDescriptionToScopeMap[instantiatedType]
 					{
-						if let error = Self.forwardedPropertyError(
+						// A type told apart may be reached though no place takes it: `validateRootsFillEveryHole` reports it at a call
+						// that hands it to one.
+						if !scope.instantiable.isFulfillerToldApart, let error = Self.forwardedPropertyError(
 							for: dependency,
 							instantiable: instantiable,
 							parent: scope.instantiable,

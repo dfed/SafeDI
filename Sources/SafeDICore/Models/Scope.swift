@@ -88,7 +88,7 @@ final class Scope: Hashable {
 	let isUnavailableDependency: Bool
 
 	/// How a tree that reaches this scope calls the seam it stands for, or `nil` for a scope that builds its type.
-	let seamCall: SeamCall?
+	var seamCall: SeamCall?
 
 	/// How a mock tree that reaches this scope calls the public mock another module generated for its type, which the
 	/// tree cannot build itself: `instantiable` then declares the mock's signature as its dependencies and builds
@@ -201,7 +201,7 @@ final class Scope: Hashable {
 
 	/// The properties a scope of `instantiable` creates: those its type instantiates, is forwarded, or declares as an alias,
 	/// each with the by-value form of a lazily instantiated one. A scope's own (`createdProperties`), and a record's, which
-	/// a mock root's cycle validation reads (`DependencyTreeGenerator.closingReceive(of:declaredBy:)`), are this.
+	/// a mock root's cycle validation reads (`DependencyTreeGenerator.closesByReceiving(of:declaredBy:)`), are this.
 	static func createdProperties(of instantiable: Instantiable) -> Set<Property> {
 		Set(
 			instantiable
@@ -226,7 +226,8 @@ final class Scope: Hashable {
 	/// The created property that provides each form, for `ScopeRecord.createdBinding(of:)`. A type's labels are distinct, so no two
 	/// of its created properties provide one form.
 	private(set) lazy var createdBindings: [Property: Property] = {
-		var createdBindings = [Property: Property]()
+		// Most created properties provide two forms: the property and its optional form.
+		var createdBindings = [Property: Property](minimumCapacity: 2 * instantiable.dependencies.count { !$0.source.isReceived })
 		for dependency in instantiable.dependencies where !dependency.source.isReceived {
 			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
 				createdBindings[form] = dependency.property
@@ -249,7 +250,7 @@ final class Scope: Hashable {
 	private(set) lazy var instantiatedDependenciesNotGenerated: [Dependency] = {
 		// A mock root can generate the dependency as the `LazilyInstantiated` its tree receives. One set, not a scan of the
 		// children per dependency: a record freezes this for every scope of its map, a root of a thousand children included.
-		var generatedProperties = Set<Property>()
+		var generatedProperties = Set<Property>(minimumCapacity: propertiesToGenerate.count)
 		for propertyToGenerate in propertiesToGenerate {
 			generatedProperties.insert(propertyToGenerate.property)
 			if let instanceProperty = propertyToGenerate.lazilyInstantiatedInstanceProperty {
@@ -389,8 +390,8 @@ extension CalledBuilders {
 	/// so such a label, by its place's site in `labelsSomeInnerRouteLacksBySite` (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`),
 	/// is read of the caller's scope too. A call's record finds it once (`ScopeRecord.caseFieldsByCaseKey`), for the tree's
 	/// fills, the records' and the per-type facts' fill rows.
-	static func caseFields(of places: [SeamSignature.Hole], labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]) -> ScopeGenerator.CaseFields {
-		var caseFields = ScopeGenerator.caseFields(of: places)
+	static func caseFields(of places: [SeamSignature.Hole], labelsHiddenOnWholeWays: [Set<String>], labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]) -> ScopeGenerator.CaseFields {
+		var caseFields = ScopeGenerator.caseFields(of: places, labelsHiddenOnWholeWays: labelsHiddenOnWholeWays)
 		let fieldLabels = Set(caseFields.fields.map(\.property.label))
 		for place in places {
 			caseFields.callerReadLabels.formUnion(labelsSomeInnerRouteLacksBySite[place.site, default: []].intersection(fieldLabels))
@@ -402,57 +403,36 @@ extension CalledBuilders {
 /// A scope whose generator `ScopeRecord.createScopeGenerator` is creating, with what the generator is created from once
 /// the generators of the scopes it creates exist.
 struct ScopeGeneratorUnderConstruction: Sendable {
-	/// The fills and dispatchers of a call that passes fills, and the names the call's one pass gave them.
-	struct CallFills {
-		var fills: [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]
-		var dispatchers: [ScopeGenerator.FillDispatcher]
-		var names: GeneratedNameAllocator
-	}
+	/// The fills of a call that passes fills, each with the scope it builds.
+	typealias CallFills = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]
 
-	/// The fills and dispatchers of the call `scope` makes, which passes `holeArguments`, at `callPath` in the tree of the
-	/// seam `seamHoles` holds, beneath the declarations `childNearestDeclarations` holds: its own fills are those no
-	/// enclosing call fills, and its own dispatchers those no enclosing call declares. One pass names both, fills first,
-	/// then dispatchers, apart from what encloses the call: the fills and dispatchers enclosing it, and the names the seam
-	/// whose tree holds it binds for its builders, which a call inside it passes by name and which a closer declaration
-	/// would shadow. A static function of the call's facts, so that node records make the same fills from a world.
+	/// The fills of the call `scope` makes, which passes `holeArguments`: a static function of the call's facts, which a
+	/// world's fill judge and the facts of its fills' hidings read.
 	/// - Parameters:
-	///   - fillLabelsReadOnlyAsPlaceField: What the pass before found of each fill, by key
-	///     (`ScopeGenerator.fillLabelsReadOnlyAsPlaceField`); empty without a pass before.
-	///   - fillSendableWrapperReads: What the pass before found of each fill, by key
-	///     (`ScopeGenerator.fillSendableWrapperReads`); empty without a pass before.
-	///   - madeDispatchers: The call's dispatchers where node records made them already (`FillDispatchers.unnamed(of:in:innerScopes:enclosing:)`),
-	///     named apart from this pass: the fills read only their keys and cases. `nil` makes them here.
+	///   - fillLabelsReadOnlyAsPlaceField: What the pass before found of each fill, by key; empty without a pass before.
+	///   - fillSendableWrapperReads: What the pass before found of each fill, by key; empty without a pass before.
+	///   - dispatchers: The call's dispatchers, made once for its record: the fills read only their keys and cases.
 	static func callFills(
 		of scope: ConstructionScope,
 		holeArguments: [ConstructionScope.HoleArgument],
-		callPath: [Property],
-		enclosingFills: [String: String],
-		enclosingFillNames: GenerationWork.Shared<Set<String>>,
-		enclosingCarriedInnerScopes: [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]],
-		seamHoles: SeamHoles,
-		childNearestDeclarations: NearestDeclarations,
-		fillLabelsReadOnlyAsPlaceField: [String: Set<String>],
-		fillSendableWrapperReads: [String: [String: Property]],
-		madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil,
+		fillLabelsReadOnlyAsPlaceField: [String: Set<String>] = [:],
+		fillSendableWrapperReads: [String: [String: Property]] = [:],
+		dispatchers: [ScopeGenerator.FillDispatcher],
 	) -> CallFills {
-		var fillsOfThisCall = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]()
-		var dispatchersOfThisCall = [ScopeGenerator.FillDispatcher]()
-		var namesOfThisCall = GeneratedNameAllocator(reserving: [])
-		// The names are asked of each set in turn, never of their union: a union made for every call holds every name the
-		// seam whose tree holds the calls binds, so a seam's tree that calls another seam at every place grew with its
-		// square.
-		var names = GeneratedNameAllocator(reserving: GenerationWork.taking(
-			NamesConsultedInTurn([GenerationWork.taking(enclosingFillNames, by: .reservingNamesOfACall), seamHoles.namesBoundForBuilders]),
-			by: .reservingNamesOfACall,
-		))
-		defer { namesOfThisCall = names }
-		var fillNames = enclosingFills
+		var fillsOfThisCall = CallFills()
 		// Every other place of a case nested by type is filled by one function, the first place's: it can read whatever
 		// field any place of the case carries, each from the case or from the dispatchers that lead to it, in the form every
 		// route can hand it (`ScopeGenerator.caseFields(of:)`).
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
-		for case let .fill(hole, _, _) in holeArguments where hole.enumPlace != nil {
-			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+		let waysOfArguments = holeArguments.map { argument in
+			if case let .fill(hole, _, _) = argument {
+				hole.ways
+			} else {
+				[SeamSignature.Hole]()
+			}
+		}
+		for case let (.fill(hole, _, _), ways) in zip(holeArguments, waysOfArguments) where hole.enumPlace != nil {
+			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += ways
 		}
 		// What each case's one fill binds, read over every route to the case, which the call's record found once
 		// (`ScopeRecord.caseFieldsByCaseKey`).
@@ -460,19 +440,12 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// A public mock's caller decides per route, and a route whose nearest type binds another form of a value its fill
 		// reads converts it, so the fill takes each value its case's payload does not carry in the form it reads
 		// (`parameterField(of:reading:)`). A route on which no type binds the value hands the fill the caller's, which the root
-		// level function takes (`PublicMockLevelFunctions`).
-		// But a value the call hands the called mock from the caller's scope, which the called mock's root binds as its copy,
-		// is the caller's own, as a seam's deferred parameter is (see `fillUnderConstruction`): a fill whose places' nearest
-		// declaration of its label is that copy, and whose case's payload does not carry it, reads the caller's declaration,
-		// so its tree reads the caller's wrapper, as inline and the twin do, and no level function takes the value
-		// (`callersOwnLabels(amongLabelsOf:carrying:at:reading:handedFrom:by:whereFillsReenterCall:)`). A label the payload
-		// carries the fill binds from the payload, the called mock's copy, which holds the caller's value, unless the copy does
-		// not provide every form the fill reads and no fill re-enters the call.
+		// level function takes.
 		var fillsReenterCall = false
 		if scope.publicMockCall != nil, let calledBuilders = scope.calledBuilders {
 			fillsReenterCall = Self.callsInsideFills(of: holeArguments, reenter: calledBuilders)
 		}
-		if let publicMockCall = scope.publicMockCall {
+		if scope.publicMockCall != nil {
 			for (caseKey, places) in placesByCaseKey {
 				guard var caseFields = caseFieldsByCaseKey[caseKey] else { continue }
 				let carriedLabels = Set(places.flatMap { $0.enumPlace?.values.map(\.property.label) ?? [] })
@@ -485,20 +458,16 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 					let fieldsOfLabel = places.flatMap { $0.fields.filter { $0.property.label == label } }
 					return Self.parameterField(of: fieldsOfLabel, reading: reads.filter { $0.label == label }) ?? field
 				}
-				let callersOwnLabels = Self.callersOwnLabels(amongLabelsOf: caseFields.fields, carrying: carriedLabels, at: places, reading: reads, handedFrom: childNearestDeclarations, by: publicMockCall, whereFillsReenterCall: fillsReenterCall)
-				caseFields.fields.removeAll { callersOwnLabels.labels.contains($0.property.label) }
-				caseFields.callerReadLabels.subtract(callersOwnLabels.labels)
 				caseFieldsByCaseKey[caseKey] = caseFields
 			}
 		}
 		// A call inside a fill of this call that re-enters one of its level functions hands that function what it reads of
-		// its own scope (`PublicMockLevelFunctions.Reentry`), so a value a fill reads of the caller's scope that no place of
+		// its own scope, so a value a fill reads of the caller's scope that no place of
 		// its case carries is the fill's to take too, rather than the declaration enclosing this call that the fill's
 		// function would capture: inline reads the declaration nearest the place, which for a place the re-entering call
 		// reaches is the one nearest that call. Each such label is typed as `ScopeGenerator.FillDispatcher` types a
 		// dispatcher's parameter, by a form that is no optional, then in `Property` order. Without such a call the fill
-		// reads the same declaration either way, and keeps capturing it. A caller's own value (above) is such a label too:
-		// the re-entering call hands its own nearest declaration, which is the one inline reads at the places it reaches.
+		// reads the same declaration either way, and keeps capturing it.
 		// The levels hand the fill the called mock's by-value copy of it, which holds the same value: a fill that reads the
 		// caller's wrapper beside its place's fields, which the copy does not provide, is passed up where its called type is
 		// re-entered, directly or through the fills of the calls its fills make, before any fill is built
@@ -523,32 +492,26 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				caseFieldsByCaseKey[caseKey] = caseFields
 			}
 		}
-		var functionNameByCaseKey = [String: String]()
-		for case let .fill(hole, fulfillingScope, fillContext) in holeArguments where enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil {
+		var caseKeysFilled = Set<String>()
+		for case let (.fill(hole, fulfillingScope, fillContext), ways) in zip(holeArguments, waysOfArguments) {
 			let key = ScopeGenerator.fillKey(of: hole)
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
-			if let functionName = functionNameByCaseKey[caseKey] {
-				fillNames[key] = functionName
-				fillsOfThisCall.append((Fill(hole: hole, key: key, functionName: functionName, fields: hole.fields, emitsCode: false, caseHoles: [hole]), fulfillingScope, fillContext))
+			if hole.enumPlace != nil, !caseKeysFilled.insert(caseKey).inserted {
+				// The first stands for the place with every way to it, and each further one for its way alone.
+				for (index, way) in ways.enumerated() {
+					fillsOfThisCall.append((Fill(hole: way, key: key, fields: way.fields, emitsCode: false, caseHoles: index == 0 ? ways : [way]), fulfillingScope, fillContext))
+				}
 				continue
-			}
-			let functionName = names.claim(ScopeGenerator.fillFunctionName(of: hole))
-			fillNames[key] = functionName
-			if hole.enumPlace != nil {
-				functionNameByCaseKey[caseKey] = functionName
 			}
 			let caseFields = caseFieldsByCaseKey[caseKey]
 			var fill = Fill(
 				hole: hole,
 				key: key,
-				functionName: functionName,
 				fields: caseFields?.fields ?? hole.fields,
 				emitsCode: true,
 				caseHoles: placesByCaseKey[caseKey] ?? [hole],
 				callerReadLabels: caseFields?.callerReadLabels ?? [],
 			)
-			fill.innerScopeParameters = Self.innerScopeParameters(ofFillOf: hole, seamHoles: seamHoles, callPath: callPath, calledBuilders: scope.calledBuilders)
-			fill.carrierUse = scope.calledBuilders?.carrierUse(ofPlace: hole)
 			// A label a route binds as a `LazilyInstantiated` and the caller hands from its own scope stays the wrapper, so the
 			// instance is created where the fill's tree reads it, as inline; where every read of it is only if available, the
 			// fill takes it optionally (`Scope.fillLabelsReadOnlyIfAvailable`, set for the places whose fields hold a wrapper,
@@ -560,46 +523,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				}
 			}
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
-		}
-		if let madeDispatchers {
-			dispatchersOfThisCall = madeDispatchers
-		} else if let calledBuilders = scope.calledBuilders {
-			dispatchersOfThisCall = ScopeGenerator.FillDispatcher.dispatchers(
-				of: calledBuilders,
-				filledSites: Self.filledSites(of: holeArguments),
-				enclosingDispatchers: enclosingFills,
-				fillNames: fillNames,
-				names: &names,
-				innerScopeNameByKey: Dictionary(calledBuilders.scopeEnums.compactMap { scopeEnum in
-					seamHoles.innerScope(at: callPath, innerKey: scopeEnum.key).map { (scopeEnum.key, $0.name) }
-				}, uniquingKeysWith: { first, _ in first }),
-				// Where the call's case returns the called seam's struct, the call's level functions are handed it, one per hole
-				// type and family of this seam whose places the fill holds.
-				carriedInnerScopesByKey: Dictionary(calledBuilders.scopeEnums.compactMap { scopeEnum in
-					guard seamHoles.carriesStruct(at: callPath, innerKey: scopeEnum.key) else { return nil }
-					return (scopeEnum.key, seamHoles.innerScopes(at: callPath, innerKey: scopeEnum.key).map { (name: $0.name, type: $0.enumType) })
-				}, uniquingKeysWith: { first, _ in first }),
-				enclosingCarriedInnerScopes: enclosingCarriedInnerScopes,
-				decidesPerRoute: scope.publicMockCall != nil,
-			)
-		}
-		// Where a test observes them, the call's names are made again from its fills and dispatchers alone: the names this
-		// pass claims, which dispatchers node records made are not named by.
-		if madeDispatchers == nil, let observer = FillNamesObservation.observer {
-			let fills = holeArguments.compactMap { argument -> FillNames.Fill? in
-				guard case let .fill(hole, _, _) = argument, enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil else { return nil }
-				return FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: hole), functionNameStem: ScopeGenerator.fillFunctionName(of: hole), labelsReadOrDeclared: [])
+			// What the place holds on another way to it is judged as a further place of its case.
+			for way in ways.dropFirst() {
+				fillsOfThisCall.append((Fill(hole: way, key: key, fields: way.fields, emitsCode: false, caseHoles: [way]), fulfillingScope, fillContext))
 			}
-			let namesFromRecords = FillNames(
-				// In the form node records read them: the seam tree's names (`RootScopeInfo.SeamTree.namesBoundForBuilders`).
-				reserving: seamHoles.namesBoundForBuilders.sorted() + GenerationWork.taking(enclosingFillNames, by: nil),
-				fills: fills,
-				dispatchers: dispatchersOfThisCall.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.functionNameStem) },
-			)
-			observer(FillNamesObservation(
-				claimed: fillsOfThisCall.map(\.fill.functionName) + dispatchersOfThisCall.map(\.functionName),
-				fromRecords: fills.map { namesFromRecords.functionName(ofFill: $0.caseKey) ?? "" } + dispatchersOfThisCall.map { namesFromRecords.functionName(ofDispatcher: $0.key) ?? "" },
-			))
 		}
 		// A level on a carried route binds a deferred parameter from a call the caller's seam makes, whose memo holds what that
 		// call passed, which no declaration of the caller's is (`FillDispatcher.Case.carriesDeferredFields`). A fill some route
@@ -614,7 +541,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			ofPublicMockCall: scope.publicMockCall != nil,
 			labelsReadOnlyAsPlaceField: fillLabelsReadOnlyAsPlaceField,
 			readingSendableWrapper: fillSendableWrapperReads,
-			among: dispatchersOfThisCall,
+			among: dispatchers,
 		)
 		for index in fillsOfThisCall.indices {
 			let fill = fillsOfThisCall[index].fill
@@ -626,15 +553,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			fillsOfThisCall[index].fill.plainMemoRoutesOfSendableWrapperReads = handedMemos.plainMemoRoutesOfSendableWrapperReads
 			fillsOfThisCall[index].fill.memoOriginsByLabel = handedMemos.memoOriginsByLabel
 		}
-		// A fill a level function calls of an instantiator's place returns the builder its wrapper keeps: every fill of a
-		// public mock's call, whose dispatchers are all level functions (`PublicMockLevelFunctions`).
-		for index in fillsOfThisCall.indices where fillsOfThisCall[index].fill.hole.property.propertyType.isAnyInstantiator {
-			let key = fillsOfThisCall[index].fill.key
-			fillsOfThisCall[index].fill.returnsWrapperBuilder = dispatchersOfThisCall.contains { dispatcher in
-				(dispatcher.returnsBuilderStruct || dispatcher.decidesPerRoute) && dispatcher.cases.contains { $0.target?.key == key }
-			}
-		}
-		return CallFills(fills: fillsOfThisCall, dispatchers: dispatchersOfThisCall, names: namesOfThisCall)
+		return fillsOfThisCall
 	}
 
 	/// Whether a call inside the trees of `holeArguments`' fills reaches one of `calledBuilders`' enums again, so that it
@@ -663,13 +582,12 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		return false
 	}
 
-	/// A fill of a seam call: the hole it fills, its key (see `ScopeGenerator.fillKey(of:)`), and its function's name.
+	/// A fill of a seam call: the hole it fills, its key (see `ScopeGenerator.fillKey(of:)`).
 	struct Fill: Sendable {
 		/// The place the fill fills, without the declarations bound from the call's arguments that the caller binds itself
 		/// (`fillUnderConstruction`).
 		var hole: SeamSignature.Hole
 		let key: String
-		let functionName: String
 		/// The fields the fill can bind: its hole's, or every place's of a case nested by type, for the fill that generates
 		/// the case's code; a deferred parameter's the fill reads from the struct, as its memo (`fillUnderConstruction`).
 		var fields: [SeamSignature.Hole.Field]
@@ -689,23 +607,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		/// The labels of the fields of the hole's struct the fill binds from the struct (see `fillUnderConstruction`):
 		/// every field but one bound from a deferred parameter, which the fill reads from the caller's scope.
 		var boundLabels = Set<String>()
-		/// For a fill of a builder whose fills lead to a place of the seam whose tree makes the call, the scope value the inner
-		/// seam handed it, as the parameter the fill takes it under where its tree builds such a place or a call that passes one
-		/// up (`SeamHoles.innerScopes(at:innerKey:)`): for a seam's builder struct, the struct of the fill's own level, one per
-		/// hole type and family of the calling seam whose places it holds.
-		var innerScopeParameters = [SeamSignature.Hole.Field]()
-		/// How the fill takes its case's values where the case is a seam's carrier's (`SeamCarrierValues.Use`).
-		var carrierUse: SeamCarrierValues.Use?
-
-		/// The stem the fill's function is named from (`ScopeGenerator.fillFunctionName(of:)`), before a name is claimed.
-		var functionNameStem: String {
-			ScopeGenerator.fillFunctionName(of: hole)
-		}
-
-		/// Whether the fill is a member of a level function, a dispatcher that returns its enum's builder struct, and fills an
-		/// instantiator's place: it then returns the builder the wrapper keeps, which takes the forwarded value itself, rather
-		/// than the value it builds (`ScopeGenerator.fillReturnsWrapperBuilder`).
-		var returnsWrapperBuilder = false
 		/// The labels of `fields` some route hands the fill as the memo of a deferred parameter that a level on a carried route
 		/// holds (`ScopeGenerator.FillDispatcher.memosHanded(toFillOf:labels:readingSendableWrapper:among:)`): each such field is a deferred
 		/// parameter's, which the fill binds from what it is handed, as its memo (see `fillUnderConstruction`).
@@ -717,23 +618,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		/// By each of `labelsHandedAsMemo`, the deferred parameters whose memos the routes hand
 		/// (`ScopeGenerator.FillDispatcher.HandedMemos.memoOriginsByLabel`), which validation judges the fill's reads against.
 		var memoOriginsByLabel = [String: [SeamSignature.Hole.Field.SeamParameterOrigin]]()
-	}
-
-	/// The parameters a fill of `hole` takes the scope values the seam whose tree holds `hole` handed it under, for the call at
-	/// `callPath`, where a place inside a fill of a place of that seam's enum reads one.
-	/// A builder struct keys the value by the called seam's root enum whose builder reaches `hole`
-	/// (`SeamScopeEnumsByType.filledRootKey(of:in:)`).
-	private static func innerScopeParameters(ofFillOf hole: SeamSignature.Hole, seamHoles: SeamHoles, callPath: [Property], calledBuilders: CalledBuilders?) -> [SeamSignature.Hole.Field] {
-		let calledRootKey = calledBuilders?.keyOfFirstBuilderReaching(hole)
-		let innerKey = calledRootKey.flatMap { seamHoles.carriesStruct(at: callPath, innerKey: $0) ? $0 : nil } ?? SeamSignature.ScopeEnum.rootKey(of: hole)
-		return seamHoles.innerScopes(at: callPath, innerKey: innerKey).map { innerScope in
-			SeamSignature.Hole.Field(
-				property: Property(label: innerScope.name, typeDescription: innerScope.enumType),
-				access: .public,
-				declaringType: hole.scopeSeamType,
-				declarationLocation: nil,
-			)
-		}
 	}
 
 	/// `fill` with the fields it binds from its struct, and those fields: every field but one bound from a deferred
@@ -759,65 +643,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		return (fill, boundFields)
 	}
 
-	/// What `fill`, which generates the code of a case nested by type, reads of the caller's scope through the root
-	/// dispatcher, given `child`, the generator of what it builds: for each label a level holds on some route to the case
-	/// and none holds on another, each form `child`'s tree reads of it, which the fill receives from the scopes enclosing
-	/// the call as `child` would inline, so the caller builds a required one first; the parameter the fill takes for it,
-	/// optional where no read requires it, so a route on which the caller declares none passes `nil`; and the argument the
-	/// root dispatcher passes: the caller's declaration of the parameter's form, its instance where the caller holds it
-	/// lazily, or `nil`. `labelsHandedToReenteredFunctions` are the labels of the values a call in `child`'s tree that
-	/// re-enters a root level function of an enclosing call hands it non-optional.
-	static func callerReads(of fill: Fill, child: FillTreeReadFacts, labelsHandedToReenteredFunctions: Set<String>) -> ScopeGenerator.FillCallerReads {
-		var reads = ScopeGenerator.FillCallerReads()
-		// The inner scope, only where the fill's tree builds a place or a call that passes one up, whose case carries it, or a
-		// call that re-enters an enclosing call's fill, whose case's member is called on it.
-		if child.readsInnerScopes {
-			reads.innerScopeParameters = fill.innerScopeParameters
-		}
-		for field in fill.fields where fill.callerReadLabels.contains(field.property.label) && fill.boundLabels.contains(field.property.label) {
-			let label = field.property.label
-			// No site inside the fill carries the field: a site carries the values of the levels inside the fill
-			// (`ScopeGenerator.fieldsCarried(by:)`), and each level leaves out of what its sites carry the labels it declares,
-			// which leaves only a label a level carries without declaring it: a member of a loop of builders its function wraps
-			// again, which the scope that builds the loop declares, a scope inside the fill, since a fill's own generator finds
-			// no loops; or a parameter a lazy cycle closes on, whose declaration is inside the fill, since a cycle a fill closes
-			// on a declaration of the seam's tree is an error (`FillFinding.Kind.closesCycleInSeamTree`).
-			var forms = Set(child.received.filter { $0.label == label })
-			// A call in `child`'s tree that re-enters a root level function hands it the fill's value of each label the function
-			// takes (`PublicMockLevelFunctions.Reentry`), so the fill takes that value as a required read where the function takes
-			// it non-optional, whatever the fill's own tree reads of it: as where a fill of a called type that holds no copy of the
-			// caller's value builds the called type again, itself or through another call's fill, and reads the value only if
-			// available, beside a fill of another place that reads it by value. Where such a fill reads none of a value the
-			// module holds lazily, the place is passed up before any fill is built
-			// (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`).
-			let isHandedToReenteredFunction = labelsHandedToReenteredFunctions.contains(label)
-			if isHandedToReenteredFunction {
-				forms.insert(field.property)
-			}
-			guard !forms.isEmpty else { continue }
-			func isRequired(_ form: Property) -> Bool {
-				child.required.contains(form) || (isHandedToReenteredFunction && form == field.property)
-			}
-			let parameter = !fill.optionalLazilyInstantiatedLabels.contains(label) && (forms.contains(where: isRequired) || field.property.typeDescription.isOptional)
-				? field
-				: field.withProperty(field.property.asOptionalProperty)
-			reads.parameterByLabel[label] = parameter
-			for form in forms.sorted() {
-				reads.dependencies.append(Dependency(property: form, source: .received(onlyIfAvailable: !isRequired(form))))
-				// The call's scope declares nothing a fill reads only if available, so the fill reads `nil` for it.
-				if !isRequired(form) {
-					reads.unavailableProperties.insert(form)
-				}
-			}
-			reads.argumentByLabel[label] = .nil
-		}
-		for field in fill.fields where fill.labelsHandedAsMemo.contains(field.property.label) && field.bindsMemo && field.deferral == .deferred(isSendable: true) {
-			let memo = field.memoProperty
-			reads.memoArgumentByMemo[memo] = .nil
-		}
-		return reads
-	}
-
 	/// The field a public mock caller's fill of a case nested by type takes for one label, given `fields`, the case's places'
 	/// fields of that label in place order, and `reads`, the forms of it the fill's tree receives: the form it reads that
 	/// provides every other (`CycleParameter.forms(providedBy:)`, the relation the per-place decision `holesFilled` fills
@@ -839,104 +664,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			isReceivedOnlyIfAvailable: firstField.isReceivedOnlyIfAvailable,
 			deferral: firstField.deferral,
 		)
-	}
-
-	/// The labels of `fields`, the fields of a fill of `places` – the places of one case of a call of another module's public
-	/// mock – that are the caller's own values: the called mock's root binds each as its copy of the value the call hands it
-	/// from the caller's scope, a received parameter `call` passes, and that copy is the nearest declaration of the label at
-	/// every place of the case that carries a field of it (`SeamSignature.Hole.Field.isBoundByPublicMockRoot`), while a
-	/// place that carries none has the fill read the caller's declaration already; and `callerDeclarations`, the
-	/// declarations enclosing the call, bind every form of it the fill's tree reads (`reads`) under the label itself, as a
-	/// scope of the caller's tree does.
-	///
-	/// A label of `carriedLabels`, which the case's payload carries, is the caller's own too where the called mock's copy
-	/// does not provide every form the fill reads, such as the caller's `LazilyInstantiated`, and no fill re-enters the call
-	/// (`fillsReenterCall`).
-	///
-	/// Any other label keeps its field, which the levels on each route hand the fill. A level of the called mock that
-	/// declares the label again hands its own value, which inline reads there. A level that holds only the called mock's
-	/// by-value copy cannot hand a fill that reads the caller's `LazilyInstantiated`, so where a level that declares the
-	/// label again hides the copy from one place of a case and the copy reaches another, the fills of that hole type read
-	/// different wrappers, and `DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)` passes it up
-	/// whole before any fill is generated (`SafeDIToolCallingMockMirrorsProductionTests`'
-	/// `whenPlacesOfOneHoleTypeReadDifferentLazyValuesBesideTheirFields`).
-	private static func callersOwnLabels(
-		amongLabelsOf fields: [SeamSignature.Hole.Field],
-		carrying carriedLabels: Set<String>,
-		at places: [SeamSignature.Hole],
-		reading reads: Set<Property>,
-		handedFrom callerDeclarations: NearestDeclarations,
-		by call: PublicMockCall,
-		whereFillsReenterCall fillsReenterCall: Bool,
-	) -> CallersOwnLabels {
-		let labelsHandedFromCaller = Set(call.passedParameters.compactMap { parameter in
-			parameter.builder == nil && parameter.dependency.source.isReceived ? parameter.dependency.property.label : nil
-		})
-		// Whether the fill reads the caller's declaration of `label` at `place`: where the place carries a field of the label,
-		// where that field is the called mock's copy; where it carries none, always. A place carries no field of a label no
-		// level holds on its route, where the fill reads the caller's declaration already (`callerReadLabels`), nor at a place
-		// inside a `@Sendable` function of one bound outside it: the called mock's copy, which the fill reads as the caller's
-		// declaration (`isBoundFromCallersArgument`, dropped from the fill's hole in `fillUnderConstruction`), whether the tree
-		// receives it outright or only if available. A declaration of the called mock's own outside the function is an error
-		// wherever a fill reads it (`boundOutsideSendableFunction`).
-		func isCalledMocksCopy(of label: String, at place: SeamSignature.Hole) -> Bool {
-			place.fields.first { $0.property.label == label }?.isBoundByPublicMockRoot ?? true
-		}
-		// Whether the called mock's copy of `label` at every place provides each of `formsRead`. A place that carries no field of
-		// the label holds no copy.
-		func copyProvides(_ formsRead: Set<Property>, of label: String) -> Bool {
-			places.allSatisfy { place in
-				place.fields.first { $0.property.label == label }.map { formsRead.isSubset(of: CycleParameter.forms(providedBy: $0.property)) } ?? false
-			}
-		}
-		var callersOwnLabels = CallersOwnLabels()
-		for label in fields.map(\.property.label) {
-			let formsRead = reads.filter { $0.label == label }
-			guard labelsHandedFromCaller.contains(label),
-			      !formsRead.isEmpty,
-			      places.allSatisfy({ isCalledMocksCopy(of: label, at: $0) }),
-			      let callerDeclaration = callerDeclarations[label]
-			else { continue }
-			// Where a fill re-enters the call, a label the payload carries keeps its field: the
-			// re-entering call hands its own nearest declaration (`PublicMockLevelFunctions.Reentry`).
-			let readsPastCalledMockCopy = !fillsReenterCall && !copyProvides(formsRead, of: label)
-			// A label the case's payload carries the fill binds from the payload, the called mock's copy, which holds the caller's
-			// value, except where the copy does not provide every form the fill reads, such as the caller's `LazilyInstantiated`
-			// beside the value it holds: the fill reads the caller's declaration, which provides both.
-			guard !carriedLabels.contains(label) || readsPastCalledMockCopy else { continue }
-			// A mock root's binding apart from the label is read past the called mock's copy only where the copy lacks a form
-			// the fill reads, as 2.4.5's fill reads it: where the copy provides them all, the fill keeps the field the levels
-			// hand it.
-			guard !callerDeclaration.isMockRootBindingApart || !copyProvides(formsRead, of: label) else { continue }
-			if formsRead.allSatisfy({ callerDeclaration.bindings[$0]?.label == label }) {
-				// The forms being built where the call is need no check: a fill that reads
-				// one, such as an `Instantiator` whose tree makes the call, reads a label the called type receives, which its
-				// mock builds itself after the place for a caller that passes `nil`, so the fill is rejected for a calling mock:
-				// the place's payload does not carry the label (`requiresOtherCarrier`), and inside a `@Sendable` function the
-				// mock's own declaration outside it is not handed in (`boundOutsideSendableFunction`). That is a known gate,
-				// since production and the inline mock accept it, and lifting it decides how this fill reads an instantiator
-				// being built.
-				callersOwnLabels.labels.insert(label)
-			}
-		}
-		return callersOwnLabels
-	}
-
-	/// The labels `callersOwnLabels(amongLabelsOf:carrying:at:reading:handedFrom:by:whereFillsReenterCall:)` finds are the
-	/// caller's own values.
-	struct CallersOwnLabels {
-		var labels = Set<String>()
-	}
-
-	/// The sites of the places a call whose builders `holeArguments` are fills.
-	private static func filledSites(of holeArguments: [ConstructionScope.HoleArgument]) -> Set<SeamSignature.Hole.Site> {
-		Set(holeArguments.compactMap { holeArgument in
-			if case let .fill(hole, _, _) = holeArgument {
-				hole.site
-			} else {
-				nil
-			}
-		})
 	}
 }
 
@@ -1058,302 +785,8 @@ extension Instantiable {
 
 // MARK: - SeamHoles
 
-/// The holes of a seam's signature, as the generators of the seam's tree look them up: each site by its path, each
-/// hole the seam passes up by the inner seam's hole it passes, and the payloads the tree binds before building each property
-/// of a route to a place nested by type, by the property's path.
-struct SeamHoles: Sendable {
-	/// No holes: a tree that is not a seam's, or a seam's tree without holes.
-	init() {
-		seamType = nil
-		routeCases = []
-		routeCaseIndexByCall = [:]
-		sitesByPath = [:]
-		sitePathsInWalkOrder = []
-		routeMembersByPath = [:]
-		passedUpHolesBySite = [:]
-		valuesBindingsByPath = [:]
-		valuesBindingsByEdge = [:]
-		memberCallsInsideFunctionByPath = [:]
-		innerScopesByCall = [:]
-		carriedStructsByCall = [:]
-		namesBoundForBuilders = []
-		namesBoundForDeferredParameters = []
-		holdsLoopPayloadsInBoxes = false
-		namesBoundBySeam = GenerationWork.Shared([])
-		carrierValues = SeamCarrierValues()
-		carrierSitesByPath = [:]
-		callRoutes = []
-	}
-
-	/// How the tree hands each inner seam's or called public mock's enum up from a call, which the node records of a public
-	/// mock root read as a seam's records read its signature's (`SeamCallRoutes`).
-	let callRoutes: [SeamSignature.CallRoute]
-
-	/// How each carrier level's members take its values, and the runs the tree forms.
-	let carrierValues: SeamCarrierValues
-	/// For each site whose case is a carrier's, how its member takes its values, and the runs the tree forms just before it
-	/// where no payload binding at its path forms them.
-	private let carrierSitesByPath: [[Property]: CarrierSite]
-
-	/// How a place's member of a carrier takes its values (`SeamCarrierValues`), and the runs formed at its path.
-	struct CarrierSite: Sendable {
-		let use: SeamCarrierValues.Use
-		var formations: [ValuesBinding]
-	}
-
-	/// How the place at `sitePath` takes its values, where its case is a carrier's.
-	func carrierSite(at sitePath: [Property]) -> CarrierSite? {
-		carrierSitesByPath.isEmpty ? nil : carrierSitesByPath[sitePath]
-	}
-
-	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false) {
-		self.holdsLoopPayloadsInBoxes = holdsLoopPayloadsInBoxes
-		self.callRoutes = callRoutes
-		var routeCases = [RouteCase]()
-		var routeCaseIndexByCall = [RouteCall: Int]()
-		let builderByEnum = Dictionary(builders.map { ($0.enumKey, $0) }, uniquingKeysWith: { first, _ in first })
-		// The payload of each case that wraps another on the way to a place or a call nested by type, bound just before the
-		// case's property is built, once however many places it leads to. A case of a `@Sendable` enum carries none. A call's
-		// case for a builder it fills carries the scope value the inner seam handed the fill, which the fill takes.
-		var valuesBindingsByName = [[Property]: [String: ValuesBinding]]()
-		var innerScopesByCall = [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]()
-		var carriedStructsByCall = [RouteCall: [String: String]]()
-		// The seam's own enums, signatures settled and their cases marked `indirect`, which decide whether a member on a
-		// route, or a call's own member, is a carrier's `let` child: a level in a loop through other seams' carriers is
-		// `indirect`, which only the settled enums of every seam of the module say.
-		var scopeEnumByType = [TypeDescription: SeamSignature.ScopeEnum]()
-		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType {
-			let type = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
-			if scopeEnumByType[type] == nil {
-				scopeEnumByType[type] = scopeEnum
-			}
-		}
-		// Whether the member of the case `caseName`, handed `memberValuesType`, nested in the case's enum, is a carrier's
-		// `let` child, read, not called.
-		func isLetChild(ofCaseNamed caseName: String, handed memberValuesType: TypeDescription) -> Bool {
-			guard case let .nested(_, enumType, _) = memberValuesType, ReservedName.seamCarrier(ofEnum: enumType) != nil, let scopeEnum = scopeEnumByType[enumType] else { return false }
-			return scopeEnum.cases.first { $0.name == caseName }?.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) ?? false
-		}
-		// Where the enums declare builder structs, each case on a route is a member call on the struct the step before it
-		// returned, the root's builder's for the first, bound before the step's property, or at the top of its builder
-		// function (`RouteStep.Member`). A route's steps lead to one place, so each step's parent is a fact of its path.
-		func bindValues(of route: [SeamSignature.Hole.RouteStep], members: [SeamSignature.Hole.RouteStep.Member?], onRouteTo sitePath: [Property], rootBuilderName: String) {
-			var parentName = rootBuilderName
-			for (step, member) in zip(route, members) {
-				// Each scope value the call hands, once: a seam's struct of the fill's own level per hole type and family whose places
-				// the fill holds, or a public mock's one inner scope.
-				let routeCall = step.innerScope.map { RouteCall(sitePath: $0.callPath(onRouteTo: sitePath), innerKey: $0.innerKey) }
-				if let innerScope = step.innerScope, let routeCall, !innerScopesByCall[routeCall, default: []].contains(where: { $0.name == innerScope.name }) {
-					innerScopesByCall[routeCall, default: []].append(innerScope)
-				}
-				if let member {
-					valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][member.bindingName] = ValuesBinding(member: member, parentName: parentName, caseName: step.caseName, isLetChild: isLetChild(ofCaseNamed: step.caseName, handed: member.valuesType))
-					parentName = member.bindingName
-					// A call's case for a builder it fills returns the called seam's struct, which the call's level functions are
-					// handed; inside the fill, the struct of the fill's own level, which the fill is handed, leads on.
-					if let innerScope = step.innerScope, let routeCall {
-						carriedStructsByCall[routeCall, default: [:]][innerScope.name] = member.bindingName
-						parentName = innerScope.name
-					}
-				}
-			}
-		}
-		for callRoute in callRoutes {
-			guard let builder = builderByEnum[callRoute.rootKey] else { continue }
-			let builderName = builder.internalName
-			bindValues(of: callRoute.route, members: callRoute.routeMembers, onRouteTo: callRoute.sitePath, rootBuilderName: builderName)
-			// A call that re-enters an enclosing call's fill hands up nothing: it passes the enclosing call's level function the
-			// struct its last case's member returns (`carriedStruct(at:innerKey:carrying:)`).
-			guard !callRoute.reentersEnclosingFill else { continue }
-			// The call's own case holds only the inner enum: no value of the calling type, so nothing it binds is captured by the
-			// builder the called type holds.
-			// Where the call's enum declares a builder struct, the call's own member returns the inner seam's struct, called on
-			// the struct the last case on its route returned, or on the builder itself: inside a fill whose call's case leads on,
-			// the struct of the fill's own level, which the fill is handed, as `bindValues` leads on from it.
-			// A fulfilling call is handed the struct of the fill's own level: the inner scope its fill is handed, or, where its fill is
-			// built in a `@Sendable` function, whose case carries no inner scope, what the case's member returns.
-			// The struct the call's own member is called on, typed where the seam's tree binds it: the builder, or the level the
-			// route's last member returns. The struct of a fill's own level, which the fill is handed, is typed by no binding.
-			let parentStep = callRoute.route.last
-			let parentMember = callRoute.routeMembers.last ?? nil
-			let memberParent: (name: String, type: TypeDescription)? = if parentStep?.innerScope != nil {
-				nil
-			} else if let member = parentMember {
-				(member.bindingName, member.levelType)
-			} else {
-				(builderName, builder.parameterType)
-			}
-			// A carrier's member for a call's own case takes no values: a `let` child is read, any other member called.
-			let member: PassedOnMember? = callRoute.handsFillLevelStruct ? nil : callRoute.memberValuesType.map { memberValuesType in
-				if case let .nested(_, enumType, _) = memberValuesType, ReservedName.seamCarrier(ofEnum: enumType) != nil {
-					isLetChild(ofCaseNamed: callRoute.caseName, handed: memberValuesType) ? .carrierChild : .carrierMember
-				} else {
-					.member(valuesType: memberValuesType)
-				}
-			}
-			let memberCall = if callRoute.handsFillLevelStruct {
-				parentStep?.innerScope?.name ?? parentMember?.bindingName
-			} else {
-				member.map { $0.spelled(on: parentStep?.innerScope?.name ?? parentMember?.bindingName ?? builderName, caseName: callRoute.caseName) }
-			}
-			routeCaseIndexByCall[RouteCall(sitePath: callRoute.sitePath, innerKey: callRoute.innerKey)] = routeCases.count
-			routeCases.append(RouteCase(
-				memberCall: memberCall,
-				passedUpStruct: member.flatMap { member in memberParent.map { .init(name: $0.name, type: $0.type, caseName: callRoute.caseName, member: member) } },
-				fillLevelStruct: member.flatMap { member in parentStep?.innerScope.map { .init(name: $0.name, type: $0.enumType, caseName: callRoute.caseName, member: member) } },
-			))
-		}
-		self.routeCases = routeCases
-		self.routeCaseIndexByCall = routeCaseIndexByCall
-		var sitesByPath = [[Property]: SeamSignature.Hole]()
-		var routeMembersByPath = [[Property]: [SeamSignature.Hole.RouteStep.Member?]]()
-		var passedUpHolesBySite = [SeamSignature.Hole.Site: SeamSignature.Hole]()
-		var namesBoundForBuilders = Set(holes.map(\.internalName) + holes.compactMap(\.wrapperFunctionName) + builders.map(\.internalName))
-		for hole in holes {
-			guard hole.innerSeamType == nil else {
-				passedUpHolesBySite[hole.site] = hole
-				continue
-			}
-			sitesByPath[hole.sitePath] = hole
-			if let enumPlace = hole.enumPlace {
-				let members = routeMembersBySite[hole.site] ?? []
-				routeMembersByPath[hole.sitePath] = members
-				bindValues(of: enumPlace.route, members: members, onRouteTo: hole.sitePath, rootBuilderName: hole.internalName)
-			}
-		}
-		namesBoundForBuilders.formUnion(innerScopesByCall.values.flatMap { $0.map(\.name) })
-		// Each carrier level's runs (`SeamCarrierValues`): every member and place takes the struct of the run its values
-		// end, which the tree binds once in the body that binds the level, at the first path in it that takes the run or a
-		// later one, read as the path whose case takes the fewest values; a level's cases bind a prefix of one sequence, in
-		// the order the body builds them.
-		let carrierValues = SeamCarrierValues(scopeEnums: scopeEnums, ofSeam: seamType)
-		var carrierSitesByPath = [[Property]: CarrierSite]()
-		var formationsByPath = [[Property]: [ValuesBinding]]()
-		if !carrierValues.isEmpty {
-			struct Taker {
-				let path: [Property]
-				let fields: [SeamSignature.Hole.Field]
-			}
-			struct Body: Hashable {
-				let path: [Property]
-				let level: String
-			}
-			var takersByBody = [Body: [Taker]]()
-			for (path, bindings) in valuesBindingsByName {
-				for name in bindings.keys {
-					guard let binding = bindings[name], !binding.isLetChild, !binding.isCalledInsideFunction, case let .nested(_, enumType, _) = binding.type, let level = SeamCarrierValues.level(ofEnum: enumType), !binding.fields.isEmpty else { continue }
-					valuesBindingsByName[path]?[name]?.carrierUse = carrierValues.use(ofLevel: level, count: binding.fields.count)
-					takersByBody[Body(path: Array(path.dropLast()), level: level), default: []].append(Taker(path: path, fields: binding.fields))
-				}
-			}
-			for (path, hole) in sitesByPath {
-				guard hole.scopeSeamType == seamType, let enumPlace = hole.enumPlace, let level = SeamCarrierValues.level(ofEnum: enumPlace.enumType(qualifiedBy: nil)) else { continue }
-				let fields = enumPlace.values
-				guard !fields.isEmpty else { continue }
-				carrierSitesByPath[path] = CarrierSite(use: carrierValues.use(ofLevel: level, count: fields.count), formations: [])
-				takersByBody[Body(path: Array(path.dropLast()), level: level), default: []].append(Taker(path: path, fields: fields))
-			}
-			for (body, takers) in takersByBody {
-				// The takers in the order the body builds them, the path naming the property as a tie-break, which no shape a
-				// level's prefixes allow reaches: two paths of one body bind a different number of values.
-				let ordered = takers.sorted { ($0.fields.count, $0.path.map(\.asSource).joined(separator: ".")) < ($1.fields.count, $1.path.map(\.asSource).joined(separator: ".")) }
-				var previousEnd: Int?
-				for end in carrierValues.ends(ofLevel: body.level) {
-					guard let taker = ordered.first(where: { $0.fields.count >= end }) else { break }
-					let previousName = previousEnd.map { SeamCarrierValues.bindingName(ofLevel: body.level, end: $0) }
-					formationsByPath[taker.path, default: []].append(ValuesBinding(formingRunOf: body.level, end: end, fields: Array(taker.fields[(previousEnd ?? 0)..<end]), previousName: previousName))
-					previousEnd = end
-				}
-			}
-			for (path, formations) in formationsByPath where carrierSitesByPath[path] != nil && valuesBindingsByName[path] == nil {
-				carrierSitesByPath[path]?.formations = formations
-			}
-		}
-		self.carrierValues = carrierValues
-		self.carrierSitesByPath = carrierSitesByPath
-		self.innerScopesByCall = innerScopesByCall
-		self.carriedStructsByCall = carriedStructsByCall
-		// Each path's payloads are bound in the order of their names: none is read by another bound at the same path.
-		var valuesBindingsByPath = [[Property]: [ValuesBinding]]()
-		var memberCallsInsideFunctionByPath = [[Property]: [ValuesBinding]]()
-		for (path, bindings) in valuesBindingsByName {
-			namesBoundForBuilders.formUnion(bindings.keys)
-			let orderedBindings = bindings.sorted { $0.key < $1.key }.map(\.value)
-			let insideFunction = orderedBindings.filter(\.isCalledInsideFunction)
-			if !insideFunction.isEmpty {
-				memberCallsInsideFunctionByPath[path] = insideFunction
-			}
-			valuesBindingsByPath[path] = (formationsByPath[path] ?? []) + orderedBindings.filter { !$0.isCalledInsideFunction }
-		}
-		self.memberCallsInsideFunctionByPath = memberCallsInsideFunctionByPath
-		self.seamType = seamType
-		self.sitesByPath = sitesByPath
-		sitePathsInWalkOrder = []
-		self.routeMembersByPath = routeMembersByPath
-		self.passedUpHolesBySite = passedUpHolesBySite
-		self.valuesBindingsByPath = valuesBindingsByPath
-		// Each edge's payloads, from the first path that ends in it, shortest first, then in property order.
-		var valuesBindingsByEdge = [[Property]: [ValuesBinding]]()
-		for (path, bindings) in valuesBindingsByPath.sorted(by: { $0.key.count != $1.key.count ? $0.key.count < $1.key.count : $0.key.lexicographicallyPrecedes($1.key) }) where !bindings.isEmpty {
-			let edge = Array(path.suffix(2))
-			if valuesBindingsByEdge[edge] == nil {
-				valuesBindingsByEdge[edge] = bindings
-			}
-		}
-		self.valuesBindingsByEdge = valuesBindingsByEdge
-		self.namesBoundForBuilders = namesBoundForBuilders
-		namesBoundForDeferredParameters = Set(parameters.filter(\.isDeferred).map(\.internalName))
-		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders.union(namesBoundForDeferredParameters))
-		GenerationWork.record(namesBoundForBuilders.count + namesBoundForDeferredParameters.count, by: .joiningNamesBoundBySeam)
-	}
-
-	/// The arguments of a payload struct's initializer that the seam's tree calls with `fields`, each read as the tree's
-	/// receivers read its label where the struct is built: by the label, or, where `lazilyInstantiatedInstanceProperties`
-	/// holds the field's by-value property, by the instance of the `LazilyInstantiated` the label names there. That is a
-	/// level's parameter of a builder function a lazy cycle closes on, in a build whose function does not take it, which
-	/// reads the seam's deferred parameter or a lazily instantiated declaration of the label. A deferred parameter's own
-	/// field takes the `LazilyInstantiated` itself. A label in `bindingNamesPassedByName` is read under the name it maps to:
-	/// a public mock passes a type that name rather than binding it again under the label inside the type's builder
-	/// function, where a payload of the type's level is built (`ScopeGenerator.valuesBindingsBeforeBuilderFunction`). A field of a
-	/// `LazilyInstantiated` a public mock binds under a name apart, beside the instance it takes under the label, is read
-	/// under the name `lazilyInstantiatedBindingNames` gives it by label and wrapper type where the wrapper is in scope: the
-	/// mock's root level holds the wrapper (`DependencyTreeGenerator.PublicMockRootLevel`).
-	static func valuesArguments(
-		of fields: [SeamSignature.Hole.Field],
-		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property> = [],
-		bindingNamesPassedByName: [String: String] = [:],
-		lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:],
-		labeled: Bool = true,
-	) -> String {
-		fields.map { field in
-			let label = field.property.label
-			let name = bindingNamesPassedByName[label] ?? lazilyInstantiatedBindingNames[label]?[field.property.typeDescription] ?? label
-			let value = if !field.isDeferredParameter, lazilyInstantiatedInstanceProperties.contains(field.property.asUnwrappedProperty) {
-				"\(name).\(Dependency.lazilyInstantiatedInstancePropertyName)"
-			} else {
-				name
-			}
-			return labeled ? "\(label.spelledAsArgumentLabel): \(value)" : value
-		}.joined(separator: ", ")
-	}
-
-	/// The arguments a member of a seam's carrier is called with for `fields`, its case's values: the struct of the run
-	/// they end, as the seam's tree binds it, then each value after it, read as `valuesArguments` reads it.
-	static func carrierArguments(
-		of fields: [SeamSignature.Hole.Field],
-		use: SeamCarrierValues.Use?,
-		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
-		bindingNamesPassedByName: [String: String] = [:],
-		lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:],
-	) -> String {
-		var arguments = use?.structBindingName.map { [$0] } ?? []
-		let extras = valuesArguments(of: Array(fields[use?.extras ?? 0..<fields.count]), readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames, labeled: false)
-		if !extras.isEmpty {
-			arguments.append(extras)
-		}
-		return arguments.joined(separator: ", ")
-	}
-
+/// How a level's member names and reads the values of a payload it takes one by one.
+enum SeamHoles {
 	/// The name under which a member of a seam's carrier, or a fill it calls, takes `field` of a level's values, which a
 	/// builder struct's member took as the payload named `payloadName`: the payload's name joined with the field's label.
 	static func argumentName(of field: SeamSignature.Hole.Field, inPayloadNamed payloadName: String) -> String {
@@ -1366,284 +799,9 @@ struct SeamHoles: Sendable {
 		let name = argumentName(of: field, inPayloadNamed: payloadName)
 		return field.isDeferredParameter && !bindingMemo ? "\(name).\(Dependency.lazilyInstantiatedInstancePropertyName)" : name
 	}
-
-	/// The struct the member of a case returns, which the seam's tree binds just before the builder function of a property
-	/// on a route to a place nested by type, called on the struct `memberCall`'s parent name is bound to, with the case's
-	/// payload: its binding's name, the payload struct's type and its fields.
-	struct ValuesBinding: Sendable {
-		init(member: SeamSignature.Hole.RouteStep.Member, parentName: String, caseName: String, isLetChild: Bool) {
-			bindingName = member.bindingName
-			type = member.valuesType
-			boundType = member.levelType
-			fields = member.fields
-			memberCall = (parentName, caseName)
-			isCalledInsideFunction = member.isCalledInsideFunction
-			self.isLetChild = isLetChild
-			carrierUse = nil
-			formsRunAfter = nil
-		}
-
-		/// The binding of the struct of a run of a carrier level's values (`SeamCarrierValues`): `fields`, the run's own,
-		/// after the struct of the run before it, bound as `previousName`.
-		init(formingRunOf level: String, end: Int, fields: [SeamSignature.Hole.Field], previousName: String?) {
-			bindingName = SeamCarrierValues.bindingName(ofLevel: level, end: end)
-			type = SeamCarrierValues.structType(ofLevel: level, end: end, qualifiedBy: nil)
-			boundType = type
-			self.fields = fields
-			memberCall = ("", "")
-			isCalledInsideFunction = false
-			isLetChild = false
-			carrierUse = nil
-			formsRunAfter = .some(previousName)
-		}
-
-		/// How the member takes its values, where its enum is a carrier's that hands them through run structs.
-		var carrierUse: SeamCarrierValues.Use?
-
-		/// The binding under `name`, as a function of the per-type plan reads the payload every call into it binds.
-		func renamed(to name: String) -> ValuesBinding {
-			var binding = self
-			binding.bindingName = name
-			return binding
-		}
-
-		/// For the binding of a run's struct, the binding of the run before it (`nil` inside for the first run); `nil` for a
-		/// member's binding.
-		let formsRunAfter: String??
-
-		private(set) var bindingName: String
-		let type: TypeDescription
-		/// The type of the value the binding binds, as the seam's extension spells it: the payload struct, or the struct the
-		/// member returns.
-		let boundType: TypeDescription
-		let fields: [SeamSignature.Hole.Field]
-		/// The struct the member is called on, by name, and the member.
-		let memberCall: (parentName: String, caseName: String)
-		/// Whether the member is called at the top of the builder function of the binding's property, not before it.
-		let isCalledInsideFunction: Bool
-		/// Whether the struct is a carrier's `let` child, which the binding reads rather than calls.
-		let isLetChild: Bool
-
-		/// The line that binds the payload, each field read as
-		/// `valuesArguments(of:readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)` reads it.
-		func line(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:]) -> String {
-			"let \(bindingName) = \(expression(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames))"
-		}
-
-		/// What `line(readingInstancesOf:)` reads, as the type key lists a text place's reads: the struct its member is called
-		/// on, the run struct a carrier's member takes or the run before this one, and each field it reads of the scope.
-		func reads(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:]) -> [PlaceRead] {
-			var names = [String]()
-			if let formsRunAfter {
-				names.append(contentsOf: formsRunAfter.map { [$0] } ?? [])
-			} else {
-				names.append(memberCall.parentName)
-				if case let .nested(_, enumType, _) = type, ReservedName.seamCarrier(ofEnum: enumType) != nil, !isLetChild, let structBindingName = carrierUse?.structBindingName {
-					names.append(structBindingName)
-				}
-			}
-			// A name the seam's tree binds for a level or a payload is read as a value of its own, whatever its type.
-			var reads = names.map { name in
-				PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .simple(name: name)), source: .binding(label: name))
-			}
-			let isLetChildOfCarrier = formsRunAfter == nil && isLetChild
-			guard !isLetChildOfCarrier else { return reads }
-			let readFields = if formsRunAfter == nil, case let .nested(_, enumType, _) = type, ReservedName.seamCarrier(ofEnum: enumType) != nil {
-				Array(fields[carrierUse?.extras ?? 0..<fields.count])
-			} else {
-				fields
-			}
-			for field in readFields {
-				let label = field.property.label
-				let readsInstance = !field.isDeferredParameter && lazilyInstantiatedInstanceProperties.contains(field.property.asUnwrappedProperty)
-				// A field passed by a name apart reads that name, as a construction reads a value `mock()` binds apart.
-				let name = bindingNamesPassedByName[label] ?? label
-				reads.append(PlaceRead(
-					argumentLabel: label,
-					label: name,
-					property: name == label ? field.property : Property(label: name, typeDescription: field.property.typeDescription),
-					source: readsInstance ? .lazyInstance(label: name, throughOptional: false) : .binding(label: name),
-				))
-			}
-			return reads
-		}
-
-		/// The names apart, by label, that the fields of this binding read of `namesReadApart`, the names a construction is
-		/// passed for each property it receives.
-		func bindingNamesPassedByName(reading namesReadApart: [Property: String]) -> [String: String] {
-			guard !namesReadApart.isEmpty else { return [:] }
-			var names = [String: String]()
-			for field in fields {
-				if let name = namesReadApart[field.property] {
-					names[field.property.label] = name
-				}
-			}
-			return names
-		}
-
-		/// The value `line(readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)` binds.
-		func expression(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:]) -> String {
-			if let formsRunAfter {
-				// A run's struct, made of the run before it and the run's own values.
-				// The run before it is handed on with `consume`: the body forms each run once, after every member that reads the
-				// run before it, and no function captures a run's binding, so this is its last read. Without `consume`, Swift
-				// 6.2's -O copies the whole chain beneath at each hand-off (the seam initializer of the generate-time check's P2-40
-				// held 39 whole-chain `retain_value`s and 40 `release_value`s), which made a build of the tree five times slower.
-				var arguments = formsRunAfter.map { ["\(SeamCarrierValues.previousName): consume \($0)"] } ?? []
-				let values = SeamHoles.valuesArguments(of: fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)
-				if !values.isEmpty {
-					arguments.append(values)
-				}
-				return "\(type.asSource)(\(arguments.joined(separator: ", ")))"
-			}
-			if case let .nested(_, enumType, _) = type, ReservedName.seamCarrier(ofEnum: enumType) != nil {
-				// A seam's carrier takes the level's values as its member's arguments: the struct of the run they end, then any
-				// after it, and holds a level handed none as a `let`.
-				guard !isLetChild else { return "\(memberCall.parentName).\(memberCall.caseName)" }
-				return "\(memberCall.parentName).\(memberCall.caseName)(\(SeamHoles.carrierArguments(of: fields, use: carrierUse, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
-			}
-			let payload = "\(type.asSource)(\(SeamHoles.valuesArguments(of: fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
-			return "\(memberCall.parentName).\(memberCall.caseName)(\(payload))"
-		}
-	}
-
-	/// How a call hands an inner seam's struct up: the member of its own case that returns it.
-	struct RouteCase {
-		/// The call of the call's own member, which returns the struct the inner seam is handed.
-		var memberCall: String?
-		/// The struct `memberCall` is called on, where the seam's tree binds it with a type: the type key's read of the call.
-		var passedUpStruct: ScopeGenerator.BuilderCallArgument.PassedUpStruct?
-		/// The struct of the fill's own level `memberCall` is called on, where the call is inside a fill handed it as a
-		/// parameter (`FillCallerReads.innerScopeParameters`), typed by the parameter: the node records' read of the call,
-		/// which the tree spells from `memberCall` alone.
-		var fillLevelStruct: ScopeGenerator.BuilderCallArgument.PassedUpStruct?
-	}
-
-	/// The name of every builder the seam's generated initializer takes, inside the initializer, which a call its tree
-	/// makes passes up by name, and of each payload its tree binds. Empty outside a seam's tree.
-	let namesBoundForBuilders: Set<String>
-	/// The name each deferred parameter of the seam's generated initializer binds its autoclosure to, which the
-	/// initializer's body reads. Empty outside a seam's tree, and in a public mock's.
-	let namesBoundForDeferredParameters: Set<String>
-	/// Whether the tree's scopes hold the payloads of a loop of builders in one box (`ScopeGenerator.boxedLoops`): only a
-	/// seam's own tree, whose initializer's extension declares the box's class. A public mock's tree, its fills included,
-	/// binds each payload in a `let` of its own, a deliberate gap: its payloads were never builder structs, and nothing in
-	/// its extension would declare the class.
-	let holdsLoopPayloadsInBoxes: Bool
-	/// `namesBoundForBuilders` and `namesBoundForDeferredParameters`, joined once for every scope of the tree to share: the
-	/// payloads' names grow with the tree, so a join for each scope grew with the square of the tree.
-	let namesBoundBySeam: GenerationWork.Shared<Set<String>>
-
-	/// The hole whose site is the property at the end of `sitePath`, or `nil` when the signature holds none: a tree
-	/// built to compute the signature, which generates nothing.
-	func site(at sitePath: [Property]) -> SeamSignature.Hole? {
-		sitesByPath[sitePath]
-	}
-
-	/// The member call each step of the route to the site at `sitePath` makes (`SeamSignature.Hole.RouteStep.Member`), in
-	/// the route's order: none where the signature holds no such site.
-	func routeMembers(at sitePath: [Property]) -> [SeamSignature.Hole.RouteStep.Member?] {
-		routeMembersByPath[sitePath] ?? []
-	}
-
-	/// The builder of this seam that takes an inner seam's enum `innerKey` from the call at the end of `sitePath`, and the
-	/// case that carries it. `nil` when the signature holds none: a tree built to compute the signature, which generates
-	/// nothing.
-	func routeCase(at sitePath: [Property], innerKey: SeamSignature.ScopeEnum.Key) -> RouteCase? {
-		routeCaseIndexByCall[RouteCall(sitePath: sitePath, innerKey: innerKey)].map { routeCases[$0] }
-	}
-
-	/// The payloads bound just before the builder function of the property at the end of `sitePath`, and the structs the
-	/// member calls made there return.
-	/// Whether the seam's tree binds a payload before any scope on a route to a place or a call (`valuesBindings(at:)`).
-	var bindsPayloads: Bool {
-		!valuesBindingsByPath.isEmpty
-	}
-
-	func valuesBindings(at sitePath: [Property]) -> [ValuesBinding] {
-		valuesBindingsByPath.isEmpty ? [] : valuesBindingsByPath[sitePath, default: []]
-	}
-
-	/// The payloads bound just before the builder function of `property` where `parent`'s scope builds it (the root's
-	/// where `parent` is `nil`), on whichever path reaches that edge: a binding's name is its node's and its expression
-	/// reads its parent's binding and level, so every path through the edge binds the same text.
-	func valuesBindings(onEdgeFrom parent: Property?, to property: Property) -> [ValuesBinding] {
-		valuesBindingsByEdge.isEmpty ? [] : valuesBindingsByEdge[parent.map { [$0, property] } ?? [property], default: []]
-	}
-
-	/// Whether any builder function of the seam's tree makes a member call at its top (`memberCallsInsideFunction(at:)`).
-	var makesMemberCallsInsideFunctions: Bool {
-		!memberCallsInsideFunctionByPath.isEmpty
-	}
-
-	/// The structs the member calls made at the top of the builder function of the property at the end of `sitePath` return.
-	func memberCallsInsideFunction(at sitePath: [Property]) -> [ValuesBinding] {
-		memberCallsInsideFunctionByPath.isEmpty ? [] : memberCallsInsideFunctionByPath[sitePath, default: []]
-	}
-
-	/// The scope value the inner seam called at the end of `sitePath` hands the fills of its builder whose root enum is
-	/// `innerKey`'s, where a place or a call inside one of them reads it: the name the fills, and each dispatcher that leads
-	/// to them, take it under, and its type. The first of `innerScopes(at:innerKey:)`.
-	func innerScope(at sitePath: [Property], innerKey: SeamSignature.ScopeEnum.Key) -> SeamSignature.Hole.RouteStep.InnerScope? {
-		innerScopes(at: sitePath, innerKey: innerKey).first
-	}
-
-	/// Each scope value the inner seam called at the end of `sitePath` hands the fills of its builder whose root enum is
-	/// `innerKey`'s, in the order of their names, which a fill and each level function on the way take them in: for a seam's
-	/// builder struct, the struct of the fill's own level per hole type and family of this seam whose places the fills hold;
-	/// for a public mock, its one inner scope.
-	func innerScopes(at sitePath: [Property], innerKey: SeamSignature.ScopeEnum.Key) -> [SeamSignature.Hole.RouteStep.InnerScope] {
-		innerScopesByCall.isEmpty ? [] : innerScopesByCall[RouteCall(sitePath: sitePath, innerKey: innerKey), default: []].sorted { $0.name < $1.name }
-	}
-
-	/// Whether the case of the call at the end of `sitePath` for its builder whose root enum is `innerKey`'s returns the called
-	/// seam's struct, which the call's level functions are handed: `false` where the seam's enum declares no builder struct,
-	/// or no place is inside the fill.
-	func carriesStruct(at sitePath: [Property], innerKey: SeamSignature.ScopeEnum.Key) -> Bool {
-		!carriedStructsByCall.isEmpty && carriedStructsByCall[RouteCall(sitePath: sitePath, innerKey: innerKey)] != nil
-	}
-
-	/// The name the seam's tree binds the struct the case of the call at the end of `sitePath` for its builder whose root
-	/// enum is `innerKey`'s returns under, for the fill's parameter `innerScopeName`: the called seam's struct over the struct
-	/// of the fill's own level of one hole type and family of this seam.
-	func carriedStruct(at sitePath: [Property], innerKey: SeamSignature.ScopeEnum.Key, innerScopeName: String) -> String? {
-		carriedStructsByCall.isEmpty ? nil : carriedStructsByCall[RouteCall(sitePath: sitePath, innerKey: innerKey)]?[innerScopeName]
-	}
-
-	/// The name the seam's tree binds the struct of type `structType` under that the case of the call at the end of `sitePath`,
-	/// a call that re-enters an enclosing call's fill, returns for its builder whose root enum is `innerKey`'s: the called
-	/// seam's struct over the struct of the reused fill's own level, which that call's level function takes as `structType`.
-	func carriedStruct(at sitePath: [Property], innerKey: SeamSignature.ScopeEnum.Key, carrying structType: TypeDescription) -> String? {
-		innerScopes(at: sitePath, innerKey: innerKey).first { $0.enumType == structType }.flatMap { carriedStruct(at: sitePath, innerKey: innerKey, innerScopeName: $0.name) }
-	}
-
-	/// A seam call in the tree and the inner enum it carries.
-	private struct RouteCall: Hashable {
-		let sitePath: [Property]
-		let innerKey: SeamSignature.ScopeEnum.Key
-	}
-
-	/// The seam whose tree is generated, or `nil` for a tree that is no seam's.
-	private let seamType: TypeDescription?
-
-	/// Each call's route case, once, which `routeCaseIndexByCall` gives by call.
-	private let routeCases: [RouteCase]
-	private let routeCaseIndexByCall: [RouteCall: Int]
-	private let sitesByPath: [[Property]: SeamSignature.Hole]
-	/// The path of each own site, in the order the seam's tree reaches them, as the site walk numbers them (`SeamSiteWalk`):
-	/// a site's key (`SeamSiteID`) is its position (`ScopeGenerator.SeamRoot.sitePathsInWalkOrder`). Empty when the seam's
-	/// root holds none.
-	private(set) var sitePathsInWalkOrder: [[Property]]
-	private let routeMembersByPath: [[Property]: [SeamSignature.Hole.RouteStep.Member?]]
-	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
-	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
-	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
-	private let memberCallsInsideFunctionByPath: [[Property]: [ValuesBinding]]
-	private let innerScopesByCall: [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]
-	private let carriedStructsByCall: [RouteCall: [String: String]]
 }
 
-// MARK: - NearestDeclarations
+// MARK: - MockReceivesPassedNil
 
 /// The receives only if available in a mock's trees that production passes `nil`, since a required receive of their
 /// label pins the declaration they read to a form they cannot read, as
@@ -1662,57 +820,6 @@ struct MockReceivesPassedNil: Sendable {
 	var promotedProperties = Set<Property>()
 }
 
-/// The nearest declaration of a label above a public mock's call, in its caller's scope, as
-/// `FillFacts.callerDeclarations(of:handing:in:)` finds it: each form the declaration provides, with the declared property
-/// that binds it.
-struct NearestDeclaration: Sendable {
-	/// Each form the declaration provides (see `CycleParameter.forms(providedBy:)`), mapped to the declared property a
-	/// reader of that form is handed: the property itself, or the `LazilyInstantiated` whose instance a by-value form reads.
-	var bindings = [Property: Property]()
-	/// Whether the declaration is a mock root's binding apart from its label (`NearestDeclarations.replace(eachOf:ofLabel:)`),
-	/// which a fill reads only past a copy of the called mock that lacks a form it reads.
-	var isMockRootBindingApart = false
-}
-
-/// The nearest declaration of each label above a public mock's call, in its caller's scope
-/// (`FillFacts.callerDeclarations(of:handing:in:)`). A label absent here has no one declaration there.
-struct NearestDeclarations: Sendable {
-	init() {}
-
-	/// The nearest declaration of `label`.
-	subscript(label: String) -> NearestDeclaration? {
-		declarations[label]
-	}
-
-	/// Makes `property`, which provides `forms`, the nearest declaration of its label, hiding every other.
-	mutating func replace(_ property: Property, providing forms: Set<Property>) {
-		var nearestDeclaration = NearestDeclaration()
-		for form in forms {
-			nearestDeclaration.bindings[form] = property
-		}
-		declarations[property.label] = nearestDeclaration
-	}
-
-	/// Makes `properties`, a mock root's bindings of `label` apart from it in different forms, the nearest declaration of
-	/// the label, hiding every other: each form one of them alone provides is bound to it, and a form two provide to none.
-	mutating func replace(eachOf properties: [Property], ofLabel label: String) {
-		var providers = [Property: [Property]]()
-		for property in properties {
-			for form in CycleParameter.forms(providedBy: property) {
-				providers[form, default: []].append(property)
-			}
-		}
-		var nearestDeclaration = NearestDeclaration()
-		nearestDeclaration.isMockRootBindingApart = true
-		for (form, providing) in providers where providing.count == 1 {
-			nearestDeclaration.bindings[form] = providing[0]
-		}
-		declarations[label] = nearestDeclaration
-	}
-
-	private var declarations = [String: NearestDeclaration]()
-}
-
 extension Property {
 	/// The forms a receive of this property only if available reads, in the order it prefers them: itself, its
 	/// unwrapped form, and that form made optional. An `onlyIfAvailable` alias of `x: X` therefore reads a declaration
@@ -1726,13 +833,3 @@ extension Property {
 		}
 	}
 }
-
-extension SeamHoles {
-	/// The holes, builders and routes of `seamRoot`, the seam root of `seamType`, as a tree of the seam reads them.
-	init(of seamRoot: ScopeGenerator.SeamRoot, seamType: TypeDescription) {
-		self.init(seamType: seamType, holes: seamRoot.signature.holes, builders: seamRoot.signature.builders, parameters: seamRoot.signature.parameters, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, scopeEnums: seamRoot.signature.scopeEnums, holdsLoopPayloadsInBoxes: true)
-		sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
-	}
-}
-
-extension ScopeGeneratorUnderConstruction {}

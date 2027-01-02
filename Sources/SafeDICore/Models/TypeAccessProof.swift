@@ -379,6 +379,16 @@ public struct TypeAccessProof: Sendable {
 		case mockMethod(name: String)
 	}
 
+	/// Whether what a declaration of `mentioningModule` means by the name of `instantiable`’s type is that declaration for
+	/// certain: SafeDI records no other that the name may mean, and knows that the module can name this one.
+	func isCertain(thatMentionedFrom mentioningModule: MentioningModule, names instantiable: Instantiable) -> Bool {
+		guard entries[instantiable.concreteInstantiable] == instantiable,
+		      plainTypeDeclarations.candidates(named: instantiable.concreteInstantiable, mentionedFrom: mentioningModule).isEmpty
+		else { return false }
+		guard let moduleName = instantiable.moduleName, moduleName != mentioningModule.moduleName else { return instantiable.moduleName == mentioningModule.moduleName }
+		return reach.reach(ofDeclarationsIn: moduleName, at: AccessLevel.effective(ofTypeDeclaredBy: instantiable), from: mentioningModule.moduleName) == .nameable
+	}
+
 	/// The access of a seam parameter of type `type`: the narrowest proof among the types it names, a type with no entry
 	/// proven by its plain declaration as `seam`'s module names it, and otherwise only by the members of declarations
 	/// whose module is among `admittedModules` – the seam's own and those of the declarations that receive the
@@ -493,6 +503,7 @@ public struct TypeAccessProof: Sendable {
 			     let .metatype(wrapped, _),
 			     let .attributed(wrapped, _, _),
 			     let .array(wrapped),
+			     let .hidden(wrapped),
 			     let .variadic(wrapped):
 				children = [wrapped]
 			case let .dictionary(key, value):
@@ -789,7 +800,7 @@ public struct TypeAccessProof: Sendable {
 			true
 		case let .nested(name, .simple(moduleName, []), _):
 			(moduleName == "Swift" || moduleName == "Foundation" || moduleName == "Dispatch") && allowlistedNames.contains(name)
-		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .nested, .optional, .some, .tuple, .unknown, .variadic, .void:
+		case .any, .array, .attributed, .closure, .composition, .dictionary, .hidden, .implicitlyUnwrappedOptional, .metatype, .nested, .optional, .some, .tuple, .unknown, .variadic, .void:
 			false
 		}
 	}
@@ -1287,6 +1298,11 @@ extension TypeAccessProof {
 		public var isSingleKnownDeclaration: Bool {
 			moduleNames.count == 1 && undeterminedModuleNames.isEmpty && !mayMeanDeclarationOfUnknownModule
 		}
+
+		/// Whether the mention can name a declaration of the module named `moduleName` and SafeDI records no other that it may name.
+		func isOnlyDeclaration(inModuleNamed moduleName: String?) -> Bool {
+			isSingleKnownDeclaration && moduleName.map(moduleNames.contains) == true
+		}
 	}
 }
 
@@ -1327,7 +1343,13 @@ extension TypeAccessProof {
 		/// What a mention of `type` in `mentioningModule` means, as `PlainTypeDeclarations.meaning(of:mentionedFrom:)` finds
 		/// it for the proof too.
 		public func meaning(of type: TypeDescription, mentionedFrom mentioningModule: MentioningModule) -> MentionMeaning {
-			declarations.meaning(of: type, mentionedFrom: mentioningModule)
+			GenerationWork.record(1 + declarations.countOfDeclarations(spelledAs: type), by: .readingMentionedDeclarations)
+			return declarations.meaning(of: type, mentionedFrom: mentioningModule)
+		}
+
+		/// How many declarations of `type`, in any module, `meaning(of:mentionedFrom:)` reads.
+		func numberOfDeclarations(of type: TypeDescription) -> Int {
+			declarations.numberOfDeclarations(of: type)
 		}
 
 		private let declarations: PlainTypeDeclarations
@@ -1400,6 +1422,16 @@ extension TypeAccessProof {
 				undeterminedModuleNames: undeterminedModuleNames,
 				mayMeanDeclarationOfUnknownModule: declarations.contains { $0.moduleName == nil },
 			)
+		}
+
+		/// How many declarations of `type` there are, in any module.
+		func numberOfDeclarations(of type: TypeDescription) -> Int {
+			declarationsByType[type.plainDeclarationKey]?.count ?? 0
+		}
+
+		/// How many declarations of the run, in any module, declare a type of the name `type` is spelled with.
+		func countOfDeclarations(spelledAs type: TypeDescription) -> Int {
+			declarationsByType[type.plainDeclarationKey]?.count ?? 0
 		}
 
 		/// The plain declarations a mention of `type` in a declaration of the module of `mentioning` names by its name, in

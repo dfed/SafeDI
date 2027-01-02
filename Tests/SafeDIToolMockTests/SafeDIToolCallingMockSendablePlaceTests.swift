@@ -80,15 +80,18 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_db db: Db, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_k() -> K {
-		            let __safeDI_apiSendableBuilder_k = __safeDI_apiSendableBuilder.k()
-		            let api: any Api = __safeDI_apiSendableBuilder_k.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_k(up: __safeDI_ApiCarrier_K<any Api>) -> K {
+		            let api: any Api = up.api()
 		            return K(api: api)
 		        }
-		        let k = SendableInstantiator<K>(__safeDI_k)
+		        let k = SendableInstantiator<K> {
+		            __safeDI_k(up: __safeDI_apiSendableBuilder.k())
+		        }
 		        self.init(db: db, k: k)
 		    }
 		}
+
+		public typealias __safeDI_Feat_F = F
 
 		extension F {
 		    public enum __safeDI_F_BCA2D47B8701CAB6 {}
@@ -203,14 +206,15 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		        db: Db? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> F {
-		        let db = if let db { db } else if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() }
-		        let __safeDI_k__safeDIBuilder = safeDIOverrides.k
-		        @Sendable nonisolated func __safeDI_k() -> K {
-		            let __safeDI_apiSendableBuilder_k = __safeDI_apiSendableBuilder.k(SafeDISendableMockScope_Api.k_Values())
-		            let api: any Api = __safeDI_apiSendableBuilder_k.api(SafeDIMockScope_Api.K_Scope.api_Values())
-		            return if let safeDIBuilder = __safeDI_k__safeDIBuilder { safeDIBuilder(api) } else { K(api: api) }
+		        let db = if let db { db } else { if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() } }
+		        @Sendable nonisolated func __safeDI_k(up: SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> K)?) -> K {
+		            let api: any Api = up.api(SafeDIMockScope_Api.K_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { K(api: api) }
 		        }
-		        let k = SendableInstantiator<K>(__safeDI_k)
+		        let __safeDI_k__overrides = safeDIOverrides.k
+		        let k = SendableInstantiator<K> {
+		            __safeDI_k(up: __safeDI_apiSendableBuilder.k(SafeDISendableMockScope_Api.k_Values()), safeDIBuilder: __safeDI_k__overrides)
+		        }
 		        return F(db: db, k: k)
 		    }
 		}
@@ -410,7 +414,109 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or declare an @Instantiable type that fulfills `Api` in module `Feat` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or move `Live` to module `Feat` or a module that `Feat` lists among its SafeDI dependencies.
+			\(fixtures["Feat"]!["FeatTypes.swift"]):17:5: note: `F` receives `db: Db` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Stocked`’s mock calls `F`’s as `Root`’s does, but instantiates the `db` that the fill reads, so only `Root`’s call is an error.
+	@Test
+	mutating func generate_throwsBoundOutsideSendableFunction_whenOnlyOneOfTwoMocksThatCallThePublicMockHasTheValue() async {
+		let graph = Self.graph(
+			caller: .internal,
+			calledTypes: .seamAndPublicMock,
+			liveDeclarations: ["@Received(onlyIfAvailable: true) let db: Db?"],
+			rootDeclarations: ["@Instantiated let f: F"],
+			appDeclarations: """
+			@Instantiable(generateMock: true)
+			final class Stocked: Instantiable {
+				init(db: Db, f: F) { self.db = db; self.f = f }
+				@Instantiated let db: Db
+				@Instantiated let f: F
+			}
+			""",
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or move `Live` to module `Feat` or a module that `Feat` lists among its SafeDI dependencies.
+			\(fixtures["Feat"]!["FeatTypes.swift"]):17:5: note: `F` receives `db: Db` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// As above, but `Stocked`’s mock calls `F`’s beneath `Shelf`, which receives the `db` that `Stocked` instantiates.
+	@Test
+	mutating func generate_throwsBoundOutsideSendableFunction_whenTheMockThatHasTheValueCallsThePublicMockBeneathATypeThatReceivesIt() async {
+		let graph = Self.graph(
+			caller: .internal,
+			calledTypes: .seamAndPublicMock,
+			liveDeclarations: ["@Received(onlyIfAvailable: true) let db: Db?"],
+			rootDeclarations: ["@Instantiated let f: F"],
+			appDeclarations: """
+			@Instantiable(generateMock: true)
+			final class Stocked: Instantiable {
+				init(db: Db, shelf: Shelf) { self.db = db; self.shelf = shelf }
+				@Instantiated let db: Db
+				@Instantiated let shelf: Shelf
+			}
+			@Instantiable
+			final class Shelf: Instantiable {
+				init(db: Db, f: F) { self.db = db; self.f = f }
+				@Received let db: Db
+				@Instantiated let f: F
+			}
+			""",
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or move `Live` to module `Feat` or a module that `Feat` lists among its SafeDI dependencies.
+			\(fixtures["Feat"]!["FeatTypes.swift"]):17:5: note: `F` receives `db: Db` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Stocked`’s mock instantiates `db` itself, and also calls `G`’s, whose fill `RealTool` leads back to `G` round a loop that opens `Wheel`
+	/// with and without the `note` above it. The mock’s own tree can’t say what the fill hides there, so SafeDI judges it with the
+	/// module’s other mocks, and still finds nothing wrong with it.
+	@Test
+	mutating func generate_throwsBoundOutsideSendableFunction_whenTheMockThatHasTheValueCallsOneWhoseFillLeadsBackRoundALoop() async {
+		func type(_ name: String, isPublic: Bool = true, attribute: String = "", conformance: String? = nil, _ declarations: [String]) -> String {
+			"""
+			@Instantiable\(attribute)
+			\(isPublic ? "public " : "")final class \(name): \(conformance.map { "\($0), " } ?? "")Instantiable {
+			\(Self.typeBody(initializerAccess: "", declarations: declarations))
+			}
+			"""
+		}
+		let graph = Self.graph(
+			caller: .internal,
+			calledTypes: .publicMockOnly,
+			liveDeclarations: ["@Received(onlyIfAvailable: true) let db: Db?"],
+			rootDeclarations: ["@Instantiated let f: F"],
+			appDeclarations: [
+				type("RealTool", isPublic: false, attribute: "(fulfillingAdditionalTypes: [Tool.self])", conformance: "Tool", ["@Instantiated let wheelBuilder: Instantiator<Wheel>", "@Instantiated let spokeBuilder: Instantiator<Spoke>", "@Received let note: Note"]),
+				type("Note", isPublic: false, []),
+				type("Wheel", isPublic: false, ["@Instantiated let spokeBuilder: Instantiator<Spoke>", "@Instantiated let note: Note", "@Instantiated let hubBuilder: SendableInstantiator<Hub>"]),
+				type("Spoke", isPublic: false, ["@Instantiated let gBuilder: Instantiator<G>", "@Instantiated let hubBuilder: Instantiator<Hub>"]),
+				type("Hub", isPublic: false, ["@Instantiated let wheelBuilder: Instantiator<Wheel>"]),
+				type("Stocked", isPublic: false, attribute: "(generateMock: true)", ["@Instantiated let db: Db", "@Instantiated let f: F", "@Instantiated let g: G"]),
+			].joined(separator: "\n\n"),
+			calledTypesModuleDeclarations: [
+				"public protocol Tool: AnyObject {}",
+				type("G", attribute: "(generateMock: .public)", ["@Instantiated let bench: Bench"]),
+				type("Bench", isPublic: false, ["@Instantiated let tool: any Tool"]),
+			].joined(separator: "\n\n"),
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or move `Live` to module `Feat` or a module that `Feat` lists among its SafeDI dependencies.
 			\(fixtures["Feat"]!["FeatTypes.swift"]):17:5: note: `F` receives `db: Db` here.
 			"""
 		}) {
@@ -454,6 +560,7 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		liveDeclarations: [String] = ["@Received let db: Db"],
 		rootDeclarations: [String] = ["@Instantiated let db: Db", "@Instantiated let f: F"],
 		appDeclarations: String = "",
+		calledTypesModuleDeclarations: String = "",
 		declaresLiveInCalledTypesModule: Bool = false,
 		flatParameterLabels: Set<String> = [],
 		expectedTwinInitializerLabels: [String] = [],
@@ -489,6 +596,9 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 			"""
 			if declaresLiveInCalledTypesModule {
 				content += "\n\n" + live
+			}
+			if !calledTypesModuleDeclarations.isEmpty {
+				content += "\n\n" + calledTypesModuleDeclarations
 			}
 			return content
 		}
@@ -582,20 +692,17 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let db = if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() }
-			        func __safeDI_f() -> F {
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_F() -> F.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(k: { _ in __safeDI_apiBuilder_F_K_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_apiBuilder_F_K_Scope() -> F.SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { _ in
-			                    let api: any Api = Live(db: db)
-			                    return api
-			                })
-			            }
-			            _ = F.__safeDI_F_mock_FB934F1CC08C8BFE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
-			            return F.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_F(), db: db, safeDIOverrides: safeDIOverrides.f)
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> F.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(k: { _ in __safeDI_k() })
 			        }
-			        let f: F = __safeDI_f()
+			        @Sendable nonisolated func __safeDI_k() -> F.SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { _ in Live(db: db) })
+			        }
+			        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+			            _ = F.__safeDI_F_mock_FB934F1CC08C8BFE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
+			            return F.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), db: db, safeDIOverrides: safeDIOverrides)
+			        }
+			        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 			        return Root(db: db, f: f)
 			    }
 			}
@@ -656,20 +763,17 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let db = if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() }
-			        func __safeDI_f() -> F {
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_F() -> F.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(k: { _ in __safeDI_apiBuilder_F_K_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_apiBuilder_F_K_Scope() -> F.SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { _ in
-			                    let api: any Api = Live(db: db)
-			                    return api
-			                })
-			            }
-			            _ = F.__safeDI_F_mock_FB934F1CC08C8BFE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
-			            return F.__safeDI_mock(apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_F(), db: db, safeDIOverrides: safeDIOverrides.f)
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> F.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(k: { _ in __safeDI_k() })
 			        }
-			        let f: F = __safeDI_f()
+			        @Sendable nonisolated func __safeDI_k() -> F.SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { _ in Live(db: db) })
+			        }
+			        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+			            _ = F.__safeDI_F_mock_FB934F1CC08C8BFE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
+			            return F.__safeDI_mock(apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_(), db: db, safeDIOverrides: safeDIOverrides)
+			        }
+			        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 			        return Root(db: db, f: f)
 			    }
 			}

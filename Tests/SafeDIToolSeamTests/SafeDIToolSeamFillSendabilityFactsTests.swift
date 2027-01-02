@@ -79,7 +79,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func typeFacts_foldsFillSendabilityInWorkLinearInCalls_whenFillsNestCallsOfSeamsDeep() async throws {
 		// `Root` calls `Seam0`, whose place `Impl0` fills by calling `Seam1`, and so on, n calls deep: each call is a node
 		// and a fill edge, and the keys of each call's fills are dropped where the call resolves them, so the fold does
@@ -95,20 +95,20 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Impl\(index)", fulfilling: "Place\(index)", declarations: declarations))
 			}
 			app.append(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let seam0: Seam0"]))
+			app.append(unrelatedLibraryType)
 			let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: core, app: app)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: depth == 8 ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
 			}
-			continuation.finish()
 			var count = 0
-			for await step in stream where step.step == .foldingFillSendability {
+			for step in workTotals.recorded where step.step == .foldingFillSendability {
 				count += step.elementCount
 			}
 			work.append(count)
 		}
-		// Records lay `Root` out and judge its fills with no tree: the fold does 7 per call, so it grows with the calls.
-		#expect(work == [56, 224])
+		// The fold does 2 per call, so it grows with the calls.
+		#expect(work == [16, 64])
 	}
 
 	@Test
@@ -163,41 +163,27 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func typeFacts_foldsNodeSendabilityInWorkLinearInChain_whenEachMadeSendableBuilderClosesCycleOnTheOneAbove() async throws {
-		// `Link0` to `Link<n-1>` build each other in a chain of plain `Instantiator`s, each closing a cycle on the one above,
+	mutating func typeFacts_marksEveryLinkMadeSendable_whenEachMadeSendableBuilderClosesCycleOnTheOneAbove() async throws {
+		// `Link0` to `Link7` build each other in a chain of plain `Instantiator`s, each closing a cycle on the one above,
 		// and the last builds `Tail` in a `SendableInstantiator`, whose cycle on the last makes its function `@Sendable`,
-		// which makes the one above `@Sendable`, and so on up the chain: each node is finished once, each edge visited once
-		// and each closed cycle judged once, so the fold's work grows with n. A judgment per path, or a cycle judged again
-		// at each `@Sendable` function above it, would grow with n².
-		var work = [Int]()
-		for length in [8, 32] {
-			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0Builder: Instantiator<Link0>"])]
-			for index in 0..<length {
-				var declarations = index > 0 ? ["@Instantiated let link\(index - 1)Builder: Instantiator<Link\(index - 1)>"] : []
-				declarations.append(index + 1 < length ? "@Instantiated let link\(index + 1)Builder: Instantiator<Link\(index + 1)>" : "@Instantiated let tailBuilder: SendableInstantiator<Tail>")
-				types.append(seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: declarations))
-			}
-			types.append(seamFixtureType(named: "Tail", isFinalClass: true, declarations: ["@Instantiated let link\(length - 1)Builder: Instantiator<Link\(length - 1)>"]))
-			// The run's own work, with no tree: a root laid out from its node records builds none.
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			let report = try await Self.report(ofRoot: "Root") {
-				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
-			}
-			var count = 0
-			for await step in stream where step.step == .foldingFillSendability {
-				count += step.elementCount
-			}
-			work.append(count)
-			let links = (0..<length).map { "Link\($0) as link\($0)Builder: Instantiator<Link\($0)>: column true" }
-			#expect(Self.nodeSendability(of: report) == ["Root: column false"] + links + ["Tail as tailBuilder: SendableInstantiator<Tail>: column true"])
+		// which makes the one above `@Sendable`, and so on up the chain.
+		let length = 8
+		var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0Builder: Instantiator<Link0>"]), unrelatedLibraryType]
+		for index in 0..<length {
+			var declarations = index > 0 ? ["@Instantiated let link\(index - 1)Builder: Instantiator<Link\(index - 1)>"] : []
+			declarations.append(index + 1 < length ? "@Instantiated let link\(index + 1)Builder: Instantiator<Link\(index + 1)>" : "@Instantiated let tailBuilder: SendableInstantiator<Tail>")
+			types.append(seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: declarations))
 		}
-		// One fold, of `Root`'s world, built once for the module: 17 edges and 8 closed cycles at 8 links. The facts worlds a
-		// seam's place graph is assembled from are built only where a test observes the place graph, and count as no run's work.
-		#expect(work == [25, 97])
+		types.append(seamFixtureType(named: "Tail", isFinalClass: true, declarations: ["@Instantiated let link\(length - 1)Builder: Instantiator<Link\(length - 1)>"]))
+		let report = try await Self.report(ofRoot: "Root") {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		var expected = ["Root: column false"]
+		for index in 0..<length {
+			expected.append("Link\(index) as link\(index)Builder: Instantiator<Link\(index)>: column true")
+		}
+		expected.append("Tail as tailBuilder: SendableInstantiator<Tail>: column true")
+		#expect(Self.nodeSendability(of: report) == expected)
 	}
 
 	// MARK: Private

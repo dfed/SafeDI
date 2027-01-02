@@ -73,7 +73,6 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 		}
 		""")
 
-		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -177,17 +176,20 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 		}
 		""")
 
-		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		        func __safeDI_screenBuilder() -> Screen {
 		            let nextBuilder = SendableInstantiator<Next>(__safeDI_nextBuilder)
 		            return Screen(nextBuilder: nextBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_nextBuilder() -> Next {
-		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_)
 		            return Next(screenBuilder: screenBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder_() -> Screen {
+		            let nextBuilder = SendableInstantiator<Next>(__safeDI_nextBuilder)
+		            return Screen(nextBuilder: nextBuilder)
 		        }
 		        func __safeDI_shell() -> Shell {
 		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
@@ -231,7 +233,6 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 		}
 		""")
 
-		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -297,7 +298,6 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 		}
 		""")
 
-		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -327,29 +327,17 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-	/// The files the last run of `generate(of:)` generated, by name, and the roots it laid out from their node records,
-	/// in report order.
+	/// The files the last run of `generate(of:)` generated, by name.
 	private var generatedFiles = [String: String]()
-	private var rootsLaidOutFromNodeRecords = [String]()
 
-	/// Generates from `swiftFileContent`, keeping the files it generated and the roots it laid out from their node records.
+	/// Generates from `swiftFileContent`, keeping the files it generated.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func generate(of swiftFileContent: String) async throws {
-		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-			reportContinuation.yield(report)
-		}) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [swiftFileContent],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		reportContinuation.finish()
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [swiftFileContent],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		generatedFiles = output.generatedFiles ?? [:]
-		rootsLaidOutFromNodeRecords = []
-		for await report in reportStream where report.isLaidOutFromNodeRecords {
-			rootsLaidOutFromNodeRecords.append(report.root)
-		}
 	}
 }

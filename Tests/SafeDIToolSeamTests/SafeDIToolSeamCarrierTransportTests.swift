@@ -26,7 +26,7 @@ import Testing
 
 /// A carrier level takes its values positionally where its longest case takes at most eight values, each at least as
 /// visible as the carrier's members are where the seam's type caps them, and in run structs otherwise
-/// (`SeamCarrierValues.positionalLevels(of:memberAccess:)`). The seam's module decides, and records the decision on its
+/// (`SeamCarrierValues.recordHowMembersTakeValues(in:memberAccess:)`). The seam's module decides, and records the decision on its
 /// enums for its callers. Each test sits on one side of one of the two bounds.
 struct SafeDIToolSeamCarrierTransportTests: ~Copyable {
 	// MARK: Initialization
@@ -150,6 +150,8 @@ struct SafeDIToolSeamCarrierTransportTests: ~Copyable {
 		        self.init(value1: value1, value2: value2, value3: value3, value4: value4, value5: value5, value6: value6, value7: value7, value8: value8, api: api)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_4B37A3194B09D2F8 {}
@@ -298,6 +300,8 @@ struct SafeDIToolSeamCarrierTransportTests: ~Copyable {
 		        self.init(value1: value1, value2: value2, value3: value3, value4: value4, value5: value5, value6: value6, value7: value7, value8: value8, value9: value9, api: api)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_9CB9B9F9E8E0A587 {}
@@ -491,6 +495,8 @@ struct SafeDIToolSeamCarrierTransportTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_B3BD8B75915DC3E5 {}
 		}
@@ -640,24 +646,22 @@ struct SafeDIToolSeamCarrierTransportTests: ~Copyable {
 		import Session
 		#endif
 
+		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values in __safeDI_placeBuilder() })
+		}
+
 		extension Top {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-		            .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(inner_serviceBuilder: { _ in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder() }) })
 		        }
-		        @inline(never) func __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope() -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
-		            .init(gadget: { _ in
-		                let gadget: any Gadget = GadgetImpl()
-		                return gadget
-		            })
-		        }
-		        @inline(never) func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>> {
-		            .init(service: { values in __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope() })
+		        @inline(never) func __safeDI_inner_serviceBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in GadgetImpl() })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_2B9DF595B78AB34B.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Outer())
+		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)

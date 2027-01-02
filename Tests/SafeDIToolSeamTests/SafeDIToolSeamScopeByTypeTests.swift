@@ -62,7 +62,7 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		#expect(enumCount == 29)
 		// One level function per enum: the caller compiled above.
 		let appFile = try #require(output.modules["App"]?.generatedFiles["App.swift"])
-		#expect(appFile.components(separatedBy: "func __safeDI_apiBuilder_Home").count - 1 == 29)
+		#expect(appFile.components(separatedBy: ") -> __safeDI_Feature_Home.__safeDI_ApiCarrier").count - 1 == 29)
 		#expect(appFile == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
@@ -71,108 +71,96 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screen0Builder: { values_service in __safeDI_screen0Builder() }, screen1Builder: { values_service, values_screen0Builder in __safeDI_screen1Builder() }, screen2Builder: { values_service, values_screen0Builder, values_screen1Builder in __safeDI_screen2Builder() }, screen3Builder: { values_service, values_screen0Builder, values_screen1Builder, values_screen2Builder in __safeDI_screen3Builder() })
+		        }
+		        func __safeDI_screen0Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen0<any Api> {
+		            .init(screen5Builder: { values_id, values_model0 in __safeDI_screen5Builder() }, screen6Builder: { values_id, values_model0, values_screen5Builder in __safeDI_screen6Builder() }, screen7Builder: { values_id, values_model0, values_screen5Builder, values_screen6Builder in __safeDI_screen7Builder() })
+		        }
+		        func __safeDI_screen5Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen5<any Api> {
+		            .init(screen8Builder: { values_id, values_model5 in __safeDI_screen8Builder() }, screen10Builder: { values_id, values_model5, values_screen8Builder in __safeDI_screen10Builder() }, screen11Builder: { values_id, values_model5, values_screen8Builder, values_screen10Builder in __safeDI_screen11Builder() })
+		        }
+		        func __safeDI_screen8Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen8<any Api> {
+		            .init(screen13Builder: { values_id, values_model8 in __safeDI_screen13Builder() }, screen14Builder: { values_id, values_model8, values_screen13Builder in __safeDI_screen14Builder() }, screen15Builder: { values_id, values_model8, values_screen13Builder, values_screen14Builder in __safeDI_screen15Builder() })
+		        }
+		        func __safeDI_screen13Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen13<any Api> {
+		            .init(screen16Builder: { values_id, values_model13 in __safeDI_screen16Builder() }, screen18Builder: { values_id, values_model13, values_screen16Builder in __safeDI_screen18Builder() }, screen19Builder: { values_id, values_model13, values_screen16Builder, values_screen18Builder in __safeDI_screen19Builder() })
+		        }
+		        func __safeDI_screen16Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen16<any Api> {
+		            .init(screen21Builder: { values_id, values_model16 in __safeDI_screen21Builder() }, screen22Builder: { values_id, values_model16, values_screen21Builder in __safeDI_screen22Builder() }, screen23Builder: { values_id, values_model16, values_screen21Builder, values_screen22Builder in __safeDI_screen23Builder() })
+		        }
+		        func __safeDI_screen21Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen21<any Api> {
+		            .init(model21: { values_id in __safeDI_model21(id: values_id) })
+		        }
+		        func __safeDI_model21(id: Int) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Model21<any Api> {
+		            .init(api: { LiveApi(id: id, service: service) })
+		        }
+		        func __safeDI_screen22Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen22<any Api> {
+		            .init(model22: { values_id in __safeDI_model22(id: values_id) })
+		        }
+		        func __safeDI_model22(id: Int) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Model22<any Api> {
+		            .init(api: { LiveApi(id: id, service: service) })
+		        }
+		        func __safeDI_screen23Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen23<any Api> {
+		            .init(model23: { values_id in __safeDI_model23(id: values_id) })
+		        }
+		        func __safeDI_model23(id: Int) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Model23<any Api> {
+		            .init(api: { LiveApi(id: id, service: service) })
+		        }
+		        func __safeDI_screen18Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen18<any Api> {
+		            .init(screen20Builder: { values_id, values_model18 in __safeDI_screen20Builder() }, screen21Builder: { values_id, values_model18, values_screen20Builder in __safeDI_screen21Builder() }, screen23Builder: { values_id, values_model18, values_screen20Builder, values_screen21Builder in __safeDI_screen23Builder() })
+		        }
+		        func __safeDI_screen20Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen20<any Api> {
+		            .init(model20: { values_id in __safeDI_model20(id: values_id) })
+		        }
+		        func __safeDI_model20(id: Int) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Model20<any Api> {
+		            .init(api: { LiveApi(id: id, service: service) })
+		        }
+		        func __safeDI_screen19Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen19<any Api> {
+		            .init(screen20Builder: { values_id, values_model19 in __safeDI_screen20Builder() }, screen21Builder: { values_id, values_model19, values_screen20Builder in __safeDI_screen21Builder() }, screen22Builder: { values_id, values_model19, values_screen20Builder, values_screen21Builder in __safeDI_screen22Builder() })
+		        }
+		        func __safeDI_screen14Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen14<any Api> {
+		            .init(screen16Builder: { values_id, values_model14 in __safeDI_screen16Builder() }, screen17Builder: { values_id, values_model14, values_screen16Builder in __safeDI_screen17Builder() }, screen19Builder: { values_id, values_model14, values_screen16Builder, values_screen17Builder in __safeDI_screen19Builder() })
+		        }
+		        func __safeDI_screen17Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen17<any Api> {
+		            .init(screen20Builder: { values_id, values_model17 in __safeDI_screen20Builder() }, screen22Builder: { values_id, values_model17, values_screen20Builder in __safeDI_screen22Builder() }, screen23Builder: { values_id, values_model17, values_screen20Builder, values_screen22Builder in __safeDI_screen23Builder() })
+		        }
+		        func __safeDI_screen15Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen15<any Api> {
+		            .init(screen16Builder: { values_id, values_model15 in __safeDI_screen16Builder() }, screen17Builder: { values_id, values_model15, values_screen16Builder in __safeDI_screen17Builder() }, screen18Builder: { values_id, values_model15, values_screen16Builder, values_screen17Builder in __safeDI_screen18Builder() })
+		        }
+		        func __safeDI_screen10Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen10<any Api> {
+		            .init(screen12Builder: { values_id, values_model10 in __safeDI_screen12Builder() }, screen13Builder: { values_id, values_model10, values_screen12Builder in __safeDI_screen13Builder() }, screen15Builder: { values_id, values_model10, values_screen12Builder, values_screen13Builder in __safeDI_screen15Builder() })
+		        }
+		        func __safeDI_screen12Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen12<any Api> {
+		            .init(screen17Builder: { values_id, values_model12 in __safeDI_screen17Builder() }, screen18Builder: { values_id, values_model12, values_screen17Builder in __safeDI_screen18Builder() }, screen19Builder: { values_id, values_model12, values_screen17Builder, values_screen18Builder in __safeDI_screen19Builder() })
+		        }
+		        func __safeDI_screen11Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen11<any Api> {
+		            .init(screen12Builder: { values_id, values_model11 in __safeDI_screen12Builder() }, screen13Builder: { values_id, values_model11, values_screen12Builder in __safeDI_screen13Builder() }, screen14Builder: { values_id, values_model11, values_screen12Builder, values_screen13Builder in __safeDI_screen14Builder() })
+		        }
+		        func __safeDI_screen6Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen6<any Api> {
+		            .init(screen8Builder: { values_id, values_model6 in __safeDI_screen8Builder() }, screen9Builder: { values_id, values_model6, values_screen8Builder in __safeDI_screen9Builder() }, screen11Builder: { values_id, values_model6, values_screen8Builder, values_screen9Builder in __safeDI_screen11Builder() })
+		        }
+		        func __safeDI_screen9Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen9<any Api> {
+		            .init(screen12Builder: { values_id, values_model9 in __safeDI_screen12Builder() }, screen14Builder: { values_id, values_model9, values_screen12Builder in __safeDI_screen14Builder() }, screen15Builder: { values_id, values_model9, values_screen12Builder, values_screen14Builder in __safeDI_screen15Builder() })
+		        }
+		        func __safeDI_screen7Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen7<any Api> {
+		            .init(screen8Builder: { values_id, values_model7 in __safeDI_screen8Builder() }, screen9Builder: { values_id, values_model7, values_screen8Builder in __safeDI_screen9Builder() }, screen10Builder: { values_id, values_model7, values_screen8Builder, values_screen9Builder in __safeDI_screen10Builder() })
+		        }
+		        func __safeDI_screen1Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen1<any Api> {
+		            .init(screen4Builder: { values_id, values_model1 in __safeDI_screen4Builder() }, screen6Builder: { values_id, values_model1, values_screen4Builder in __safeDI_screen6Builder() }, screen7Builder: { values_id, values_model1, values_screen4Builder, values_screen6Builder in __safeDI_screen7Builder() })
+		        }
+		        func __safeDI_screen4Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen4<any Api> {
+		            .init(screen9Builder: { values_id, values_model4 in __safeDI_screen9Builder() }, screen10Builder: { values_id, values_model4, values_screen9Builder in __safeDI_screen10Builder() }, screen11Builder: { values_id, values_model4, values_screen9Builder, values_screen10Builder in __safeDI_screen11Builder() })
+		        }
+		        func __safeDI_screen2Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen2<any Api> {
+		            .init(screen4Builder: { values_id, values_model2 in __safeDI_screen4Builder() }, screen5Builder: { values_id, values_model2, values_screen4Builder in __safeDI_screen5Builder() }, screen7Builder: { values_id, values_model2, values_screen4Builder, values_screen5Builder in __safeDI_screen7Builder() })
+		        }
+		        func __safeDI_screen3Builder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen3<any Api> {
+		            .init(screen4Builder: { values_id, values_model3 in __safeDI_screen4Builder() }, screen5Builder: { values_id, values_model3, values_screen4Builder in __safeDI_screen5Builder() }, screen6Builder: { values_id, values_model3, values_screen4Builder, values_screen5Builder in __safeDI_screen6Builder() })
+		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_B7F0BEA9B2D49F3A.self // \(Self.moduleInfoComment)
-		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                .init(screen0Builder: { values_service in __safeDI_apiBuilder_Home_Screen0_Scope() }, screen1Builder: { values_service, values_screen0Builder in __safeDI_apiBuilder_Home_Screen1_Scope() }, screen2Builder: { values_service, values_screen0Builder, values_screen1Builder in __safeDI_apiBuilder_Home_Screen2_Scope() }, screen3Builder: { values_service, values_screen0Builder, values_screen1Builder, values_screen2Builder in __safeDI_apiBuilder_Home_Screen3_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen0_Scope() -> Home.__safeDI_ApiCarrier_Screen0<any Api> {
-		                .init(screen5Builder: { values_id, values_model0 in __safeDI_apiBuilder_Home_Screen5_Scope() }, screen6Builder: { values_id, values_model0, values_screen5Builder in __safeDI_apiBuilder_Home_Screen6_Scope() }, screen7Builder: { values_id, values_model0, values_screen5Builder, values_screen6Builder in __safeDI_apiBuilder_Home_Screen7_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen5_Scope() -> Home.__safeDI_ApiCarrier_Screen5<any Api> {
-		                .init(screen8Builder: { values_id, values_model5 in __safeDI_apiBuilder_Home_Screen8_Scope() }, screen10Builder: { values_id, values_model5, values_screen8Builder in __safeDI_apiBuilder_Home_Screen10_Scope() }, screen11Builder: { values_id, values_model5, values_screen8Builder, values_screen10Builder in __safeDI_apiBuilder_Home_Screen11_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen8_Scope() -> Home.__safeDI_ApiCarrier_Screen8<any Api> {
-		                .init(screen13Builder: { values_id, values_model8 in __safeDI_apiBuilder_Home_Screen13_Scope() }, screen14Builder: { values_id, values_model8, values_screen13Builder in __safeDI_apiBuilder_Home_Screen14_Scope() }, screen15Builder: { values_id, values_model8, values_screen13Builder, values_screen14Builder in __safeDI_apiBuilder_Home_Screen15_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen13_Scope() -> Home.__safeDI_ApiCarrier_Screen13<any Api> {
-		                .init(screen16Builder: { values_id, values_model13 in __safeDI_apiBuilder_Home_Screen16_Scope() }, screen18Builder: { values_id, values_model13, values_screen16Builder in __safeDI_apiBuilder_Home_Screen18_Scope() }, screen19Builder: { values_id, values_model13, values_screen16Builder, values_screen18Builder in __safeDI_apiBuilder_Home_Screen19_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen16_Scope() -> Home.__safeDI_ApiCarrier_Screen16<any Api> {
-		                .init(screen21Builder: { values_id, values_model16 in __safeDI_apiBuilder_Home_Screen21_Scope() }, screen22Builder: { values_id, values_model16, values_screen21Builder in __safeDI_apiBuilder_Home_Screen22_Scope() }, screen23Builder: { values_id, values_model16, values_screen21Builder, values_screen22Builder in __safeDI_apiBuilder_Home_Screen23_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen21_Scope() -> Home.__safeDI_ApiCarrier_Screen21<any Api> {
-		                .init(model21: { values_id in __safeDI_apiBuilder_Home_Model21_Scope(id: values_id) })
-		            }
-		            func __safeDI_apiBuilder_Home_Model21_Scope(id: Int) -> Home.__safeDI_ApiCarrier_Model21<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen22_Scope() -> Home.__safeDI_ApiCarrier_Screen22<any Api> {
-		                .init(model22: { values_id in __safeDI_apiBuilder_Home_Model22_Scope(id: values_id) })
-		            }
-		            func __safeDI_apiBuilder_Home_Model22_Scope(id: Int) -> Home.__safeDI_ApiCarrier_Model22<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen23_Scope() -> Home.__safeDI_ApiCarrier_Screen23<any Api> {
-		                .init(model23: { values_id in __safeDI_apiBuilder_Home_Model23_Scope(id: values_id) })
-		            }
-		            func __safeDI_apiBuilder_Home_Model23_Scope(id: Int) -> Home.__safeDI_ApiCarrier_Model23<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen18_Scope() -> Home.__safeDI_ApiCarrier_Screen18<any Api> {
-		                .init(screen20Builder: { values_id, values_model18 in __safeDI_apiBuilder_Home_Screen20_Scope() }, screen21Builder: { values_id, values_model18, values_screen20Builder in __safeDI_apiBuilder_Home_Screen21_Scope() }, screen23Builder: { values_id, values_model18, values_screen20Builder, values_screen21Builder in __safeDI_apiBuilder_Home_Screen23_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen20_Scope() -> Home.__safeDI_ApiCarrier_Screen20<any Api> {
-		                .init(model20: { values_id in __safeDI_apiBuilder_Home_Model20_Scope(id: values_id) })
-		            }
-		            func __safeDI_apiBuilder_Home_Model20_Scope(id: Int) -> Home.__safeDI_ApiCarrier_Model20<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen19_Scope() -> Home.__safeDI_ApiCarrier_Screen19<any Api> {
-		                .init(screen20Builder: { values_id, values_model19 in __safeDI_apiBuilder_Home_Screen20_Scope() }, screen21Builder: { values_id, values_model19, values_screen20Builder in __safeDI_apiBuilder_Home_Screen21_Scope() }, screen22Builder: { values_id, values_model19, values_screen20Builder, values_screen21Builder in __safeDI_apiBuilder_Home_Screen22_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen14_Scope() -> Home.__safeDI_ApiCarrier_Screen14<any Api> {
-		                .init(screen16Builder: { values_id, values_model14 in __safeDI_apiBuilder_Home_Screen16_Scope() }, screen17Builder: { values_id, values_model14, values_screen16Builder in __safeDI_apiBuilder_Home_Screen17_Scope() }, screen19Builder: { values_id, values_model14, values_screen16Builder, values_screen17Builder in __safeDI_apiBuilder_Home_Screen19_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen17_Scope() -> Home.__safeDI_ApiCarrier_Screen17<any Api> {
-		                .init(screen20Builder: { values_id, values_model17 in __safeDI_apiBuilder_Home_Screen20_Scope() }, screen22Builder: { values_id, values_model17, values_screen20Builder in __safeDI_apiBuilder_Home_Screen22_Scope() }, screen23Builder: { values_id, values_model17, values_screen20Builder, values_screen22Builder in __safeDI_apiBuilder_Home_Screen23_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen15_Scope() -> Home.__safeDI_ApiCarrier_Screen15<any Api> {
-		                .init(screen16Builder: { values_id, values_model15 in __safeDI_apiBuilder_Home_Screen16_Scope() }, screen17Builder: { values_id, values_model15, values_screen16Builder in __safeDI_apiBuilder_Home_Screen17_Scope() }, screen18Builder: { values_id, values_model15, values_screen16Builder, values_screen17Builder in __safeDI_apiBuilder_Home_Screen18_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen10_Scope() -> Home.__safeDI_ApiCarrier_Screen10<any Api> {
-		                .init(screen12Builder: { values_id, values_model10 in __safeDI_apiBuilder_Home_Screen12_Scope() }, screen13Builder: { values_id, values_model10, values_screen12Builder in __safeDI_apiBuilder_Home_Screen13_Scope() }, screen15Builder: { values_id, values_model10, values_screen12Builder, values_screen13Builder in __safeDI_apiBuilder_Home_Screen15_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen12_Scope() -> Home.__safeDI_ApiCarrier_Screen12<any Api> {
-		                .init(screen17Builder: { values_id, values_model12 in __safeDI_apiBuilder_Home_Screen17_Scope() }, screen18Builder: { values_id, values_model12, values_screen17Builder in __safeDI_apiBuilder_Home_Screen18_Scope() }, screen19Builder: { values_id, values_model12, values_screen17Builder, values_screen18Builder in __safeDI_apiBuilder_Home_Screen19_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen11_Scope() -> Home.__safeDI_ApiCarrier_Screen11<any Api> {
-		                .init(screen12Builder: { values_id, values_model11 in __safeDI_apiBuilder_Home_Screen12_Scope() }, screen13Builder: { values_id, values_model11, values_screen12Builder in __safeDI_apiBuilder_Home_Screen13_Scope() }, screen14Builder: { values_id, values_model11, values_screen12Builder, values_screen13Builder in __safeDI_apiBuilder_Home_Screen14_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen6_Scope() -> Home.__safeDI_ApiCarrier_Screen6<any Api> {
-		                .init(screen8Builder: { values_id, values_model6 in __safeDI_apiBuilder_Home_Screen8_Scope() }, screen9Builder: { values_id, values_model6, values_screen8Builder in __safeDI_apiBuilder_Home_Screen9_Scope() }, screen11Builder: { values_id, values_model6, values_screen8Builder, values_screen9Builder in __safeDI_apiBuilder_Home_Screen11_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen9_Scope() -> Home.__safeDI_ApiCarrier_Screen9<any Api> {
-		                .init(screen12Builder: { values_id, values_model9 in __safeDI_apiBuilder_Home_Screen12_Scope() }, screen14Builder: { values_id, values_model9, values_screen12Builder in __safeDI_apiBuilder_Home_Screen14_Scope() }, screen15Builder: { values_id, values_model9, values_screen12Builder, values_screen14Builder in __safeDI_apiBuilder_Home_Screen15_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen7_Scope() -> Home.__safeDI_ApiCarrier_Screen7<any Api> {
-		                .init(screen8Builder: { values_id, values_model7 in __safeDI_apiBuilder_Home_Screen8_Scope() }, screen9Builder: { values_id, values_model7, values_screen8Builder in __safeDI_apiBuilder_Home_Screen9_Scope() }, screen10Builder: { values_id, values_model7, values_screen8Builder, values_screen9Builder in __safeDI_apiBuilder_Home_Screen10_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen1_Scope() -> Home.__safeDI_ApiCarrier_Screen1<any Api> {
-		                .init(screen4Builder: { values_id, values_model1 in __safeDI_apiBuilder_Home_Screen4_Scope() }, screen6Builder: { values_id, values_model1, values_screen4Builder in __safeDI_apiBuilder_Home_Screen6_Scope() }, screen7Builder: { values_id, values_model1, values_screen4Builder, values_screen6Builder in __safeDI_apiBuilder_Home_Screen7_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen4_Scope() -> Home.__safeDI_ApiCarrier_Screen4<any Api> {
-		                .init(screen9Builder: { values_id, values_model4 in __safeDI_apiBuilder_Home_Screen9_Scope() }, screen10Builder: { values_id, values_model4, values_screen9Builder in __safeDI_apiBuilder_Home_Screen10_Scope() }, screen11Builder: { values_id, values_model4, values_screen9Builder, values_screen10Builder in __safeDI_apiBuilder_Home_Screen11_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen2_Scope() -> Home.__safeDI_ApiCarrier_Screen2<any Api> {
-		                .init(screen4Builder: { values_id, values_model2 in __safeDI_apiBuilder_Home_Screen4_Scope() }, screen5Builder: { values_id, values_model2, values_screen4Builder in __safeDI_apiBuilder_Home_Screen5_Scope() }, screen7Builder: { values_id, values_model2, values_screen4Builder, values_screen5Builder in __safeDI_apiBuilder_Home_Screen7_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen3_Scope() -> Home.__safeDI_ApiCarrier_Screen3<any Api> {
-		                .init(screen4Builder: { values_id, values_model3 in __safeDI_apiBuilder_Home_Screen4_Scope() }, screen5Builder: { values_id, values_model3, values_screen4Builder in __safeDI_apiBuilder_Home_Screen5_Scope() }, screen6Builder: { values_id, values_model3, values_screen4Builder, values_screen5Builder in __safeDI_apiBuilder_Home_Screen6_Scope() })
-		            }
-		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(service: service, home: home)
@@ -336,125 +324,123 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_service: @autoclosure @escaping () -> Service, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let service = LazilyInstantiated<Service>(__safeDI_service)
-		        let __safeDI_apiBuilder_kiloBuilder = __safeDI_apiBuilder.kiloBuilder(service)
-		        @inline(never) func __safeDI_bravoBuilder(id: Int, __safeDI_apiBuilder_bravoBuilder: __safeDI_ApiCarrier_Bravo<any Api>) -> Bravo {
-		            let __safeDI_apiBuilder_bravoModel = __safeDI_apiBuilder_bravoBuilder.bravoModel(id)
-		            let bravoModel: BravoModel = __safeDI_bravoModel(id: id, __safeDI_apiBuilder_bravoModel: __safeDI_apiBuilder_bravoModel)
+		        @inline(never) func __safeDI_bravoBuilder(id: Int, up: __safeDI_ApiCarrier_Bravo<any Api>) -> Bravo {
+		            let bravoModel: BravoModel = __safeDI_bravoModel(id: id, up: up.bravoModel(id))
 		            return Bravo(id: id, service: service.instance, bravoModel: bravoModel)
 		        }
-		        @inline(never) func __safeDI_bravoModel(id: Int, __safeDI_apiBuilder_bravoModel: __safeDI_ApiCarrier_BravoModel<any Api>) -> BravoModel {
-		            let api: any Api = __safeDI_apiBuilder_bravoModel.api()
+		        @inline(never) func __safeDI_bravoModel(id: Int, up: __safeDI_ApiCarrier_BravoModel<any Api>) -> BravoModel {
+		            let api: any Api = up.api()
 		            return BravoModel(id: id, service: service.instance, api: api)
 		        }
-		        @inline(never) func __safeDI_yankeeBuilder(id: Int, __safeDI_apiBuilder_yankeeBuilder: __safeDI_ApiCarrier_Yankee<any Api>) -> Yankee {
-		            let __safeDI_apiBuilder_yankeeModel = __safeDI_apiBuilder_yankeeBuilder.yankeeModel(id)
-		            let yankeeModel: YankeeModel = __safeDI_yankeeModel(id: id, __safeDI_apiBuilder_yankeeModel: __safeDI_apiBuilder_yankeeModel)
+		        @inline(never) func __safeDI_yankeeBuilder(id: Int, up: __safeDI_ApiCarrier_Yankee<any Api>) -> Yankee {
+		            let yankeeModel: YankeeModel = __safeDI_yankeeModel(id: id, up: up.yankeeModel(id))
 		            return Yankee(id: id, service: service.instance, yankeeModel: yankeeModel)
 		        }
-		        @inline(never) func __safeDI_yankeeModel(id: Int, __safeDI_apiBuilder_yankeeModel: __safeDI_ApiCarrier_YankeeModel<any Api>) -> YankeeModel {
-		            let api: any Api = __safeDI_apiBuilder_yankeeModel.api()
+		        @inline(never) func __safeDI_yankeeModel(id: Int, up: __safeDI_ApiCarrier_YankeeModel<any Api>) -> YankeeModel {
+		            let api: any Api = up.api()
 		            return YankeeModel(id: id, service: service.instance, api: api)
 		        }
-		        @inline(never) func __safeDI_deltaBuilder(id: Int, __safeDI_apiBuilder_deltaBuilder: __safeDI_ApiCarrier_Delta<any Api>) -> Delta {
-		            let __safeDI_apiBuilder_deltaModel = __safeDI_apiBuilder_deltaBuilder.deltaModel(id)
-		            let deltaModel: DeltaModel = __safeDI_deltaModel(id: id, __safeDI_apiBuilder_deltaModel: __safeDI_apiBuilder_deltaModel)
+		        @inline(never) func __safeDI_deltaBuilder(id: Int, up: __safeDI_ApiCarrier_Delta<any Api>) -> Delta {
+		            let deltaModel: DeltaModel = __safeDI_deltaModel(id: id, up: up.deltaModel(id))
 		            return Delta(id: id, service: service.instance, deltaModel: deltaModel)
 		        }
-		        @inline(never) func __safeDI_deltaModel(id: Int, __safeDI_apiBuilder_deltaModel: __safeDI_ApiCarrier_DeltaModel<any Api>) -> DeltaModel {
-		            let api: any Api = __safeDI_apiBuilder_deltaModel.api()
+		        @inline(never) func __safeDI_deltaModel(id: Int, up: __safeDI_ApiCarrier_DeltaModel<any Api>) -> DeltaModel {
+		            let api: any Api = up.api()
 		            return DeltaModel(id: id, service: service.instance, api: api)
 		        }
-		        @inline(never) func __safeDI_kiloBuilder(id: Int) -> Kilo {
+		        @inline(never) func __safeDI_kiloBuilder(id: Int, up: __safeDI_ApiCarrier_Kilo<any Api>) -> Kilo {
 		            let kiloModel = KiloModel(id: id, service: service.instance)
-		            let __safeDI_apiBuilder_bravoBuilder = __safeDI_apiBuilder_kiloBuilder.bravoBuilder(id, kiloModel)
+		            let up_bravoBuilder = up.bravoBuilder(id, kiloModel)
 		            let bravoBuilder = Instantiator<Bravo> {
-		                __safeDI_bravoBuilder(id: $0, __safeDI_apiBuilder_bravoBuilder: __safeDI_apiBuilder_bravoBuilder)
+		                __safeDI_bravoBuilder(id: $0, up: up_bravoBuilder)
 		            }
-		            let __safeDI_apiBuilder_yankeeBuilder = __safeDI_apiBuilder_kiloBuilder.yankeeBuilder(id, kiloModel, bravoBuilder)
+		            let up_yankeeBuilder = up.yankeeBuilder(id, kiloModel, bravoBuilder)
 		            let yankeeBuilder = Instantiator<Yankee> {
-		                __safeDI_yankeeBuilder(id: $0, __safeDI_apiBuilder_yankeeBuilder: __safeDI_apiBuilder_yankeeBuilder)
+		                __safeDI_yankeeBuilder(id: $0, up: up_yankeeBuilder)
 		            }
-		            let __safeDI_apiBuilder_deltaBuilder = __safeDI_apiBuilder_kiloBuilder.deltaBuilder(id, kiloModel, bravoBuilder, yankeeBuilder)
+		            let up_deltaBuilder = up.deltaBuilder(id, kiloModel, bravoBuilder, yankeeBuilder)
 		            let deltaBuilder = Instantiator<Delta> {
-		                __safeDI_deltaBuilder(id: $0, __safeDI_apiBuilder_deltaBuilder: __safeDI_apiBuilder_deltaBuilder)
+		                __safeDI_deltaBuilder(id: $0, up: up_deltaBuilder)
 		            }
 		            return Kilo(id: id, service: service.instance, kiloModel: kiloModel, bravoBuilder: bravoBuilder, yankeeBuilder: yankeeBuilder, deltaBuilder: deltaBuilder)
 		        }
+		        let __safeDI_apiBuilder_kiloBuilder = __safeDI_apiBuilder.kiloBuilder(service)
 		        let kiloBuilder = Instantiator<Kilo> {
-		            __safeDI_kiloBuilder(id: $0)
+		            __safeDI_kiloBuilder(id: $0, up: __safeDI_apiBuilder_kiloBuilder)
 		        }
-		        let __safeDI_apiBuilder_echoBuilder = __safeDI_apiBuilder.echoBuilder(service, kiloBuilder)
-		        @inline(never) func __safeDI_mikeBuilder(id: Int, __safeDI_apiBuilder_mikeBuilder: __safeDI_ApiCarrier_Mike<any Api>) -> Mike {
-		            let __safeDI_apiBuilder_mikeModel = __safeDI_apiBuilder_mikeBuilder.mikeModel(id)
-		            let mikeModel: MikeModel = __safeDI_mikeModel(id: id, __safeDI_apiBuilder_mikeModel: __safeDI_apiBuilder_mikeModel)
+		        @inline(never) func __safeDI_mikeBuilder(id: Int, up: __safeDI_ApiCarrier_Mike<any Api>) -> Mike {
+		            let mikeModel: MikeModel = __safeDI_mikeModel(id: id, up: up.mikeModel(id))
 		            return Mike(id: id, service: service.instance, mikeModel: mikeModel)
 		        }
-		        @inline(never) func __safeDI_mikeModel(id: Int, __safeDI_apiBuilder_mikeModel: __safeDI_ApiCarrier_MikeModel<any Api>) -> MikeModel {
-		            let api: any Api = __safeDI_apiBuilder_mikeModel.api()
+		        @inline(never) func __safeDI_mikeModel(id: Int, up: __safeDI_ApiCarrier_MikeModel<any Api>) -> MikeModel {
+		            let api: any Api = up.api()
 		            return MikeModel(id: id, service: service.instance, api: api)
 		        }
-		        @inline(never) func __safeDI_echoBuilder(id: Int) -> Echo {
+		        @inline(never) func __safeDI_echoBuilder(id: Int, up: __safeDI_ApiCarrier_Echo<any Api>) -> Echo {
 		            let echoModel = EchoModel(id: id, service: service.instance)
-		            let __safeDI_apiBuilder_mikeBuilder = __safeDI_apiBuilder_echoBuilder.mikeBuilder(id, echoModel)
+		            let up_mikeBuilder = up.mikeBuilder(id, echoModel)
 		            let mikeBuilder = Instantiator<Mike> {
-		                __safeDI_mikeBuilder(id: $0, __safeDI_apiBuilder_mikeBuilder: __safeDI_apiBuilder_mikeBuilder)
+		                __safeDI_mikeBuilder(id: $0, up: up_mikeBuilder)
 		            }
-		            let __safeDI_apiBuilder_yankeeBuilder = __safeDI_apiBuilder_echoBuilder.yankeeBuilder(id, echoModel, mikeBuilder)
+		            let up_yankeeBuilder = up.yankeeBuilder(id, echoModel, mikeBuilder)
 		            let yankeeBuilder = Instantiator<Yankee> {
-		                __safeDI_yankeeBuilder(id: $0, __safeDI_apiBuilder_yankeeBuilder: __safeDI_apiBuilder_yankeeBuilder)
+		                __safeDI_yankeeBuilder(id: $0, up: up_yankeeBuilder)
 		            }
-		            let __safeDI_apiBuilder_deltaBuilder = __safeDI_apiBuilder_echoBuilder.deltaBuilder(id, echoModel, mikeBuilder, yankeeBuilder)
+		            let up_deltaBuilder = up.deltaBuilder(id, echoModel, mikeBuilder, yankeeBuilder)
 		            let deltaBuilder = Instantiator<Delta> {
-		                __safeDI_deltaBuilder(id: $0, __safeDI_apiBuilder_deltaBuilder: __safeDI_apiBuilder_deltaBuilder)
+		                __safeDI_deltaBuilder(id: $0, up: up_deltaBuilder)
 		            }
 		            return Echo(id: id, service: service.instance, echoModel: echoModel, mikeBuilder: mikeBuilder, yankeeBuilder: yankeeBuilder, deltaBuilder: deltaBuilder)
 		        }
+		        let __safeDI_apiBuilder_echoBuilder = __safeDI_apiBuilder.echoBuilder(service, kiloBuilder)
 		        let echoBuilder = Instantiator<Echo> {
-		            __safeDI_echoBuilder(id: $0)
+		            __safeDI_echoBuilder(id: $0, up: __safeDI_apiBuilder_echoBuilder)
 		        }
-		        let __safeDI_apiBuilder_zuluBuilder = __safeDI_apiBuilder.zuluBuilder(service, kiloBuilder, echoBuilder)
-		        @inline(never) func __safeDI_zuluBuilder(id: Int) -> Zulu {
+		        @inline(never) func __safeDI_zuluBuilder(id: Int, up: __safeDI_ApiCarrier_Zulu<any Api>) -> Zulu {
 		            let zuluModel = ZuluModel(id: id, service: service.instance)
-		            let __safeDI_apiBuilder_mikeBuilder = __safeDI_apiBuilder_zuluBuilder.mikeBuilder(id, zuluModel)
+		            let up_mikeBuilder = up.mikeBuilder(id, zuluModel)
 		            let mikeBuilder = Instantiator<Mike> {
-		                __safeDI_mikeBuilder(id: $0, __safeDI_apiBuilder_mikeBuilder: __safeDI_apiBuilder_mikeBuilder)
+		                __safeDI_mikeBuilder(id: $0, up: up_mikeBuilder)
 		            }
-		            let __safeDI_apiBuilder_bravoBuilder = __safeDI_apiBuilder_zuluBuilder.bravoBuilder(id, zuluModel, mikeBuilder)
+		            let up_bravoBuilder = up.bravoBuilder(id, zuluModel, mikeBuilder)
 		            let bravoBuilder = Instantiator<Bravo> {
-		                __safeDI_bravoBuilder(id: $0, __safeDI_apiBuilder_bravoBuilder: __safeDI_apiBuilder_bravoBuilder)
+		                __safeDI_bravoBuilder(id: $0, up: up_bravoBuilder)
 		            }
-		            let __safeDI_apiBuilder_deltaBuilder = __safeDI_apiBuilder_zuluBuilder.deltaBuilder(id, zuluModel, mikeBuilder, bravoBuilder)
+		            let up_deltaBuilder = up.deltaBuilder(id, zuluModel, mikeBuilder, bravoBuilder)
 		            let deltaBuilder = Instantiator<Delta> {
-		                __safeDI_deltaBuilder(id: $0, __safeDI_apiBuilder_deltaBuilder: __safeDI_apiBuilder_deltaBuilder)
+		                __safeDI_deltaBuilder(id: $0, up: up_deltaBuilder)
 		            }
 		            return Zulu(id: id, service: service.instance, zuluModel: zuluModel, mikeBuilder: mikeBuilder, bravoBuilder: bravoBuilder, deltaBuilder: deltaBuilder)
 		        }
+		        let __safeDI_apiBuilder_zuluBuilder = __safeDI_apiBuilder.zuluBuilder(service, kiloBuilder, echoBuilder)
 		        let zuluBuilder = Instantiator<Zulu> {
-		            __safeDI_zuluBuilder(id: $0)
+		            __safeDI_zuluBuilder(id: $0, up: __safeDI_apiBuilder_zuluBuilder)
 		        }
-		        let __safeDI_apiBuilder_alphaBuilder = __safeDI_apiBuilder.alphaBuilder(service, kiloBuilder, echoBuilder, zuluBuilder)
-		        @inline(never) func __safeDI_alphaBuilder(id: Int) -> Alpha {
+		        @inline(never) func __safeDI_alphaBuilder(id: Int, up: __safeDI_ApiCarrier_Alpha<any Api>) -> Alpha {
 		            let alphaModel = AlphaModel(id: id, service: service.instance)
-		            let __safeDI_apiBuilder_mikeBuilder = __safeDI_apiBuilder_alphaBuilder.mikeBuilder(id, alphaModel)
+		            let up_mikeBuilder = up.mikeBuilder(id, alphaModel)
 		            let mikeBuilder = Instantiator<Mike> {
-		                __safeDI_mikeBuilder(id: $0, __safeDI_apiBuilder_mikeBuilder: __safeDI_apiBuilder_mikeBuilder)
+		                __safeDI_mikeBuilder(id: $0, up: up_mikeBuilder)
 		            }
-		            let __safeDI_apiBuilder_bravoBuilder = __safeDI_apiBuilder_alphaBuilder.bravoBuilder(id, alphaModel, mikeBuilder)
+		            let up_bravoBuilder = up.bravoBuilder(id, alphaModel, mikeBuilder)
 		            let bravoBuilder = Instantiator<Bravo> {
-		                __safeDI_bravoBuilder(id: $0, __safeDI_apiBuilder_bravoBuilder: __safeDI_apiBuilder_bravoBuilder)
+		                __safeDI_bravoBuilder(id: $0, up: up_bravoBuilder)
 		            }
-		            let __safeDI_apiBuilder_yankeeBuilder = __safeDI_apiBuilder_alphaBuilder.yankeeBuilder(id, alphaModel, mikeBuilder, bravoBuilder)
+		            let up_yankeeBuilder = up.yankeeBuilder(id, alphaModel, mikeBuilder, bravoBuilder)
 		            let yankeeBuilder = Instantiator<Yankee> {
-		                __safeDI_yankeeBuilder(id: $0, __safeDI_apiBuilder_yankeeBuilder: __safeDI_apiBuilder_yankeeBuilder)
+		                __safeDI_yankeeBuilder(id: $0, up: up_yankeeBuilder)
 		            }
 		            return Alpha(id: id, service: service.instance, alphaModel: alphaModel, mikeBuilder: mikeBuilder, bravoBuilder: bravoBuilder, yankeeBuilder: yankeeBuilder)
 		        }
+		        let __safeDI_apiBuilder_alphaBuilder = __safeDI_apiBuilder.alphaBuilder(service, kiloBuilder, echoBuilder, zuluBuilder)
 		        let alphaBuilder = Instantiator<Alpha> {
-		            __safeDI_alphaBuilder(id: $0)
+		            __safeDI_alphaBuilder(id: $0, up: __safeDI_apiBuilder_alphaBuilder)
 		        }
 		        self.init(kiloBuilder: kiloBuilder, echoBuilder: echoBuilder, zuluBuilder: zuluBuilder, alphaBuilder: alphaBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_1315FAA515AD6ABA {}
@@ -468,60 +454,48 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(kiloBuilder: { values_service in __safeDI_kiloBuilder() }, echoBuilder: { values_service, values_kiloBuilder in __safeDI_echoBuilder() }, zuluBuilder: { values_service, values_kiloBuilder, values_echoBuilder in __safeDI_zuluBuilder() }, alphaBuilder: { values_service, values_kiloBuilder, values_echoBuilder, values_zuluBuilder in __safeDI_alphaBuilder() })
+		        }
+		        func __safeDI_kiloBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Kilo<any Api> {
+		            .init(bravoBuilder: { values_id, values_kiloModel in __safeDI_bravoBuilder() }, yankeeBuilder: { values_id, values_kiloModel, values_bravoBuilder in __safeDI_yankeeBuilder() }, deltaBuilder: { values_id, values_kiloModel, values_bravoBuilder, values_yankeeBuilder in __safeDI_deltaBuilder() })
+		        }
+		        func __safeDI_bravoBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Bravo<any Api> {
+		            .init(bravoModel: { values_id in __safeDI_bravoModel(id: values_id) })
+		        }
+		        func __safeDI_bravoModel(id: Int) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_BravoModel<any Api> {
+		            .init(api: { LiveApi(id: id, service: service) })
+		        }
+		        func __safeDI_yankeeBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Yankee<any Api> {
+		            .init(yankeeModel: { values_id in __safeDI_yankeeModel(id: values_id) })
+		        }
+		        func __safeDI_yankeeModel(id: Int) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_YankeeModel<any Api> {
+		            .init(api: { LiveApi(id: id, service: service) })
+		        }
+		        func __safeDI_deltaBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Delta<any Api> {
+		            .init(deltaModel: { values_id in __safeDI_deltaModel(id: values_id) })
+		        }
+		        func __safeDI_deltaModel(id: Int) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_DeltaModel<any Api> {
+		            .init(api: { LiveApi(id: id, service: service) })
+		        }
+		        func __safeDI_echoBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Echo<any Api> {
+		            .init(mikeBuilder: { values_id, values_echoModel in __safeDI_mikeBuilder() }, yankeeBuilder: { values_id, values_echoModel, values_mikeBuilder in __safeDI_yankeeBuilder() }, deltaBuilder: { values_id, values_echoModel, values_mikeBuilder, values_yankeeBuilder in __safeDI_deltaBuilder() })
+		        }
+		        func __safeDI_mikeBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Mike<any Api> {
+		            .init(mikeModel: { values_id in __safeDI_mikeModel(id: values_id) })
+		        }
+		        func __safeDI_mikeModel(id: Int) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_MikeModel<any Api> {
+		            .init(api: { LiveApi(id: id, service: service) })
+		        }
+		        func __safeDI_zuluBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Zulu<any Api> {
+		            .init(mikeBuilder: { values_id, values_zuluModel in __safeDI_mikeBuilder() }, bravoBuilder: { values_id, values_zuluModel, values_mikeBuilder in __safeDI_bravoBuilder() }, deltaBuilder: { values_id, values_zuluModel, values_mikeBuilder, values_bravoBuilder in __safeDI_deltaBuilder() })
+		        }
+		        func __safeDI_alphaBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Alpha<any Api> {
+		            .init(mikeBuilder: { values_id, values_alphaModel in __safeDI_mikeBuilder() }, bravoBuilder: { values_id, values_alphaModel, values_mikeBuilder in __safeDI_bravoBuilder() }, yankeeBuilder: { values_id, values_alphaModel, values_mikeBuilder, values_bravoBuilder in __safeDI_yankeeBuilder() })
+		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_1315FAA515AD6ABA.self // \(Self.moduleInfoComment)
-		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                .init(kiloBuilder: { values_service in __safeDI_apiBuilder_Home_Kilo_Scope() }, echoBuilder: { values_service, values_kiloBuilder in __safeDI_apiBuilder_Home_Echo_Scope() }, zuluBuilder: { values_service, values_kiloBuilder, values_echoBuilder in __safeDI_apiBuilder_Home_Zulu_Scope() }, alphaBuilder: { values_service, values_kiloBuilder, values_echoBuilder, values_zuluBuilder in __safeDI_apiBuilder_Home_Alpha_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Kilo_Scope() -> Home.__safeDI_ApiCarrier_Kilo<any Api> {
-		                .init(bravoBuilder: { values_id, values_kiloModel in __safeDI_apiBuilder_Home_Bravo_Scope() }, yankeeBuilder: { values_id, values_kiloModel, values_bravoBuilder in __safeDI_apiBuilder_Home_Yankee_Scope() }, deltaBuilder: { values_id, values_kiloModel, values_bravoBuilder, values_yankeeBuilder in __safeDI_apiBuilder_Home_Delta_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Bravo_Scope() -> Home.__safeDI_ApiCarrier_Bravo<any Api> {
-		                .init(bravoModel: { values_id in __safeDI_apiBuilder_Home_BravoModel_Scope(id: values_id) })
-		            }
-		            func __safeDI_apiBuilder_Home_BravoModel_Scope(id: Int) -> Home.__safeDI_ApiCarrier_BravoModel<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            func __safeDI_apiBuilder_Home_Yankee_Scope() -> Home.__safeDI_ApiCarrier_Yankee<any Api> {
-		                .init(yankeeModel: { values_id in __safeDI_apiBuilder_Home_YankeeModel_Scope(id: values_id) })
-		            }
-		            func __safeDI_apiBuilder_Home_YankeeModel_Scope(id: Int) -> Home.__safeDI_ApiCarrier_YankeeModel<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            func __safeDI_apiBuilder_Home_Delta_Scope() -> Home.__safeDI_ApiCarrier_Delta<any Api> {
-		                .init(deltaModel: { values_id in __safeDI_apiBuilder_Home_DeltaModel_Scope(id: values_id) })
-		            }
-		            func __safeDI_apiBuilder_Home_DeltaModel_Scope(id: Int) -> Home.__safeDI_ApiCarrier_DeltaModel<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            func __safeDI_apiBuilder_Home_Echo_Scope() -> Home.__safeDI_ApiCarrier_Echo<any Api> {
-		                .init(mikeBuilder: { values_id, values_echoModel in __safeDI_apiBuilder_Home_Mike_Scope() }, yankeeBuilder: { values_id, values_echoModel, values_mikeBuilder in __safeDI_apiBuilder_Home_Yankee_Scope() }, deltaBuilder: { values_id, values_echoModel, values_mikeBuilder, values_yankeeBuilder in __safeDI_apiBuilder_Home_Delta_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Mike_Scope() -> Home.__safeDI_ApiCarrier_Mike<any Api> {
-		                .init(mikeModel: { values_id in __safeDI_apiBuilder_Home_MikeModel_Scope(id: values_id) })
-		            }
-		            func __safeDI_apiBuilder_Home_MikeModel_Scope(id: Int) -> Home.__safeDI_ApiCarrier_MikeModel<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            func __safeDI_apiBuilder_Home_Zulu_Scope() -> Home.__safeDI_ApiCarrier_Zulu<any Api> {
-		                .init(mikeBuilder: { values_id, values_zuluModel in __safeDI_apiBuilder_Home_Mike_Scope() }, bravoBuilder: { values_id, values_zuluModel, values_mikeBuilder in __safeDI_apiBuilder_Home_Bravo_Scope() }, deltaBuilder: { values_id, values_zuluModel, values_mikeBuilder, values_bravoBuilder in __safeDI_apiBuilder_Home_Delta_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Alpha_Scope() -> Home.__safeDI_ApiCarrier_Alpha<any Api> {
-		                .init(mikeBuilder: { values_id, values_alphaModel in __safeDI_apiBuilder_Home_Mike_Scope() }, bravoBuilder: { values_id, values_alphaModel, values_mikeBuilder in __safeDI_apiBuilder_Home_Bravo_Scope() }, yankeeBuilder: { values_id, values_alphaModel, values_mikeBuilder, values_bravoBuilder in __safeDI_apiBuilder_Home_Yankee_Scope() })
-		            }
-		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(service: service, home: home)
@@ -564,24 +538,21 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder_Home_Hub_Scope() -> Home.__safeDI_ApiCarrier_Hub<any Api> {
-		            .init(leaf: { values__zeta, values__scope, values__mu, values__values, values__kappa, values__delta in __safeDI_apiBuilder_Home_Leaf_Scope(delta: values__delta, kappa: values__kappa, mu: values__mu, scope: values__scope, values: values__values, zeta: values__zeta) })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(hubBuilder: __safeDI_hubBuilder(), spoke: { values_hubBuilder in __safeDI_spoke() })
 		        }
-		        func __safeDI_apiBuilder_Home_Leaf_Scope(delta: Value?, kappa: Value?, mu: Value?, scope: Value?, values: Value?, zeta: Value?) -> Home.__safeDI_ApiCarrier_Leaf<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi(zeta: zeta, scope: scope, mu: mu, values: values, kappa: kappa, delta: delta)
-		                return api
-		            })
+		        func __safeDI_hubBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Hub<any Api> {
+		            .init(leaf: { values_zeta, values_scope, values_mu, values_values, values_kappa, values_delta in __safeDI_leaf(zeta: values_zeta, scope: values_scope, mu: values_mu, values: values_values, kappa: values_kappa, delta: values_delta) })
 		        }
-		        func __safeDI_apiBuilder_Home_Spoke_Scope(delta: Value?, kappa: Value?, mu: Value?, scope: Value?, values: Value?, zeta: Value?) -> Home.__safeDI_ApiCarrier_Spoke<any Api> {
-		            .init(leaf: __safeDI_apiBuilder_Home_Leaf_Scope(delta: delta, kappa: kappa, mu: mu, scope: scope, values: values, zeta: zeta))
+		        func __safeDI_leaf(zeta: Value?, scope: Value?, mu: Value?, values: Value?, kappa: Value?, delta: Value?) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Leaf<any Api> {
+		            .init(api: { LiveApi(zeta: zeta, scope: scope, mu: mu, values: values, kappa: kappa, delta: delta) })
+		        }
+		        func __safeDI_spoke() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Spoke<any Api> {
+		            .init(leaf: __safeDI_leaf(zeta: nil, scope: nil, mu: nil, values: nil, kappa: nil, delta: nil))
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_E16DE2709E601390.self // \(Self.moduleInfoComment)
-		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                .init(hubBuilder: __safeDI_apiBuilder_Home_Hub_Scope(), spoke: { values__hubBuilder in __safeDI_apiBuilder_Home_Spoke_Scope(delta: nil, kappa: nil, mu: nil, scope: nil, values: nil, zeta: nil) })
-		            }
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -635,15 +606,16 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_store = __safeDI_apiBuilder.store
-		        @inline(never) func __safeDI_store() -> Store {
-		            let api: any Api = __safeDI_apiBuilder_store.api()
+		        @inline(never) func __safeDI_store(up: __safeDI_ApiCarrier_Store<any Api>) -> Store {
+		            let api: any Api = up.api()
 		            return Store(api: api)
 		        }
-		        let store: Store = __safeDI_store()
+		        let store: Store = __safeDI_store(up: __safeDI_apiBuilder.store)
 		        self.init(store: store)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_179E5B2D7FB075F1 {}
@@ -657,18 +629,15 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let appStore = Store()
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(store: __safeDI_store())
+		        }
+		        func __safeDI_store() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Store<any Api> {
+		            .init(api: { LiveApi(appStore: appStore) })
+		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_179E5B2D7FB075F1.self // \(Self.moduleInfoComment)
-		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                .init(store: __safeDI_apiBuilder_Home_Store_Scope())
-		            }
-		            func __safeDI_apiBuilder_Home_Store_Scope() -> Home.__safeDI_ApiCarrier_Store<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(appStore: appStore)
-		                    return api
-		                })
-		            }
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(appStore: appStore, home: home)
@@ -723,15 +692,16 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let jobScope = Job_Scope()
-		        let __safeDI_apiBuilder_job = __safeDI_apiBuilder.job(jobScope)
-		        @inline(never) func __safeDI_job() -> Job {
-		            let api: any Api = __safeDI_apiBuilder_job.api()
+		        @inline(never) func __safeDI_job(up: __safeDI_ApiCarrier_Job_Scope_<any Api>) -> Job {
+		            let api: any Api = up.api()
 		            return Job(api: api)
 		        }
-		        let job: Job = __safeDI_job()
+		        let job: Job = __safeDI_job(up: __safeDI_apiBuilder.job(jobScope))
 		        self.init(jobScope: jobScope, job: job)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_61C2B79C5E446E49 {}
@@ -740,22 +710,20 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Job_Scope
 		#endif
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder_Host() -> Host.__safeDI_ApiCarrier<any Api> {
-		            .init(job: { values_jobScope in __safeDI_apiBuilder_Host_Job_Scope_(jobScope: values_jobScope) })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Host.__safeDI_ApiCarrier<any Api> {
+		            .init(job: { values_jobScope in __safeDI_job(jobScope: values_jobScope) })
 		        }
-		        func __safeDI_apiBuilder_Host_Job_Scope_(jobScope: Job_Scope) -> Host.__safeDI_ApiCarrier_Job_Scope_<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi(jobScope: jobScope)
-		                return api
-		            })
+		        func __safeDI_job(jobScope: Job_Scope) -> __safeDI_Feature_Host.__safeDI_ApiCarrier_Job_Scope_<any Api> {
+		            .init(api: { LiveApi(jobScope: jobScope) })
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_61C2B79C5E446E49.self // \(Self.moduleInfoComment)
-		            return Host(__safeDI_apiBuilder: __safeDI_apiBuilder_Host())
+		            return Host(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -873,45 +841,41 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_fourth = __safeDI_apiBuilder.fourth
-		        @inline(never) func __safeDI_fourth() -> A.B.C_D {
-		            let api: any Api = __safeDI_apiBuilder_fourth.api()
+		        @inline(never) func __safeDI_fourth(up: __safeDI_ApiCarrier_Feature_A_B_C_D<any Api>) -> A.B.C_D {
+		            let api: any Api = up.api()
 		            return A.B.C_D(api: api)
 		        }
-		        let fourth: A.B.C_D = __safeDI_fourth()
-		        let __safeDI_apiBuilder_second = __safeDI_apiBuilder.second(fourth)
-		        @inline(never) func __safeDI_second() -> A_B.C_D {
-		            let api: any Api = __safeDI_apiBuilder_second.api()
+		        let fourth: A.B.C_D = __safeDI_fourth(up: __safeDI_apiBuilder.fourth)
+		        @inline(never) func __safeDI_second(up: __safeDI_ApiCarrier_Feature_A_B_C_D____<any Api>) -> A_B.C_D {
+		            let api: any Api = up.api()
 		            return A_B.C_D(api: api)
 		        }
-		        let second: A_B.C_D = __safeDI_second()
-		        let __safeDI_apiBuilder_sixth = __safeDI_apiBuilder.sixth(fourth, second)
-		        @inline(never) func __safeDI_sixth() -> A.B_C.D {
-		            let api: any Api = __safeDI_apiBuilder_sixth.api()
+		        let second: A_B.C_D = __safeDI_second(up: __safeDI_apiBuilder.second(fourth))
+		        @inline(never) func __safeDI_sixth(up: __safeDI_ApiCarrier_Feature_A_B_C_D_<any Api>) -> A.B_C.D {
+		            let api: any Api = up.api()
 		            return A.B_C.D(api: api)
 		        }
-		        let sixth: A.B_C.D = __safeDI_sixth()
-		        let __safeDI_apiBuilder_first = __safeDI_apiBuilder.first(fourth, second, sixth)
-		        @inline(never) func __safeDI_first() -> A.B_C_D {
-		            let api: any Api = __safeDI_apiBuilder_first.api()
+		        let sixth: A.B_C.D = __safeDI_sixth(up: __safeDI_apiBuilder.sixth(fourth, second))
+		        @inline(never) func __safeDI_first(up: __safeDI_ApiCarrier_Feature_A_B_C_D__<any Api>) -> A.B_C_D {
+		            let api: any Api = up.api()
 		            return A.B_C_D(api: api)
 		        }
-		        let first: A.B_C_D = __safeDI_first()
-		        let __safeDI_apiBuilder_fifth = __safeDI_apiBuilder.fifth(fourth, second, sixth, first)
-		        @inline(never) func __safeDI_fifth() -> A_B.C.D {
-		            let api: any Api = __safeDI_apiBuilder_fifth.api()
+		        let first: A.B_C_D = __safeDI_first(up: __safeDI_apiBuilder.first(fourth, second, sixth))
+		        @inline(never) func __safeDI_fifth(up: __safeDI_ApiCarrier_Feature_A_B_C_D___<any Api>) -> A_B.C.D {
+		            let api: any Api = up.api()
 		            return A_B.C.D(api: api)
 		        }
-		        let fifth: A_B.C.D = __safeDI_fifth()
-		        let __safeDI_apiBuilder_third = __safeDI_apiBuilder.third(fourth, second, sixth, first, fifth)
-		        @inline(never) func __safeDI_third() -> A_B_C.D {
-		            let api: any Api = __safeDI_apiBuilder_third.api()
+		        let fifth: A_B.C.D = __safeDI_fifth(up: __safeDI_apiBuilder.fifth(fourth, second, sixth, first))
+		        @inline(never) func __safeDI_third(up: __safeDI_ApiCarrier_Feature_A_B_C_D_____<any Api>) -> A_B_C.D {
+		            let api: any Api = up.api()
 		            return A_B_C.D(api: api)
 		        }
-		        let third: A_B_C.D = __safeDI_third()
+		        let third: A_B_C.D = __safeDI_third(up: __safeDI_apiBuilder.third(fourth, second, sixth, first, fifth))
 		        self.init(fourth: fourth, second: second, sixth: sixth, first: first, fifth: fifth, third: third)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_1B601D965B062947 {}
@@ -924,48 +888,30 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(fourth: __safeDI_apiBuilder_Home_Feature_A_B_C_D_Scope(), second: { values_fourth in __safeDI_apiBuilder_Home_Feature_A_B_C_D_____Scope() }, sixth: { values_fourth, values_second in __safeDI_apiBuilder_Home_Feature_A_B_C_D__Scope() }, first: { values_fourth, values_second, values_sixth in __safeDI_apiBuilder_Home_Feature_A_B_C_D___Scope() }, fifth: { values_fourth, values_second, values_sixth, values_first in __safeDI_apiBuilder_Home_Feature_A_B_C_D____Scope() }, third: { values_fourth, values_second, values_sixth, values_first, values_fifth in __safeDI_apiBuilder_Home_Feature_A_B_C_D______Scope() })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(fourth: __safeDI_fourth(), second: { values_fourth in __safeDI_second() }, sixth: { values_fourth, values_second in __safeDI_sixth() }, first: { values_fourth, values_second, values_sixth in __safeDI_first() }, fifth: { values_fourth, values_second, values_sixth, values_first in __safeDI_fifth() }, third: { values_fourth, values_second, values_sixth, values_first, values_fifth in __safeDI_third() })
 		        }
-		        func __safeDI_apiBuilder_Home_Feature_A_B_C_D_Scope() -> Home.__safeDI_ApiCarrier_Feature_A_B_C_D<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_fourth() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Feature_A_B_C_D<any Api> {
+		            .init(api: { LiveApi() })
 		        }
-		        func __safeDI_apiBuilder_Home_Feature_A_B_C_D_____Scope() -> Home.__safeDI_ApiCarrier_Feature_A_B_C_D____<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_second() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Feature_A_B_C_D____<any Api> {
+		            .init(api: { LiveApi() })
 		        }
-		        func __safeDI_apiBuilder_Home_Feature_A_B_C_D__Scope() -> Home.__safeDI_ApiCarrier_Feature_A_B_C_D_<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_sixth() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Feature_A_B_C_D_<any Api> {
+		            .init(api: { LiveApi() })
 		        }
-		        func __safeDI_apiBuilder_Home_Feature_A_B_C_D___Scope() -> Home.__safeDI_ApiCarrier_Feature_A_B_C_D__<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_first() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Feature_A_B_C_D__<any Api> {
+		            .init(api: { LiveApi() })
 		        }
-		        func __safeDI_apiBuilder_Home_Feature_A_B_C_D____Scope() -> Home.__safeDI_ApiCarrier_Feature_A_B_C_D___<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_fifth() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Feature_A_B_C_D___<any Api> {
+		            .init(api: { LiveApi() })
 		        }
-		        func __safeDI_apiBuilder_Home_Feature_A_B_C_D______Scope() -> Home.__safeDI_ApiCarrier_Feature_A_B_C_D_____<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_third() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Feature_A_B_C_D_____<any Api> {
+		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_1B601D965B062947.self // \(Self.moduleInfoComment)
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -1046,9 +992,9 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
 		            public let widget: (widget_Values) -> SafeDIScope_Gadget.Widget_Scope_.__safeDI_Builder<__safeDI_Built>
-		            public let inner_userServiceBuilder: (inner_userServiceBuilder_Values) -> Inner.__safeDI_UserServiceCarrier<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let inner_userServiceBuilder: (inner_userServiceBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_UserServiceCarrier<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(widget: @escaping (widget_Values) -> SafeDIScope_Gadget.Widget_Scope_.__safeDI_Builder<__safeDI_Built>, inner_userServiceBuilder: @escaping (inner_userServiceBuilder_Values) -> Inner.__safeDI_UserServiceCarrier<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(widget: @escaping (widget_Values) -> SafeDIScope_Gadget.Widget_Scope_.__safeDI_Builder<__safeDI_Built>, inner_userServiceBuilder: @escaping (inner_userServiceBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_UserServiceCarrier<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.widget = widget
 		                self.inner_userServiceBuilder = inner_userServiceBuilder
 		            }
@@ -1059,36 +1005,32 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
-		        let __safeDI_gadgetBuilder_widget = __safeDI_gadgetBuilder.widget(SafeDIScope_Gadget.widget_Values())
-		        @inline(never) func __safeDI_widget() -> Widget {
-		            let gadget: any Gadget = __safeDI_gadgetBuilder_widget.gadget(SafeDIScope_Gadget.Widget_Scope_.gadget_Values())
+		        @inline(never) func __safeDI_widget(up: SafeDIScope_Gadget.Widget_Scope_.__safeDI_Builder<any Gadget>) -> Widget {
+		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.Widget_Scope_.gadget_Values())
 		            return Widget(gadget: gadget)
 		        }
-		        let widget: Widget = __safeDI_widget()
-		        let __safeDI_gadgetBuilder_inner_userServiceBuilder = __safeDI_gadgetBuilder.inner_userServiceBuilder(SafeDIScope_Gadget.inner_userServiceBuilder_Values(widget: widget))
-		        @inline(never) func __safeDI_inner() -> Inner {
-		            _ = Inner.__safeDI_Inner_9D3BA82D9336C0A4.self // \(Self.moduleInfoComment)
-		            @inline(never) func __safeDI_userServiceBuilder_Inner_Avatar_Scope_userService(__safeDI_inner_userServiceBuilder: SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<any Gadget>) -> any UserService {
-		                @inline(never) func __safeDI_userService() -> DefaultUserService {
-		                    let widgetScope = Widget_Scope()
-		                    let gadget: any Gadget = __safeDI_inner_userServiceBuilder.gadget(SafeDIScope_Gadget.DefaultUserService_Scope.gadget_Values(widgetScope: widgetScope))
-		                    return DefaultUserService(widgetScope: widgetScope, gadget: gadget)
-		                }
-		                let userService: any UserService = __safeDI_userService()
-		                return userService
-		            }
-		            @inline(never) func __safeDI_userServiceBuilder_Inner(up: Inner.__safeDI_UserServiceCarrier<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_UserServiceCarrier<any UserService> {
-		                .init(avatar: __safeDI_userServiceBuilder_Inner_Avatar_Scope(up: up.avatar))
-		            }
-		            @inline(never) func __safeDI_userServiceBuilder_Inner_Avatar_Scope(up: Inner.__safeDI_UserServiceCarrier_Avatar<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_UserServiceCarrier_Avatar<any UserService> {
-		                .init(userService: { __safeDI_userServiceBuilder_Inner_Avatar_Scope_userService(__safeDI_inner_userServiceBuilder: up.userService()) })
-		            }
-		            return Inner(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_userServiceBuilder))
+		        let widget: Widget = __safeDI_widget(up: __safeDI_gadgetBuilder.widget(SafeDIScope_Gadget.widget_Values()))
+		        @inline(never) func __safeDI_userServiceBuilder(up: __safeDI_Feature_Inner.__safeDI_UserServiceCarrier<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(avatar: __safeDI_avatar(up: up.avatar))
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        @inline(never) func __safeDI_avatar(up: __safeDI_Feature_Inner.__safeDI_UserServiceCarrier_Avatar<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_UserServiceCarrier_Avatar<any UserService> {
+		            .init(userService: { __safeDI_userService(up: up.userService()) })
+		        }
+		        @inline(never) func __safeDI_userService(up: SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<any Gadget>) -> DefaultUserService {
+		            let widgetScope = Widget_Scope()
+		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultUserService_Scope.gadget_Values(widgetScope: widgetScope))
+		            return DefaultUserService(widgetScope: widgetScope, gadget: gadget)
+		        }
+		        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_UserServiceCarrier<SafeDIScope_Gadget.DefaultUserService_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
+		            _ = Inner.__safeDI_Inner_9D3BA82D9336C0A4.self // \(Self.moduleInfoComment)
+		            return Inner(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder(up: up))
+		        }
+		        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_userServiceBuilder(SafeDIScope_Gadget.inner_userServiceBuilder_Values(widget: widget)))
 		        self.init(widget: widget, inner: inner)
 		    }
 		}
+
+		public typealias __safeDI_Middle_Outer = Outer
 
 		extension Outer {
 		    public enum __safeDI_Outer_C61A7C6E195F9CED {}
@@ -1124,24 +1066,18 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder_Service() -> Service.__safeDI_ApiCarrier<any Api> {
-		            .init(home: __safeDI_apiBuilder_Service_Home_Scope(), homeScope: { values_home in __safeDI_apiBuilder_Service_Home_Scope_Scope_() })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Service.__safeDI_ApiCarrier<any Api> {
+		            .init(home: __safeDI_home(), homeScope: { values_home in __safeDI_homeScope() })
 		        }
-		        func __safeDI_apiBuilder_Service_Home_Scope() -> Service.__safeDI_ApiCarrier_Home<any Api> {
-		            .init(Scope: {
-		                let Scope: any Api = LiveApi()
-		                return Scope
-		            })
+		        func __safeDI_home() -> __safeDI_Feature_Service.__safeDI_ApiCarrier_Home<any Api> {
+		            .init(Scope: { LiveApi() })
 		        }
-		        func __safeDI_apiBuilder_Service_Home_Scope_Scope_() -> Service.__safeDI_ApiCarrier_Home_Scope<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_homeScope() -> __safeDI_Feature_Service.__safeDI_ApiCarrier_Home_Scope<any Api> {
+		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_270E2831CA75B2B1.self // \(Self.moduleInfoComment)
-		            return Service(__safeDI_apiBuilder: __safeDI_apiBuilder_Service())
+		            return Service(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(service: service)
@@ -1205,20 +1141,20 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let apiValues_store = Clock()
-		        let __safeDI_apiBuilder_store = __safeDI_apiBuilder.store(apiValues_store)
-		        @inline(never) func __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_ApiCarrier_Shelf<any Api>) -> Shelf {
-		            let api: any Api = __safeDI_apiBuilder_shelf.api()
+		        @inline(never) func __safeDI_shelf(up: __safeDI_ApiCarrier_Shelf<any Api>) -> Shelf {
+		            let api: any Api = up.api()
 		            return Shelf(api: api)
 		        }
-		        @inline(never) func __safeDI_store() -> Store {
-		            let __safeDI_apiBuilder_shelf = __safeDI_apiBuilder_store.shelf
-		            let shelf: Shelf = __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_apiBuilder_shelf)
+		        @inline(never) func __safeDI_store(up: __safeDI_ApiCarrier_Store<any Api>) -> Store {
+		            let shelf: Shelf = __safeDI_shelf(up: up.shelf)
 		            return Store(shelf: shelf)
 		        }
-		        let store: Store = __safeDI_store()
+		        let store: Store = __safeDI_store(up: __safeDI_apiBuilder.store(apiValues_store))
 		        self.init(apiValues_store: apiValues_store, store: store)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_83A085F88D949FCA {}

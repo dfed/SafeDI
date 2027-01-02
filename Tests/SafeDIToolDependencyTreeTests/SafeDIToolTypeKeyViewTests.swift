@@ -24,10 +24,9 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// How many views the type key lays a production root's body out over (`GenerationWork.Step.layingOutTypeKeyViews`). A
-/// view stands for every place of one plan node that agrees on what it reads outside the node, so the views of a tree
-/// that reaches each type along many paths grow with its types and the forms of what they read, not with its paths. Each
-/// count is the one the type key's views have on the shape; each comment names the places they stand for.
+/// How many functions a production root's initializer declares, and what laying them out costs. A type has one function
+/// for all the places that build it, so the functions of a tree that reaches each type along many paths grow with its
+/// types and the forms of what they read, not with its paths. Each comment names the places the functions stand for.
 struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	// MARK: Initialization
 
@@ -44,11 +43,10 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutOneViewPerType_whenTreeReachesEachTypeOnManyPaths() async throws {
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesOneFunctionPerType_whenTreeReachesEachTypeOnManyPaths() async throws {
 		// Four layers of three types, each instantiating the three of the layer beneath. The 81 places of the last layer build
-		// constants in place, so 3 + 9 + 27 = 39 places have a builder function; the places of each type read nothing, so
-		// they agree, and each type is one view.
+		// constants in place, so 3 + 9 + 27 = 39 places have a builder function, one for each of the nine types they build.
 		let letters = ["A", "B", "C"]
 		var fixture = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: letters.map { "@Instantiated let l1\($0.lowercased()): L1\($0)" })]
 		for layer in 1...4 {
@@ -57,114 +55,110 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 				fixture.append(seamFixtureType(named: "L\(layer)\(letter)", isFinalClass: true, declarations: declarations))
 			}
 		}
-		#expect(try await viewCounts(of: fixture) == [9])
+		#expect(try await functionCount(of: fixture) == 9)
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutViewsThatGrowWithTheLayers_whenScreensOpenTheNextLayerInline() async throws {
-		// N5's screens without seams, as 2.2.0 builds them: layers of four screens, each opening three of the next layer's
-		// through an `Instantiator`, so the places of the last layer grow three times with each layer. Every screen's places
-		// read the same `service` and their own `id`, so each screen and its model is one view whatever the paths: the views
-		// grow by four with each two layers' eight screens and models apart from the last layer's, which build in place.
-		var counts = [[Int]]()
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesFunctionsThatGrowWithTheLayers_whenScreensOpenTheNextLayer() async throws {
+		// Layers of four screens, each opening three of the next layer's through an `Instantiator`, so the places of the last
+		// layer grow three times with each layer. Every screen's places read the same `service` and their own `id`, so each
+		// screen has one function whatever the paths, as have the last layer's four models, which build an `Api`, and `Home`.
+		var counts = [Int]()
 		for layerCount in [4, 6] {
-			try await counts.append(viewCounts(of: Self.screensOpeningTheNextLayer(layerCount: layerCount)))
+			try await counts.append(functionCount(of: Self.screensOpeningTheNextLayer(layerCount: layerCount)))
 		}
-		#expect(counts == [[21], [29]])
+		#expect(counts == [21, 29])
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutViewsOfTheReportedGraph_whenTwelveScreensOpenEachOther() async throws {
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesOneFunctionPerScreen_whenTwelveScreensOpenEachOther() async throws {
 		// The graph issue #646 reported, at twelve screens: each opens three others through an `Instantiator`, and each
-		// declares, receives, receives if available, or ignores a `Context`. The per-type facts find every label of its cycles
-		// passable (`TypeFactsGraph.unpassableCycleLabelValues(of:)`), so the root is laid out from the per-type plan of its
-		// cycles, one body per screen: the 12 screens are 12 views. A tree's body, which the root kept while only its tree
-		// could tell, laid them out as 232 views, apart wherever the `Context` a place reads is another declaration.
+		// declares, receives, receives if available, or ignores a `Context`. However many paths of the screens' cycles reach a
+		// screen, and whichever `Context` they pass, it has one function.
 		let roles: [ContextRole] = [.receivesIfAvailable, .none, .declares, .none, .receivesIfAvailable, .receivesIfAvailable, .declares, .declares, .none, .receives, .receivesIfAvailable, .declares]
 		let targets = [[2, 3, 10], [2, 8, 10], [4, 7, 11], [0, 7, 8], [0, 8, 10], [1, 3, 10], [0, 10, 11], [3, 6, 11], [3, 7, 9], [3, 5, 8], [3, 7, 11], [0, 6, 8]]
-		let counts = try await viewCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets))
-		#expect(counts == [12])
+		let count = try await functionCount(of: Self.screensOpeningEachOther(roles: roles, targets: targets))
+		#expect(count == 12)
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutViewsThatGrowWithTheScreens_whenScreensOpenEachOtherAtTwoSizes() async throws {
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesOneFunctionPerScreen_whenScreensOpenEachOtherAtTwoSizes() async throws {
 		// The reported graph's form at eight and twelve screens, each screen `i` opening screens `i + 1`, `i + 3` and `i + 7`
-		// (modulo the count) and taking the `i`th of the four roles in turn. Laid out from the per-type plan of its cycles, as
-		// above, the views are one per screen: 8 and 12. A tree's body grew with the declarations of `Context` each screen can
-		// be reached beneath, which grow with the screens' cycles: 133 at eight screens and 1,918 at twelve.
-		var counts = [[Int]]()
+		// (modulo the count) and taking the `i`th of the four roles in turn: one function per screen.
+		var counts = [Int]()
 		for screenCount in [8, 12] {
 			let roles = (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
 			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
-			try await counts.append(viewCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets)))
+			try await counts.append(functionCount(of: Self.screensOpeningEachOther(roles: roles, targets: targets)))
 		}
-		#expect(counts == [[8], [12]])
+		#expect(counts == [8, 12])
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_findsRootFunctionsReadingLevelsThatDoNotGrowWithThePaths_whenScreensOpenTheNextLayerInline() async throws {
-		// The layered screens above, whose last layer's places grow three times with each layer. No place holds a root
-		// function, and each place records so as it is built, so the walk for root functions reads the root's own levels
-		// and no place's tree: its levels are the same at four and six layers. A walk of every place's tree read 3^layers.
-		// A root laid out from its node records finds its root functions twice, once to hoist them and once to ask whether
-		// two fills write one body (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`), and a tree once:
-		// each walk reads four levels at either size.
-		var counts = [[Int]]()
-		for layerCount in [4, 6] {
-			try await counts.append(workCounts(of: Self.screensOpeningTheNextLayer(layerCount: layerCount), by: .findingRootFunctions))
-		}
-		#expect(counts[0] == counts[1] && !counts[0].isEmpty && counts[0].allSatisfy { $0 == 4 }, "\(counts)")
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootInWorkLinearInTheLayers_whenScreensOpenTheNextLayer() async throws {
+		// The layered screens above, whose last layer's places grow three times with each layer.
+		try await TypeBodyWork.expectLinear(inSizes: (4, 6, 8), filesToDelete: &filesToDelete) { Self.screensOpeningTheNextLayer(layerCount: $0) }
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_checksEachReadAtEveryMemberOncePerClass_whenScreensOpenEachOtherAtTwoSizes() async throws {
-		// The reported graph's form at eight and twelve screens, as above, laid out from the per-type plan of its cycles, one
-		// view and one class per screen: each statement's reads are asked once per class, reading each member's statement
-		// once for all its reads, so the work grows with the views (12 and 17). Over a tree's body, whose views grew from 133
-		// to 1,918, the same work was 152 and 2,127; asking it for each read read each member once per read (766 and
-		// 11,047); asking it for every member read a class's members once per member, growing with the square of a class's
-		// members (15,076 and 2,180,277).
-		var totals = [Int]()
-		for screenCount in [8, 12] {
-			let roles = (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
-			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
-			try await totals.append(workCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets), by: .checkingReadsAtEveryMember).reduce(0, +))
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootInWorkLinearInTheScreens_whenScreensOpenEachOther() async throws {
+		// The reported graph's form at 12, 24 and 48 screens, as above. The declarations of `Context` that a screen can be
+		// reached beneath grow with the screens' cycles; the work grows with the screens.
+		try await TypeBodyWork.expectLinear(inSizes: (12, 24, 48), filesToDelete: &filesToDelete) { screenCount in
+			Self.screensOpeningEachOther(
+				roles: (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] },
+				targets: (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() },
+			)
 		}
-		#expect(totals == [12, 17])
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutOneViewPerScreen_whenEachScreenReceivesTheRouterItsParentDeclares() async throws {
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootsInWorkLinearInTheRoots_whenRootsOpenTheSameScreens() async throws {
+		// The eight screens of `screensReadingLazyLeaf(screenCount:)`, opened by 4, 8 and then 16 roots that each declare a
+		// lazily instantiated `leaf`: each root adds the same work.
+		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 16), filesToDelete: &filesToDelete) { Self.rootsOpeningScreens(rootCount: $0) }
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootInWorkLinearInTheScreens_whenScreensReadLazyLeafInTwoForms() async throws {
+		// 12, 24 and then 48 screens beneath one root that declares a lazily instantiated `leaf`, each opening three others:
+		// every fourth declares a lazy `leaf` of its own, every fourth after the second a value of it, and the rest receive it
+		// only if available, beside a reader of `service` renamed.
+		try await TypeBodyWork.expectLinear(inSizes: (12, 24, 48), filesToDelete: &filesToDelete) { Self.screensReadingLazyLeaf(screenCount: $0) }
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesOneFunctionPerScreen_whenEachScreenReceivesTheRouterItsParentDeclares() async throws {
 		// Layers of three screens, each declaring a router of its own, receiving its parent's and opening the three screens of
-		// the next layer through an `Instantiator`. A screen's places read their parent's router, a statement of another place
-		// at each of the three parents, so keyed by where that declaration is they were a view per path (3, 9, 27, ...);
-		// keyed by what it is (a statement of type `Router` outside the screen), each screen is one view at every layer.
-		var counts = [[Int]]()
+		// the next layer through an `Instantiator`. A screen's places read a router of each of their three parents, which its
+		// one function takes as a parameter.
+		var counts = [Int]()
 		for layerCount in [4, 6] {
-			try await counts.append(viewCounts(of: Self.screensReceivingTheirParentsRouter(layerCount: layerCount)))
+			try await counts.append(functionCount(of: Self.screensReceivingTheirParentsRouter(layerCount: layerCount)))
 		}
-		#expect(counts == [[12], [18]])
+		#expect(counts == [12, 18])
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutOneViewPerScreen_whenEachScreenReceivesTheBuilderItsGrandparentDeclares() async throws {
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesOneFunctionPerScreen_whenEachScreenReceivesTheBuilderItsGrandparentDeclares() async throws {
 		// Layers of three screens, each opening the three screens of the next layer through an `Instantiator`, and each below
 		// the second layer receiving the `Instantiator` its grandparent declares, which builds its parent's type: a loop of
-		// builders, whose members' functions wrap one another again. Each rebinding is a place closing a cycle on a sibling's
-		// function, keyed by kind, so each screen is one view, three per layer, where a view per path made three times as
-		// many views at each layer.
-		var counts = [[Int]]()
+		// builders, whose members' functions wrap one another again. Each screen has one function, not one per path.
+		var counts = [Int]()
 		for layerCount in [4, 6] {
-			try await counts.append(viewCounts(of: Self.screensReceivingTheirGrandparentsBuilder(layerCount: layerCount)))
+			try await counts.append(functionCount(of: Self.screensReceivingTheirGrandparentsBuilder(layerCount: layerCount)))
 		}
-		#expect(counts == [[12], [18]])
+		// The screens above the last two layers each bind their three builders in a function of its own.
+		#expect(counts == [12 + 2 * 9, 18 + 4 * 9])
 	}
 
 	@Test
@@ -195,12 +189,21 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_flowBuilder() -> Flow {
-		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            func __safeDI_make_aBuilder() -> Instantiator<A> {
+		                Instantiator<A> {
+		                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
+		                }
+		            }
+		            func __safeDI_make_bBuilder() -> Instantiator<B> {
+		                Instantiator<B> {
+		                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+		                }
+		            }
+		            let aBuilder = __safeDI_make_aBuilder()
+		            let bBuilder = __safeDI_make_bBuilder()
 		            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 		        }
-		        func __safeDI_aBuilder() -> A {
-		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		        func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
 		            let detail: Detail = __safeDI_detail()
 		            return A(bBuilder: bBuilder, detail: detail)
 		        }
@@ -208,9 +211,8 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		            let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
 		            return Detail(flowBuilder: flowBuilder)
 		        }
-		        func __safeDI_bBuilder() -> B {
-		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		            return B(aBuilder: aBuilder)
+		        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+		            B(aBuilder: aBuilder)
 		        }
 		        func __safeDI_first() -> First {
 		            let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
@@ -232,7 +234,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesEachParentsRouter_whenParentsOfTwoTypesOpenOneScreen() async throws {
 		// Two parents of different types each declare a `router` and open one `Detail` that receives it: `Detail`'s places
-		// share one view and one function, which takes the router as a parameter, and each call passes its own parent's.
+		// share one function, which takes the router as a parameter, and each call passes its own parent's.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
@@ -285,10 +287,9 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutAViewPerSpelling_whenParentsSpellTheRoutersTypeApart() async throws {
-		// The parents above, one spelling the router's type `any Routing` and the other `Routing`, which name one type: a
-		// view's key holds each declaration's type as spelled, so `Detail`'s places are two views, and two functions, each
-		// typed as its parent spells the router.
+	mutating func generate_laysOutOneFunction_whenParentsSpellTheRoutersTypeApart() async throws {
+		// The parents above, one spelling the router's type `any Routing` and the other `Routing`, which name one type: both
+		// call one function of `Detail`, whose parameter is typed `any Routing`.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
@@ -319,13 +320,10 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		            return First(router: router, detailBuilder: detailBuilder)
 		        }
 		        let first: First = __safeDI_first()
-		        func __safeDI_detailBuilder_(router: Routing) -> Detail {
-		            Detail(router: router)
-		        }
 		        func __safeDI_second() -> Second {
 		            let router: Routing = LiveRouter()
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder_(router: router)
+		                __safeDI_detailBuilder(router: router)
 		            }
 		            return Second(router: router, detailBuilder: detailBuilder)
 		        }
@@ -340,7 +338,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutOneFunctionWhoseCloserHandsOnItsParameter_whenParentsOfTwoTypesOpenAScreenThatOpensItself() async throws {
 		// Two parents of different types each declare a `router` and open one `Detail`, which receives it and opens itself:
-		// `Detail`'s places share one view whose edges read two declarations, and its closer hands on the function's own
+		// `Detail`'s places share one function, which is passed two declarations, and its closer hands on the function's own
 		// parameter, so one function serves both parents and the closer calls it with the router it was passed.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
@@ -508,16 +506,16 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutViewsThatGrowWithTheRenames_whenEachTypeOfAChainKeepsTheLabelOfTheRenameAboveIt() async throws {
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesFunctionsThatGrowWithTheRenames_whenEachTypeOfAChainKeepsTheLabelOfTheRenameAboveIt() async throws {
 		// A chain of `n` types, each renaming the `authToken` the type above it renames, keeping its label and retyping it to
-		// a protocol the one above refines. Each rename reads the one above it, so each type is one view whatever the chain's
-		// length: the views grow by one with each rename.
-		var counts = [[Int]]()
+		// a protocol the one above refines. Each rename reads the one above it, so each type has one function whatever the
+		// chain's length.
+		var counts = [Int]()
 		for renameCount in [2, 4, 8] {
-			try await counts.append(viewCounts(of: Self.typesRenamingTheRenameAboveThem(renameCount: renameCount)))
+			try await counts.append(functionCount(of: Self.typesRenamingTheRenameAboveThem(renameCount: renameCount)))
 		}
-		#expect(counts == [[2], [4], [8]])
+		#expect(counts == [2, 4, 8])
 	}
 
 	// MARK: Private
@@ -717,31 +715,18 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		case none
 	}
 
-	/// The views each production root of `fixture` is laid out over, in the order the roots are laid out.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func viewCounts(of fixture: [String]) async throws -> [Int] {
-		try await workCounts(of: fixture, by: .layingOutTypeKeyViews)
-	}
-
-	/// The work `step` did each time it ran while `fixture` was generated, in the order it ran.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func workCounts(of fixture: [String], by step: GenerationWork.Step) async throws -> [Int] {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: fixture,
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				// The code is what the type key's other tests compare; this one counts how it is laid out.
-				skipCompileVerification: true,
-			)
-		}
-		continuation.finish()
-		var counts = [Int]()
-		for await work in stream where work.step == step {
-			counts.append(work.elementCount)
-		}
-		return counts
+	/// How many functions the initializer of `Root` declares, at any depth, in the code generated for `fixture`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func functionCount(of fixture: [String]) async throws -> Int {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: fixture,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			// Other tests compile this code; the ones that call this function count what it declares.
+			skipCompileVerification: true,
+		)
+		let rootCode = try #require(output.dependencyTreeFiles["Root+SafeDI.swift"])
+		return rootCode.components(separatedBy: "func \(ReservedName.builderFunctionNamePrefix)").count - 1
 	}
 
 	/// Screens that each forward an `id`, receive the root's `Service`, take a `Context` in `roles`' way and open the
@@ -766,6 +751,43 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 			}
 			declarations += targets[screen].map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" }
 			files.append(seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: declarations))
+		}
+		return files
+	}
+
+	/// `screenCount` screens beneath one root that declares the `Service`, a lazily instantiated `Leaf` and a reader of
+	/// `service` renamed, and opens the first screen: each screen forwards an `id`, receives the `Service` and opens the
+	/// screens one, three and seven after it through an `Instantiator`; every fourth declares a lazy `leaf` of its own,
+	/// every fourth after the second a value of it, and the rest receive `leaf` only if available.
+	private static func screensReadingLazyLeaf(screenCount: Int) -> [String] {
+		var files = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let leaf: LazilyInstantiated<Leaf>", "@Instantiated let screen0Builder: Instantiator<Screen0>", "@Instantiated let renamedReaderBuilder: Instantiator<RenamedReader>"]),
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "RenamedReader", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "service", ofType: Service.self) let currentService: Service"#]),
+		]
+		for screen in 0..<screenCount {
+			var declarations = ["@Forwarded let id: String", "@Received let service: Service"]
+			switch screen % 4 {
+			case 0:
+				declarations.append("@Instantiated let leaf: LazilyInstantiated<Leaf>")
+			case 2:
+				declarations.append("@Instantiated let leaf: Leaf")
+			default:
+				declarations.append("@Received(onlyIfAvailable: true) let leaf: Leaf?")
+			}
+			declarations += [1, 3, 7].map { "@Instantiated let screen\(($0 + screen) % screenCount)Builder: Instantiator<Screen\(($0 + screen) % screenCount)>" }
+			files.append(seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: declarations))
+		}
+		return files
+	}
+
+	/// `rootCount` roots that each declare the `Service`, a lazily instantiated `Leaf` and a reader of `service` renamed,
+	/// and open the first of the eight screens `screensReadingLazyLeaf(screenCount:)` declares beneath its own root.
+	private static func rootsOpeningScreens(rootCount: Int) -> [String] {
+		var files = Array(screensReadingLazyLeaf(screenCount: 8).dropFirst())
+		for root in 0..<rootCount {
+			files.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let leaf: LazilyInstantiated<Leaf>", "@Instantiated let screen0Builder: Instantiator<Screen0>", "@Instantiated let renamedReaderBuilder: Instantiator<RenamedReader>"]))
 		}
 		return files
 	}

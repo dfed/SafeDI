@@ -508,24 +508,7 @@ struct SafeDIBuildArtifacts {
 enum SafeDIBuildArtifactLocator {
 	static func locate() -> SafeDIBuildArtifacts? {
 		for configurationDirectory in candidateConfigurationDirectories() {
-			// `swift build` places the swiftmodule in a `Modules/` subdirectory;
-			// Xcode places it directly in the configuration (e.g.,
-			// `Build/Products/Debug/SafeDI.swiftmodule`). Check both layouts and
-			// use the parent of the swiftmodule as the `-I` search path so
-			// swiftc resolves `import SafeDI` either way.
-			let searchPathCandidates = [
-				configurationDirectory.appendingPathComponent("Modules"),
-				configurationDirectory,
-			]
-			var moduleSearchPath: URL?
-			for candidate in searchPathCandidates {
-				let safeDISwiftmodule = candidate.appendingPathComponent("SafeDI.swiftmodule")
-				if FileManager.default.fileExists(atPath: safeDISwiftmodule.path) {
-					moduleSearchPath = candidate
-					break
-				}
-			}
-			guard let moduleSearchPath else { continue }
+			guard let moduleSearchPath = moduleSearchPath(in: configurationDirectory) else { continue }
 
 			// `swift build` names the macro plugin executable `SafeDIMacros-tool`;
 			// Xcode names it `SafeDIMacros`. Match either.
@@ -545,6 +528,33 @@ enum SafeDIBuildArtifactLocator {
 			}
 		}
 		return nil
+	}
+
+	/// The directory of `configurationDirectory` that holds the SafeDI module of its newest build, or `nil` where none does.
+	///
+	/// `swift build` writes the module to `Modules/`, and to `Modules-tool/` where it builds the module for the machine that
+	/// builds, as Xcode 26.0’s SwiftPM does for what a test target with a macro depends on. A build of the tests alone then
+	/// writes only the second, and the first stays as an earlier build left it: CI’s Xcode 26 jobs compiled their checks against
+	/// a module from a cached build of main. Xcode writes the module to the configuration directory itself
+	/// (`Build/Products/Debug/SafeDI.swiftmodule`).
+	static func moduleSearchPath(in configurationDirectory: URL) -> URL? {
+		let candidates = [
+			configurationDirectory.appendingPathComponent("Modules"),
+			configurationDirectory.appendingPathComponent("Modules-tool"),
+			configurationDirectory,
+		].compactMap { directory -> (directory: URL, builtAt: Date)? in
+			let module = directory.appendingPathComponent("SafeDI.swiftmodule")
+			guard let builtAt = try? FileManager.default.attributesOfItem(atPath: module.path)[.modificationDate] as? Date else { return nil }
+			return (directory, builtAt)
+		}
+		// The first one of two built at the same moment.
+		return candidates.reduce(nil as (directory: URL, builtAt: Date)?) { newest, candidate in
+			if let newest, newest.builtAt >= candidate.builtAt {
+				newest
+			} else {
+				candidate
+			}
+		}?.directory
 	}
 
 	private static func candidateConfigurationDirectories() -> [URL] {
@@ -611,9 +621,13 @@ enum SafeDIBuildArtifactLocator {
 }
 
 struct SwiftCompileResult {
-	let exitCode: Int32
+	var exitCode: Int32
 	let stdout: String
 	let stderr: String
+	/// The number of the signal that ended the process, which `exitCode` then holds too, or `nil` where it exited.
+	var terminatingSignal: Int32?
+	/// The CPU time the process and every process it waited for used (`ExitedProcess.cpuSeconds`).
+	var cpuSeconds = 0.0
 }
 
 /// Fixture and generated files written into a scratch directory the way the compiler will see them.
@@ -688,11 +702,14 @@ func stageCompileSources(
 ///   - definesDebug: Whether to define `DEBUG`, as a debug build does; a release build defines neither it nor any
 ///     condition `activeCompilationConditions` spells `DEBUG`.
 ///   - swiftLanguageMode: The `-swift-version` to compile in.
+///   - optimized: Whether to compile with `-O`, as a release build does.
 ///   - upcomingFeatures: The upcoming features to enable, each passed as `-enable-upcoming-feature`.
 ///   - defaultIsolation: The isolation the module's declarations default to, passed as `-default-isolation`, or `nil`
 ///     to pass none.
 ///   - memoryLimitInMegabytes: The virtual memory the compiler may use on Linux, set with `ulimit -v` in a shell that
 ///     then runs it, or `nil` for no limit. macOS does not enforce `ulimit -v`, so there the compile has no limit.
+///   - cpuTimeLimitInSeconds: The CPU time each process of the compiler may use (`runSwiftCompiler`).
+/// - Throws: `SwiftCompilerTimeLimitError` when the compiler used the CPU time it may.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func compileSwift(
 	sources: [URL],
@@ -707,9 +724,11 @@ func compileSwift(
 	parsesAsLibrary: Bool = false,
 	definesDebug: Bool = true,
 	swiftLanguageMode: String = "6",
+	optimized: Bool = false,
 	upcomingFeatures: [String] = [],
 	defaultIsolation: String? = nil,
 	memoryLimitInMegabytes: Int? = nil,
+	cpuTimeLimitInSeconds: Int = swiftCompilerCPUTimeLimitInSeconds,
 ) async throws -> SwiftCompileResult {
 	var arguments = swiftCompilerCommand.arguments
 	arguments.append(contentsOf: [
@@ -732,6 +751,9 @@ func compileSwift(
 	if let defaultIsolation {
 		arguments.append(contentsOf: ["-default-isolation", defaultIsolation])
 	}
+	if optimized {
+		arguments.append("-O")
+	}
 	if definesDebug {
 		arguments.append("-DDEBUG")
 	}
@@ -749,17 +771,85 @@ func compileSwift(
 	}
 	arguments.append(contentsOf: Set(activeCompilationConditions).subtracting(["DEBUG"]).sorted().map { "-D\($0)" })
 	arguments.append(contentsOf: sources.map(\.path))
+	return try await runSwiftCompiler(
+		arguments: arguments,
+		compiling: "module `\(moduleName)` (\(sources.count) files, the first \(sources.first?.lastPathComponent ?? "none"))",
+		cpuTimeLimitInSeconds: cpuTimeLimitInSeconds,
+		memoryLimitInMegabytes: memoryLimitInMegabytes,
+	)
+}
+
+/// The CPU time one process of the compiler may use, by default: far more than the minute or so the longest compile
+/// seen in the draws' suites uses. A compiler that uses more is not going to finish in a time a CI job has: Swift 6.4.4 spent over ten minutes
+/// on the errors of one module that declared the same types 50 times, and took the whole job with it.
+let swiftCompilerCPUTimeLimitInSeconds = 600
+
+/// The error `runSwiftCompiler` throws when the compiler used the CPU time it may.
+struct SwiftCompilerTimeLimitError: Error, CustomStringConvertible {
+	/// What was compiled.
+	let subject: String
+	let cpuTimeLimitInSeconds: Int
+
+	var description: String {
+		"The Swift compiler used \(cpuTimeLimitInSeconds) seconds of CPU time on \(subject) without finishing, and was stopped. The code may be fine and the compiler slow on it, or on its errors: compile less in one call, or find what it hangs on."
+	}
+}
+
+/// Runs the Swift compiler with `arguments` (`runProcess`), and stops each process of it that uses more than
+/// `cpuTimeLimitInSeconds` of CPU time, so that a compiler that never finishes fails its own test rather than its job.
+///
+/// The limit is on CPU time, not on time passed, so that a machine busy with other work fails no compile. A compiler that
+/// waits without computing is not stopped.
+///
+/// A shell sets the limits, which the compiler and every process it starts inherit, and then becomes the compiler. The
+/// system ends a process past its limit with `SIGXCPU`, which leaves no core file here. The compiler may catch that signal
+/// and write a crash report instead. It then ends with signal 6 or exit status 1, and on macOS even with exit status 0, so
+/// the report tells, with the CPU time used, that the limit stopped it.
+///
+/// A compiler that writes a crash report has not finished, so its result is never a success: its exit status, where it is
+/// 0, is replaced by 1.
+/// - Parameters:
+///   - compiler: The compiler to run; a test hands a program that ends as a compiler can.
+///   - subject: What is compiled, for the error of a compile past its limit.
+///   - memoryLimitInMegabytes: The virtual memory each process may use on Linux (`ulimit -v`), or `nil` for no limit.
+///     macOS does not enforce `ulimit -v`, so there it has no limit.
+/// - Throws: `SwiftCompilerTimeLimitError` when the compiler was stopped.
+func runSwiftCompiler(
+	_ compiler: URL = swiftCompilerCommand.executable,
+	arguments: [String],
+	compiling subject: String,
+	cpuTimeLimitInSeconds: Int = swiftCompilerCPUTimeLimitInSeconds,
+	memoryLimitInMegabytes: Int? = nil,
+) async throws -> SwiftCompileResult {
+	var limits = ["ulimit -c 0", "ulimit -S -t \(cpuTimeLimitInSeconds)"]
 	#if os(Linux)
 		if let memoryLimitInMegabytes {
-			// The shell sets the limit, which the compiler and every process it starts inherit, and then becomes the compiler.
-			return try await runProcess(
-				URL(fileURLWithPath: "/bin/sh"),
-				arguments: ["-c", "ulimit -v \(memoryLimitInMegabytes * 1_024) && exec \"$@\"", "sh", swiftCompilerCommand.executable.path] + arguments,
-			)
+			limits.append("ulimit -v \(memoryLimitInMegabytes * 1_024)")
 		}
 	#endif
-	return try await runProcess(swiftCompilerCommand.executable, arguments: arguments)
+	var result = try await runProcess(
+		URL(fileURLWithPath: "/bin/sh"),
+		arguments: ["-c", (limits + ["exec \"$@\""]).joined(separator: " && "), "sh", compiler.path] + arguments,
+	)
+	// The driver becomes the compiler's one process, or reports the signal that ended a process it started.
+	guard result.terminatingSignal != SIGXCPU, result.exitCode == 0 || !result.stderr.contains("due to signal \(SIGXCPU) ") else {
+		throw SwiftCompilerTimeLimitError(subject: subject, cpuTimeLimitInSeconds: cpuTimeLimitInSeconds)
+	}
+	if (result.stdout + result.stderr).contains(swiftCompilerCrashReportText) {
+		// The system counts the time by its clock's ticks, so it can stop a process that by `wait4` used up to a second less, or a
+		// tenth of a long limit less. A crash that close to the limit counts as the limit's.
+		guard result.cpuSeconds < Double(cpuTimeLimitInSeconds) - max(1, Double(cpuTimeLimitInSeconds) / 10) else {
+			throw SwiftCompilerTimeLimitError(subject: subject, cpuTimeLimitInSeconds: cpuTimeLimitInSeconds)
+		}
+		if result.exitCode == 0 {
+			result.exitCode = 1
+		}
+	}
+	return result
 }
+
+/// What every crash report of the Swift compiler asks for, whichever of its processes crashed.
+let swiftCompilerCrashReportText = "Please submit a bug report"
 
 /// Runs `executableURL` with `arguments` to completion and returns its exit status and everything it wrote.
 ///
@@ -842,6 +932,8 @@ private func runProcessOnAThreadOfItsOwn(_ executableURL: URL, arguments: [Strin
 		exitCode: terminationStatus,
 		stdout: (try? String(contentsOf: standardOutput, encoding: .utf8)) ?? "",
 		stderr: (try? String(contentsOf: standardError, encoding: .utf8)) ?? "",
+		terminatingSignal: exitedProcess.terminatingSignal,
+		cpuSeconds: exitedProcess.cpuSeconds,
 	)
 }
 
@@ -850,6 +942,8 @@ struct ExitedProcess {
 	/// The exit status of a process that exited, or the number of the signal that ended one that did not, as
 	/// `Process.terminationStatus` reports them.
 	let terminationStatus: Int32
+	/// The number of the signal that ended the process, or `nil` where it exited.
+	let terminatingSignal: Int32?
 	/// The user and system CPU time the process used, with that of every process it waited for (a compiler driver's
 	/// frontend, for example).
 	let cpuSeconds: Double
@@ -944,6 +1038,7 @@ private func spawnAndWait(
 	cpuSeconds += Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1_000_000
 	return ExitedProcess(
 		terminationStatus: terminatingSignal == 0 ? (status >> 8) & 0xFF : terminatingSignal,
+		terminatingSignal: terminatingSignal == 0 ? nil : terminatingSignal,
 		cpuSeconds: cpuSeconds,
 	)
 }

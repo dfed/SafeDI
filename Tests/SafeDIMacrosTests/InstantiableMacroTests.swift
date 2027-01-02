@@ -1212,7 +1212,7 @@ import Testing
 				""",
 				diagnostics: [
 					DiagnosticSpec(
-						message: "`@Forwarded` on a `LazilyInstantiated` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
+						message: "`@Forwarded` on a `LazilyInstantiated` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, which then makes an instance of its own, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
 						line: 6,
 						column: 35,
 						severity: .warning,
@@ -2485,6 +2485,76 @@ import Testing
 
 				    @Received let `default`: ReceivedA
 				    @Received let leaf: Leaf
+				    @Received let receivedB: ReceivedB
+				}
+				""",
+			)
+		}
+
+		@Test
+		func declaration_fixit_updatesRequiredInitializerKeepingAssignments_whenLabelsInBackticksHoldDotsAndSpaces() {
+			assertMacroExpansion(
+				"""
+				@Instantiable
+				public struct ExampleService: Instantiable {
+				    public init(
+						`a.b`: ReceivedA,
+						`my leaf`: Leaf
+					) {
+				        self.`a.b` = `a.b`
+				        self.`my leaf` = `my leaf`
+				    }
+
+				    @Received let `a.b`: ReceivedA
+				    @Received let `my leaf`: Leaf
+				    @Received let receivedB: ReceivedB
+				}
+				""",
+				expandedSource: """
+				public struct ExampleService: Instantiable {
+				    public init(
+						`a.b`: ReceivedA,
+						`my leaf`: Leaf
+					) {
+				        self.`a.b` = `a.b`
+				        self.`my leaf` = `my leaf`
+				    }
+
+				    let `a.b`: ReceivedA
+				    let `my leaf`: Leaf
+				    let receivedB: ReceivedB
+				}
+				""",
+				diagnostics: [
+					DiagnosticSpec(
+						message: "@Instantiable-decorated type must have an initializer with a parameter for each @Instantiated, @Received, or @Forwarded-decorated property. This initializer has no parameter for `receivedB: ReceivedB`.",
+						line: 3,
+						column: 5,
+						severity: .error,
+						fixIts: [
+							FixItSpec(message: "Add arguments for receivedB: ReceivedB"),
+						],
+					),
+				],
+				macros: instantiableTestMacros,
+				applyFixIts: [
+					"Add arguments for receivedB: ReceivedB",
+				],
+				fixedSource: """
+				@Instantiable
+				public struct ExampleService: Instantiable {
+				    public init(
+						`a.b`: ReceivedA,
+						`my leaf`: Leaf,
+						receivedB: ReceivedB
+					) {
+				        self.`a.b` = `a.b`
+				        self.`my leaf` = `my leaf`
+				        self.receivedB = receivedB
+				    }
+
+				    @Received let `a.b`: ReceivedA
+				    @Received let `my leaf`: Leaf
 				    @Received let receivedB: ReceivedB
 				}
 				""",

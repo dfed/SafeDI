@@ -275,7 +275,7 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        let l = L()
-				        func __safeDI_w(l: LazilyInstantiated<L>) -> W {
+				        func __safeDI_w(l: @escaping () -> LazilyInstantiated<L>) -> W {
 				            let uBuilder = Instantiator<U> {
 				                __safeDI_uBuilder(l: l)
 				            }
@@ -284,7 +284,7 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 				            }
 				            return W(uBuilder: uBuilder, vBuilder: vBuilder)
 				        }
-				        func __safeDI_uBuilder(l: LazilyInstantiated<L>) -> U {
+				        func __safeDI_uBuilder(l: @escaping () -> LazilyInstantiated<L>) -> U {
 				            let p = LazilyInstantiated<P>(__safeDI_p)
 				            let w: W = __safeDI_w(l: l)
 				            return U(p: p, w: w)
@@ -292,17 +292,17 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 				        func __safeDI_p() -> P {
 				            let l = LazilyInstantiated<L>(__safeDI_l)
 				            let uBuilder = Instantiator<U> {
-				                __safeDI_uBuilder(l: l)
+				                __safeDI_uBuilder(l: { l })
 				            }
 				            return P(l: l, uBuilder: uBuilder)
 				        }
 				        func __safeDI_l() -> L {
 				            L()
 				        }
-				        func __safeDI_vBuilder(l: LazilyInstantiated<L>) -> V {
-				            V(l: l.instance)
+				        func __safeDI_vBuilder(l: @escaping () -> LazilyInstantiated<L>) -> V {
+				            V(l: l().instance)
 				        }
-				        let w: W = __safeDI_w(l: LazilyInstantiated<L> { l })
+				        let w: W = __safeDI_w(l: { LazilyInstantiated<L> { l } })
 				        self.init(l: l, w: w)
 				    }
 				}
@@ -769,26 +769,28 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, U.SafeDIMockConfiguration()))
 			            }
 			            let vBuilder = Instantiator<V> {
-			                __safeDI_vBuilder(l: l, safeDIOverrides: __safeDI_entered.configuration.vBuilder)
+			                __safeDI_vBuilder(l: l, safeDIBuilder: __safeDI_entered.configuration.vBuilder)
 			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(uBuilder, vBuilder) } else { W(uBuilder: uBuilder, vBuilder: vBuilder) }
 			        }
 			        func __safeDI_uBuilder(l: L, __safeDI_entered: __safeDI_Entered<U.SafeDIMockConfiguration>) -> U {
-			            let pBuilder = Instantiator<P> { __safeDI_pBuilder(__safeDI_entered: __safeDI_entered.entering(2, P.SafeDIMockConfiguration())) }
+			            let pBuilder = Instantiator<P> {
+			                __safeDI_pBuilder(__safeDI_entered: __safeDI_entered.entering(2, P.SafeDIMockConfiguration()))
+			            }
 			            let wBuilder = Instantiator<W> {
 			                __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.wBuilder))
 			            }
 			            return U(pBuilder: pBuilder, wBuilder: wBuilder)
 			        }
 			        func __safeDI_pBuilder(__safeDI_entered: __safeDI_Entered<P.SafeDIMockConfiguration>) -> P {
-			            let l = if let safeDIBuilder = __safeDI_entered.configuration.l { safeDIBuilder() } else { L() }
+			            let l = L()
 			            let uBuilder = Instantiator<U> {
 			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.uBuilder))
 			            }
 			            return P(l: l, uBuilder: uBuilder)
 			        }
-			        func __safeDI_vBuilder(l: L, safeDIOverrides: ((L) -> V)?) -> V {
-			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(l) } else { V(l: l) }
+			        func __safeDI_vBuilder(l: L, safeDIBuilder: ((L) -> V)?) -> V {
+			            if let safeDIBuilder { safeDIBuilder(l) } else { V(l: l) }
 			        }
 			        let wBuilder = Instantiator<W> {
 			            __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.wBuilder))
@@ -907,95 +909,6 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        final class __safeDI_Made<Configuration> {
-			            init(_ make: @escaping () -> Configuration) {
-			                self.make = make
-			            }
-			            lazy var configuration: Configuration = make()
-			            let make: () -> Configuration
-			        }
-			        struct __safeDI_Configured<Configuration> {
-			            let made: __safeDI_Made<Configuration>
-			        }
-			        final class __safeDI_Place {
-			            let slot: Int?
-			            let isNearestOfType: Bool
-			            let configured: Any
-			            let above: __safeDI_Place?
-			            let jump: __safeDI_Place?
-			            let nearestOfTypeAbove: __safeDI_Place?
-			            let configuredType: ObjectIdentifier
-			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-			            let depth: Int
-			            let entered0: UInt64
-			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-			                self.slot = slot
-			                self.isNearestOfType = isNearestOfType
-			                self.configured = configured
-			                self.above = above
-			                let depthAbove = above?.depth ?? 0
-			                let near = above?.jump
-			                let nearDepth = near?.depth ?? 0
-			                depth = depthAbove + 1
-			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-			                nearestOfTypeAbove = nearestAbove
-			                configuredType = ObjectIdentifier(type(of: configured))
-			                if isNearestOfType, let nearestAbove {
-			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-			                    nearestOfEachTypeAbove = nearestOfEachType
-			                } else {
-			                    nearestOfEachTypeAbove = [:]
-			                }
-			                let word = slot.map { $0 >> 6 } ?? -1
-			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-			            }
-			            func has(_ slot: Int) -> Bool {
-			                let bit: UInt64 = 1 << UInt64(slot & 63)
-			                switch slot >> 6 {
-			                case 0: return entered0 & bit != 0
-			                default: return false
-			                }
-			            }
-			        }
-			        struct __safeDI_Entered<Configuration> {
-			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-			                self.init(made: __safeDI_Made(configuration), top: top)
-			            }
-			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-			                self.made = made
-			                self.top = top
-			            }
-			            let made: __safeDI_Made<Configuration>
-			            var configuration: Configuration { made.configuration }
-			            let top: __safeDI_Place?
-			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-			                if let candidate = place, candidate.configuredType != type {
-			                    place = candidate.nearestOfEachTypeAbove[type]
-			                }
-			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-			                return found.made
-			            }
-			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-			                if var place = top, place.has(slot) {
-			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-			                        place = next
-			                    }
-			                    if let found = place.configured as? __safeDI_Configured<Handed> {
-			                        return .init(made: found.made, top: place)
-			                    }
-			                }
-			                if nearestOfType, let nearest = nearest(Handed.self) {
-			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-			                }
-			                let made = __safeDI_Made(handed)
-			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-			            }
-			        }
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let l = if let safeDIBuilder = safeDIOverrides.l { safeDIBuilder() } else { L() }
 			        func __safeDI_wBuilder(l: L, __safeDI_entered: __safeDI_Entered<__safeDI_W_MockConfiguration>) -> W {
@@ -1003,26 +916,28 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_U_MockConfiguration()))
 			            }
 			            let vBuilder = Instantiator<V> {
-			                __safeDI_vBuilder(l: l, safeDIOverrides: __safeDI_entered.configuration.vBuilder)
+			                __safeDI_vBuilder(l: l, safeDIBuilder: __safeDI_entered.configuration.vBuilder)
 			            }
 			            return W.__safeDI_init(uBuilder: uBuilder, vBuilder: vBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        func __safeDI_uBuilder(l: L, __safeDI_entered: __safeDI_Entered<__safeDI_U_MockConfiguration>) -> U {
-			            let pBuilder = Instantiator<P> { __safeDI_pBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_P_MockConfiguration())) }
-			            let wBuilder = Instantiator<W> {
-			                __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_W_MockConfiguration()))
+			            let pBuilder = Instantiator<P> {
+			                __safeDI_pBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_P_MockConfiguration()))
 			            }
-			            return U.__safeDI_init(pBuilder: pBuilder, wBuilder: wBuilder, safeDIBuilder: nil)
+			            let wBuilder = Instantiator<W> {
+			                __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.wBuilder))
+			            }
+			            return U.__safeDI_init(pBuilder: pBuilder, wBuilder: wBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
 			        func __safeDI_pBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_P_MockConfiguration>) -> P {
-			            let l = L()
+			            let l = if let safeDIBuilder = __safeDI_entered.configuration.l { safeDIBuilder() } else { L() }
 			            let uBuilder = Instantiator<U> {
-			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_U_MockConfiguration()))
+			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.uBuilder))
 			            }
-			            return P.__safeDI_init(l: l, uBuilder: uBuilder, safeDIBuilder: nil)
+			            return P.__safeDI_init(l: l, uBuilder: uBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        func __safeDI_vBuilder(l: L, safeDIOverrides: ((L) -> V)?) -> V {
-			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(l) } else { V(l: l) }
+			        func __safeDI_vBuilder(l: L, safeDIBuilder: ((L) -> V)?) -> V {
+			            if let safeDIBuilder { safeDIBuilder(l) } else { V(l: l) }
 			        }
 			        let wBuilder = Instantiator<W> {
 			            __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.wBuilder))
@@ -1056,108 +971,9 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 		)
 	}
 
-	/// `W` also builds `X`, which receives `l` only if available as a `LazilyInstantiated`: no one parameter of the function
-	/// that builds `W` carries both forms, so the label `P` declares cannot be passed to the `W` that `U` builds again.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenTypeBuiltAgainThroughSecondCycleReceivesLabelInTwoForms() async {
-		await assertThrowsError(diagnostics: { fixtures in
-			"""
-			\(fixtures["V.swift"]):7:5: error: @Received property `l: L` is received in chain: W -> V. A dependency cycle builds `W` again beneath `P`, which declares `l: L` with the same label, and SafeDI hands each `W` one value of `l`. `W` and the types it builds receive `l` as `l: L` and `l: LazilyInstantiated<L>?`, which one value cannot carry together. Receive `l: L` and `l: LazilyInstantiated<L>?` under different labels to fix.
-			\(fixtures["P.swift"]):8:5: note: `l: L` is declared here
-			"""
-		}) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: Self.fixture(
-					wDeclares: ["@Instantiated let uBuilder: Instantiator<U>", "@Instantiated let vBuilder: Instantiator<V>", "@Instantiated let xBuilder: Instantiator<X>"],
-					otherTypes: [seamFixtureType(named: "X", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let l: LazilyInstantiated<L>?"])],
-				),
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
-	/// `U` declares `l` too, so two declarations of the label are between `W` and the `W` built again: `U`'s own, and the
-	/// one of the type that builds `U` again, which reaches `W` only through `U`'s cycle. The note names the one that comes
-	/// first in source order, here `P`'s, in `P.swift`, whichever the walk met first.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_notesDeclarationOfSecondCycle_whenItPrecedesDeclarationOfTypeBetweenInSourceOrder() async {
-		await assertThrowsError(diagnostics: { fixtures in
-			"""
-			\(fixtures["V.swift"]):7:5: error: @Received property `l: L` is received in chain: W -> V. A dependency cycle builds `W` again beneath `P`, which declares `l: L` with the same label, and SafeDI hands each `W` one value of `l`. `W` and the types it builds receive `l` as `l: L` and `l: LazilyInstantiated<L>?`, which one value cannot carry together. Receive `l: L` and `l: LazilyInstantiated<L>?` under different labels to fix.
-			\(fixtures["P.swift"]):8:5: note: `l: L` is declared here
-			"""
-		}) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: Self.fixtureWhereTypeBetweenDeclaresLabelToo(typeBuildingUAgain: "P"),
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
-	/// The same graph with the type that builds `U` again named `Z`, so `U`'s declaration, in `U.swift`, comes first.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_notesDeclarationOfTypeBetween_whenItPrecedesDeclarationOfSecondCycleInSourceOrder() async {
-		await assertThrowsError(diagnostics: { fixtures in
-			"""
-			\(fixtures["V.swift"]):7:5: error: @Received property `l: L` is received in chain: W -> V. A dependency cycle builds `W` again beneath `U`, which declares `l: L` with the same label, and SafeDI hands each `W` one value of `l`. `W` and the types it builds receive `l` as `l: L` and `l: LazilyInstantiated<L>?`, which one value cannot carry together. Receive `l: L` and `l: LazilyInstantiated<L>?` under different labels to fix.
-			\(fixtures["U.swift"]):9:5: note: `l: L` is declared here
-			"""
-		}) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: Self.fixtureWhereTypeBetweenDeclaresLabelToo(typeBuildingUAgain: "Z"),
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
-	/// `U` also builds `Y` after `W` again, and `Y` receives `l` only if available as a `LazilyInstantiated`. The walk of
-	/// the function that builds `W` meets no receive of `l` before the call `P` makes of the function that builds `U`,
-	/// which hands that function its parameter: the first receive is `Y`'s, reached through that call, and its chain runs
-	/// through it.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabelAtReceiveReachedThroughCallOfAnotherCycle_whenWalkMeetsNoReceiveBeforeIt() async {
-		await assertThrowsError(diagnostics: { fixtures in
-			"""
-			\(fixtures["Y.swift"]):7:5: error: @Received property `l: LazilyInstantiated<L>?` is received in chain: W -> U -> P -> U -> Y. A dependency cycle builds `W` again beneath `P`, which declares `l: L` with the same label, and SafeDI hands each `W` one value of `l`. `W` and the types it builds receive `l` as `l: L` and `l: LazilyInstantiated<L>?`, which one value cannot carry together. Receive `l: L` and `l: LazilyInstantiated<L>?` under different labels to fix.
-			\(fixtures["P.swift"]):8:5: note: `l: L` is declared here
-			"""
-		}) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: Self.fixture(
-					uDeclares: ["@Instantiated let pBuilder: Instantiator<P>", "@Instantiated let wBuilder: Instantiator<W>", "@Instantiated let yBuilder: Instantiator<Y>"],
-					otherTypes: [seamFixtureType(named: "Y", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let l: LazilyInstantiated<L>?"])],
-				),
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// The graph of `fixture()` in which `U` instantiates an `l` of its own before it builds `W` again, `W` also builds
-	/// `X`, which receives `l` only if available as a `LazilyInstantiated`, and the type that instantiates `l` and builds
-	/// `U` again is named `typeBuildingUAgain`, which decides whether its file precedes `U`'s.
-	private static func fixtureWhereTypeBetweenDeclaresLabelToo(typeBuildingUAgain: String) -> [String] {
-		[
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let l: L", "@Instantiated let wBuilder: Instantiator<W>"]),
-			seamFixtureType(named: "W", isFinalClass: true, declarations: ["@Instantiated let uBuilder: Instantiator<U>", "@Instantiated let vBuilder: Instantiator<V>", "@Instantiated let xBuilder: Instantiator<X>"]),
-			seamFixtureType(named: "U", isFinalClass: true, declarations: ["@Instantiated let l: L", "@Instantiated let stepBuilder: Instantiator<\(typeBuildingUAgain)>", "@Instantiated let wBuilder: Instantiator<W>"]),
-			seamFixtureType(named: typeBuildingUAgain, isFinalClass: true, declarations: ["@Instantiated let l: L", "@Instantiated let uBuilder: Instantiator<U>"]),
-			seamFixtureType(named: "V", isFinalClass: true, declarations: ["@Received let l: L"]),
-			seamFixtureType(named: "X", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let l: LazilyInstantiated<L>?"]),
-			seamFixtureType(named: "L", isFinalClass: true, declarations: []),
-		]
-	}
 
 	/// `Root` instantiates `l` and `W`; `W` instantiates `U` and `V`, which receives `l`; `U` instantiates `P` and `W`
 	/// again; `P` instantiates its own `l` and `U` again.

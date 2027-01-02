@@ -92,12 +92,16 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_screenBuilder() -> Screen {
-		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        func __safeDI_screenBuilder(screenBuilder: Instantiator<Screen>) -> Screen {
 		            _ = Screen.__safeDI_Screen_9DB7FC661D3DD133.self
 		            return Screen(__safeDI_screenBuilder: screenBuilder)
 		        }
-		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screenBuilder(screenBuilder: __safeDI_make_screenBuilder())
+		            }
+		        }
+		        let screenBuilder = __safeDI_make_screenBuilder()
 		        func __safeDI_badgeBuilder() -> Badge {
 		            let auth: Token? = nil // Declared as Badge.auth
 		            return Badge(auth: auth)
@@ -188,119 +192,39 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let shared = Shared()
-		        func __safeDI_sheetBuilder() -> Sheet {
+		        func __safeDI_sheetBuilder(panel: Panel?) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_94D7E7B637A2B8C3.self
-		            return Sheet(__safeDI_panel: nil, __safeDI_shared: shared)
+		            return Sheet(__safeDI_panel: panel, __safeDI_shared: shared)
 		        }
-		        let sheetBuilder = Instantiator<Sheet>(__safeDI_sheetBuilder)
-		        func __safeDI_anyCardBuilder() -> Card {
+		        let sheetBuilder = Instantiator<Sheet> {
+		            __safeDI_sheetBuilder(panel: nil)
+		        }
+		        func __safeDI_panel(panel: Panel?) -> Panel {
+		            let leaf = Leaf()
+		            let anyCardBuilder = ErasedInstantiator<(), AnyCard> {
+		                AnyCard(__safeDI_anyCardBuilder(panel: panel))
+		            }
+		            return Panel(leaf: leaf, anyCardBuilder: anyCardBuilder, sheetBuilder: sheetBuilder)
+		        }
+		        func __safeDI_anyCardBuilder(panel: Panel?) -> Card {
 		            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
 		            let leaf = Leaf()
-		            func __safeDI_sheetBuilder() -> Sheet {
-		                _ = Sheet.__safeDI_Sheet_94D7E7B637A2B8C3.self
-		                return Sheet(__safeDI_panel: nil, __safeDI_shared: shared)
+		            let sheetBuilder = Instantiator<Sheet> {
+		                __safeDI_sheetBuilder(panel: panel)
 		            }
-		            let sheetBuilder = Instantiator<Sheet>(__safeDI_sheetBuilder)
 		            return Card(rowBuilder: rowBuilder, leaf: leaf, sheetBuilder: sheetBuilder)
 		        }
 		        func __safeDI_rowBuilder() -> Row {
 		            Row(shared: shared)
 		        }
-		        func __safeDI_panel() -> Panel {
-		            let leaf = Leaf()
-		            let anyCardBuilder = ErasedInstantiator<(), AnyCard> {
-		                AnyCard(__safeDI_anyCardBuilder())
-		            }
-		            return Panel(leaf: leaf, anyCardBuilder: anyCardBuilder, sheetBuilder: sheetBuilder)
+		        let panel: Panel = __safeDI_panel(panel: nil)
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panel(panel: panel)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        func __safeDI_anyCardBuilder_() -> Card {
-		            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
-		            let leaf = Leaf()
-		            func __safeDI_sheetBuilder() -> Sheet {
-		                _ = Sheet.__safeDI_Sheet_94D7E7B637A2B8C3.self
-		                return Sheet(__safeDI_panel: panel, __safeDI_shared: shared)
-		            }
-		            let sheetBuilder = Instantiator<Sheet>(__safeDI_sheetBuilder)
-		            return Card(rowBuilder: rowBuilder, leaf: leaf, sheetBuilder: sheetBuilder)
-		        }
-		        func __safeDI_panelBuilder() -> Panel {
-		            let leaf = Leaf()
-		            let anyCardBuilder = ErasedInstantiator<(), AnyCard> {
-		                AnyCard(__safeDI_anyCardBuilder_())
-		            }
-		            return Panel(leaf: leaf, anyCardBuilder: anyCardBuilder, sheetBuilder: sheetBuilder)
-		        }
-		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
 		        self.init(panel: panel, sheetBuilder: sheetBuilder, panelBuilder: panelBuilder, shared: shared)
 		    }
 		}
 		""")
-	}
-
-	@Test
-	mutating func generate_laysOutRootFromNodeRecords_whenSeamCallReadsForwardedValueNothingInItsFunctionRequires() async throws {
-		// `Seam`'s call, written as text, passes `key` to `Vault`, which receives it only if available, so nothing in
-		// `Holder`'s function requires it. The function takes `key` as `Host` forwards it, `Key`, which the call's text reads
-		// as the path key reads it, rather than an optional the text was not written for.
-		let files = [
-			"""
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(hostBuilder: Instantiator<Host>) { self.hostBuilder = hostBuilder }
-				@Instantiated let hostBuilder: Instantiator<Host>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Host: Instantiable {
-				public init(key: Key, holder: Holder) { self.key = key; self.holder = holder }
-				@Forwarded let key: Key
-				@Instantiated let holder: Holder
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Holder: Instantiable {
-				public init(seam: Seam) { self.seam = seam }
-				@Instantiated let seam: Seam
-			}
-			""",
-			"""
-			@Instantiable(generateDependencyTree: true)
-			public final class Seam: Instantiable {
-				public init(vault: Vault) { self.vault = vault }
-				@Instantiated let vault: Vault
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Vault: Instantiable {
-				public init(key: Key?) { self.key = key }
-				@Received(onlyIfAvailable: true) let key: Key?
-			}
-
-			public final class Key {
-				public init() {}
-			}
-			""",
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
-		var filesMade = [URL]()
-		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-			if root == "Root" {
-				continuation.yield(fallback)
-			}
-		}) {
-			try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		}
-		filesToDelete += filesMade
-		continuation.finish()
-		var fallbacks = [TreeFallback]()
-		for await fallback in stream {
-			fallbacks.append(fallback)
-		}
-		#expect(fallbacks.isEmpty, "The root built a tree: \(fallbacks)")
 	}
 
 	// MARK: Private

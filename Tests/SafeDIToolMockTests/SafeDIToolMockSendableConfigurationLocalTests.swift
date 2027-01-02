@@ -116,16 +116,18 @@ struct SafeDIToolMockSendableConfigurationLocalTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
+			        @Sendable nonisolated func __safeDI_header(safeDIOverrides: Header.SafeDIMockConfiguration) -> Header {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title()) } else { Header(title: safeDIOverrides.title()) }
+			        }
+			        @Sendable nonisolated func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+			            let header: Header = __safeDI_header(safeDIOverrides: safeDIOverrides.header)
+			            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder() } else { Footer() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(header, footer, safeDIOverrides.retries()) } else { Screen(header: header, footer: footer, retries: safeDIOverrides.retries()) }
+			        }
 			        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
-			        @Sendable nonisolated func __safeDI_header() -> Header {
-			            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.safeDIBuilder { safeDIBuilder(__safeDI_screenBuilder__overrides.header.title()) } else { Header(title: __safeDI_screenBuilder__overrides.header.title()) }
+			        let screenBuilder = SendableInstantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: __safeDI_screenBuilder__overrides)
 			        }
-			        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-			            let header: Header = __safeDI_header()
-			            let footer = if let safeDIBuilder = __safeDI_screenBuilder__overrides.footer { safeDIBuilder() } else { Footer() }
-			            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.safeDIBuilder { safeDIBuilder(header, footer, __safeDI_screenBuilder__overrides.retries()) } else { Screen(header: header, footer: footer, retries: __safeDI_screenBuilder__overrides.retries()) }
-			        }
-			        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
 			        return Root(screenBuilder: screenBuilder)
 			    }
 			}

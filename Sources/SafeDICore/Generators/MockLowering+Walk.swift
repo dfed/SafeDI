@@ -29,7 +29,7 @@ extension ScopeGenerator {
 	/// The mock of `instantiable` whose tree's top-level nodes are `nodes`, in generation order, bound by `bindingLines`:
 	/// its `SafeDIOverrides` where a node has an override, its members in the inline order of `inlineOrderedNodes`, and `mock()`, which takes `signature`'s parameters, the builders
 	/// `builders` (each label and declaration, in label order, listed among the flat received parameters) and the overrides, binds each node and returns the type built from them.
-	static func mockWithTree(of instantiable: Instantiable, signature: MockLowering.RootSignature, surface: MockLowering.RootSurface, bindingLines: [String], builders: [(label: String, declaration: String)], rootRenames: [String: [TypeDescription: String]], unavailableProperties: Set<Property>, instancesReadByValue: Set<Property>, context: MockContext, returnsFromBindingLines: Bool = false) -> String {
+	static func mockWithTree(of instantiable: Instantiable, signature: MockLowering.RootSignature, surface: MockLowering.RootSurface, bindingLines: [String], builders: [(label: String, declaration: String)], rootRenames: [String: [TypeDescription: String]], unavailableProperties: Set<Property>, instancesReadByValue: Set<Property>, context: MockContext) -> String {
 		let indent = standardIndent
 		let bodyIndent = "\(indent)\(indent)"
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -41,7 +41,7 @@ extension ScopeGenerator {
 		// The builders `mock()` takes, listed among the flat received parameters by label.
 		var parameterLines = signature.parameterLines(indent: bodyIndent, builders: builders)
 		if !overridesFields.isEmpty || !signature.onlyIfAvailableOverrides.isEmpty {
-			lines.append(contentsOf: overridesStruct(of: overridesFields, onlyIfAvailableOverrides: signature.onlyIfAvailableOverrides, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames, indent: indent))
+			lines.append(contentsOf: overridesStruct(of: overridesFields, onlyIfAvailableOverrides: signature.onlyIfAvailableOverrides, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames, tellingWhetherSet: context.typeBodies.configurations.tellingWhetherSet, indent: indent))
 			lines.append("")
 			parameterLines.append("\(bodyIndent)\(ReservedName.mockOverridesParameterName): \(ReservedName.mockOverridesTypeName) = .init()")
 		} else if surface.buildsPropertyNode {
@@ -60,12 +60,6 @@ extension ScopeGenerator {
 		// The type the mocked type's hand-written mock returns.
 		lines.append("\(indent)) -> \(MockLowering.rootReturnType(of: instantiable)) {")
 		lines.append(contentsOf: bindingLines)
-		// A `mock()` that is one call of its type's home returns what that call builds (`MockHomes.ownHomeCall(of:fields:indent:)`).
-		guard !returnsFromBindingLines else {
-			lines.append("\(indent)}")
-			lines.append("}")
-			return MockLowering.joinedLines(Self.wrappingInMockCondition(lines, context: context))
-		}
 		// The mocked type built with its hand-written mock where it has one.
 		let argumentList = MockLowering.rootConstructionInitializer(of: instantiable).map { initializer in
 			MockLowering.rootArgumentList(of: initializer, given: instantiable.dependencies, renames: rootRenames, passingNilTo: unavailableProperties, readingInstancesOf: instancesReadByValue)
@@ -84,7 +78,7 @@ extension ScopeGenerator {
 	}
 
 	/// The mock's `SafeDIOverrides`: the member that configures each node, in generation order.
-	private static func overridesStruct(of fields: [MockLowering.OverridesField], onlyIfAvailableOverrides: [OnlyIfAvailableOverride], sendableConfigurationTypeNames: Set<String>, indent: String) -> [String] {
+	private static func overridesStruct(of fields: [MockLowering.OverridesField], onlyIfAvailableOverrides: [OnlyIfAvailableOverride], sendableConfigurationTypeNames: Set<String>, tellingWhetherSet: MockConfigurationsTellingWhetherSet?, indent: String) -> [String] {
 		let innerIndent = "\(indent)\(standardIndent)"
 		let memberIndent = "\(innerIndent)\(standardIndent)"
 		var lines = [
@@ -103,7 +97,7 @@ extension ScopeGenerator {
 		})
 		lines.append("\(innerIndent)init(")
 		var initParameters = zip(storage.fields, fields).map { storageField, field in
-			"\(memberIndent)\(storageField.name.spelledAsAssigningParameter(labeled: storageField.name)): \(storageField.typeSource) = \(field.defaultValue)"
+			"\(memberIndent)\(storageField.name.spelledAsAssigningParameter(labeled: storageField.name)): \(storageField.typeSource) = \(field.configuredTypeName.flatMap { tellingWhetherSet?.defaultValue(ofConfigurationOf: $0) } ?? field.defaultValue)"
 		}
 		// Each override of what the mock receives only if available, after the storage's fields and
 		// stored beside the storage (`generateSafeDIOverridesStruct`).
@@ -165,6 +159,14 @@ extension MockLowering {
 			case whenConfigurationIsTypedSendable(String)
 		}
 
+		/// The type whose configuration the member is; `nil` for any other member.
+		var configuredTypeName: String? {
+			switch sendability {
+			case .always, .never: nil
+			case let .whenConfigurationIsTypedSendable(typeName): typeName
+			}
+		}
+
 		/// Whether SafeDI proves the member `Sendable`, given the types whose configurations are `@Sendable`-typed.
 		func isProvenSendable(amongConfigurationsTypedSendable typeNames: Set<String>) -> Bool {
 			switch sendability {
@@ -175,30 +177,6 @@ extension MockLowering {
 		}
 	}
 
-	/// An alias a type of the tree declares, bound from a value bound before it under its own label.
-	struct AliasBinding {
-		let property: Property
-		/// The name the alias is bound under: its label, or a name apart at the mock root's level.
-		let bindingName: String
-		let fulfillingProperty: Property
-		/// The name the fulfilling property is read under: its label, or the name it is handed.
-		let fulfillingName: String
-		let isErased: Bool
-		/// Whether the alias is `onlyIfAvailable`, so an erased alias maps over its fulfilling value.
-		let isOnlyIfAvailable: Bool
-		/// Whether the alias is only if available of a property unavailable where it is bound, so it is bound to `nil`.
-		let isBoundToNil: Bool
-		/// The `@Received` declaration an alias's binding names in a comment, `Type.label`; `nil` for a binding that is no
-		/// alias of a declaration.
-		let declarationReference: String?
-	}
-
-	/// The key a node of `property`, built as `instantiable`, repeats a node around it by: the property and the concrete
-	/// type, so a node reads no override of its own where both repeat an ancestor's.
-	static func cycleNodeKey(of property: Property, builtAs instantiable: Instantiable) -> String {
-		"\(property.typeDescription.asInstantiatedType.asSource) fulfilled by \(instantiable.concreteInstantiable.asSource)"
-	}
-
 	/// The arguments the mocked type's construction `initializer` is handed for `dependencies`: each dependency's label, or
 	/// the name the mock root's level binds it apart under, by its label and type (`renames`).
 	// A dependency among `instancesReadByValue` is passed its wrapper's instance.
@@ -207,8 +185,8 @@ extension MockLowering {
 		for argument in initializer.arguments {
 			// An argument takes the dependency of its label, whatever its type.
 			if let dependency = MockLowering.dependency(passedTo: argument, among: dependencies) {
-				// A receive only if available nothing above provides is passed `nil`, as production passes it.
-				guard dependency.source != .received(onlyIfAvailable: true) || !unavailableProperties.contains(dependency.property) else {
+				// What nothing provides, of a dependency only if available, is passed `nil`, as production passes it.
+				guard !unavailableProperties.contains(dependency.property) else {
 					parts.append("\(argument.label.spelledAsArgumentLabel): nil")
 					continue
 				}
@@ -289,8 +267,6 @@ extension MockLowering {
 	}
 }
 
-extension MockLowering.ConfigurationRecord {}
-
 extension MockLowering {
 	/// The parameters of a node's construction that the closure overriding how the node is built is handed: every argument
 	/// of its construction initializer but one left to its default that no dependency names. It holds the two arrays it
@@ -299,7 +275,7 @@ extension MockLowering {
 		init(of instantiable: Instantiable, usesMockInitializer: Bool) {
 			arguments = (usesMockInitializer ? instantiable.mockInitializer : instantiable.initializer)?.arguments ?? []
 			dependencies = instantiable.dependencies
-			sendsArguments = instantiable.declarationType == .actorType && !usesMockInitializer
+			holderOfArguments = HolderOfValue(ofArgumentsBuilding: instantiable, usesMockInitializer: usesMockInitializer)
 			isolation = MockBuilderIsolation.attributes(of: instantiable)
 		}
 
@@ -320,24 +296,23 @@ extension MockLowering {
 			let dependencyLabels = Set(dependencies.map(\.property.label))
 			return arguments.filter { !$0.isLeftToItsDefault || dependencyLabels.contains($0.innerLabel) }.map { argument in
 				let parameter = (argument.typeDescription.strippingEscaping.autoclosureValueType ?? argument.typeDescription)
+					// safedi-source-rule: allow parameterWithoutEscapingNames — the initializer’s argument spells `@escaping` itself, as a name of a function type needs.
 					.asFunctionParameter(amongTypesDeclaredEscaping: [])
 					.asSource
-				return sendsArguments ? "sending \(parameter)" : parameter
+				return holderOfArguments.spelling(parameter)
 			}.joined(separator: ", ")
 		}
 
 		private let arguments: [Initializer.Argument]
 		private let dependencies: [Dependency]
-		/// Whether the closure hands each value to an actor's initializer, which takes it into the actor's isolation: Swift 6
+		/// Who holds what the closure is handed. An actor’s initializer takes it into the actor’s isolation, and Swift 6
 		/// lets a closure send only a parameter declared `sending`, so an override written as `{ worker in Store(worker: worker) }`
 		/// compiles only so. Each value the mock hands it is a local nothing else holds.
-		private let sendsArguments: Bool
+		private let holderOfArguments: HolderOfValue
 		/// The type's `mockAttributes`, which the builder's closure type spells.
 		private let isolation: String
 	}
 }
-
-extension MockLowering {}
 
 /// The attributes a builder closure type of a mock spells, so that a closure a caller writes for the builder, such as a
 /// preview's, runs in the isolation the user spelled: the built type's `mockAttributes`, where either
@@ -358,6 +333,9 @@ extension MockLowering {}
 /// module that reaches it through `@Instantiated` dependencies spells them, and no `Sendable` wrapper, public mock or seam
 /// reaches it. Reaching is read from the module's declarations, which reach at least what any tree builds: a type some
 /// declaration reaches but no tree builds can lose its attributes, never gain wrong ones.
+/// A mock that builds a type only because it receives it and nothing provides it does not count: its own type may be
+/// isolated by a declaration SafeDI does not read, and taking the attributes off would break every mock's callers in the
+/// module. Where that type is not isolated, the compiler rejects the mock's call of the builder.
 ///
 /// Only an attribute a closure type takes is spelled: none with arguments, such as `@available(…)`, and none of the
 /// declaration attributes `declarationOnlyAttributes` lists.

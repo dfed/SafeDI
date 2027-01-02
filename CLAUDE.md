@@ -24,7 +24,7 @@ swift test --traits sourceBuild --enable-code-coverage  # Coverage report
 - After resolving a conflict by hand, build the tests and check that no conflict marker is left. After a rebase, run the tests main changed. After merging documentation, check that the merge restored no text the base deleted.
 - Never run an older release's test suite, which writes into the system temporary directory; compare with a release through its built `SafeDITool generate`.
 - **Run an integration before describing it.** A claim about what SwiftPM, Xcode, Bazel or Tuist passes the tool cites a captured build or a harness case.
-- The scripts, hooks and skills, and running CI for a branch, are in `.claude/rules/scripts.md`. Before a review, run the `pre-review` skill on the final head and put its block in the hand-back. The rules for CI itself are in `.claude/rules/ci.md`; read it before proposing a CI change.
+- Scripts, hooks, skills and running CI for a branch are in `.claude/rules/scripts.md`. Before a review, run the `pre-review` skill on the final head and put its block in the hand-back. The rules for CI itself are in `.claude/rules/ci.md`; read it before proposing a CI change.
 
 ## Architecture
 
@@ -32,18 +32,18 @@ SafeDI is a compile-time dependency injection framework for Swift. Macros (`@Ins
 
 | Module | Role |
 |--------|------|
-| `SafeDICore` | Models (`TypeDescription`, `Property`, `Instantiable`, `Dependency`), visitors (`FileVisitor`, `InstantiableVisitor`), generators (`ScopeGenerator`, `DependencyTreeGenerator`) |
+| `SafeDICore` | Models (`TypeDescription`, `Property`, `Instantiable`, `Dependency`), visitors (`FileVisitor`, `InstantiableVisitor`), generators (`DependencyTreeGenerator`, `TypeFactsGraph`, `NodeRecords`) |
 | `SafeDIMacros` | The macro implementations, compiled with the SafeDICore files they use; see `Sources/SafeDIMacros/CLAUDE.md` |
 | `SafeDIToolLibrary` | The CLI's `scan`, `generate`, `query` and `dump` subcommands |
-| `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s root command. The commands live in a library because test targets must depend on a library |
+| `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s `generate` or its root command. The commands live in a library because test targets must depend on a library |
 | Plugins (`SafeDIGenerator`) | SPM build tool plugin that wires the tool into the build |
 
 ### Code generation flow
 
 1. The **plugin** writes a CSV of Swift files, runs `SafeDITool scan` to build a manifest, then `SafeDITool generate`. The Bazel rule (`bazel/safedi.bzl`) and the Tuist plugin (`TuistPlugins/SafeDITuist`) run no `scan`: each runs `generate --combined-output --module-info-output` once per module with the `.safedi` files of its dependencies.
 2. **`generate`** parses all files via `FileVisitor`, builds a `DependencyTreeGenerator`, and generates per-root code and mock code.
-3. **`DependencyTreeGenerator`** creates `ScopeGenerator` trees, each generating its code via `generatePropertyCode`. A seam (`@Instantiable(generateDependencyTree: true)`) is a root of its own module's generation (`generateSeamRootCode`) and a leaf of every other tree; see `.claude/rules/seams.md`.
-4. **Mock generation** (`generateMockCode`) creates `mock()` static methods: a flat parameter for each value the mock cannot build, and `safeDIOverrides: SafeDIOverrides = .init()`. `ScopeGenerator.MockContext` carries what a mock root needs. The steps are under "Mock generation flow" in `.claude/rules/generator-design.md`.
+3. **`DependencyTreeGenerator.generate(_:)`** lays each root, production, seam or mock, out from the node records of its world, or refuses it (`notLaidOut`): no `ScopeGenerator` tree is built. See "Production generation flow" in `.claude/rules/generator-design.md`. A seam (`@Instantiable(generateDependencyTree: true)`) is a root of its own module's generation and a leaf of every other root's world; see `.claude/rules/seams.md`.
+4. **Mock generation** (`generateMockCode`) creates `mock()` static methods: a flat parameter for each value the mock cannot build, and `safeDIOverrides: SafeDIOverrides = .init()`. The steps are under "Mock generation flow" in `.claude/rules/generator-design.md`.
 
 ### Validation boundaries
 
@@ -70,7 +70,7 @@ Everything SafeDI produces is identical on every run over the same inputs: gener
 
 - **A difference a parameter can carry is never a variant.** Where two places build a type alike but for a value, the type is generated once and takes the value. The `@Sendable` form of a type is a second copy at most.
 - **A change that adds iteration proves its growth.** A new loop, walk, memo key or collection in the generator names what it grows with, and its pull request adds a growth row in `Scripts/generate-time-check.py` or a counted step (`GenerationWork`) with a test that fails when the work grows faster than the dimension.
-- **Anything else is listed debt or needs the maintainer's approval.** The debt, and what removes each item, is under "Listed growth debt" in `.claude/rules/generator-design.md`. No change raises a growth row's limit or adds debt. The one exception is the DOT graph, which draws every path by design.
+- **Anything else is listed debt or needs the maintainer's approval.** The debt, and what removes each item, is listed in `Documentation/Design/growth-debt.md`. No change raises a growth row's limit or adds debt. The one exception is the DOT graph, which draws every path by design.
 - "`generate` time grows with the code it generates" in `.claude/rules/generator-design.md` says how a step counts its work.
 
 ## Where the generator is going
@@ -143,11 +143,11 @@ If your session started outside the worktree you are editing, nothing loads on i
 | "Mock generation specifics": `mock()` bodies, hand-written mocks, overrides | `.claude/rules/mock-generation.md` |
 | `mockRootParameters` or `seamMockBuilders` in `ScopeGenerator.swift`, which does not load it | `.claude/rules/mock-generation.md` |
 | promotion to the mock root, parameter naming | `.claude/rules/mock-root-promotion.md` |
-| a mock root laid out from node records, its tree names compared with its world's, a root that builds no tree | `.claude/rules/mock-node-records-layout.md` |
-| a production or seam root laid out from node records, what forces a root's tree | `.claude/rules/node-records-layout.md` |
-| `LazilyInstantiated` anywhere | `.claude/rules/lazily-instantiated.md` |
-| `generateMock: .public`, generated attributes; a public mock's or a seam's own mock's builders that take nothing | `.claude/rules/public-mocks.md`, `public-mock-builders.md`, `calling-mock-hole-builders.md` |
-| `generateDependencyTree: true` (seams) | `.claude/rules/seams.md`, `seam-access-proof.md`, `seam-generation.md`, `seam-builder-structs.md`, `seam-carriers.md`, `seam-holes.md`, `seam-hole-fills.md`, `seam-signature-passes.md` |
+| the bodies a root, a seam or a mock is written from (`TypeBodies`) | `.claude/rules/node-records-layout.md` |
+| `LazilyInstantiated` anywhere | `.claude/rules/lazily-instantiated.md`; where a `@Sendable` function reads one, `shared-lazy-value.md` |
+| `generateMock: .public`, generated attributes; a public or a seam's mock's builders that take nothing | `.claude/rules/public-mocks.md`, `public-mock-builders.md`, `calling-mock-hole-builders.md`, `calling-mock-bodies.md`, `public-mock-shared-world.md` |
+| `generateDependencyTree: true` (seams) | `.claude/rules/seams.md`, `seam-access-proof.md`, `seam-generation.md`, `seam-builder-structs.md`, `seam-nested-fills.md`, `seam-carriers.md`, `seam-holes.md`, `seam-hole-fills.md`, `seam-signature-passes.md` |
+| the walk that follows an app's values, its errors and warning | `.claude/rules/loop-value-walk.md` |
 | a seam's or public mock's design: the contract, retention, hand-written builders | `.claude/rules/seam-and-mock-contract.md` |
 | a generator's design: type spelling, cost, captures, parallel work, runtime safety | `.claude/rules/generator-design.md` |
 | a decision made while code is emitted | `.claude/rules/emission-decisions.md` |
@@ -156,9 +156,9 @@ If your session started outside the worktree you are editing, nothing loads on i
 | a new test file, a fixture's file name, a temporary or expected path in a test | `.claude/rules/test-infrastructure.md` |
 | `Documentation/`, `README.md` | `.claude/rules/documentation.md` |
 | a breaking-change judgment, release notes, `publish.yml`, packaging | `.claude/rules/releases-and-packaging.md` |
-| "Graph fuzzer" | `.claude/rules/fuzzer-overview.md`, then `fuzzer-known-issues.md`, `fuzzer-seam-draws.md`, `fuzzer-seam-oracles.md`, `fuzzer-builder-surface.md`, `fuzzer-gating-checks.md`, `fuzzer-corpora.md`, `fuzzer-seam-dependencies.md`, `fuzzer-value-oracles.md`, `fuzzer-every-depth-overrides.md`, `fuzzer-remedy-oracle.md`, `fuzzer-calling-mocks.md`, `fuzzer-calling-mock-draw.md`, `fuzzer-calling-mock-limits.md`, `fuzzer-query-oracle.md`, `fuzzer-public-mock-corpus.md`, `fuzzer-release-acceptance.md`, `fuzzer-base-comparison.md`, `fuzzer-nested-cycle-hole.md` |
+| "Graph fuzzer" | `.claude/rules/fuzzer-overview.md`, then `fuzzer-known-issues.md`, `fuzzer-seam-draws.md`, `fuzzer-seam-oracles.md`, `fuzzer-builder-surface.md`, `fuzzer-gating-checks.md`, `fuzzer-corpora.md`, `fuzzer-seam-dependencies.md`, `fuzzer-value-oracles.md`, `fuzzer-every-depth-overrides.md`, `fuzzer-remedy-oracle.md`, `fuzzer-calling-mocks.md`, `fuzzer-calling-mock-draw.md`, `fuzzer-calling-mock-limits.md`, `fuzzer-query-oracle.md`, `fuzzer-public-mock-corpus.md`, `fuzzer-release-acceptance.md`, `fuzzer-release-rules.md`, `fuzzer-base-comparison.md`, `fuzzer-nested-cycle-hole.md` |
 | Bazel rules | `bazel/CLAUDE.md` |
-| the macro target's sources (what it compiles of SafeDICore) | `Sources/SafeDIMacros/CLAUDE.md` |
+| the macro target's sources (what it compiles) | `Sources/SafeDIMacros/CLAUDE.md` |
 | the Tuist plugin | `TuistPlugins/CLAUDE.md` |
 
 Each rules file stays under 32,000 characters, each directory `CLAUDE.md` under 1,500 characters, and this file under 2,900 words; `Scripts/check-claude-instruction-files.sh` fails CI otherwise. Add a rule to the file that owns its topic, never here, unless every change needs it.

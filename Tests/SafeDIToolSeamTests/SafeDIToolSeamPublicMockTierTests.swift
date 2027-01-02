@@ -210,8 +210,8 @@ struct SafeDIToolSeamPublicMockTierTests: ~Copyable {
 		// narrower, so the remedy says what the compiler then requires of `[3 of Int]` instead.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its generated `public` initializer cannot take `session: [3 of Int]`, which `Consumer` receives through its alias `auth` (`fulfilledByDependencyNamed: "session"`), and cannot pass `nil` for it, since it is required. `generateMock: .public` requires `Screen` to be `public`, so its generated initializer is `public` too. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and no initializer, `instantiate(…)` or mock method SafeDI records mentions it (`Consumer`’s initializer mentions only `any Auth`). Declare `@Received let session: [3 of Int]` on `Screen`, so that its initializer, which the compiler checks, states how visible `[3 of Int]` is (if `[3 of Int]` is narrower than `public`, the compiler then requires it to be `public`); mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; receive `auth` with `onlyIfAvailable: true` and an optional type; or declare the dependency tree on an `internal` type that instantiates `Screen`.
-			\(fixtures["Consumer.swift"]):7:5: note: `Consumer` receives `session: [3 of Int]` here.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its generated `public` initializer cannot take `session: [[3 of Int]]`, which `Consumer` receives through its alias `auth` (`fulfilledByDependencyNamed: "session"`), and cannot pass `nil` for it, since it is required. `generateMock: .public` requires `Screen` to be `public`, so its generated initializer is `public` too. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and no initializer, `instantiate(…)` or mock method SafeDI records mentions it (`Consumer`’s initializer mentions only `any Auth`). Declare `@Received let session: [[3 of Int]]` on `Screen`, so that its initializer, which the compiler checks, states how visible `[3 of Int]` is (if `[3 of Int]` is narrower than `public`, the compiler then requires it to be `public`); mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; receive `auth` with `onlyIfAvailable: true` and an optional type; or declare the dependency tree on an `internal` type that instantiates `Screen`.
+			\(fixtures["Consumer.swift"]):7:5: note: `Consumer` receives `session: [[3 of Int]]` here.
 			"""
 		}) {
 			try await executeSafeDIToolTest(
@@ -226,7 +226,7 @@ struct SafeDIToolSeamPublicMockTierTests: ~Copyable {
 					        self.auth = auth
 					    }
 
-					    @Received(fulfilledByDependencyNamed: "session", ofType: [3 of Int].self) let auth: any Auth
+					    @Received(fulfilledByDependencyNamed: "session", ofType: [[3 of Int]].self) let auth: any Auth
 					}
 					""",
 				],

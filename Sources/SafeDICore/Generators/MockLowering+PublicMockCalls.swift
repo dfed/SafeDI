@@ -25,14 +25,25 @@ extension MockLowering {
 	struct PassedUpBuilderFamily {
 		let family: ScopeGenerator.MockRootParameters.SeamMockBuilder.Family
 		let isCapturedBySendableFunction: Bool
+		/// Whether every called mock takes the builder as a plain one.
+		let isPlainInEveryCall: Bool
+		/// Whether a call that no fill of another call holds takes the builder.
+		let isPassedOutsideFills: Bool
 		let placeProperties: [Property]
+
+		/// Whether the builder has the label of a plain one: every called mock takes it as one, and where a `@Sendable`
+		/// builder function captures it, that is for calls inside fills alone. Then only its type is `@Sendable`, so a test
+		/// that passes a closure under the plain label keeps compiling.
+		var isLabeledPlain: Bool {
+			isPlainInEveryCall && !(isCapturedBySendableFunction && isPassedOutsideFills)
+		}
 
 		/// Adds to `familyByProperty` the family of each builder `call` passes up that its leaf receives, by the property it
 		/// receives it as: an internal caller's leaf receives each builder the call passes up, while a `.public` caller's
 		/// receives none and passes its own struct's member. A builder of the `@Sendable` family, or one a `@Sendable`
 		/// builder function captures (`capturesSendably`), is of the `@Sendable` family. The tree's walk and the world's
 		/// (`MockTreeNamesFromWorld`) both add through it.
-		static func add(passedUpBy call: PublicMockCall, receivedBy leafDependencies: [Dependency], capturesSendably: Bool, to familyByProperty: inout [Property: PassedUpBuilderFamily]) {
+		static func add(passedUpBy call: PublicMockCall, receivedBy leafDependencies: [Dependency], capturesSendably: Bool, isInsideFill: Bool, to familyByProperty: inout [Property: PassedUpBuilderFamily]) {
 			let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
 			let receivedProperties = Set(leafDependencies.map(\.property))
 			for parameter in call.passedParameters {
@@ -45,6 +56,8 @@ extension MockLowering {
 				familyByProperty[property] = PassedUpBuilderFamily(
 					family: ScopeGenerator.MockRootParameters.SeamMockBuilder.Family(holeType: family.holeType, isSendable: isSendable),
 					isCapturedBySendableFunction: isCaptured,
+					isPlainInEveryCall: !builder.enumKey.isSendable && familyByProperty[property]?.isPlainInEveryCall != false,
+					isPassedOutsideFills: !isInsideFill || familyByProperty[property]?.isPassedOutsideFills == true,
 					placeProperties: placeProperties,
 				)
 			}

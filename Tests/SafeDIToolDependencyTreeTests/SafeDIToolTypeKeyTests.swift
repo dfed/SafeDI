@@ -361,7 +361,7 @@ struct SafeDIToolTypeKeyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_placesSharedFunctionInRootBody_whenEveryPlaceIsBeneathOneChild() async throws {
+	mutating func generate_placesSharedFunctionInRootBody_whenOnePlaceTakesTheRootsLazyValueAndTheOthersAChildsValue() async throws {
 		// `Leaf` has six places beneath `Screen`, whose parents `Screen` declares in an order that is neither their file order nor its reverse, and one near miss under `Other`, which reads the root's lazy `service` and so is another class. The six share one function in the root's body, which takes `Screen`'s `service` as a parameter; the near miss keeps its own.
 		try await expectTypeKeyTree(
 			of: [
@@ -386,40 +386,40 @@ struct SafeDIToolTypeKeyTests: ~Copyable {
 			        let service = LazilyInstantiated<Service>(__safeDI_service)
 			        func __safeDI_p3(service: Service) -> P3 {
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(service: service)
+			                __safeDI_leafBuilder(service: { LazilyInstantiated<Service> { service } })
 			            }
 			            return P3(leafBuilder: leafBuilder)
 			        }
-			        func __safeDI_leafBuilder(service: Service) -> Leaf {
-			            Leaf(service: service)
+			        func __safeDI_leafBuilder(service: @escaping () -> LazilyInstantiated<Service>) -> Leaf {
+			            Leaf(service: service().instance)
 			        }
 			        func __safeDI_p0(service: Service) -> P0 {
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(service: service)
+			                __safeDI_leafBuilder(service: { LazilyInstantiated<Service> { service } })
 			            }
 			            return P0(leafBuilder: leafBuilder)
 			        }
 			        func __safeDI_p5(service: Service) -> P5 {
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(service: service)
+			                __safeDI_leafBuilder(service: { LazilyInstantiated<Service> { service } })
 			            }
 			            return P5(leafBuilder: leafBuilder)
 			        }
 			        func __safeDI_p1(service: Service) -> P1 {
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(service: service)
+			                __safeDI_leafBuilder(service: { LazilyInstantiated<Service> { service } })
 			            }
 			            return P1(leafBuilder: leafBuilder)
 			        }
 			        func __safeDI_p4(service: Service) -> P4 {
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(service: service)
+			                __safeDI_leafBuilder(service: { LazilyInstantiated<Service> { service } })
 			            }
 			            return P4(leafBuilder: leafBuilder)
 			        }
 			        func __safeDI_p2(service: Service) -> P2 {
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(service: service)
+			                __safeDI_leafBuilder(service: { LazilyInstantiated<Service> { service } })
 			            }
 			            return P2(leafBuilder: leafBuilder)
 			        }
@@ -434,11 +434,10 @@ struct SafeDIToolTypeKeyTests: ~Copyable {
 			            return Screen(service: service, p3: p3, p0: p0, p5: p5, p1: p1, p4: p4, p2: p2)
 			        }
 			        let screen: Screen = __safeDI_screen()
-			        func __safeDI_leafBuilder_() -> Leaf {
-			            Leaf(service: service.instance)
-			        }
 			        func __safeDI_other() -> Other {
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder_)
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(service: { service })
+			            }
 			            return Other(leafBuilder: leafBuilder)
 			        }
 			        let other: Other = __safeDI_other()
@@ -732,7 +731,7 @@ struct SafeDIToolTypeKeyTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let x = X()
-			        func __safeDI_aBuilder(x: LazilyInstantiated<X>) -> A {
+			        func __safeDI_aBuilder(x: @escaping () -> LazilyInstantiated<X>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            let dBuilder = Instantiator<D> {
 			                __safeDI_dBuilder(x: x)
@@ -742,18 +741,18 @@ struct SafeDIToolTypeKeyTests: ~Copyable {
 			        func __safeDI_midBuilder() -> Mid {
 			            let x = LazilyInstantiated<X>(__safeDI_x)
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
+			                __safeDI_aBuilder(x: { x })
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
 			        func __safeDI_x() -> X {
 			            X()
 			        }
-			        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
-			            D(x: x.instance)
+			        func __safeDI_dBuilder(x: @escaping () -> LazilyInstantiated<X>) -> D {
+			            D(x: x().instance)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: LazilyInstantiated<X> { x })
+			            __safeDI_aBuilder(x: { LazilyInstantiated<X> { x } })
 			        }
 			        self.init(x: x, aBuilder: aBuilder)
 			    }
@@ -782,7 +781,7 @@ struct SafeDIToolTypeKeyTests: ~Copyable {
 			            X()
 			        }
 			        let x = LazilyInstantiated<X>(__safeDI_x)
-			        func __safeDI_aBuilder(x: LazilyInstantiated<X>) -> A {
+			        func __safeDI_aBuilder(x: @escaping () -> LazilyInstantiated<X>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            let dBuilder = Instantiator<D> {
 			                __safeDI_dBuilder(x: x)
@@ -792,15 +791,15 @@ struct SafeDIToolTypeKeyTests: ~Copyable {
 			        func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: LazilyInstantiated<X> { x })
+			                __safeDI_aBuilder(x: { LazilyInstantiated<X> { x } })
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
-			        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
-			            D(x: x.instance)
+			        func __safeDI_dBuilder(x: @escaping () -> LazilyInstantiated<X>) -> D {
+			            D(x: x().instance)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: x)
+			            __safeDI_aBuilder(x: { x })
 			        }
 			        self.init(x: x, aBuilder: aBuilder)
 			    }

@@ -657,7 +657,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 			if let instantiableType, let instantiableDeclarationType {
 				// Selecting the initializer validates each candidate against the dependencies, so it is selected once.
 				let canonicalConstructionInitializer = canonicalConstructionInitializer
-				return [Instantiable(
+				var instantiable = Instantiable(
 					instantiableType: instantiableType,
 					isRoot: isRoot,
 					generatesDependencyTree: generatesDependencyTree,
@@ -681,8 +681,15 @@ public final class InstantiableVisitor: SyntaxVisitor {
 					mockDeclarationAccess: mockDeclarationAccess,
 					declarationLocation: instantiableDeclarationLocation,
 					conformanceListNamesSendable: conformanceListNamesSendable,
+					conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
+					attributesNameMainActor: attributesNameMainActor,
+					mayTakeIsolationFromElsewhere: mayTakeIsolationFromElsewhere,
 					conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
-				)]
+				)
+				if generatesDependencyTree {
+					instantiable.typeAliasAttributes = typeAliasAttributes
+				}
+				return [instantiable]
 			} else {
 				return []
 			}
@@ -747,6 +754,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private let parentType: TypeDescription?
 	private let enclosingTypeAccess: [AccessDeclaration]
 	private let enclosingExtensionAccess: AccessDeclaration?
+	/// See `Instantiable.typeAliasAttributes`.
+	private var typeAliasAttributes: String?
 	private let conditionalCompilation: ConditionalCompilationHandling
 	private let sourceLocationConverter: SourceLocationConverter?
 	/// The `#if` clauses the evaluator selected for scanning.
@@ -759,6 +768,12 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private var instantiableAccess = AccessDeclaration(level: .internal)
 	/// See `Instantiable.conformanceListNamesSendable`.
 	private var conformanceListNamesSendable = false
+	/// See `Instantiable.conformanceListNamesUncheckedSendable`.
+	private var conformanceListNamesUncheckedSendable = false
+	/// See `Instantiable.attributesNameMainActor`.
+	private var attributesNameMainActor = false
+	/// See `Instantiable.mayTakeIsolationFromElsewhere`.
+	private var mayTakeIsolationFromElsewhere = false
 	/// See `Instantiable.conformanceListNamesOtherTypes`.
 	public private(set) var conformanceListNamesOtherTypes = false
 
@@ -952,12 +967,20 @@ public final class InstantiableVisitor: SyntaxVisitor {
 		processAttributes(node.attributes, on: macro)
 		processModifiers(on: node)
 		instantiableAccess = node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter)
+		attributesNameMainActor = node.attributes.namesMainActor
+		mayTakeIsolationFromElsewhere = node.attributes.mayNameAnotherGlobalActor
+		typeAliasAttributes = Self.typeAliasAttributes(of: node)
 		for inheritedType in node.inheritanceClause?.inheritedTypes ?? [] {
 			let conformance = inheritedType.type.typeDescription
 			if Self.isSendable(conformance) {
 				conformanceListNamesSendable = true
 			} else if !Self.isInstantiable(conformance) {
 				conformanceListNamesOtherTypes = true
+				if Self.isUncheckedSendable(conformance) {
+					conformanceListNamesUncheckedSendable = true
+				} else {
+					mayTakeIsolationFromElsewhere = true
+				}
 			}
 		}
 
@@ -1113,6 +1136,12 @@ extension InstantiableVisitor {
 		conformance == .simple(name: "Sendable") || conformance == .nested(name: "Sendable", parentType: .simple(name: "Swift"))
 	}
 
+	/// Whether `conformance`, an entry of a type declaration’s conformance list, is Swift’s `Sendable`, `@unchecked`.
+	fileprivate static func isUncheckedSendable(_ conformance: TypeDescription) -> Bool {
+		guard case let .attributed(type, _, attributes) = conformance else { return false }
+		return attributes.contains("unchecked") && isSendable(type)
+	}
+
 	/// Whether `conformance`, an entry of a type declaration’s conformance list, is SafeDI’s `Instantiable`. Only an
 	/// extension spells `@retroactive`.
 	fileprivate static func isInstantiable(_ conformance: TypeDescription) -> Bool {
@@ -1138,5 +1167,35 @@ extension SourceLocationConverter {
 			endLine: end.line,
 			endColumn: end.column,
 		)
+	}
+}
+
+extension InstantiableVisitor {
+	/// The attributes of an alias of the type `declaration` declares, or `nil` where there can be none
+	/// (`Instantiable.typeAliasAttributes`), read from the declaration and each one around it.
+	///
+	/// Asks for each kind of declaration that can hold a type's. A cast to a protocol, such as `WithAttributesSyntax`, would make
+	/// the runtime search every conformance of the executable, once for each kind of node.
+	private static func typeAliasAttributes(of declaration: some SyntaxProtocol) -> String? {
+		var attributes = [String]()
+		for node in sequence(first: Syntax(declaration), next: \.parent) {
+			let limits: (genericParameterClause: GenericParameterClauseSyntax?, attributes: AttributeListSyntax)
+			if let declaration = node.as(ClassDeclSyntax.self) {
+				limits = (declaration.genericParameterClause, declaration.attributes)
+			} else if let declaration = node.as(StructDeclSyntax.self) {
+				limits = (declaration.genericParameterClause, declaration.attributes)
+			} else if let declaration = node.as(EnumDeclSyntax.self) {
+				limits = (declaration.genericParameterClause, declaration.attributes)
+			} else if let declaration = node.as(ActorDeclSyntax.self) {
+				limits = (declaration.genericParameterClause, declaration.attributes)
+			} else if node.is(ExtensionDeclSyntax.self) {
+				return nil
+			} else {
+				continue
+			}
+			guard limits.genericParameterClause == nil, let spellings = limits.attributes.spellingOfAttributesLimitingUse else { return nil }
+			attributes += spellings.filter { !attributes.contains($0) }
+		}
+		return attributes.joined(separator: " ")
 	}
 }

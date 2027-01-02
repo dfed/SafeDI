@@ -5,7 +5,8 @@
 # each macOS SafeDITool binary it downloads in Plugins/Shared.swift, the
 # Bazel module version in MODULE.bazel, and,
 # for a stable release, the install snippets in the documentation that
-# state a SafeDI version.
+# state a SafeDI version and the release that release acceptance compares
+# with (.github/last-stable-release.txt).
 # Used by the publish workflow after building the artifact bundle.
 #
 # Usage: ./Scripts/update-version.sh <version> <checksum> <macos-arm64-binary> <macos-x86_64-binary>
@@ -109,6 +110,9 @@ case "$VERSION" in
             sed_in_place -E "s|(SafeDI dependency to .from: \")[0-9][^\"]*\"|\1${VERSION}\"|g" "$file"
             echo "  $file: install snippets updated"
         done
+        # Release acceptance compares every later change with this release.
+        echo "$VERSION" > .github/last-stable-release.txt
+        echo "  .github/last-stable-release.txt: $VERSION"
         ;;
 esac
 

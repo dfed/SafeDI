@@ -56,7 +56,7 @@ public struct InjectableMacro: PeerMacro {
 				switch TypeSyntax(stringLiteral: stringLiteral.content.text).typeDescription {
 				case .simple, .nested:
 					break
-				case .composition, .optional, .implicitlyUnwrappedOptional, .some, .any, .metatype, .attributed, .array, .dictionary, .tuple, .closure, .unknown, .variadic, .void:
+				case .composition, .hidden, .optional, .implicitlyUnwrappedOptional, .some, .any, .metatype, .attributed, .array, .dictionary, .tuple, .closure, .unknown, .variadic, .void:
 					throw InjectableError.fulfilledByTypeArgumentInvalidTypeDescription
 				}
 			} else {
@@ -365,7 +365,7 @@ public struct InjectableMacro: PeerMacro {
 		switch type {
 		case .any, .composition:
 			true
-		case .array, .attributed, .closure, .dictionary, .implicitlyUnwrappedOptional, .metatype, .nested, .optional, .simple, .some, .tuple, .unknown, .variadic, .void:
+		case .array, .attributed, .closure, .dictionary, .hidden, .implicitlyUnwrappedOptional, .metatype, .nested, .optional, .simple, .some, .tuple, .unknown, .variadic, .void:
 			false
 		}
 	}
@@ -378,7 +378,7 @@ public struct InjectableMacro: PeerMacro {
 		case let .attributed(type, _, _),
 		     let .optional(type):
 			isFunctionType(type)
-		case .any, .array, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .nested, .simple, .some, .tuple, .unknown, .variadic, .void:
+		case .any, .array, .composition, .dictionary, .hidden, .implicitlyUnwrappedOptional, .metatype, .nested, .simple, .some, .tuple, .unknown, .variadic, .void:
 			false
 		}
 	}
@@ -430,9 +430,10 @@ public struct InjectableMacro: PeerMacro {
 		/// `@Forwarded` on a property whose type is the SafeDI wrapper named `wrapperTypeName`, optional or not.
 		static func forwardedWrapper(wrapperTypeName: String) -> Self {
 			let article = wrapperTypeName.first.map { "AEIOU".contains($0) } == true ? "an" : "a"
+			let isLazilyInstantiated = [Dependency.lazilyInstantiatedType, Dependency.sendableLazilyInstantiatedType].contains(wrapperTypeName)
 			return Self(
 				id: "forwardedWrapper",
-				message: "`@Forwarded` on \(article) `\(wrapperTypeName)` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
+				message: "`@Forwarded` on \(article) `\(wrapperTypeName)` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type,\(isLazilyInstantiated ? " which then makes an instance of its own," : "") or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
 			)
 		}
 

@@ -100,7 +100,7 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func drawnFills_marksEachFillOnceInWorkLinearInFills_whenChainOfReenteringFillsIsLong() async throws {
 		// `DefaultPlace<i>` builds `Sub<i+1>`, re-entering `place<i+1>`'s fill, and the last builds `Gadget`: every fill leads
 		// to the place through the chain. The worklist marks each fill once and hands on each re-entry once, so the work
@@ -110,25 +110,23 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 			let fillDeclarations = (0..<length).map { index in
 				index + 1 < length ? ["@Instantiated let sub\(index + 1): Sub\(index + 1)"] : ["@Instantiated let gadget: any Gadget"]
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			let drawn = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			let drawn = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await drawnFillKeys(fillDeclarations: fillDeclarations, compileVerification: length == 8 ? .recordingIssues : .skipped)
 			}
-			continuation.finish()
 			var count = 0
-			for await step in stream where step.step == .drawingFills {
+			for step in workTotals.recorded where step.step == .drawingFills {
 				count += step.elementCount
 			}
 			work.append(count)
 			#expect(drawn == (0..<length).map(Self.key).sorted())
 		}
-		// 30 per link of the chain, less 18, summed over every world the run builds that holds the chain: each `Sub<i>`
+		// 20 per link of the chain, less 12, summed over every world the run builds that holds the chain: each `Sub<i>`
 		// holds a site of its own and calls no seam, so its signature reads its facts, which draw its fills; `Top`, which
 		// calls every `Sub<i>` and passes their places up, reads its passed-up places from its facts too, which draw the
-		// chain's fills again, where its signature used to read its tree, whose walk counted none; and the node records of
-		// a seam's own tree that fills a seam's holes draw them once more.
+		// chain's fills again.
 		// A world that holds no fill walks nothing to draw them, and counts nothing.
-		#expect(work == [222, 702])
+		#expect(work == [148, 468])
 	}
 
 	// MARK: Private

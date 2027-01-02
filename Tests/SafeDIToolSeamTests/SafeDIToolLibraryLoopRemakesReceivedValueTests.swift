@@ -1,0 +1,136 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDICore
+@testable import SafeDIToolTestSupport
+
+/// A library type that takes a value from its caller, and that a type of the library which makes the value anew opens again. What
+/// the app builds at the library type’s place then reads the value of its own round, not the app’s.
+struct SafeDIToolLibraryLoopRemakesReceivedValueTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// `Album` receives no `token` by that name, so it takes the app’s in a lazy wrapper, and that of `Page` in each later round.
+	@Test(arguments: Loop.all, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsAppsTypeTheValueOfItsRound_whenLibraryTypeReceivesItUnderNoNameOfItsOwn(loop: Loop, reversed: Bool) async throws {
+		let ownTree = LibraryOwnTreeApp(name: "loop-remakes-received-value", text: loop.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: ownTree.name,
+			modules: ownTree.modules(reversed: reversed),
+			oneModule: ownTree.oneModule(reversed: reversed),
+			probe: ownTree.probe,
+			filesToDelete: &files,
+		)
+	}
+
+	/// Folders between `Page` and `Album`, each with a place of its own, lengthen the loop. Each call from one of the
+	/// library’s levels to the next is looked at twice at most, so twice the folders take twice the work. Where the app’s own
+	/// class has the name of the library’s token, the values that each level holds are looked at as well.
+	@Test(arguments: [(false, [20, 36, 68, 132]), (true, [60, 108, 204, 396])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsCallsBetweenLevelsInProportionToTheLoop_whenLoopThatRemakesTheValueGrows(appDeclaresToken: Bool, steps: [Int]) async throws {
+		var counts = [Int]()
+		for folders in [8, 16, 32, 64] {
+			let loop = Loop(testDescription: "\(folders) folders", tokenOfPage: appDeclaresToken ? "" : "@Instantiated let token: Token", appDeclaresToken: appDeclaresToken, folders: folders)
+			let ownTree = LibraryOwnTreeApp(name: "long-loop-remakes-received-value", text: loop.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: ownTree.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			counts.append(work.recorded.reduce(0) { $1.step == .findingLibraryLevelsReachedAgain ? $0 + $1.elementCount : $0 })
+		}
+		#expect(counts == steps)
+	}
+
+	// MARK: Apps
+
+	struct Loop: CustomTestStringConvertible {
+		var testDescription: String
+		/// How the library’s tree reads the token, by the properties of `Album`.
+		var readInAlbum = ["@Instantiated let stamp: Stamp"]
+		var place = ["@Instantiated let printing: any Printing"]
+		var tokenOfPage = "@Instantiated let token: Token"
+		var builderOfAlbum = "Instantiator<Album>"
+		var builderOfPage = "Instantiator<Page>"
+		var readInPrinter = ["@Received let token: Token"]
+		var tokenOfRoot = "Token"
+		/// Whether the library’s `Token` is a protocol, and the app’s own class of that name conforms to it.
+		var appDeclaresToken = false
+		/// How many types stand between `Page` and `Album`, each with a place that the app fills.
+		var folders = 0
+
+		static let all = [
+			Loop(testDescription: "a type beneath reads the value"),
+			Loop(testDescription: "the library type receives the value under another name", readInAlbum: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self) let mark: Token"#]),
+			Loop(testDescription: "the place stands beneath the library type", place: ["@Instantiated let desk: Desk"]),
+			Loop(testDescription: "the place stands beneath a builder of the library type", place: ["@Instantiated let deskBuilder: Instantiator<Desk>"]),
+			Loop(testDescription: "the loop forwards the value", tokenOfPage: "@Forwarded let token: Token"),
+			Loop(testDescription: "the loop makes no value", tokenOfPage: ""),
+			Loop(testDescription: "the loop is one of `Sendable` builders", builderOfAlbum: "SendableInstantiator<Album>", builderOfPage: "SendableInstantiator<Page>"),
+			Loop(testDescription: "the app reads the value in a `Sendable` builder", readInPrinter: ["@Instantiated let inkBuilder: SendableInstantiator<Ink>"]),
+			Loop(testDescription: "the app makes the value lazily", tokenOfRoot: "LazilyInstantiated<Token>"),
+		]
+
+		var text: String {
+			"""
+			// module: Albums package: shop
+			public protocol Printing: Sendable {}
+			\(appDeclaresToken ? "public protocol Token: Sendable {}" : Self.type("Token", []))
+			\(Self.type("Stamp", ["@Received let token: \(appDeclaresToken ? "any Token" : "Token")"]))
+			\(Self.type("Desk", ["@Instantiated let printing: any Printing"]))
+			\(Self.type("Album", isLibraryType: true, readInAlbum + ["@Instantiated let pageBuilder: \(builderOfPage)"] + place))
+			\(Self.type("Page", (tokenOfPage.isEmpty ? [] : [tokenOfPage]) + ["@Instantiated let next: \(folders > 0 ? "Folder0" : builderOfAlbum)"]))
+			\((0..<folders).map { Self.type("Folder\($0)", ["@Instantiated let printing: any Printing", "@Instantiated let next: \($0 + 1 < folders ? "Folder\($0 + 1)" : builderOfAlbum)"]) }.joined(separator: "\n"))
+			// module: App package: shop
+			import Albums
+			\(appDeclaresToken ? Self.type("Token", conformance: "Albums.Token", []) : "")
+			\(Self.type("Ink", ["@Received let token: Token"]))
+			\(Self.type("Printer", conformance: "Printing", readInPrinter))
+			\(Self.type("Root", isRoot: true, ["@Instantiated let token: \(tokenOfRoot)", "@Instantiated let album: Album"]))
+			"""
+		}
+
+		private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, _ declarations: [String]) -> String {
+			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: conformance, fulfilling: conformance, declarations)
+		}
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+}

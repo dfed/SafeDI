@@ -39,6 +39,7 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 		moduleName: String? = nil,
 		packageName: String? = nil,
 		sourceFilePath: String? = nil,
+		importKind: String? = nil,
 	) {
 		self.typeDescription = typeDescription
 		self.access = access
@@ -47,6 +48,7 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 		self.moduleName = moduleName
 		self.packageName = packageName
 		self.sourceFilePath = sourceFilePath
+		self.importKind = importKind
 	}
 
 	/// The type the declaration declares, with the types enclosing it in its file, and, for a declaration inside an
@@ -66,6 +68,10 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 	public var packageName: String?
 	/// The file that holds the declaration.
 	public var sourceFilePath: String?
+	/// The word that an import of the type by itself is written with (`import enum Module.Type`), or `nil` for a type that
+	/// can’t enclose another, and in a module’s info for a type that encloses no `@Instantiable` type
+	/// (`[PlainTypeDeclaration].keepingImportKinds(ofTypesEnclosing:)`).
+	public var importKind: String?
 
 	/// Whether code in another file than the declaration's can name the type: a `private` or `fileprivate` level
 	/// anywhere in its chain – its own, or that of a type enclosing it in its file – keeps code in any other file from
@@ -84,12 +90,7 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 	/// extension it is directly inside – capped by the level of each type declaration enclosing it in its file, the
 	/// outermost of which follows the same rule. The extended type is declared elsewhere, so it is not part of this.
 	public var levelBeforeExtendedTypeCap: AccessLevel {
-		(enclosingTypeAccess + [access]).enumerated().reduce(AccessLevel.open) { effectiveLevel, enclosingDeclaration in
-			effectiveLevel.capped(by: AccessLevel.ownLevel(
-				of: enclosingDeclaration.element,
-				directlyInside: enclosingDeclaration.offset == 0 ? enclosingExtensionAccess : nil,
-			))
-		}
+		AccessLevel.effective(of: access, enclosedBy: enclosingTypeAccess, directlyInside: enclosingExtensionAccess)
 	}
 
 	/// The type the extension the declaration is inside extends, or `nil` for a declaration outside every extension.
@@ -113,6 +114,18 @@ extension TypeDescription {
 }
 
 extension [PlainTypeDeclaration] {
+	/// These declarations, of which only those of the outermost types that enclose types of `instantiables` keep their
+	/// `importKind`: generated code imports such a type by itself, and of every other type that isn’t `@Instantiable` none.
+	public func keepingImportKinds(ofTypesEnclosing instantiables: [Instantiable]) -> [PlainTypeDeclaration] {
+		let enclosingTypeNames = Set(instantiables.lazy.filter { $0.concreteInstantiable.popNested != nil }.compactMap(\.concreteInstantiable.outermostTypeName?.spelledWithoutBackticks))
+		return map { declaration in
+			guard declaration.importKind != nil, !enclosingTypeNames.contains(declaration.typeDescription.plainDeclarationKey) else { return declaration }
+			var declaration = declaration
+			declaration.importKind = nil
+			return declaration
+		}
+	}
+
 	/// Orders declarations by source file path while keeping each file's declarations in the order they appear in it,
 	/// as `[Instantiable].sortedByDeclaration()` orders instantiables.
 	public func sortedByDeclaration() -> [PlainTypeDeclaration] {

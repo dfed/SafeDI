@@ -100,8 +100,14 @@ enum BinaryFile {
 	/// Version 3 writes each module's seam signatures as an encoding of their own, with its own string table, behind its
 	/// length (``BinaryWriter/writeEncoding(_:)``), so a run decodes only those of the seams it reaches. Version 4 writes
 	/// the lists a seam signature or a public mock plan holds for each place as differences from one another
-	/// (``BinaryWriter/writeDifference(of:in:)``).
-	static let formatVersion: UInt16 = 4
+	/// (``BinaryWriter/writeDifference(of:in:)``). Version 5 lists each place of a library once, with what its other ways
+	/// hold, where version 4 listed it once for each way. Version 8 holds of a public mock's builders their levels alone,
+	/// each with its members once (`LevelsRecord`), and a module that calls the mock works its places out from them. A
+	/// library's file no longer holds the graph of its places, which nothing read, and its string table writes one byte in
+	/// place of the `__safeDI_` that a string begins with. Version 9 holds what the bodies of the module's library types do
+	/// (`StoredBodySteps`), as numbers whose meaning no layout describes, each stretch that an earlier one foretells written
+	/// as where that one stands (``BinaryWriter/writeNumbersByRepetition(_:)``).
+	static let formatVersion: UInt16 = 9
 
 	/// Every struct and enum a file holds.
 	static var schemaMembers: [any BinarySchemaMember.Type] {
@@ -119,6 +125,7 @@ enum BinaryFile {
 			ModuleProjection.self,
 			ModuleSeamSignatures.self,
 			ModulePublicMockPlans.self,
+			ModuleBodySteps.self,
 			ModuleInfoView.self,
 			ViewedModuleIdentity.self,
 			ViewedModule.self,
@@ -154,6 +161,13 @@ enum BinaryFile {
 			StoredPublicMockPlan.NestedOmission.self,
 			StoredPublicMockPlan.Receiver.self,
 			SeamSignature.self,
+			LevelsRecord.self,
+			LevelsRecord.DeclarationNotHanded.self,
+			LevelsRecord.Level.self,
+			LevelsRecord.Member.self,
+			LevelsRecord.Kind.self,
+			LevelsRecord.Place.self,
+			LevelsRecord.Place.NotHanded.self,
 			SeamSignature.Receiver.self,
 			SeamSignature.NestedSeamCall.self,
 			SeamSignature.Parameter.self,
@@ -172,6 +186,7 @@ enum BinaryFile {
 			SeamSignature.Hole.FieldOfReenteringPlace.self,
 			SeamSignature.Hole.ReenteringPlaceField.self,
 			SeamSignature.Hole.DeclarationHiddenByField.self,
+			SeamSignature.Hole.FactsOfOtherWay.self,
 			SeamSignature.Hole.PathType.self,
 			SeamSignature.Hole.EnumPlace.self,
 			SeamSignature.Hole.RouteStep.self,
@@ -183,21 +198,10 @@ enum BinaryFile {
 			SeamSignature.ScopeEnum.self,
 			SeamSignature.ScopeEnum.Key.self,
 			SeamSignature.ScopeEnum.Values.self,
+			SeamSignature.ScopeEnum.ValuesRun.self,
 			SeamSignature.ScopeEnum.Case.self,
 			SeamSignature.ScopeEnum.Case.Kind.self,
 			SeamSignature.Builder.self,
-			SeamSignature.Places.self,
-			SeamSignature.Places.Level.self,
-			SeamSignature.Places.LevelKey.self,
-			SeamSignature.Places.Declaration.self,
-			SeamSignature.Places.ChildFacts.self,
-			SeamSignature.Places.Buildability.self,
-			SeamSignature.Places.FillFieldHiding.self,
-			SeamSignature.Places.SendableFunctionOpened.self,
-			SeamSignature.Places.StackEntry.self,
-			SeamSignature.Places.Case.self,
-			SeamSignature.Places.Case.Access.self,
-			SeamSignature.Places.CalledCase.self,
 			TypeAccessProof.Cause.self,
 			TypeAccessProof.Prover.self,
 			TypeAccessProof.MemberKind.self,
@@ -213,7 +217,7 @@ enum BinaryFile {
 	/// because describing the schema reflects on every member's type, and reflection scans the runtime's
 	/// protocol conformance tables: computing it took most of a small module's `generate`. A test computes it
 	/// and fails, giving the new value, when a stored type's layout changes.
-	static let schemaFingerprint: UInt64 = 0xF29DF7290984F72C
+	static let schemaFingerprint: UInt64 = 0x692DB4FBE43F90D2
 
 	/// The format version and every schema member's layout, one member per line: the name and type of each
 	/// field a struct writes, and the name and payload types of each case an enum writes, in the order written.

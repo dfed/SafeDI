@@ -169,6 +169,12 @@ public struct UnreadTypeComment: Sendable {
 		return indent + Self.markerPrefix + unreadTypes.map(\.asSource).joined(separator: String(Self.markerSeparator))
 	}
 
+	/// Whether `type` names a type that SafeDI counts as `public` because it reads no declaration of it: a marker line for
+	/// several types names what one for those of them that do names.
+	func namesUnreadType(_ type: TypeDescription) -> Bool {
+		!proof.unreadTypes(namedBy: [type], mentionedFrom: mentioningModule).isEmpty
+	}
+
 	// MARK: Private
 
 	private let proof: TypeAccessProof

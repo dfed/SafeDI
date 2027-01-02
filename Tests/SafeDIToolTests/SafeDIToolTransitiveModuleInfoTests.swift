@@ -1077,12 +1077,11 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		        clockBuilder __safeDI_clockBuilder: FeedScreen.SafeDIMockScope_Clock.__safeDI_Builder<Clock>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FeedScreen {
-		        let __safeDI_clockBuilder_innerScreen = __safeDI_clockBuilder.innerScreen(SafeDIMockScope_Clock.innerScreen_Values())
-		        func __safeDI_innerScreen(safeDIOverrides: ((Clock) -> InnerScreen)?) -> InnerScreen {
-		            let clock: Clock = __safeDI_clockBuilder_innerScreen.clock(SafeDIMockScope_Clock.InnerScreen_Scope.clock_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
+		        func __safeDI_innerScreen(up: SafeDIMockScope_Clock.InnerScreen_Scope.__safeDI_Builder<Clock>, safeDIBuilder: ((Clock) -> InnerScreen)?) -> InnerScreen {
+		            let clock: Clock = up.clock(SafeDIMockScope_Clock.InnerScreen_Scope.clock_Values())
+		            return if let safeDIBuilder { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
 		        }
-		        let innerScreen: InnerScreen = __safeDI_innerScreen(safeDIOverrides: safeDIOverrides.innerScreen)
+		        let innerScreen: InnerScreen = __safeDI_innerScreen(up: __safeDI_clockBuilder.innerScreen(SafeDIMockScope_Clock.innerScreen_Values()), safeDIBuilder: safeDIOverrides.innerScreen)
 		        return FeedScreen(innerScreen: innerScreen)
 		    }
 		}
@@ -1486,78 +1485,78 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		            return Link02Type(next: next)
 		        }
 		        func __safeDI_next_() -> Link03Type {
-		            let next: Link04Type = __safeDI_next__()
+		            let next: Link04Type = __safeDI_next_3()
 		            return Link03Type(next: next)
 		        }
-		        func __safeDI_next__() -> Link04Type {
-		            let next: Link05Type = __safeDI_next___()
+		        func __safeDI_next_3() -> Link04Type {
+		            let next: Link05Type = __safeDI_next_4()
 		            return Link04Type(next: next)
 		        }
-		        func __safeDI_next___() -> Link05Type {
-		            let next: Link06Type = __safeDI_next____()
+		        func __safeDI_next_4() -> Link05Type {
+		            let next: Link06Type = __safeDI_next_5()
 		            return Link05Type(next: next)
 		        }
-		        func __safeDI_next____() -> Link06Type {
-		            let next: Link07Type = __safeDI_next_____()
+		        func __safeDI_next_5() -> Link06Type {
+		            let next: Link07Type = __safeDI_next_6()
 		            return Link06Type(next: next)
 		        }
-		        func __safeDI_next_____() -> Link07Type {
-		            let next: Link08Type = __safeDI_next______()
+		        func __safeDI_next_6() -> Link07Type {
+		            let next: Link08Type = __safeDI_next_7()
 		            return Link07Type(next: next)
 		        }
-		        func __safeDI_next______() -> Link08Type {
-		            let next: Link09Type = __safeDI_next_______()
+		        func __safeDI_next_7() -> Link08Type {
+		            let next: Link09Type = __safeDI_next_8()
 		            return Link08Type(next: next)
 		        }
-		        func __safeDI_next_______() -> Link09Type {
-		            let next: Link10Type = __safeDI_next________()
+		        func __safeDI_next_8() -> Link09Type {
+		            let next: Link10Type = __safeDI_next_9()
 		            return Link09Type(next: next)
 		        }
-		        func __safeDI_next________() -> Link10Type {
-		            let next: Link11Type = __safeDI_next_________()
+		        func __safeDI_next_9() -> Link10Type {
+		            let next: Link11Type = __safeDI_next_10()
 		            return Link10Type(next: next)
 		        }
-		        func __safeDI_next_________() -> Link11Type {
-		            let next: Link12Type = __safeDI_next__________()
+		        func __safeDI_next_10() -> Link11Type {
+		            let next: Link12Type = __safeDI_next_11()
 		            return Link11Type(next: next)
 		        }
-		        func __safeDI_next__________() -> Link12Type {
-		            let next: Link13Type = __safeDI_next___________()
+		        func __safeDI_next_11() -> Link12Type {
+		            let next: Link13Type = __safeDI_next_12()
 		            return Link12Type(next: next)
 		        }
-		        func __safeDI_next___________() -> Link13Type {
-		            let next: Link14Type = __safeDI_next____________()
+		        func __safeDI_next_12() -> Link13Type {
+		            let next: Link14Type = __safeDI_next_13()
 		            return Link13Type(next: next)
 		        }
-		        func __safeDI_next____________() -> Link14Type {
-		            let next: Link15Type = __safeDI_next_____________()
+		        func __safeDI_next_13() -> Link14Type {
+		            let next: Link15Type = __safeDI_next_14()
 		            return Link14Type(next: next)
 		        }
-		        func __safeDI_next_____________() -> Link15Type {
-		            let next: Link16Type = __safeDI_next______________()
+		        func __safeDI_next_14() -> Link15Type {
+		            let next: Link16Type = __safeDI_next_15()
 		            return Link15Type(next: next)
 		        }
-		        func __safeDI_next______________() -> Link16Type {
-		            let next: Link17Type = __safeDI_next_______________()
+		        func __safeDI_next_15() -> Link16Type {
+		            let next: Link17Type = __safeDI_next_16()
 		            return Link16Type(next: next)
 		        }
-		        func __safeDI_next_______________() -> Link17Type {
-		            let next: Link18Type = __safeDI_next________________()
+		        func __safeDI_next_16() -> Link17Type {
+		            let next: Link18Type = __safeDI_next_17()
 		            return Link17Type(next: next)
 		        }
-		        func __safeDI_next________________() -> Link18Type {
-		            let next: Link19Type = __safeDI_next_________________()
+		        func __safeDI_next_17() -> Link18Type {
+		            let next: Link19Type = __safeDI_next_18()
 		            return Link18Type(next: next)
 		        }
-		        func __safeDI_next_________________() -> Link19Type {
-		            let next: Link20Type = __safeDI_next__________________()
+		        func __safeDI_next_18() -> Link19Type {
+		            let next: Link20Type = __safeDI_next_19()
 		            return Link19Type(next: next)
 		        }
-		        func __safeDI_next__________________() -> Link20Type {
-		            let next: Link21Type = __safeDI_next___________________()
+		        func __safeDI_next_19() -> Link20Type {
+		            let next: Link21Type = __safeDI_next_20()
 		            return Link20Type(next: next)
 		        }
-		        func __safeDI_next___________________() -> Link21Type {
+		        func __safeDI_next_20() -> Link21Type {
 		            let next = Link22Type()
 		            return Link21Type(next: next)
 		        }
@@ -2177,6 +2176,36 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		#expect(output.modules["App"]?.moduleInfoFile?.dependencyModuleNames == ["Core", "Impl", "InnerSeamModule", "OuterSeamModule", "PlainModule"])
 	}
 
+	/// `Panel`, which `Feature` builds in a module of its own, has the place that `App` fills. The run knows `Panel` from the view of
+	/// `SeamModule` alone when it finds what fills the place, so it reads the module of `Panel` for it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheModuleOfTheTypeWithThePlace_whenSeamBeneathBuildsItAndAppFillsThePlace() async throws {
+		func modules(appDependencies: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Core", packageName: "Base", swiftFileContent: ["public protocol Tracker {}\n"]),
+				ModuleFixture(name: "PanelModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "Panel", declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core"]),
+				ModuleFixture(name: "SeamModule", packageName: "Base", swiftFileContent: ["import PanelModule\n\n" + seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let panel: Panel"])], dependencies: ["PanelModule"]),
+				ModuleFixture(name: "Middle", packageName: "Base", swiftFileContent: ["import SeamModule\n\n" + seamFixtureType(named: "Screen", declarations: ["@Instantiated let feature: Feature"])], dependencies: ["SeamModule"]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Core\n\n" + Self.leafTrackerImplementation, "import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"])], dependencies: appDependencies),
+			]
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(appDependencies: ["Middle"]),
+			integration: .moduleInfo,
+			modulesBeneath: { $0 },
+			filesToDelete: &filesToDelete,
+		)
+		let reference = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(appDependencies: ["Middle", "PanelModule", "SeamModule"]),
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == reference.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.moduleInfoFile?.dependencyModuleNames == ["Middle", "PanelModule", "SeamModule"])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsTheModuleBeneathThatFillsTheHole_whenARootCallsAnotherModulesSeam() async throws {
@@ -2186,6 +2215,36 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 				ModuleFixture(name: "SeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core"]),
 				ModuleFixture(name: "Impl", packageName: "Base", swiftFileContent: ["import Core\n\n" + Self.leafTrackerImplementation], dependencies: ["Core"]),
 				ModuleFixture(name: "Sub", packageName: "Base", swiftFileContent: ["import Impl\n\n" + seamFixtureType(named: "SubThing", declarations: [])], dependencies: ["Impl"]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Core\nimport SeamModule\nimport Sub\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let feature: Feature"])], dependencies: appDependencies),
+			]
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(appDependencies: ["Core", "SeamModule", "Sub"]),
+			integration: .moduleInfo,
+			modulesBeneath: { $0 },
+			filesToDelete: &filesToDelete,
+		)
+		let reference = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(appDependencies: ["Core", "Impl", "SeamModule", "Sub"]),
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == reference.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.moduleInfoFile?.dependencyModuleNames == ["Core", "Impl", "SeamModule", "Sub"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheModuleBeneathThatFillsTheHole_whenAnotherListedModulesSeamReadsItToo() async throws {
+		// `Sub`'s seam builds `Impl`'s type, so `Sub`'s file names what `Impl` declares, though `App` has not read `Impl`. No tree
+		// that passes `SeamModule`'s hole goes through `Sub`'s seam, so the hole is `App`'s to fill, and `App` reads `Impl` for it.
+		func modules(appDependencies: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Core", packageName: "Base", swiftFileContent: ["public protocol Tracker {}\n"]),
+				ModuleFixture(name: "SeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core"]),
+				ModuleFixture(name: "Impl", packageName: "Base", swiftFileContent: ["import Core\n\n" + Self.leafTrackerImplementation], dependencies: ["Core"]),
+				ModuleFixture(name: "Sub", packageName: "Base", swiftFileContent: ["import Core\nimport Impl\n\n" + seamFixtureType(named: "SubFeature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core", "Impl"]),
 				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Core\nimport SeamModule\nimport Sub\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let feature: Feature"])], dependencies: appDependencies),
 			]
 		}
@@ -2857,7 +2916,7 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let thing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing()) }
+			        let thing: AnyThing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing()) }
 			        return Screen(thing: thing)
 			    }
 			}

@@ -80,7 +80,45 @@ struct LazilyInstantiatedTests {
 		#expect(firstBuiltProduct === secondBuiltProduct)
 	}
 
+	@Test @MainActor
+	func initWithSharedValue_doesNotInstantiate() {
+		let sharedValue = __safeDI_SharedLazyValue {
+			Issue.record("Created before anyone read it")
+			return SharedProduct()
+		}
+		_ = LazilyInstantiated(__safeDI_sharedValue: sharedValue)
+	}
+
+	@Test @MainActor
+	func instance_returnsObjectOfSharedValue_whenWrapperCarriesOne() {
+		let sharedValue = __safeDI_SharedLazyValue { SharedProduct() }
+		let systemUnderTest = LazilyInstantiated(__safeDI_sharedValue: sharedValue)
+		#expect(systemUnderTest.instance === sharedValue.instance)
+	}
+
+	@Test @MainActor
+	func sharedValue_isTheOneThatTheWrapperCarries() {
+		let sharedValue = __safeDI_SharedLazyValue { SharedProduct() }
+		let systemUnderTest = LazilyInstantiated(__safeDI_sharedValue: sharedValue)
+		#expect(systemUnderTest.__safeDI_sharedValue === sharedValue)
+	}
+
+	@Test @MainActor
+	func sharedValue_givesTheWrappersObject_whenWrapperCarriesNone() {
+		var instantiationCount = 0
+		let systemUnderTest = LazilyInstantiated {
+			instantiationCount += 1
+			return SharedProduct()
+		}
+		let sharedValue = systemUnderTest.__safeDI_sharedValue
+		#expect(instantiationCount == 1)
+		#expect(sharedValue.instance === systemUnderTest.instance)
+		#expect(instantiationCount == 1)
+	}
+
 	private final class BuiltProduct {}
+
+	private final class SharedProduct: Sendable {}
 
 	private final class BuiltProductWithDependency {
 		init(dependency: BuiltProduct) {

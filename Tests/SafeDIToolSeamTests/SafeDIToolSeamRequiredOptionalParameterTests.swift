@@ -57,12 +57,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Secret?) -> Screen {
+				            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Secret?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -100,12 +100,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Secret?) -> Screen {
+				            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Secret?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -143,12 +143,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Secret?) -> Screen {
+				            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Secret?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -285,12 +285,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_screen(token: LazilyInstantiated<Secret>?) -> Screen {
+			            _ = Screen.__safeDI_Screen_83396009A30E2AFD.self
+			            return Screen(__safeDI_token: token)
+			        }
 			        func __safeDI_hostBuilder(token: LazilyInstantiated<Secret>?) -> Host {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_83396009A30E2AFD.self
-			                return Screen(__safeDI_token: token)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(token: token)
 			            return Host(token: token, screen: screen)
 			        }
 			        let hostBuilder = Instantiator<Host> {
@@ -367,12 +367,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: (any Auth)?) -> Screen {
+				            _ = Screen.__safeDI_Screen_8393C47C1ED4CB60.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: (any Auth)?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_8393C47C1ED4CB60.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -410,12 +410,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: (() -> Void)?) -> Screen {
+				            _ = Screen.__safeDI_Screen_4D3D1774B4EA6EAD.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: (() -> Void)?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4D3D1774B4EA6EAD.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -453,12 +453,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Feature.Secret?) -> Screen {
+				            _ = Screen.__safeDI_Screen_66B781B70ABE6816.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Feature.Secret?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_66B781B70ABE6816.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -496,12 +496,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: SecretID?) -> Screen {
+				            _ = Screen.__safeDI_Screen_36BABAB4386A75F7.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: SecretID?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_36BABAB4386A75F7.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -539,12 +539,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Box<Secret>?) -> Screen {
+				            _ = Screen.__safeDI_Screen_397522097A4AC22F.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Box<Secret>?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_397522097A4AC22F.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -582,12 +582,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: (a: Int, b: String)?) -> Screen {
+				            _ = Screen.__safeDI_Screen_CF352213058C3AC6.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: (a: Int, b: String)?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_CF352213058C3AC6.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -838,12 +838,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_screen(token: Secret?) -> Screen {
+			            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
+			            return Screen(__safeDI_token: token)
+			        }
 			        func __safeDI_hostBuilder(token: Secret?) -> Host {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
-			                return Screen(__safeDI_token: token)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(token: token)
 			            return Host(token: token, screen: screen)
 			        }
 			        let hostBuilder = Instantiator<Host> {
@@ -994,12 +994,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_screen(token: Secret?) -> Screen {
+			            _ = Screen.__safeDI_Screen_20E046F5ABDBDA7E.self
+			            return Screen(__safeDI_other: nil, __safeDI_token: token)
+			        }
 			        func __safeDI_hostBuilder(token: Secret?) -> Host {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_20E046F5ABDBDA7E.self
-			                return Screen(__safeDI_other: nil, __safeDI_token: token)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(token: token)
 			            return Host(token: token, screen: screen)
 			        }
 			        let hostBuilder = Instantiator<Host> {
@@ -1201,7 +1201,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Left(sub: sub)
 			        }
 			        func __safeDI_sub() -> Sub {
-			            let authToken: AnyAuth? = AnyAuth(token) // Declared as Sub.authToken
+			            let authToken: AnyAuth? = (token as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -1228,12 +1228,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_screen(token: Secret?) -> Screen {
+			            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
+			            return Screen(__safeDI_token: token)
+			        }
 			        func __safeDI_hostBuilder(token: Secret?) -> Host {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
-			                return Screen(__safeDI_token: token)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(token: token)
 			            return Host(token: token, screen: screen)
 			        }
 			        let hostBuilder = Instantiator<Host> {
@@ -1360,16 +1360,17 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Secret
 				#endif
 
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Secret?) -> Screen {
+				            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Secret?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -1384,16 +1385,17 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Secret
 				#endif
 
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Secret?) -> Screen {
+				            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Secret?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -1475,16 +1477,17 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Feature.swift": generatedFileHeader + """
 				#if canImport(Core)
 				import Core
+				import class Core.Secret
 				#endif
 
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Secret?) -> Screen {
+				            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Secret?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {
@@ -1516,16 +1519,17 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				#if canImport(Core)
 				import Core
+				import class Core.Secret
 				#endif
 
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_screen(token: Secret?) -> Screen {
+				            _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
+				            return Screen(__safeDI_token: token)
+				        }
 				        func __safeDI_hostBuilder(token: Secret?) -> Host {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4BDBF64A8A90FDCE.self
-				                return Screen(__safeDI_token: token)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(token: token)
 				            return Host(token: token, screen: screen)
 				        }
 				        let hostBuilder = Instantiator<Host> {

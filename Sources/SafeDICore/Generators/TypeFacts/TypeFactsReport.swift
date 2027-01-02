@@ -25,7 +25,6 @@ public struct TypeFactsReport: Sendable {
 	init(root: ConstructionScope, forMockGeneration: Bool) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
 		let unionFacts = graph.unionFacts()
-		unfoldedFromFacts = forMockGeneration ? nil : TypeFactsDOT(graph: graph).unfolded
 		self.graph = graph
 		self.root = root.instantiable.concreteInstantiable.asSource
 		self.forMockGeneration = forMockGeneration
@@ -162,7 +161,7 @@ public struct TypeFactsReport: Sendable {
 				holdsCaseBeneath: graph.casesBeneath.contains(0, inRow: index),
 				builtType: type(graph.builtTypes[index]),
 				isOnCycle: graph.graph.isOnCycle(index),
-				readsFromAbove: graph.reads.reads(of: index).map(graph.readDescription),
+				readsFromAbove: graph.reads.columns(inRow: index).map(graph.readDescription),
 				firstRoute: graph.graph.firstRoute(to: index),
 				owedFacts: Self.names(of: graph.owedFacts(of: Int32(index))),
 			)
@@ -274,9 +273,6 @@ public struct TypeFactsReport: Sendable {
 	let graph: TypeFactsGraph
 	/// The concrete type of the world's root.
 	public let root: String
-	/// The text unfolded from columns read from the graph alone (`TypeFactsDOT.init(graph:)`), which a run that draws a
-	/// root with no tree writes: `nil` for a world that holds a fill or for mock generation, which no run draws so.
-	public let unfoldedFromFacts: String?
 	/// The 32-bit elements of the graph's columns, which grow with its nodes and edges.
 	public let columnElementCount: Int
 	public let edgeCount: Int
@@ -339,9 +335,8 @@ public struct TypeFactsReport: Sendable {
 			line += " type \(world.builtType(of: declaration).raw) cycle \(world.cycle(of: declaration)) component \(world.component(of: declaration))"
 			line += world.isOnCycle(declaration) ? " on cycle" : ""
 			line += " route \(world.firstRoute(to: declaration)) edges \(Array(world.edges(from: declaration)))"
-			line += " facts \(world.edgeFacts(from: declaration).count) bindings \(world.bindings(of: declaration).count)"
-			line += " parents \(world.parents(of: declaration).count) hole \(world.hole(declaration) != nil) received \(world.received(by: declaration).count)"
-			line += " receives \(world.receives(of: declaration).count)"
+			line += " facts \(world.edgeFacts(from: declaration).count)"
+			line += " parents \(world.parents(of: declaration).count)"
 			line += " reads [\(world.reads(of: declaration).map { "\(world.read($0).channel.name)" }.joined(separator: ", "))]"
 			line += " labels \(Array(world.labels(of: declaration)))"
 			lines.append(line)
@@ -369,7 +364,7 @@ public struct TypeFactsReport: Sendable {
 			}
 			line += " calls \(Array(calls)) sources [\(sources.joined(separator: ", "))]"
 			line += world.isCalledOnce(variant) ? " once" : ""
-			line += " outcomes \(world.outcomes(of: variant).enumerated().map { "\($1)\(Self.pinDescription(of: variant, at: $0, in: world))" }) bound before \(Array(world.boundBefore(of: variant)))"
+			line += " outcomes \(world.outcomes(of: variant).enumerated().map { "\($1)\(Self.pinDescription(of: variant, at: $0, in: world))" })"
 			lines.append(line)
 			if !calls.isEmpty {
 				let answers = calls.indices.map { index in

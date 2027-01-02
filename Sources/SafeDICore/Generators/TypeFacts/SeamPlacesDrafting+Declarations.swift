@@ -27,7 +27,7 @@ struct SeamPlacesDeclarationDrafter {
 		self.access = access
 		self.cycleParameters = cycleParameters
 		let world = drafts.world
-		rootVariant = world.rootVariant(0)
+		rootVariant = drafts.tree.rootVariant
 		let rootForwardedLabels = world.worldBindings(of: Int(world.declaration(of: rootVariant))).filter(\.isForwarded).map { world.propertyTable[Int($0.property)].label }
 		// The labels the seam's caller holds: its parameters but the ones the seam forwards.
 		receivedLabels = Set(parameters.map(\.property.label)).subtracting(rootForwardedLabels)
@@ -64,9 +64,9 @@ struct SeamPlacesDeclarationDrafter {
 	}
 
 	/// What decides, for the child a binding of `variant`'s scope builds, whether a type above the seam can build it: the
-	/// labels the seam's caller would hold, sorted, and the places its tree holds or passes up. `nil` for an alias, a fill
+	/// labels the seam's caller would hold. `nil` for an alias, a fill
 	/// and a child whose tree receives a label the caller does not hold other than its own.
-	func buildability(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamPlacesDraftedBuildability? {
+	func buildability(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.Buildability? {
 		let targets = world.edges(from: world.declaration(of: variant))
 		guard let edge = siblings.edgeIndexByProperty[property] else { return nil }
 		let child = targets[edge]
@@ -81,10 +81,7 @@ struct SeamPlacesDeclarationDrafter {
 			world.receives.receivedIncludingFills(inRow: Int(child)).map { world.propertyTable[Int($0)].label }
 		}
 		guard receivedByTree.allSatisfy({ receivedLabels.contains($0) || $0 == property.label }) else { return nil }
-		return SeamPlacesDraftedBuildability(
-			labelsHeldAboveSeam: receivedLabels.union([property.label]).sorted(),
-			placesInTree: placesInTree(of: SeamPlacesLevelID(variant: variant, edge: Int32(edge - targets.startIndex))),
-		)
+		return SeamSignature.Places.Buildability(labelsHeldAboveSeam: receivedLabels.union([property.label]))
 	}
 
 	/// What the call at `level`'s next edge receives, where every route to it closes a cycle: as the tree's scope that closes
@@ -100,35 +97,12 @@ struct SeamPlacesDeclarationDrafter {
 		return labels
 	}
 
-	/// The holes the tree a level's next edge builds holds, each once, in the order a last-in-first-out walk
-	/// of it reaches them. The walk follows the calls that build in line, so a call that closes a cycle adds nothing.
-	func placesInTree(of start: SeamPlacesLevelID) -> [SeamPlacesPlaceInTree] {
-		var places = [SeamPlacesPlaceInTree]()
-		var levelsToVisit = [start]
-		var visitedVariants = Set<VariantID>()
-		while let visited = levelsToVisit.popLast() {
-			let targets = world.edges(from: world.declaration(of: visited.variant))
-			let target = targets[targets.startIndex + Int(visited.edge)]
-			let node = world.graph.nodes[Int(target)]
-			if node.key.leaf == .hole {
-				places.append(.hole(owner: visited.variant, hole: target))
-			}
-			guard node.key.leaf == .none, drafts.buildsInLine(visited) else { continue }
-			let callee = world.calls(of: visited.variant)[world.calls(of: visited.variant).startIndex + Int(visited.edge)]
-			guard visitedVariants.insert(callee).inserted else { continue }
-			for edge in 0..<Int32(world.edges(from: world.declaration(of: callee)).count) {
-				levelsToVisit.append(SeamPlacesLevelID(variant: callee, edge: edge))
-			}
-		}
-		return places.uniqued()
-	}
-
 	/// The facts of the child a binding of `variant`'s scope builds that decide its declaration before each next property
 	/// (`Places.Declaration.beforeNextProperty(of:)`). `nil` for a binding that is no child, and a fill.
 	func childFacts(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.ChildFacts? {
 		let declaration = world.declaration(of: variant)
 		let targets = world.edges(from: declaration)
-		let edgeFacts = world.edgeFacts(from: Int(declaration))
+		let edgeFacts = drafts.tree.edgeFacts(from: declaration, in: world)
 		guard let edge = siblings.edgeIndexByProperty[property] else { return nil }
 		let child = targets[edge]
 		let node = world.graph.nodes[Int(child)]
@@ -159,13 +133,14 @@ struct SeamPlacesDeclarationDrafter {
 	/// What the children of one variant's scope are found by, made once for the scope rather than once per binding:
 	/// each edge by its child's property, and the children that are no fill by their property and its unwrapped form.
 	struct Siblings {
-		init(of variant: VariantID, in world: TypeFactsGraph) {
+		init(of variant: VariantID, in tree: TypeFactsTree, of world: TypeFactsGraph) {
 			let declaration = world.declaration(of: variant)
 			let targets = world.edges(from: declaration)
-			let edgeFacts = world.edgeFacts(from: Int(declaration))
-			for (offset, (target, facts)) in zip(targets, edgeFacts).enumerated() {
-				guard let property = world.graph.nodes[Int(target)].property else { continue }
+			let edgeFacts = tree.edgeFacts(from: declaration, in: world)
+			for offset in 0..<edgeFacts.countBeside(targets) {
 				let edge = targets.startIndex + offset
+				let facts = edgeFacts.edge(at: offset)
+				guard let property = world.graph.nodes[Int(targets[edge])].property else { continue }
 				// The first edge whose child has the property, as a walk of the edges in order finds it.
 				if edgeIndexByProperty[property] == nil {
 					edgeIndexByProperty[property] = edge
@@ -195,18 +170,17 @@ struct SeamPlacesDeclarationDrafter {
 		fileprivate(set) var byUnwrappedProperty = [Property: [Sibling]]()
 	}
 
-	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property, with the places of its
-	/// buildability, which the cases the graph assembles name. The rows the facts do not give yet keep the walk's defaults.
-	/// - Parameter siblings: The children of `variant`'s scope (`Siblings(of:in:)`), which a caller drafting each binding of
+	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property. The rows the facts do not
+	/// give yet keep the walk's defaults.
+	/// - Parameter siblings: The children of `variant`'s scope (`Siblings(of:in:of:)`), which a caller drafting each binding of
 	///   one scope makes once.
-	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings) -> (declaration: SeamSignature.Places.Declaration, placesInTree: [SeamPlacesPlaceInTree]) {
+	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.Declaration {
 		let boundProperty = world.propertyTable[Int(binding.property)]
 		// A public mock's root binds what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
 		let bindsAtPublicMockRoot = publicMockRoot != nil && variant == rootVariant
 		let property = bindsAtPublicMockRoot
 			? DependencyTreeGenerator.mockRootBinding(ofChild: boundProperty, isDependencyOfMockedType: { seamDependencyByProperty[boundProperty] != nil })
 			: boundProperty
-		let buildability = buildability(ofBinding: boundProperty, atVariant: variant, siblings: siblings)
 		let child = childFacts(ofBinding: boundProperty, atVariant: variant, siblings: siblings)
 		let targets = world.edges(from: world.declaration(of: variant))
 		let aliasNode = targets.lazy.map { world.graph.nodes[Int($0)] }.first { $0.property == boundProperty && $0.alias != nil }
@@ -243,9 +217,9 @@ struct SeamPlacesDeclarationDrafter {
 			isReboundByBuilderFunction: binding.isReboundByBuilderFunction && variant != rootVariant,
 			isFieldOfSeamParameter: false,
 			fillFieldHiding: nil,
-			buildability: buildability.map { .init(labelsHeldAboveSeam: $0.labelsHeldAboveSeam, placesInTree: []) },
+			buildability: buildability(ofBinding: boundProperty, atVariant: variant, siblings: siblings),
 		)
-		return (child.map(declaration.asChild) ?? declaration, buildability?.placesInTree ?? [])
+		return child.map(declaration.asChild) ?? declaration
 	}
 
 	/// The receives a public mock binds again at the top of `variant`'s scope, outside every fill, as the type's level carries
@@ -321,20 +295,6 @@ struct SeamPlacesDeclarationDrafter {
 	}
 }
 
-/// What decides whether a type above the seam can build a declaration's tree (`Places.Buildability`), with its places as
-/// the facts name them.
-struct SeamPlacesDraftedBuildability: Equatable, Sendable {
-	let labelsHeldAboveSeam: [String]
-	let placesInTree: [SeamPlacesPlaceInTree]
-}
-
-/// A place a declaration's tree holds. A place a call passes up is none: a called seam's stored graph numbers no case of
-/// its own (`TypeFactsPassUp.calledCaseIndex` is always `-1`).
-enum SeamPlacesPlaceInTree: Hashable, Sendable {
-	/// A hole, by the variant of the scope that declares it and its node.
-	case hole(owner: VariantID, hole: DeclarationID)
-}
-
 /// What a public mock's root binds that its graph's root level reads: each parameter's receivers, which the root level
 /// records apart (`DependencyTreeGenerator.PublicMockRootLevel.receiversByField`).
 struct SeamPlacesPublicMockRoot {
@@ -366,38 +326,5 @@ struct SeamPlacesFieldAccess {
 		let declaringModuleName = declaringType.flatMap { instantiables[$0]?.moduleName }
 		let access = proof.access(ofParameterTyped: property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, declaringModuleName]))
 		return (min(access.level, seamTypeAccess), access.cause)
-	}
-
-	/// The access of the builder of a place of `property` that `ownerType` holds: its type's, as the field of a type its
-	/// owner's module declares, no wider than the seam's type.
-	func builderAccess(ofPlace property: Property, ownedBy ownerType: TypeDescription) -> SeamSignature.Places.Case.Access {
-		let access = access(of: property, declaredBy: ownerType)
-		return SeamSignature.Places.Case.Access(level: access.level, cause: access.cause)
-	}
-
-	/// What decides the access of the builder this seam passes up for a called seam's hole (`builderAccess(passingUp:)`).
-	struct PassedUpBuilder: Equatable {
-		/// The called seam's scope, which the builder takes.
-		let scopeSeamType: TypeDescription
-		/// The place's type, which the builder returns.
-		let placeType: TypeDescription
-		/// The module that declares the hole's owner.
-		let ownerModuleName: String?
-	}
-
-	/// The builder this seam passes up for `hole`, a called seam's.
-	func passedUpBuilder(of hole: SeamSignature.Hole) -> PassedUpBuilder {
-		PassedUpBuilder(scopeSeamType: hole.scopeSeamType, placeType: hole.property.typeDescription, ownerModuleName: instantiables[hole.ownerType]?.moduleName)
-	}
-
-	/// The access of `builder`: a function from the called seam's scope to the place's type, which the hole's owner's
-	/// module declares, no wider than the seam's type.
-	func builderAccess(passingUp builder: PassedUpBuilder) -> SeamSignature.Places.Case.Access {
-		let access = proof.access(
-			ofParameterTyped: .closure(arguments: [builder.scopeSeamType], isAsync: false, doesThrow: false, returnType: builder.placeType),
-			mentionedFrom: .declaration(seam),
-			admittedModules: Set([seam.moduleName, builder.ownerModuleName]),
-		)
-		return SeamSignature.Places.Case.Access(level: min(access.level, seamTypeAccess), cause: access.cause)
 	}
 }

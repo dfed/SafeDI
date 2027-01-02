@@ -57,24 +57,18 @@ typealias WorldLabelID = Int32
 typealias ReadID = Int32
 /// An answer by value (`TypeFactsAnswer`), interned per world.
 typealias AnswerID = Int32
-/// A module's name, interned per world.
-typealias ModuleID = Int32
 /// A strongly connected component of the graph.
 typealias ComponentID = Int32
 /// A cycle's identity (A4): the property as cycle validation sees it with the concrete type built.
 typealias CycleID = Int32
 
 /// What one read of a variant comes to in its body (the outcomes fold, `TypeFactsOutcomes`), which the mock writer reads:
-/// passing `nil` is `none` here, and a read bound before a `@Sendable` function is `readBeforeSendableFunction`;
-/// `keysVariant` is a read with no outcome of its own, whose answer keys the variant.
+/// passing `nil` is `none` here; `keysVariant` is a read with no outcome of its own, whose answer keys the variant.
 enum TypeFactsOutcome: UInt8, Sendable {
 	/// Nothing answers the read: the body is passed `nil`, or the read has no value.
 	case none
 	/// The body reads the value its enclosing body binds, by capture.
 	case captured
-	/// The value is bound before the `@Sendable` function that would capture it, outside that function
-	/// (`boundBefore(of:)` names the edge that opens it).
-	case readBeforeSendableFunction
 	/// The body takes the value as a parameter of its function.
 	case parameter
 	/// The answer keys the variant and is no value the body is handed (family, carrier, what a mock root pins).
@@ -132,50 +126,11 @@ struct TypeFactsEdge: Equatable, Sendable {
 	let isCarrier: Bool
 }
 
-/// One declaration a node binds, in its binding order.
-struct TypeFactsBinding: Equatable, Sendable {
-	let label: LabelID
-	let property: PropertyID
-	let declaringType: TypeClassID
-	let parameterTakingType: TypeClassID?
-	let declaringModule: ModuleID
-	let isReceivedOnlyIfAvailable: Bool
-	let isSeamParameter: Bool
-	let isCycleParameter: Bool
-	let isReboundByBuilderFunction: Bool
-	let isForwarded: Bool
-}
-
 /// A node that has an edge to another, with the properties declared on the way as a run of a flat column.
 struct TypeFactsParent: Equatable, Sendable {
 	let parent: DeclarationID
 	let segmentStart: Int32
 	let segmentCount: Int32
-}
-
-/// A hole: the type no declaration of the module fulfills.
-struct TypeFactsHole: Equatable, Sendable {
-	let instantiatedType: TypeClassID
-	let isErased: Bool
-}
-
-/// A property a subtree receives from above, with whether some receive requires it.
-struct TypeFactsReceived: Equatable, Sendable {
-	let property: PropertyID
-	let isRequired: Bool
-	/// Required only through an alias received only if available.
-	let isRequiredThroughAlias: Bool
-}
-
-/// One receive a node's own type makes: the read it makes, the properties that fulfill it (which no world reports yet),
-/// whether it is required, and the alias it is read through.
-struct TypeFactsReceive: Equatable, Sendable {
-	let read: ReadID
-	let acceptedStart: Int32
-	let acceptedCount: Int32
-	let isRequired: Bool
-	/// The `PropertyID.raw` of the alias the receive is read through, -1 for a direct receive.
-	let alias: Int32
 }
 
 /// An answer to a read, by value: compared by its form and what it provides, never by the declaration that gives it.
@@ -220,8 +175,8 @@ struct TypeFactsOwedFacts: OptionSet, Sendable {
 	static let mockRootBinding = TypeFactsOwedFacts(rawValue: 1 << 3)
 }
 
-/// What a variant's record reads of a world's facts, and all a row of the mock worlds' shared graph answers
-/// (`MockWorldsRowWorld`): a row is made in no world of its own, so it answers only what every world that takes it
+/// What a variant's record reads of a world's facts, and all a row of the mock worlds' shared graph answers:
+/// a row is made in no world of its own, so it answers only what every world that takes it
 /// reads alike. Every other track reads the whole world (`TypeFactsWorld`).
 protocol TypeFactsRecordReads {
 	var declarationCount: Int { get }
@@ -238,9 +193,6 @@ protocol TypeFactsRecordReads {
 	/// The parent's edge answers every read of a rebound label from beneath the member "made again" (`isMadeAgain`), its
 	/// own label's included where it makes itself again, so a writer's argument for such a read is the rebinding.
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
-	/// The property the variant rebinds each member of `madeAgain(of:)` as, in that order: the member's own, or a rename of
-	/// it the loop's parent declares. A member rebound as itself and as a rename is listed once for each.
-	func madeAgainProperties(of variant: VariantID) -> [Property]
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// What the node's subtree reads from above it, by read ID in increasing order.
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
@@ -254,7 +206,11 @@ protocol TypeFactsRecordReads {
 }
 
 /// What every track reads of one world.
-protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVariantCount {
+protocol TypeFactsWorld: TypeFactsRecordReads {
+	/// The facts of a declaration’s edges: their build positions, what each opens and passes.
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
+	/// How many variants the world holds, for a walk that visits every one of them.
+	var variantCount: Int { get }
 	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
@@ -274,46 +230,22 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	func builtType(of declaration: DeclarationID) -> TypeID
 	func cycle(of declaration: DeclarationID) -> CycleID
 	func component(of declaration: DeclarationID) -> ComponentID
-	/// The members any variant of `declaration` makes again, in declaration order where its variants differ
-	/// (`loopMembersSharedApart`): `madeAgain(from:)` for every other node.
-	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The first route from the root in declaration order, root first: diagnostics only.
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
 
 	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
-	/// Owed: the graph's bindings carry the world's IDs (`TypeFactsGraph.worldBindings(of:)`) until the snapshot looks a
-	/// value up to its run ID.
-	func bindings(of declaration: DeclarationID) -> ArraySlice<TypeFactsBinding>
-	/// Owed by the table-side columns.
-	func hole(_ declaration: DeclarationID) -> TypeFactsHole?
-	/// The union fact of what the subtree receives from above. Owed: the graph's union rows carry the world's IDs
-	/// (`TypeFactsGraph.receives`) until the snapshot looks a value up to its run ID.
-	func received(by declaration: DeclarationID) -> ArraySlice<TypeFactsReceived>
-	/// The receives the declaration's own type makes, in declaration order; `reads(of:)` is its subtree's. Owed by the
-	/// table-side columns.
-	func receives(of declaration: DeclarationID) -> ArraySlice<TypeFactsReceive>
 
 	/// The labels the node's subtree reads from above it, each once, in read order.
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 
-	/// The roots the world is built from: one for a world's graph, one per seed for the mock worlds' shared graph
-	/// (`MockWorldsSharedGraph`). A world of several roots (every production root and seam, or every
-	/// mock root, of one validation call) seeds a variant per root from that root's answers and shares the rest where
+	/// The roots the world is built from: one for a world's graph, none for a graph that joins several mocks'
+	/// worlds. A world of several roots (every production root and seam of one validation call) has a variant per root from that root's answers and shares the rest where
 	/// they agree; nothing per root lives on a variant.
 	var rootCount: Int { get }
 	/// The variant a root's body is.
 	func rootVariant(_ root: Int) -> VariantID
 	func family(of variant: VariantID) -> VariantFamily
-	/// Whether a call builds the variant's body inside a `@Sendable` function, folded over every call into it, so that its
-	/// function is `@Sendable` once any call needs it (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:)`). Not on the key.
-	func buildsInSendableFunction(_ variant: VariantID) -> Bool
-	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
-	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
-	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
-	/// Whether the fold of closing calls met a variant again on a path that closes its cycles apart from the first path's,
-	/// so that `isMadeSendableByClosingCall(_:)` holds for the first path alone.
-	var dropsClosingOfVariantMetAgain: Bool { get }
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
@@ -329,29 +261,19 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// loop's parent binds at its edge to the member, the member's own rebindings first, else passed through from the
 	/// caller's own answers.
 	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
-	/// Called by exactly one call and off every cycle; not whether the body is a function (`BuiltPlaceRecord.hasFunction`).
+	/// Called by exactly one call and off every cycle; not whether the body is a function.
 	func isCalledOnce(_ variant: VariantID) -> Bool
-	/// For each read of the variant, parallel to `keys(of:)`: the offset of the edge that opens the `@Sendable` function a
-	/// `readBeforeSendableFunction` read is bound before (the outermost such edge), -1 for every other outcome.
-	func boundBefore(of variant: VariantID) -> ArraySlice<Int32>
 	/// What arrives at a root's reads from outside the world (`TypeFactsReadArrivals`): `nil` alone at a root nothing
-	/// calls, also an answer where a caller passes the root its reads (a seam's caller, a mock's parameters).
+	/// calls, also an answer where a caller passes the root its reads (a seam's caller, a mock's parameters). There a read
+	/// of a label the root's subtree receives as required gets the answer alone (`TypeFactsReadArrivals.init(world:)`).
 	var rootReadArrivals: TypeFactsArrivals { get }
-	/// The facts producers still owe the declaration's answers (`TypeFactsOwedFacts`).
-	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts
+	/// The labels the declaration's subtree receives from above as required (`TypeFactsReceives.required`).
+	func requiredReceiveLabels(of declaration: DeclarationID) -> [Int32]
 	/// Whether the declaration an answer binds provides a form that a receive of the read's label in the declaration's
 	/// subtree reads: where it does not, a call passes the read `nil` (a receive only if available) though the answer is
 	/// bound. A declaration being built provides its own label's reads. `forms(of:)` and `provides(_:_:)` answer the same by the run's property IDs once the world holds them; this
 	/// answers by the world's own, which no `PropertyID` may carry.
 	func providesFormRead(by answer: AnswerID, _ read: ReadID, beneath declaration: DeclarationID) -> Bool
-	/// The labels the declaration's subtree reads from above it (`labels(of:)`) in the order a walk of its body first
-	/// receives each, the order of its builder function's parameters (`ScopeGenerator.inOrderTheBodyFirstReceives`): its
-	/// own type's receives, then each child's subtree depth first, each type's receives before its children's, all in
-	/// declaration order, each declaration visited once; a label first met at a call that closes a cycle comes there, in
-	/// the order the closed-on declaration reads it. The declaration's own label is none. It depends on where labels are
-	/// received, never on their spelling.
-	/// Walked when asked, never while the world is built, and only of a world that holds a cycle (`cycleFacts`).
-	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
 
 	// The fill channel: the fills each call passes, in edge order.
 	var fillCount: Int { get }
@@ -361,14 +283,6 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// of one, and every other read of the fill's tree but its place's own label, which the fill builds, goes on to the
 	/// call's caller.
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
-	/// The indices of the fills whose edges are among `edges`, one node's.
-	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int>
-	/// Whether the edge at `edgeIndex` among `declaration`'s is a fill a call above every route to it already takes by
-	/// name (`OrderedGraph.isReenteredFill`): the tree builds what is beneath it once, in that call's fill.
-	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
-	/// The labels a site's path inside the fill at `index` holds before the hole's property
-	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), root first.
-	func sitePathLabels(ofFill index: Int) -> [String]
 	/// The parameter the variant's function takes for a read its subtree makes from above, were the read a parameter,
 	/// or `nil` where it takes none: the read has no answer, its answer is still being built where the function is
 	/// called (a call that closes a cycle on it, a twin being built), it asks about no value of a label, or no one
@@ -440,15 +354,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		graph.isOnCycle(Int(declaration))
 	}
 
-	/// Whether a fill edge of the world is re-entered (`OrderedGraph.holdsReenteredFill`).
-	var holdsReenteredFill: Bool {
-		graph.holdsReenteredFill
-	}
-
-	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
-		graph.isReentered(graph.edgeOffset(of: Int(declaration)) + edgeIndex)
-	}
-
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
 		graph.firstRoute(to: Int(declaration)).map(Int32.init)
 	}
@@ -459,25 +364,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
 		madeAgainSet(of: declaration).map { madeAgain?.targets(ofSet: $0) ?? [] } ?? []
-	}
-
-	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		guard madeAgainSet(of: declaration) == nil, !loopMembersSharedApart.isEmpty else {
-			return madeAgain(from: declaration)
-		}
-		// `loopMembersSharedApart` is sorted.
-		var low = 0
-		var high = loopMembersSharedApart.count
-		while low < high {
-			let middle = (low + high) / 2
-			if loopMembersSharedApart[middle] < declaration {
-				low = middle + 1
-			} else {
-				high = middle
-			}
-		}
-		guard low < loopMembersSharedApart.count, loopMembersSharedApart[low] == declaration else { return [] }
-		return loopMembersSharedApartMadeAgain[low][...]
 	}
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
@@ -501,32 +387,12 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return madeAgainSetByNode[Int(declaration)]
 	}
 
-	func madeAgainProperties(of variant: VariantID) -> [Property] {
-		(madeAgain?.reboundDeclarations(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []).compactMap { graph.nodes[Int($0)].property }
-	}
-
 	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges {
 		edgeFacts(from: Int(declaration))
 	}
 
-	func bindings(of _: DeclarationID) -> ArraySlice<TypeFactsBinding> {
-		[]
-	}
-
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
 		parents(of: Int(declaration))
-	}
-
-	func hole(_: DeclarationID) -> TypeFactsHole? {
-		nil
-	}
-
-	func received(by _: DeclarationID) -> ArraySlice<TypeFactsReceived> {
-		[]
-	}
-
-	func receives(of _: DeclarationID) -> ArraySlice<TypeFactsReceive> {
-		[]
 	}
 
 	func forms(of _: AnswerID) -> ArraySlice<PropertyID> {
@@ -534,11 +400,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	var rootCount: Int {
-		variants.seedVariants.count
+		variants.rootVariants.count
 	}
 
 	func rootVariant(_ root: Int) -> VariantID {
-		variants.seedVariants[root]
+		variants.rootVariants[root]
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
@@ -625,10 +491,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		outcomes.forms(of: variant)
 	}
 
-	func boundBefore(of variant: VariantID) -> ArraySlice<Int32> {
-		outcomes.boundBefore(of: variant)
-	}
-
 	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool {
 		outcomes.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
 	}
@@ -648,6 +510,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return forMockGeneration || root.generatesDependencyTree ? [.nil, .answer] : .nil
 	}
 
+	func requiredReceiveLabels(of declaration: DeclarationID) -> [Int32] {
+		receives.required.columns(inRow: Int(declaration)).map { propertyFacts.labels[Int($0)] }
+	}
+
 	func providesFormRead(by answer: AnswerID, _ read: ReadID, beneath declaration: DeclarationID) -> Bool {
 		guard answer >= 0 else { return false }
 		// A declaration being built is the one its own label's reads beneath it name, around the cycle it closes.
@@ -661,10 +527,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		}
 	}
 
-	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		parameterOrder(of: declaration, among: nil, walking: [], in: cycleFacts)
-	}
-
 	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
 	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks. Only the
 	/// graph's own callers ask, so it is the graph's and not the world's.
@@ -672,28 +534,49 @@ extension TypeFactsGraph: TypeFactsWorld {
 		parameterOrder(of: declaration, among: labels, walking: [], in: cycleFacts)
 	}
 
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		parameterOrder(of: declaration, among: labels, joining: joined, walking: [], in: cycleFacts)
-	}
-
-	func labelID(spelled text: String) -> WorldLabelID? {
-		GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters).existingID(of: text)
-	}
-
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
-		let declaration = declaration(of: variant)
-		let reads = reads(of: declaration)
-		let label = readTable[Int(read)].label
+		let reads = reads(of: declaration(of: variant))
 		guard let position = reads.firstIndex(of: read) else { return nil }
-		switch readTable[Int(read)].channel {
+		return parameterType(of: variant, readAt: position - reads.startIndex, arrivals: arrivals, received: receivedForms(of: variant))
+	}
+
+	/// What the subtree of a variant's declaration receives from above it, by label, as the variant's function types its
+	/// parameters by it: in one pass over the declaration's receives, however many parameters the function takes.
+	private struct ReceivedForms {
+		/// The forms the parameter carries: in a production world, those required and those some call answers with a value.
+		/// The function writes `nil` for any other form its tree receives: one every call answers `nil`, or one only a reader
+		/// beneath another declaration of the label receives.
+		var carried = [WorldLabelID: Set<Property>]()
+		var required = [WorldLabelID: Set<Property>]()
+	}
+
+	private func receivedForms(of variant: VariantID) -> ReceivedForms {
+		let declaration = Int(declaration(of: variant))
+		let formsAnswered = formsAnswered?.forms(of: variant)
+		var forms = ReceivedForms()
+		for received in receives.received.columns(inRow: declaration) {
+			guard formsAnswered.map({ $0.contains(propertyFacts.unwrapped[Int(received)]) || receives.required.contains(received, inRow: declaration) }) ?? true else { continue }
+			forms.carried[propertyFacts.labels[Int(received)], default: []].insert(propertyTable[Int(received)])
+		}
+		for required in receives.required.columns(inRow: declaration) {
+			forms.required[propertyFacts.labels[Int(required)], default: []].insert(propertyTable[Int(required)])
+		}
+		return forms
+	}
+
+	/// The parameter `variant`'s function takes for its read at `position` (`parameterType(of:_:arrivals:)`).
+	private func parameterType(of variant: VariantID, readAt position: Int, arrivals: TypeFactsReadArrivals, received: ReceivedForms) -> TypeFactsParameter? {
+		let reads = reads(of: declaration(of: variant))
+		let read = readTable[Int(reads[reads.startIndex + position])]
+		switch read.channel {
 		case .value, .optional, .optionalValue:
 			break
-		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+		case .alias, .mock, .fill:
 			return nil
 		}
 		let keys = keys(of: variant)
 		// The wrapper that answers the read's unwrapped value, where the variant is keyed by one.
-		let wrapperName: String? = switch answer(keys[keys.startIndex + (position - reads.startIndex)]).form {
+		let wrapperName: String? = switch answer(keys[keys.startIndex + position]).form {
 		case .none, .beingBuilt, .madeAgain, .declared, .optionalParameter:
 			// No wrapper answers the read: the parameter takes the forms the declaration receives, whatever binding keys it.
 			nil
@@ -702,22 +585,20 @@ extension TypeFactsGraph: TypeFactsWorld {
 		case .optionalSendableLazilyInstantiatedParameter:
 			Dependency.sendableLazilyInstantiatedType
 		}
-		var forms = Set<Property>()
-		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
-			forms.insert(propertyTable[Int(received)])
-		}
-		var requiredForms = Set<Property>()
-		for required in receives.required.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(required)] == label {
-			requiredForms.insert(propertyTable[Int(required)])
-		}
+		let forms = received.carried[read.label] ?? []
+		let requiredForms = received.required[read.label] ?? []
 		if let wrapperName {
 			// The wrapper the calls pass: the form of it the body itself receives, where it receives one, else the
 			// wrapper of the value's type. Every form of a label keyed with a wrapper is that wrapper or its value.
+			// A mock's function takes it whatever reads the label, so the instance is created at first read; the production
+			// tree takes the instance where the calls hold both lazy wrappers or a `@Sendable` call captures the parameter:
+			// a deliberate gap (“Eager instances at a lazy cycle’s
+			// calls” in `.claude/rules/cycle-generation.md`).
 			let unwrappedForms = forms.map(\.asUnwrappedProperty).sorted()
 			guard let wrapper = unwrappedForms.first(where: { $0.asLazilyInstantiatedInstanceProperty != nil })
 				?? unwrappedForms.first.map({ Property(label: $0.label, typeDescription: .simple(name: wrapperName, generics: [$0.typeDescription])) })
 			else { return nil }
-			let parameter = arrivals.nilArrives(at: position - reads.startIndex, of: variant) ? wrapper.asOptionalProperty : wrapper
+			let parameter = arrivals.nilArrives(at: position, of: variant) ? wrapper.asOptionalProperty : wrapper
 			// Today's production tree takes the form its body receives, as below (`generatorProperty`).
 			let generatorProperty = forMockGeneration ? nil : CycleParameter.property(passing: forms, requiredForms: requiredForms.intersection(forms))?.property
 			return TypeFactsParameter(
@@ -729,7 +610,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// A production function takes the wrapper a lazily instantiated declaration answers a read of its value with, and
 		// its body reads the wrapper’s instance, so the instance is created at first read. A mock’s takes the value, which
 		// each call reads from its wrapper (“Eager instances at a lazy cycle’s calls” in `.claude/rules/cycle-generation.md`).
-		let key = keys[keys.startIndex + (position - reads.startIndex)]
+		let key = keys[keys.startIndex + position]
 		if !forMockGeneration, key >= 0, answerProperties[Int(key)] >= 0 {
 			let declared = propertyTable[Int(answerProperties[Int(key)])]
 			if let instance = declared.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, forms.contains(instance) || forms.contains(instance.asOptionalProperty) {
@@ -754,7 +635,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// first of those a wrapper answers, since a function takes one parameter per label and the wrapper serves every
 		// read of it. A read of another channel types no parameter (`parameterType(of:_:arrivals:)`), so choosing one
 		// would drop the label's parameter wherever the graph's walk meets that read first.
-		var readByLabel = [WorldLabelID: (read: ReadID, isAnsweredByWrapper: Bool)]()
+		var readByLabel = [WorldLabelID: (position: Int, isAnsweredByWrapper: Bool)]()
 		for offset in 0..<reads.count where outcomes[outcomes.startIndex + offset] == .parameter && readTable[Int(reads[reads.startIndex + offset])].channel.readsValueOfLabel {
 			let read = reads[reads.startIndex + offset]
 			let isAnsweredByWrapper = switch answer(keys[keys.startIndex + offset]).form {
@@ -765,7 +646,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 			}
 			let label = readTable[Int(read)].label
 			guard readByLabel[label].map({ isAnsweredByWrapper && !$0.isAnsweredByWrapper }) ?? true else { continue }
-			readByLabel[label] = (read, isAnsweredByWrapper)
+			readByLabel[label] = (offset, isAnsweredByWrapper)
 		}
 		// A loop mate the function takes (`madeAgainParameterLabels(of:)`) is a label its body reads, and the declaration
 		// between that declares it makes that read come to a parameter, so `readByLabel` holds it and types it.
@@ -773,8 +654,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// walks nothing.
 		let takenLabels = Set(readByLabel.keys).union(madeAgainParameterLabels(of: declaration))
 		guard !takenLabels.isEmpty else { return [] }
+		let received = receivedForms(of: variant)
 		return parameterOrder(of: declaration, among: takenLabels, in: cycleFacts).compactMap { label in
-			readByLabel[label].flatMap { parameterType(of: variant, $0.read, arrivals: arrivals) }
+			readByLabel[label].flatMap { parameterType(of: variant, readAt: $0.position, arrivals: arrivals, received: received) }
 		}
 	}
 
@@ -913,10 +795,5 @@ extension TypeFactsGraph: TypeFactsWorld {
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
 		let fill = fills[index]
 		return fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)]
-	}
-
-	func sitePathLabels(ofFill index: Int) -> [String] {
-		let fill = fills[index]
-		return fillSitePathLabels[Int(fill.sitePathStart)..<Int(fill.sitePathStart + fill.sitePathCount)].map { labelTexts[Int($0)] }
 	}
 }

@@ -68,7 +68,7 @@ extension MockLowering {
 		let sharedValueDocumentation: [String]
 		/// The overrides of what the tree receives only if available that nothing in it provides, each a field of the
 		/// overrides and a binding of `mock()`, in the mock's order (`precedesInMockOrder`), named apart after the parameters.
-		let onlyIfAvailableOverrides: [ScopeGenerator.OnlyIfAvailableOverride]
+		var onlyIfAvailableOverrides: [ScopeGenerator.OnlyIfAvailableOverride]
 		/// The name a receive of each label and type is handed where a flat received parameter or an override of it is named
 		/// apart from its label, as the emitter's `renamedFlatParameterAndOverrideMap`.
 		let renamesByLabelAndType: [String: [TypeDescription: String]]
@@ -80,16 +80,15 @@ extension MockLowering {
 		// The wrappers an internal mock binds around the instances it is passed of the
 		// `LazilyInstantiated` values its tree receives and cannot build, each name, value and type, optional where the
 		// instance is, in property order.
-		let lazilyInstantiatedBindings: [(name: String, value: String, boundType: TypeDescription)]
+		var lazilyInstantiatedBindings: [(name: String, value: String, boundType: TypeDescription)]
 		/// The name each receive of such a wrapper, by label and type, is passed by, never bound again under its label.
 		let lazilyInstantiatedBindingNamesByLabelAndType: [String: [TypeDescription: String]]
+		/// By lazy wrapper that the mocked type is forwarded and an override stands in front of, the name of a second binding that
+		/// holds the wrapper of the override alone. What stands above the mocked type reads that one.
+		var wrapperNamesBesideForwardedValues = [Property: String]()
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
 		// is named apart from too (`renamingAliases`' reserved names).
-		let namesDeclaredInBuilderFunctions: Set<String>
-		/// The labels of what only calls of other modules' public mocks receive that the mock takes no override or parameter
-		/// of, since a call reads it inside a `@Sendable` function, so every call passes `nil`
-		/// (`ScopeGenerator.MockRootParameters.receivedOnlyByPublicMockCallsLeftOut`).
-		var labelsPassedNilByPublicMockCalls = Set<String>()
+		let namesDeclaredInBuilderFunctions: NamesBoundInMockTree
 
 		// The builders the calls of other modules' public mocks pass up, in label order, each one
 		// parameter of `mock()` among the flat received parameters.
@@ -98,9 +97,6 @@ extension MockLowering {
 		/// Every builder an internal mock takes, from the one classification of its parameters (`seamMockBuilders`), which the
 		/// calls' builders and the places inside their fills read (`filledCallBuilders`).
 		var seamMockBuilders = [ScopeGenerator.MockRootParameters.SeamMockBuilder]()
-
-		/// The nodes of the tree that build a type, each before its children (`MockTreeNames.propertyNodes`).
-		var propertyNodes = [ScopeGenerator.MockTreeNames.PropertyNode]()
 
 		/// The name of the override of each property instantiated only if available that nothing fulfills
 		/// (`MockRootParameters.unavailableDependencyOverrideProperties`), which the type that declares the property binds it
@@ -156,21 +152,22 @@ extension MockLowering {
 		}
 
 		/// The builder `mock()` takes for the places of each hole type and family its calls of other modules' public mocks
-		/// fill, which the records of those calls read (`MockRootNames.filledCallBuilder(of:)`).
+		/// fill, which the records of those calls read.
 		var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			filledCallBuildersByFamilyOfSharedCall ?? Self.filledCallBuildersByFamily(of: seamMockBuilders)
 		}
 
 		/// The builder `mock()` takes for the places of each hole type and family that a place of another module's public mock
-		/// its world builds inline reads (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): the builder
+		/// its world builds inline reads: the builder
 		/// its calls fill places of, else the one its calls pass up, as the walk reads `buildersByFamily`
 		/// (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 		var inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			var builders = filledCallBuildersByFamily
-			for builder in seamMockBuilders where !builder.passedUpProperties.isEmpty {
+			// The builder the called mocks take `@Sendable` comes before one that is `@Sendable` for its captures alone.
+			for builder in seamMockBuilders.filter({ !$0.family.isLabeledPlain }) + seamMockBuilders.filter(\.family.isLabeledPlain) where !builder.passedUpProperties.isEmpty {
 				let family = MockFilledCallBuilder.Family(holeType: builder.family.holeType, isSendable: builder.family.isSendable)
 				guard builders[family] == nil else { continue }
-				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false)
+				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false, parameterType: builder.parameterType)
 			}
 			return builders
 		}
@@ -182,7 +179,7 @@ extension MockLowering {
 		/// The builder of each family among `seamMockBuilders` that a call fills places of.
 		static func filledCallBuildersByFamily(of seamMockBuilders: [ScopeGenerator.MockRootParameters.SeamMockBuilder]) -> [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			Dictionary(
-				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
+				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional, parameterType: $0.parameterType)) },
 				uniquingKeysWith: { first, _ in first },
 			)
 		}
@@ -218,9 +215,18 @@ extension MockLowering {
 			return names
 		}
 
-		/// The lines that bind the wrappers around the instances `mock()` is passed, at `indent`.
-		func lazilyInstantiatedBindingLines(indent: String) -> [String] {
-			lazilyInstantiatedBindings.map { "\(indent)let \($0.name) = \($0.value)" }
+		/// Of `overrides`, those that the mock binds: each but for those under one of `unreadNames` that no wrapper the mock binds
+		/// is made of.
+		func overridesBound(among overrides: [ScopeGenerator.OnlyIfAvailableOverride], leavingOut unreadNames: Set<String>) -> [ScopeGenerator.OnlyIfAvailableOverride] {
+			guard !unreadNames.isEmpty else { return overrides }
+			let wrapped = Set(lazilyInstantiatedBindings.lazy.filter { !unreadNames.contains($0.name) }.map(\.value.nameAtStartOfAccess))
+			return overrides.filter { !unreadNames.contains($0.name) || wrapped.contains(Substring($0.name)) }
+		}
+
+		/// The lines that bind the wrappers around the instances `mock()` is passed, but for those under one of `unreadNames`, at
+		/// `indent`.
+		func lazilyInstantiatedBindingLines(leavingOut unreadNames: Set<String>, indent: String) -> [String] {
+			lazilyInstantiatedBindings.filter { !unreadNames.contains($0.name) }.map { "\(indent)let \($0.name) = \($0.value)" }
 		}
 
 		/// The properties the forwarded, received and uncovered parameters bind, which every node of the tree is built after.
@@ -269,9 +275,7 @@ extension MockLowering {
 			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
 				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
 				bindings[parameter.property] = MockPlaceBuilderBinding(
-					dependency: parameter.property,
 					property: Property(label: parameter.label, typeDescription: parameter.property.typeDescription),
-					builder: Property(label: localName, typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true)),
 					text: ScopeGenerator.SendableAutoclosureParameter(name: parameter.label, localName: localName).binding,
 				)
 			}
@@ -279,8 +283,8 @@ extension MockLowering {
 		}
 
 		/// The builders `mock()` takes, as the declarations its body is declared inside, after its parameters, and the binding
-		/// of each place a builder builds, by the place's property, as the type that instantiates it binds it from the builder
-		/// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), or `mock()` binds it before its nodes where the mocked type
+		/// of each place a builder builds, by the place's property, as the type that instantiates it binds it from the builder,
+		/// or `mock()` binds it before its nodes where the mocked type
 		/// instantiates it. The walk of a tree and a root left unbuilt read one answer
 		/// (`ScopeGenerator.lowerMockRootWithTree(of:context:worldRoot:)`, `MockLowering.outerDeclarations(of:signature:)`).
 		var builderDeclarationsAndPlaceBindings: (declarations: [Property], placeBuilderBindings: [Property: MockPlaceBuilderBinding], fillPlaceBuilderBindings: [Property: MockPlaceBuilderBinding]) {
@@ -300,8 +304,7 @@ extension MockLowering {
 					declarations.append(Property(label: adapter.name, typeDescription: adapter.typeDescription))
 				}
 			}
-			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls
-			// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
+			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls.
 			var placeBuilderBindings = [Property: MockPlaceBuilderBinding]()
 			for builder in passedUpBuilders where !builder.places.isEmpty {
 				let builderType = builder.parameterType.strippingEscaping
@@ -313,9 +316,7 @@ extension MockLowering {
 				}
 				for place in builder.places {
 					placeBuilderBindings[place.property] = MockPlaceBuilderBinding(
-						dependency: place.property,
 						property: Property(label: place.label, typeDescription: place.property.typeDescription),
-						builder: Property(label: builder.internalName, typeDescription: builderType),
 						text: ScopeGenerator.SendableAutoclosureParameter(name: place.label, localName: builder.internalName, valueType: place.property.typeDescription).binding,
 					)
 				}
@@ -335,9 +336,7 @@ extension MockLowering {
 				for place in builder.fillPlaces where (!place.isInsideSendableFunction || !propertiesBoundOutsideSendableFunctions.contains(place.dependency.property)) && placeBuilderBindings[place.dependency.property] == nil && fillPlaceBuilderBindings[place.dependency.property] == nil {
 					let isAlsoFlatParameter = flatParameterProperties.contains(place.dependency.property)
 					let binding = MockPlaceBuilderBinding(
-						dependency: place.dependency.property,
 						property: place.dependency.property,
-						builder: builderProperty,
 						text: ScopeGenerator.SendableAutoclosureParameter(name: place.dependency.property.label, localName: builder.internalName, valueType: place.dependency.property.typeDescription).binding,
 					)
 					if isAlsoFlatParameter {
@@ -391,8 +390,7 @@ extension MockLowering {
 
 extension ScopeGenerator {
 	/// The parameters of the mock of `instantiable` other than its overrides, from the names of its tree, `tree`, and what
-	/// its root receives and declares, `inputs`, which a mock root's generator and its world both fill. Its `propertyNodes`
-	/// are empty.
+	/// its root receives and declares, `inputs`, which a mock root's generator and its world both fill.
 	static func lowerRootSignature(
 		of instantiable: Instantiable,
 		flatParameterMockDefaults: [TypeDescription: FlatParameterMockDefault],
@@ -412,6 +410,7 @@ extension ScopeGenerator {
 			rootDefaultParameters.append(MockLowering.RootSignature.Parameter(
 				property: Property(label: argument.label, typeDescription: argument.typeDescription),
 				defaultExpression: defaultExpression,
+				// safedi-source-rule: allow parameterWithoutEscapingNames — the initializer’s argument spells `@escaping` itself, as a name of a function type needs.
 				typeSource: argument.typeDescription.autoclosureTakenWithoutThrowing.asFunctionParameter.asSource,
 			))
 		}
@@ -471,13 +470,13 @@ extension ScopeGenerator {
 			for: onlyIfAvailableReceivedProperties.filter { !onlyPublicMockCallsReceive.contains($0) },
 			namedAfter: wrapperByInstanceBesideForwardedProperty,
 			namesInMockScope: forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames),
-			reservedNames: Set(otherFlatReceivedNames).union(builderLabels).union(namesDeclaredInBuilderFunctions),
+			reservedNames: namesDeclaredInBuilderFunctions.union(otherFlatReceivedNames).union(builderLabels),
 		)
 		let overridesOnlyPublicMockCallsReceive = onlyPublicMockCallsReceive.isEmpty ? [] : Self.onlyIfAvailableOverrides(
 			for: onlyIfAvailableReceivedProperties.filter { onlyPublicMockCallsReceive.contains($0) },
 			namedAfter: wrapperByInstanceBesideForwardedProperty,
 			namesInMockScope: forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(otherFlatReceivedNames).union(builderLabels).union(ownOverrides.map(\.name)),
-			reservedNames: Set(otherFlatReceivedNames).union(builderLabels).union(namesDeclaredInBuilderFunctions),
+			reservedNames: namesDeclaredInBuilderFunctions.union(otherFlatReceivedNames).union(builderLabels),
 		)
 		var ownOverridesInOrder = ownOverrides.makeIterator()
 		var overridesOnlyPublicMockCallsReceiveInOrder = overridesOnlyPublicMockCallsReceive.makeIterator()
@@ -492,7 +491,9 @@ extension ScopeGenerator {
 			flatReceivedNames = parameterNames.flatReceivedNames
 			onlyIfAvailableOverrides = parameterNames.onlyIfAvailableOverrides.map { override in
 				guard let wrapper = wrapperParameterByInstance[override.receivedProperty] else { return override }
-				return OnlyIfAvailableOverride(receivedProperty: wrapper, typeDescription: wrapper.typeDescription, name: override.name)
+				// Named by the wrapper that isn't optional, as every other override is by the value it stands for, so that a forwarded
+				// wrapper is found for it (`bindingOverridesAsTypeBodiesReadThem(of:)`).
+				return OnlyIfAvailableOverride(receivedProperty: wrapper.asUnwrappedProperty, typeDescription: .optional(wrapper.typeDescription.unwrapped), name: override.name)
 			}
 		} else {
 			parameterNames = MockRootParameterNames(
@@ -522,7 +523,7 @@ extension ScopeGenerator {
 		// receive the wrapper, the mocked type included, are passed by name (`mockRootTopLevelNames`).
 		let topLevelNames = Self.mockRootTopLevelNames(of: parameters, parameterNames: parameterNames)
 		var lazilyInstantiatedBindings = [(name: String, value: String, boundType: TypeDescription)]()
-		for (property, bindingName) in zip(topLevelNames.lazilyInstantiatedPropertiesToBind, topLevelNames.lazilyInstantiatedBindingNames) where !wrappersTakenAsParameters.contains(property) {
+		for (property, bindingName) in zip(topLevelNames.lazilyInstantiatedPropertiesToBind, topLevelNames.lazilyInstantiatedBindingNames) where !wrappersTakenAsParameters.contains(property) && !inputs.offeredUnread.contains(property.asUnwrappedProperty) {
 			let instanceProperty = property.asValidatedForDependencyCycles
 			let wrapperTypeSource = property.typeDescription.asSource
 			// The parameter may be named apart from its label; an optional instance, or an override, is mapped.
@@ -580,10 +581,43 @@ extension ScopeGenerator {
 		signature.seamMockBuilders = parameters.seamMockBuilders
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
 		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
-		signature.labelsPassedNilByPublicMockCalls = Set(parameters.receivedOnlyByPublicMockCallsLeftOut.map(\.label))
+		// An override that a type binds beneath another declaration of its label, which hides `mock()`'s binding of the
+		// label there, is bound under a name apart, which the type binds the label from, as 2.4.5 binds it from the override
+		// there (read review A-19: `T7`'s `v2: Q?`, beneath `T5`'s `v2: Instantiator<T6>`). Its field keeps the label.
+		let namesTaken = forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(flatReceivedNames).union(builderLabels).union(onlyIfAvailableOverrides.map(\.name))
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
-			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
+			signature.unavailableDependencyOverrideNames[override.receivedProperty] = if parameters.treeNames.unavailableDependencyPropertiesHiddenBeneath.contains(override.receivedProperty) {
+				ScopeGenerator.namesApart(preferredNames: [override.name], typeDescriptions: [override.typeDescription], namesInScope: namesTaken, reservedNames: namesDeclaredInBuilderFunctions, hiddenEntries: [0])[0]
+			} else {
+				override.name
+			}
 		}
+		let propertiesForwarded = Set(forwardedParameters.map(\.property))
+		let overridesOfForwardedValues = onlyIfAvailableOverrides.indices.filter { index in
+			let received = onlyIfAvailableOverrides[index].receivedProperty
+			return !received.typeDescription.isOptional && propertiesForwarded.contains(received.asOptionalProperty)
+		}
+		// The mocked type forwards a label once, so each label has one such wrapper at most. A public mock offers the wrapper
+		// itself as the override.
+		let wrappersOffered = Set(overridesOfForwardedValues.map { onlyIfAvailableOverrides[$0].receivedProperty.asOptionalProperty })
+		let wrappersOfForwardedValues = lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, namesByType in
+			namesByType.lazy.map { (property: Property(label: label, typeDescription: $0.key), name: $0.value) }.filter { propertiesForwarded.contains($0.property) && !wrappersOffered.contains($0.property) }
+		}.sorted { $0.name < $1.name }
+		if !overridesOfForwardedValues.isEmpty || !wrappersOfForwardedValues.isEmpty {
+			let names = ScopeGenerator.namesApart(
+				preferredNames: (overridesOfForwardedValues.map { onlyIfAvailableOverrides[$0].name } + wrappersOfForwardedValues.map(\.name)).map { "\($0)_override".spelledAsJoinedIdentifier },
+				typeDescriptions: overridesOfForwardedValues.map { onlyIfAvailableOverrides[$0].typeDescription } + wrappersOfForwardedValues.map(\.property.typeDescription),
+				namesInScope: namesTaken.union(lazilyInstantiatedBindings.map(\.name)),
+				reservedNames: namesDeclaredInBuilderFunctions,
+			)
+			for (index, name) in zip(overridesOfForwardedValues, names) {
+				signature.onlyIfAvailableOverrides[index].nameBesideForwardedValue = name
+			}
+			for (wrapper, name) in zip(wrappersOfForwardedValues, names.dropFirst(overridesOfForwardedValues.count)) {
+				signature.wrapperNamesBesideForwardedValues[wrapper.property] = name
+			}
+		}
+		// A type beneath can’t receive the instance of a wrapper that the mocked type forwards.
 		// The overrides' bindings, and the receives of parameters and overrides named apart, are
 		// `mock()`'s and the walk's (`lowerMockRootWithTree(of:context:)`).
 		return signature
@@ -601,8 +635,8 @@ extension ScopeGenerator {
 
 /// What the classification of a mock's parameters (`ScopeGenerator.mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)`)
 /// reads of its mock root beside its tree's names. A mock root's generator fills it from itself
-/// (`ScopeGenerator.mockRootParameterInputs(of:)`); a mock root's world fills it before any tree is built, where it can
-/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`). Each field is a plain value, so another reader can fill it.
+/// (`ScopeGenerator.mockRootParameterInputs(of:)`); a mock root's world fills it before any tree is built, where it can.
+/// Each field is a plain value, so another reader can fill it.
 struct MockRootParameterInputs {
 	/// What the root's tree receives from above it, each in the most explicit spelling its receivers give.
 	let receivedProperties: Set<Property>
@@ -621,6 +655,39 @@ struct MockRootParameterInputs {
 	/// The labels of `passedByPublicMockCalls` a receiver reads inside a `@Sendable` function, for an internal mock.
 	let passedByPublicMockCallLabelsReadInsideSendableFunctions: Set<String>
 	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
-	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
+	/// world sets to the builders its facts shape.
 	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
+	/// Of `receivedProperties`, unwrapped, what nothing in the tree reads: no type requires it, each that receives it only if
+	/// available gets `nil` (`TypeFactsReceives.offeredUnread`), and no type instantiates it where the mock can’t build it.
+	private(set) var offeredUnread: Set<Property>
+
+	/// These inputs, where a type of the tree reads what `names` says it instantiates and the mock can’t build.
+	func readingUnbuiltDependencies(of names: ScopeGenerator.MockTreeNames) -> MockRootParameterInputs {
+		guard !offeredUnread.isEmpty else { return self }
+		var inputs = self
+		for property in names.uncoveredDependencies.map(\.dependency.property) + names.unavailableDependencyProperties {
+			let unwrapped = property.asUnwrappedProperty
+			inputs.offeredUnread.remove(unwrapped)
+			inputs.offeredUnread.remove(unwrapped.asValidatedForDependencyCycles)
+		}
+		return inputs
+	}
+
+	/// Of `overrides`, those something in the tree reads, as themselves or through a wrapper of them. `mock()` binds no
+	/// other, since the compiler warns of a value nothing reads.
+	func overridesRead(among overrides: [ScopeGenerator.OnlyIfAvailableOverride]) -> [ScopeGenerator.OnlyIfAvailableOverride] {
+		guard !offeredUnread.isEmpty else { return overrides }
+		var received = Set<Property>()
+		var read = Set<Property>()
+		for property in receivedProperties.lazy.map(\.asUnwrappedProperty) {
+			received.insert(property.asValidatedForDependencyCycles)
+			if !offeredUnread.contains(property) {
+				read.insert(property.asValidatedForDependencyCycles)
+			}
+		}
+		return overrides.filter { override in
+			let instance = override.receivedProperty.asUnwrappedProperty.asValidatedForDependencyCycles
+			return !received.contains(instance) || read.contains(instance)
+		}
+	}
 }

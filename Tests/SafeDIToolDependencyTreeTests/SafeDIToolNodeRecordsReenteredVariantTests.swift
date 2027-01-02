@@ -91,8 +91,6 @@ struct SafeDIToolNodeRecordsReenteredVariantTests: ~Copyable {
 		for (index, file) in ordered.enumerated() {
 			fixtureFiles["F\(index)_\(file.name).swift"] = file.content
 		}
-		// The observer compares the records with the tree, whose text is 2.4.5's, and approves the root under entry 69,
-		// whose proof this test's values back (`BuildsAlikeRewrite`).
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles, sourceLocation: sourceLocation)
 		let rootFile = "F\(ordered.firstIndex { $0.name == "Root" }!)_Root+SafeDI.swift"
@@ -263,16 +261,16 @@ struct SafeDIToolNodeRecordsReenteredVariantTests: ~Copyable {
 	            }
 	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
 	        }
-	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
-	            let service: Service = __safeDI_service(tag: tag, logger: logger)
-	            return Screen(tag: tag, service: service)
-	        }
 	        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
 	            let logger = Logger()
 	            let officeBuilder = Instantiator<Office> {
 	                __safeDI_office(tag: tag, logger: logger)
 	            }
 	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
 	        }
 	        let office: Office = __safeDI_office(tag: nil, logger: logger)
 	        self.init(logger: logger, office: office)

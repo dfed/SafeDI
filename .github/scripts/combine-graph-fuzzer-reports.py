@@ -8,6 +8,7 @@ that ci.yml splits each corpus into. Each shard's long run ends its report with
     features <corpus> <feature>=<accepted graphs showing it>,… <feature>=<pinned count>,…
     inspected <graphs the value oracle inspected> <pinned count> <corpus>
     compared <graphs the value comparator compared> <corpus>
+    not-known <corpus> <key>=<count>,…
     retention <corpus> <key>=<count>,… <key>=<pinned count>,…
     level-captures <corpus> <key>=<count>,… <key>=<pinned count>,…
     gating <corpus> <draw>=<graphs of the draw the oracles judged>,… <floor>
@@ -46,7 +47,8 @@ surface judges as each kind a corpus floors must add up to at least ten (`builde
 skips must add up to its pins (`value-oracle`: counts, and set sums whose keys end in `Sum`, which add up wrapping
 like the accepted seed-set sum), fewer than one in twenty of the seam graphs the places oracle compares may have their
 passed-up cases capped (`places-oracle`: capped, then compared), and no shard may report a failure,
-a stale known issue, a misfiled seed, or a problem. Every long run writes `features`, `inspected`, `retention`, `gating`, `read-twins`, `draws`, `errors` and `builder-surface` for its corpus,
+a stale known issue, a misfiled seed, or a problem. What the value comparisons left unjudged (`not-known`: mocks with no production build to compare, builders the comparator had no value to call with, and graphs it could not describe) is added up and written first, and checks
+nothing. Every long run writes `features`, `not-known`, `inspected`, `retention`, `gating`, `read-twins`, `draws`, `errors` and `builder-surface` for its corpus,
 `value-oracle` for the base corpus, and `level-captures` for the seam corpus, so a complete report that names a corpus without one of them is a problem: a
 run that stopped writing the line would otherwise skip that line's check silently. The `cpu` lines check nothing:
 the summary adds them up per corpus into a table of what each phase of the oracle cost, a phase's busy seconds being
@@ -64,6 +66,7 @@ report_paths = sorted(path for path in sys.argv[2:] if os.path.isfile(path))
 problems = []
 shards_by_corpus = {}
 pins_by_corpus = {}
+not_known_by_corpus = {}
 inspected_by_corpus = {}
 inspected_pins_by_corpus = {}
 compared_by_corpus = {}
@@ -134,6 +137,7 @@ for path in report_paths:
     inspected_corpora = set()
     retention_corpora = set()
     level_captures_corpora = set()
+    not_known_corpora = set()
     gating_corpora = set()
     read_twin_corpora = set()
     builder_surface_corpora = set()
@@ -158,6 +162,11 @@ for path in report_paths:
                 inspected_pins_by_corpus.setdefault(fields[3], set()).add(int(fields[2]))
             elif fields[0] == "compared" and len(fields) == 3:
                 compared_by_corpus[fields[2]] = compared_by_corpus.get(fields[2], 0) + int(fields[1])
+            elif fields[0] == "not-known" and len(fields) == 3:
+                not_known_corpora.add(fields[1])
+                totals = not_known_by_corpus.setdefault(fields[1], {})
+                for key, value in value_oracle_fields(fields[2]).items():
+                    totals[key] = totals.get(key, 0) + value
             elif fields[0] == "retention" and len(fields) == 4:
                 retention_corpora.add(fields[1])
                 totals = retention_by_corpus.setdefault(fields[1], {})
@@ -259,6 +268,8 @@ for path in report_paths:
     else:
         for corpus in sorted(reported_corpora - featured_corpora):
             problems.append(f"The {corpus} corpus reported no per-feature counts in {path}.")
+        for corpus in sorted(reported_corpora - not_known_corpora):
+            problems.append(f"The {corpus} corpus reported no counts of what its comparisons left unjudged in {path}.")
         for corpus in sorted(reported_corpora - inspected_corpora):
             problems.append(f"The {corpus} corpus reported no count of the graphs the value oracle inspected in {path}.")
         for corpus in sorted(reported_corpora - retention_corpora):
@@ -500,6 +511,9 @@ if not problems:
 
 with open(summary_path, "w") as summary:
     summary.write("### Graph fuzzer corpus\n\n")
+    # What the comparisons left unjudged comes before anything that passed, so that no reader takes it for right.
+    for corpus, counts in sorted(not_known_by_corpus.items()):
+        summary.write(f"**Not known** ({corpus} corpus): {', '.join(f'{key} {count}' for key, count in counts.items())}\n\n")
     if problems:
         summary.writelines(f"- **Problem:** {problem}\n" for problem in problems)
     else:

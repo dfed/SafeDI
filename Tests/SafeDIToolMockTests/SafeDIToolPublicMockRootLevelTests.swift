@@ -59,20 +59,6 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 	@Test(arguments: RootValue.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesWhatTheWalkGenerates_whenPublicMocksPlacesComeFromFacts(rootValue: RootValue) async throws {
-		// With the places from facts (`NodeRecordsObservation.assemblesPlacesFromFacts`) the public mock's place graph is the
-		// one its facts drafts assemble, as a seam's is, and each module's code is the walk's.
-		let modules = Self.publicMockModules(rootValue)
-		let walked = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-
-		#expect(assembled.modules.mapValues(\.generatedFiles) == walked.modules.mapValues(\.generatedFiles))
-	}
-
-	@Test(arguments: RootValue.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPublicMocksPlaceWithValueMockBindsBeforeItsTree_whenCallingMocksFulfillerReceivesIt(rootValue: RootValue) async throws {
 		// `Root.mock()` fills `Detail`'s place with `Live`, handing it the value the public mock bound, as the same graph's
 		// mock does when it builds `Detail` inline. On a mock root level that carries nothing, `App` passes the place up:
@@ -185,18 +171,166 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
-			        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel(SafeDIMockScope_Api.panel_Values(id: id))
-			        func __safeDI_panel(safeDIOverrides: ((any Api) -> Panel)?) -> Panel {
-			            let api: any Api = __safeDI_apiBuilder_panel.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Panel(api: api) }
+			        func __safeDI_panel(up: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> Panel)?) -> Panel {
+			            let api: any Api = up.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
+			            return if let safeDIBuilder { safeDIBuilder(api) } else { Panel(api: api) }
 			        }
-			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+			        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel(SafeDIMockScope_Api.panel_Values(id: id)), safeDIBuilder: safeDIOverrides.panel)
 			        return Detail(id: id, panel: panel)
 			    }
 			}
 
 			extension Detail {
 			    public enum __safeDI_Detail_mock_6EB1E4FADF952313 {}
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesFulfillerNil_whenItInstantiatesOnlyIfAvailableWhatNothingBuildsBeneathValueThatPublicMocksTypeForwards() async throws {
+		// `Live` instantiates `token`, and nothing builds a `Token`, so it is `nil`, as in an app. The one that `Panel` forwards
+		// above it in `Feature` is another value, which only a type that receives it gets.
+		try await expectPublicMock(
+			feature: Self.featureForwardingToken,
+			app: [
+				Self.fulfillingType(named: "Live", declarations: ["@Instantiated(onlyIfAvailable: true) public let token: Token?"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>"]),
+			],
+			probes: [DifferentialValueProbe("Root.mock().detailBuilder.instantiate().panelBuilder.instantiate(Token())")],
+			expectedFeature: Self.expectedFeatureForwardingToken,
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            detailBuilder: Detail.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                detailBuilder: detailBuilder
+			            )
+			        }
+
+			        var detailBuilder: Detail.SafeDIOverrides { __safeDI_storage.detailBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                detailBuilder: Detail.SafeDIOverrides
+			            ) {
+			                self.detailBuilder = detailBuilder
+			            }
+
+			            let detailBuilder: Detail.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(panelBuilder: { _ in __safeDI_panelBuilder() })
+			        }
+			        func __safeDI_panelBuilder() -> Detail.SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { values in __safeDI_api() })
+			        }
+			        func __safeDI_api() -> Live {
+			            let token: Token? = nil
+			            return Live(token: token)
+			        }
+			        func __safeDI_detailBuilder(safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_5C73893887AC59F9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+			        }
+			        return Root(detailBuilder: detailBuilder)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesTypeBeneathFulfillerNil_whenFulfillerInstantiatesOnlyIfAvailableWhatNothingBuildsBeneathValueThatPublicMocksTypeForwards() async throws {
+		// `Live` declares `token` nearer to `Badge` than `Panel` does, so `Badge` gets what `Live` has: `nil`, as in an app.
+		try await expectPublicMock(
+			feature: Self.featureForwardingToken,
+			app: [
+				Self.fulfillingType(named: "Live", declarations: ["@Instantiated(onlyIfAvailable: true) public let token: Token?", "@Instantiated public let badge: Badge"]),
+				seamFixtureType(named: "Badge", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let token: Token?"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>"]),
+			],
+			probes: [DifferentialValueProbe("Root.mock().detailBuilder.instantiate().panelBuilder.instantiate(Token())")],
+			expectedFeature: Self.expectedFeatureForwardingToken,
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            detailBuilder: Detail.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                detailBuilder: detailBuilder
+			            )
+			        }
+
+			        var detailBuilder: Detail.SafeDIOverrides { __safeDI_storage.detailBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                detailBuilder: Detail.SafeDIOverrides
+			            ) {
+			                self.detailBuilder = detailBuilder
+			            }
+
+			            let detailBuilder: Detail.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(panelBuilder: { _ in __safeDI_panelBuilder() })
+			        }
+			        func __safeDI_panelBuilder() -> Detail.SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { values in __safeDI_api() })
+			        }
+			        func __safeDI_api() -> Live {
+			            let token: Token? = nil
+			            let badge = Badge(token: nil)
+			            return Live(token: token, badge: badge)
+			        }
+			        func __safeDI_detailBuilder(safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_5C73893887AC59F9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+			        }
+			        return Root(detailBuilder: detailBuilder)
+			    }
 			}
 			#endif
 			""",
@@ -310,18 +444,16 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
-			        func __safeDI_detailBuilder() -> Detail {
-			            func __safeDI_apiBuilder_Detail_api(session: LazilyInstantiated<Session>) -> any Api {
-			                let api: any Api = Live(session: session.instance)
-			                return api
-			            }
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { values in __safeDI_apiBuilder_Detail_api(session: values.session) })
-			            }
-			            _ = Detail.__safeDI_Detail_mock_D3743CC83456BC05.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(session_lazilyInstantiated, { if let apiBuilder { apiBuilder() } else { __safeDI_apiBuilder_Detail_api(session: session_lazilyInstantiated) } }) } else { Detail.__safeDI_mock(session: session_lazilyInstantiated, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail()) }
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(session: values.session.instance) })
 			        }
-			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        func __safeDI_detailBuilder(safeDIBuilder: ((LazilyInstantiated<Session>, @escaping () -> any Api) -> Detail)?) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_D3743CC83456BC05.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder(session_lazilyInstantiated, { if let apiBuilder { apiBuilder() } else { Live(session: session_lazilyInstantiated.instance) } }) } else { Detail.__safeDI_mock(session: session_lazilyInstantiated, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder()) }
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIBuilder: safeDIOverrides.detailBuilder)
+			        }
 			        return Root(session: session_lazilyInstantiated, detailBuilder: detailBuilder)
 			    }
 			}
@@ -422,13 +554,11 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        first: Child? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
-			        let __safeDI_apiBuilder_first = __safeDI_apiBuilder.first(SafeDIMockScope_Api.first_Values(id: id))
-			        func __safeDI_first(safeDIOverrides: ((Token, any Api) -> Child)?) -> Child {
-			            let id: Token = id_Token
-			            let api: any Api = __safeDI_apiBuilder_first.api(SafeDIMockScope_Api.Child_Scope.api_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
+			        func __safeDI_first(up: SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((Token, any Api) -> Child)?) -> Child {
+			            let api: any Api = up.api(SafeDIMockScope_Api.Child_Scope.api_Values(id: id_Token))
+			            return if let safeDIBuilder { safeDIBuilder(id_Token, api) } else { Child(id: id_Token, api: api) }
 			        }
-			        let first: Child = if let first { first } else { __safeDI_first(safeDIOverrides: safeDIOverrides.first) }
+			        let first: Child = if let first { first } else { __safeDI_first(up: __safeDI_apiBuilder.first(SafeDIMockScope_Api.first_Values(id: id)), safeDIBuilder: safeDIOverrides.first) }
 			        return Detail(id: id, first: first)
 			    }
 			}
@@ -479,22 +609,18 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let first: Child? = safeDIOverrides.first
-			        func __safeDI_detailBuilder(id: Int) -> Detail {
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(first: { _ in __safeDI_apiBuilder_Detail_Child_Scope() })
-			            }
-			            func __safeDI_apiBuilder_Detail_Child_Scope() -> Detail.SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { scope in
-			                    let id = scope.id
-			                    let api: any Api = Live(id: id)
-			                    return api
-			                })
-			            }
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(first: { values in __safeDI_first() })
+			        }
+			        func __safeDI_first() -> Detail.SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(id: values.id) })
+			        }
+			        func __safeDI_detailBuilder(id: Int, safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
 			            _ = Detail.__safeDI_Detail_mock_AF0AA72BF18DF7A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(id: id, id_Token: id_Token, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail(), first: first, safeDIOverrides: safeDIOverrides.detailBuilder)
+			            return Detail.__safeDI_mock(id: id, id_Token: id_Token, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), first: first, safeDIOverrides: safeDIOverrides)
 			        }
 			        let detailBuilder = Instantiator<Detail> {
-			            __safeDI_detailBuilder(id: $0)
+			            __safeDI_detailBuilder(id: $0, safeDIOverrides: safeDIOverrides.detailBuilder)
 			        }
 			        return Root(detailBuilder: detailBuilder)
 			    }
@@ -637,20 +763,16 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        gadgetBuilder __safeDI_gadgetBuilder: Detail.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
-			        let __safeDI_apiBuilder_first = __safeDI_apiBuilder.first(SafeDIMockScope_Api.first_Values())
-			        func __safeDI_first(safeDIOverrides: ((Token, any Api) -> Child)?) -> Child {
-			            let id: Token = id_Token
-			            let api: any Api = __safeDI_apiBuilder_first.api(SafeDIMockScope_Api.Child_Scope.api_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
+			        func __safeDI_first(up: SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((Token, any Api) -> Child)?) -> Child {
+			            let api: any Api = up.api(SafeDIMockScope_Api.Child_Scope.api_Values(id: id_Token))
+			            return if let safeDIBuilder { safeDIBuilder(id_Token, api) } else { Child(id: id_Token, api: api) }
 			        }
-			        let first: Child = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
-			        let __safeDI_gadgetBuilder_second = __safeDI_gadgetBuilder.second(SafeDIMockScope_Gadget.second_Values(first: first))
-			        func __safeDI_second(safeDIOverrides: ((Badge, any Gadget) -> Other)?) -> Other {
-			            let id: Badge = id_Badge
-			            let gadget: any Gadget = __safeDI_gadgetBuilder_second.gadget(SafeDIMockScope_Gadget.Other_Scope.gadget_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, gadget) } else { Other(id: id, gadget: gadget) }
+			        let first: Child = __safeDI_first(up: __safeDI_apiBuilder.first(SafeDIMockScope_Api.first_Values()), safeDIBuilder: safeDIOverrides.first)
+			        func __safeDI_second(up: SafeDIMockScope_Gadget.Other_Scope.__safeDI_Builder<any Gadget>, safeDIBuilder: ((Badge, any Gadget) -> Other)?) -> Other {
+			            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.Other_Scope.gadget_Values(id: id_Badge))
+			            return if let safeDIBuilder { safeDIBuilder(id_Badge, gadget) } else { Other(id: id_Badge, gadget: gadget) }
 			        }
-			        let second: Other = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
+			        let second: Other = __safeDI_second(up: __safeDI_gadgetBuilder.second(SafeDIMockScope_Gadget.second_Values(first: first)), safeDIBuilder: safeDIOverrides.second)
 			        return Detail(first: first, second: second)
 			    }
 			}
@@ -699,31 +821,25 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        id_Token: Token,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_detailBuilder() -> Detail {
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(first: { _ in __safeDI_apiBuilder_Detail_Child_Scope() })
-			            }
-			            func __safeDI_apiBuilder_Detail_Child_Scope() -> Detail.SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { scope in
-			                    let id = scope.id
-			                    let api: any Api = Live(id: id)
-			                    return api
-			                })
-			            }
-			            func __safeDI_gadgetBuilder_Detail() -> Detail.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(second: { _ in __safeDI_gadgetBuilder_Detail_Other_Scope() })
-			            }
-			            func __safeDI_gadgetBuilder_Detail_Other_Scope() -> Detail.SafeDIMockScope_Gadget.Other_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in
-			                    let id = scope.id
-			                    let gadget: any Gadget = LiveGadget(id: id)
-			                    return gadget
-			                })
-			            }
-			            _ = Detail.__safeDI_Detail_mock_D711E40A95E0DD9B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(id_Badge: id_Badge, id_Token: id_Token, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail(), gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Detail(), safeDIOverrides: safeDIOverrides.detailBuilder)
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(first: { _ in __safeDI_first() })
 			        }
-			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        func __safeDI_first() -> Detail.SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(id: values.id) })
+			        }
+			        func __safeDI_gadgetBuilder() -> Detail.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(second: { values in __safeDI_second() })
+			        }
+			        func __safeDI_second() -> Detail.SafeDIMockScope_Gadget.Other_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { values in LiveGadget(id: values.id) })
+			        }
+			        func __safeDI_detailBuilder(safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_D711E40A95E0DD9B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(id_Badge: id_Badge, id_Token: id_Token, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+			        }
 			        return Root(detailBuilder: detailBuilder)
 			    }
 			}
@@ -877,18 +993,16 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let token: Token? = safeDIOverrides.token
-			        func __safeDI_detailBuilder() -> Detail {
-			            func __safeDI_apiBuilder_Detail_api(token: Token?) -> any Api {
-			                let api: any Api = Live(token: token)
-			                return api
-			            }
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { values in __safeDI_apiBuilder_Detail_api(token: values.token) })
-			            }
-			            _ = Detail.__safeDI_Detail_mock_F3CADF8A7818794A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_apiBuilder_Detail_api(token: token) } }, token) } else { Detail.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail(), token: token) }
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(token: values.token) })
 			        }
-			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        func __safeDI_detailBuilder(safeDIBuilder: ((@escaping () -> any Api, Token?) -> Detail)?) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_F3CADF8A7818794A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { Live(token: token) } }, token) } else { Detail.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), token: token) }
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIBuilder: safeDIOverrides.detailBuilder)
+			        }
 			        return Root(token: token, detailBuilder: detailBuilder)
 			    }
 			}
@@ -1052,111 +1166,25 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        first: Child? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
-			        final class __safeDI_Made<Configuration> {
-			            init(_ make: @escaping () -> Configuration) {
-			                self.make = make
-			            }
-			            lazy var configuration: Configuration = make()
-			            let make: () -> Configuration
-			        }
-			        struct __safeDI_Configured<Configuration> {
-			            let made: __safeDI_Made<Configuration>
-			        }
-			        final class __safeDI_Place {
-			            let slot: Int?
-			            let isNearestOfType: Bool
-			            let configured: Any
-			            let above: __safeDI_Place?
-			            let jump: __safeDI_Place?
-			            let nearestOfTypeAbove: __safeDI_Place?
-			            let configuredType: ObjectIdentifier
-			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-			            let depth: Int
-			            let entered0: UInt64
-			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-			                self.slot = slot
-			                self.isNearestOfType = isNearestOfType
-			                self.configured = configured
-			                self.above = above
-			                let depthAbove = above?.depth ?? 0
-			                let near = above?.jump
-			                let nearDepth = near?.depth ?? 0
-			                depth = depthAbove + 1
-			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-			                nearestOfTypeAbove = nearestAbove
-			                configuredType = ObjectIdentifier(type(of: configured))
-			                if isNearestOfType, let nearestAbove {
-			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-			                    nearestOfEachTypeAbove = nearestOfEachType
-			                } else {
-			                    nearestOfEachTypeAbove = [:]
-			                }
-			                let word = slot.map { $0 >> 6 } ?? -1
-			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-			            }
-			            func has(_ slot: Int) -> Bool {
-			                let bit: UInt64 = 1 << UInt64(slot & 63)
-			                switch slot >> 6 {
-			                case 0: return entered0 & bit != 0
-			                default: return false
-			                }
-			            }
-			        }
-			        struct __safeDI_Entered<Configuration> {
-			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-			                self.init(made: __safeDI_Made(configuration), top: top)
-			            }
-			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-			                self.made = made
-			                self.top = top
-			            }
-			            let made: __safeDI_Made<Configuration>
-			            var configuration: Configuration { made.configuration }
-			            let top: __safeDI_Place?
-			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-			                if let candidate = place, candidate.configuredType != type {
-			                    place = candidate.nearestOfEachTypeAbove[type]
-			                }
-			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-			                return found.made
-			            }
-			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-			                if var place = top, place.has(slot) {
-			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-			                        place = next
-			                    }
-			                    if let found = place.configured as? __safeDI_Configured<Handed> {
-			                        return .init(made: found.made, top: place)
-			                    }
-			                }
-			                if nearestOfType, let nearest = nearest(Handed.self) {
-			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-			                }
-			                let made = __safeDI_Made(handed)
-			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-			            }
-			        }
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let api: any Api = __safeDI_apiBuilder.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
-			        let __safeDI_gadgetBuilder_first = __safeDI_gadgetBuilder.first(SafeDIMockScope_Gadget.first_Values(id: id, session: session, api: api))
-			        func __safeDI_first(safeDIOverrides: ((Token, any Gadget) -> Child)?) -> Child {
-			            let id: Token = id_Token
-			            let gadget: any Gadget = __safeDI_gadgetBuilder_first.gadget(SafeDIMockScope_Gadget.Child_Scope.gadget_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, gadget) } else { Child(id: id, gadget: gadget) }
+			        func __safeDI_first(up: SafeDIMockScope_Gadget.Child_Scope.__safeDI_Builder<any Gadget>, safeDIBuilder: ((Token, any Gadget) -> Child)?) -> Child {
+			            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.Child_Scope.gadget_Values(id: id_Token))
+			            return if let safeDIBuilder { safeDIBuilder(id_Token, gadget) } else { Child(id: id_Token, gadget: gadget) }
 			        }
-			        let first: Child = if let first { first } else { __safeDI_first(safeDIOverrides: safeDIOverrides.first) }
-			        let __safeDI_apiBuilder_nextBuilder = __safeDI_apiBuilder.nextBuilder(SafeDIMockScope_Api.nextBuilder_Values(id: id, session: session, api: api, first: first))
-			        func __safeDI_nextBuilder(id: Int, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Detail_MockConfiguration>) -> Detail {
-			            let api: any Api = __safeDI_apiBuilder_nextBuilder.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
-			            let nextBuilder = Instantiator<Detail> { __safeDI_nextBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Detail_MockConfiguration(), nearestOfType: true)) }
+			        let first: Child = if let first { first } else { __safeDI_first(up: __safeDI_gadgetBuilder.first(SafeDIMockScope_Gadget.first_Values(id: id, session: session, api: api)), safeDIBuilder: safeDIOverrides.first) }
+			        func __safeDI_nextBuilder(id: Int, up: SafeDIMockScope_Api.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Detail_MockConfiguration>) -> Detail {
+			            let api: any Api = up.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
+			            let up_nextBuilder = up.nextBuilder(SafeDIMockScope_Api.nextBuilder_Values(id: id, session: session, api: api, first: first))
+			            let nextBuilder = Instantiator<Detail> {
+			                __safeDI_nextBuilder(id: $0, up: up_nextBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Detail_MockConfiguration()))
+			            }
 			            return Detail.__safeDI_init(id: id, session: session, first: first, api: api, nextBuilder: nextBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        let nextBuilder = Instantiator<Detail> { __safeDI_nextBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nextBuilder, nearestOfType: true)) }
+			        let __safeDI_apiBuilder_nextBuilder = __safeDI_apiBuilder.nextBuilder(SafeDIMockScope_Api.nextBuilder_Values(id: id, session: session, api: api, first: first))
+			        let nextBuilder = Instantiator<Detail> {
+			            __safeDI_nextBuilder(id: $0, up: __safeDI_apiBuilder_nextBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nextBuilder))
+			        }
 			        return Detail(id: id, session: session, first: first, api: api, nextBuilder: nextBuilder)
 			    }
 			}
@@ -1196,6 +1224,56 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			extension Detail {
 			    static func __safeDI_init(id: Int, session: Session, first: Child, api: any Api, nextBuilder: Instantiator<Detail>, safeDIBuilder: ((Int, Session, Child, any Api, Instantiator<Detail>) -> Detail)?) -> Detail {
 			        if let safeDIBuilder { safeDIBuilder(id, session, first, api, nextBuilder) } else { Detail(id: id, session: session, first: first, api: api, nextBuilder: nextBuilder) }
+			    }
+			}
+
+			nonisolated final class __safeDI_Made<Configuration> {
+			    init(_ make: @escaping () -> Configuration) {
+			        self.make = make
+			    }
+			    var configuration: Configuration {
+			        if let kept { return kept }
+			        let made = make()
+			        kept = made
+			        return made
+			    }
+			    private var kept: Configuration?
+			    let make: () -> Configuration
+			}
+			nonisolated final class __safeDI_Place {
+			    let slot: Int
+			    let configured: AnyObject
+			    let above: __safeDI_Place?
+			    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
+			        self.slot = slot
+			        self.configured = configured
+			        self.above = above
+			    }
+			}
+			nonisolated struct __safeDI_Entered<Configuration> {
+			    init(configuration: @autoclosure @escaping () -> Configuration) {
+			        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+			    }
+			    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			        self.made = made
+			        self.top = top
+			    }
+			    let made: __safeDI_Made<Configuration>
+			    var configuration: Configuration { made.configuration }
+			    let top: __safeDI_Place?
+			    func place(of slot: Int) -> __safeDI_Place? {
+			        var next = top
+			        while let place = next, place.slot != slot {
+			            next = place.above
+			        }
+			        return next
+			    }
+			    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+			        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+			            return __safeDI_Entered<Handed>(made: found, top: place)
+			        }
+			        let made = __safeDI_Made<Handed>(handed)
+			        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 			    }
 			}
 			#endif
@@ -1244,33 +1322,21 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let first: Child? = safeDIOverrides.first
-			        func __safeDI_detailBuilder(id: Int) -> Detail {
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(
-			                    api: { scope in
-			                        let id = scope.id
-			                        let session = scope.session
-			                        let api: any Api = Live(id: id, session: session)
-			                        return api
-			                    },
-			                    nextBuilder: { _ in __safeDI_apiBuilder_Detail() }
-			                )
-			            }
-			            func __safeDI_gadgetBuilder_Detail() -> Detail.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(first: { _ in __safeDI_gadgetBuilder_Detail_Child_Scope() })
-			            }
-			            func __safeDI_gadgetBuilder_Detail_Child_Scope() -> Detail.SafeDIMockScope_Gadget.Child_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in
-			                    let id = scope.id
-			                    let gadget: any Gadget = LiveGadget(id: id)
-			                    return gadget
-			                })
-			            }
+			        func __safeDI_gadgetBuilder() -> Detail.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(first: { values in __safeDI_first() })
+			        }
+			        func __safeDI_first() -> Detail.SafeDIMockScope_Gadget.Child_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { values in LiveGadget(id: values.id) })
+			        }
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(id: values.id, session: values.session) }, nextBuilder: { values in __safeDI_apiBuilder() })
+			        }
+			        func __safeDI_detailBuilder(id: Int, safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
 			            _ = Detail.__safeDI_Detail_mock_8BABAB90A0CB10E8.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(id: id, id_Token: id_Token, session: session, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail(), gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Detail(), first: first, safeDIOverrides: safeDIOverrides.detailBuilder)
+			            return Detail.__safeDI_mock(id: id, id_Token: id_Token, session: session, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), first: first, safeDIOverrides: safeDIOverrides)
 			        }
 			        let detailBuilder = Instantiator<Detail> {
-			            __safeDI_detailBuilder(id: $0)
+			            __safeDI_detailBuilder(id: $0, safeDIOverrides: safeDIOverrides.detailBuilder)
 			        }
 			        return Root(session: session, detailBuilder: detailBuilder)
 			    }
@@ -1372,104 +1438,20 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
-			        final class __safeDI_Made<Configuration> {
-			            init(_ make: @escaping () -> Configuration) {
-			                self.make = make
-			            }
-			            lazy var configuration: Configuration = make()
-			            let make: () -> Configuration
-			        }
-			        struct __safeDI_Configured<Configuration> {
-			            let made: __safeDI_Made<Configuration>
-			        }
-			        final class __safeDI_Place {
-			            let slot: Int?
-			            let isNearestOfType: Bool
-			            let configured: Any
-			            let above: __safeDI_Place?
-			            let jump: __safeDI_Place?
-			            let nearestOfTypeAbove: __safeDI_Place?
-			            let configuredType: ObjectIdentifier
-			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-			            let depth: Int
-			            let entered0: UInt64
-			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-			                self.slot = slot
-			                self.isNearestOfType = isNearestOfType
-			                self.configured = configured
-			                self.above = above
-			                let depthAbove = above?.depth ?? 0
-			                let near = above?.jump
-			                let nearDepth = near?.depth ?? 0
-			                depth = depthAbove + 1
-			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-			                nearestOfTypeAbove = nearestAbove
-			                configuredType = ObjectIdentifier(type(of: configured))
-			                if isNearestOfType, let nearestAbove {
-			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-			                    nearestOfEachTypeAbove = nearestOfEachType
-			                } else {
-			                    nearestOfEachTypeAbove = [:]
-			                }
-			                let word = slot.map { $0 >> 6 } ?? -1
-			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-			            }
-			            func has(_ slot: Int) -> Bool {
-			                let bit: UInt64 = 1 << UInt64(slot & 63)
-			                switch slot >> 6 {
-			                case 0: return entered0 & bit != 0
-			                default: return false
-			                }
-			            }
-			        }
-			        struct __safeDI_Entered<Configuration> {
-			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-			                self.init(made: __safeDI_Made(configuration), top: top)
-			            }
-			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-			                self.made = made
-			                self.top = top
-			            }
-			            let made: __safeDI_Made<Configuration>
-			            var configuration: Configuration { made.configuration }
-			            let top: __safeDI_Place?
-			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-			                if let candidate = place, candidate.configuredType != type {
-			                    place = candidate.nearestOfEachTypeAbove[type]
-			                }
-			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-			                return found.made
-			            }
-			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-			                if var place = top, place.has(slot) {
-			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-			                        place = next
-			                    }
-			                    if let found = place.configured as? __safeDI_Configured<Handed> {
-			                        return .init(made: found.made, top: place)
-			                    }
-			                }
-			                if nearestOfType, let nearest = nearest(Handed.self) {
-			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-			                }
-			                let made = __safeDI_Made(handed)
-			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-			            }
-			        }
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let api: any Api = __safeDI_apiBuilder.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
-			        let __safeDI_apiBuilder_nextBuilder = __safeDI_apiBuilder.nextBuilder(SafeDIMockScope_Api.nextBuilder_Values(id: id, session: session, api: api))
-			        func __safeDI_nextBuilder(id: Int, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Detail_MockConfiguration>) -> Detail {
-			            let api: any Api = __safeDI_apiBuilder_nextBuilder.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
-			            let nextBuilder = Instantiator<Detail> { __safeDI_nextBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Detail_MockConfiguration(), nearestOfType: true)) }
+			        func __safeDI_nextBuilder(id: Int, up: SafeDIMockScope_Api.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Detail_MockConfiguration>) -> Detail {
+			            let api: any Api = up.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
+			            let up_nextBuilder = up.nextBuilder(SafeDIMockScope_Api.nextBuilder_Values(id: id, session: session, api: api))
+			            let nextBuilder = Instantiator<Detail> {
+			                __safeDI_nextBuilder(id: $0, up: up_nextBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Detail_MockConfiguration()))
+			            }
 			            return Detail.__safeDI_init(id: id, session: session, api: api, nextBuilder: nextBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        let nextBuilder = Instantiator<Detail> { __safeDI_nextBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nextBuilder, nearestOfType: true)) }
+			        let __safeDI_apiBuilder_nextBuilder = __safeDI_apiBuilder.nextBuilder(SafeDIMockScope_Api.nextBuilder_Values(id: id, session: session, api: api))
+			        let nextBuilder = Instantiator<Detail> {
+			            __safeDI_nextBuilder(id: $0, up: __safeDI_apiBuilder_nextBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nextBuilder))
+			        }
 			        return Detail(id: id, session: session, api: api, nextBuilder: nextBuilder)
 			    }
 			}
@@ -1509,6 +1491,56 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			extension Detail {
 			    static func __safeDI_init(id: Int, session: LazilyInstantiated<Session>, api: any Api, nextBuilder: Instantiator<Detail>, safeDIBuilder: ((Int, LazilyInstantiated<Session>, any Api, Instantiator<Detail>) -> Detail)?) -> Detail {
 			        if let safeDIBuilder { safeDIBuilder(id, session, api, nextBuilder) } else { Detail(id: id, session: session, api: api, nextBuilder: nextBuilder) }
+			    }
+			}
+
+			nonisolated final class __safeDI_Made<Configuration> {
+			    init(_ make: @escaping () -> Configuration) {
+			        self.make = make
+			    }
+			    var configuration: Configuration {
+			        if let kept { return kept }
+			        let made = make()
+			        kept = made
+			        return made
+			    }
+			    private var kept: Configuration?
+			    let make: () -> Configuration
+			}
+			nonisolated final class __safeDI_Place {
+			    let slot: Int
+			    let configured: AnyObject
+			    let above: __safeDI_Place?
+			    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
+			        self.slot = slot
+			        self.configured = configured
+			        self.above = above
+			    }
+			}
+			nonisolated struct __safeDI_Entered<Configuration> {
+			    init(configuration: @autoclosure @escaping () -> Configuration) {
+			        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+			    }
+			    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			        self.made = made
+			        self.top = top
+			    }
+			    let made: __safeDI_Made<Configuration>
+			    var configuration: Configuration { made.configuration }
+			    let top: __safeDI_Place?
+			    func place(of slot: Int) -> __safeDI_Place? {
+			        var next = top
+			        while let place = next, place.slot != slot {
+			            next = place.above
+			        }
+			        return next
+			    }
+			    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+			        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+			            return __safeDI_Entered<Handed>(made: found, top: place)
+			        }
+			        let made = __safeDI_Made<Handed>(handed)
+			        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 			    }
 			}
 			#endif
@@ -1552,23 +1584,15 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
-			        func __safeDI_detailBuilder(id: Int) -> Detail {
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(
-			                    api: { scope in
-			                        let id = scope.id
-			                        let session = scope.session
-			                        let api: any Api = Live(id: id, session: session)
-			                        return api
-			                    },
-			                    nextBuilder: { _ in __safeDI_apiBuilder_Detail() }
-			                )
-			            }
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(id: values.id, session: values.session) }, nextBuilder: { values in __safeDI_apiBuilder() })
+			        }
+			        func __safeDI_detailBuilder(id: Int, safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
 			            _ = Detail.__safeDI_Detail_mock_608EC9119FFC19FB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(id: id, session: session_lazilyInstantiated, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail(), safeDIOverrides: safeDIOverrides.detailBuilder)
+			            return Detail.__safeDI_mock(id: id, session: session_lazilyInstantiated, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
 			        }
 			        let detailBuilder = Instantiator<Detail> {
-			            __safeDI_detailBuilder(id: $0)
+			            __safeDI_detailBuilder(id: $0, safeDIOverrides: safeDIOverrides.detailBuilder)
 			        }
 			        return Root(session: session_lazilyInstantiated, detailBuilder: detailBuilder)
 			    }
@@ -1673,18 +1697,16 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        format: @escaping (Int) -> String,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_detailBuilder() -> Detail {
-			            func __safeDI_apiBuilder_Detail_api(format: @escaping (Int) -> String) -> any Api {
-			                let api: any Api = Live(format: format)
-			                return api
-			            }
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { values in __safeDI_apiBuilder_Detail_api(format: values.format) })
-			            }
-			            _ = Detail.__safeDI_Detail_mock_553EA9E5DDE49BAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(format, { if let apiBuilder { apiBuilder() } else { __safeDI_apiBuilder_Detail_api(format: format) } }) } else { Detail.__safeDI_mock(format: format, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail()) }
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(format: values.format) })
 			        }
-			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        func __safeDI_detailBuilder(safeDIBuilder: ((@escaping (Int) -> String, @escaping () -> any Api) -> Detail)?) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_553EA9E5DDE49BAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder(format, { if let apiBuilder { apiBuilder() } else { Live(format: format) } }) } else { Detail.__safeDI_mock(format: format, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder()) }
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIBuilder: safeDIOverrides.detailBuilder)
+			        }
 			        return Root(detailBuilder: detailBuilder)
 			    }
 			}
@@ -1796,19 +1818,15 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_detailBuilder(id: Int) -> Detail {
-			            func __safeDI_apiBuilder_Detail_api(id: Int) -> any Api {
-			                let api: any Api = Live(id: id)
-			                return api
-			            }
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { values in __safeDI_apiBuilder_Detail_api(id: values.id) })
-			            }
+			        func __safeDI_apiBuilder_() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(id: values.id) })
+			        }
+			        func __safeDI_detailBuilder(id: Int, safeDIBuilder: ((Int, @escaping () -> any Api) -> Detail)?) -> Detail {
 			            _ = Detail.__safeDI_Detail_mock_DD9B82BEF924BE71.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(id, { if let __safeDI_apiBuilder { __safeDI_apiBuilder() } else { __safeDI_apiBuilder_Detail_api(id: id) } }) } else { Detail.__safeDI_mock(id: id, apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail()) }
+			            return if let safeDIBuilder { safeDIBuilder(id, { if let __safeDI_apiBuilder { __safeDI_apiBuilder() } else { Live(id: id) } }) } else { Detail.__safeDI_mock(id: id, apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_()) }
 			        }
 			        let detailBuilder = Instantiator<Detail> {
-			            __safeDI_detailBuilder(id: $0)
+			            __safeDI_detailBuilder(id: $0, safeDIBuilder: safeDIOverrides.detailBuilder)
 			        }
 			        return Root(detailBuilder: detailBuilder)
 			    }
@@ -1917,13 +1935,14 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        apiSendableBuilder __safeDI_apiSendableBuilder: Detail.SafeDISendableMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
-			        let __safeDI_panelBuilder__safeDIBuilder = safeDIOverrides.panelBuilder
-			        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
-			            let __safeDI_apiSendableBuilder_panelBuilder = __safeDI_apiSendableBuilder.panelBuilder(SafeDISendableMockScope_Api.panelBuilder_Values())
-			            let api: any Api = __safeDI_apiSendableBuilder_panelBuilder.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-			            return if let safeDIBuilder = __safeDI_panelBuilder__safeDIBuilder { safeDIBuilder(api) } else { Panel(api: api) }
+			        @Sendable nonisolated func __safeDI_panelBuilder(up: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> Panel)?) -> Panel {
+			            let api: any Api = up.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
+			            return if let safeDIBuilder { safeDIBuilder(api) } else { Panel(api: api) }
 			        }
-			        let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+			        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder
+			        let panelBuilder = SendableInstantiator<Panel> {
+			            __safeDI_panelBuilder(up: __safeDI_apiSendableBuilder.panelBuilder(SafeDISendableMockScope_Api.panelBuilder_Values()), safeDIBuilder: __safeDI_panelBuilder__overrides)
+			        }
 			        return Detail(id: id, panelBuilder: panelBuilder)
 			    }
 			}
@@ -1969,21 +1988,18 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        apiSendableBuilder: (@Sendable () -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_detailBuilder(id: Int) -> Detail {
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_Detail() -> Detail.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(panelBuilder: { _ in __safeDI_apiBuilder_Detail_Panel_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_apiBuilder_Detail_Panel_Scope() -> Detail.SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { _ in
-			                    let api: any Api = Live(id: id)
-			                    return api
-			                })
-			            }
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder(id: Int) -> Detail.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(panelBuilder: { _ in __safeDI_panelBuilder(id: id) })
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder(id: Int) -> Detail.SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { _ in Live(id: id) })
+			        }
+			        func __safeDI_detailBuilder(id: Int, safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
 			            _ = Detail.__safeDI_Detail_mock_77306242221AEE42.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(id: id, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Detail(), safeDIOverrides: safeDIOverrides.detailBuilder)
+			            return Detail.__safeDI_mock(id: id, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(id: id), safeDIOverrides: safeDIOverrides)
 			        }
 			        let detailBuilder = Instantiator<Detail> {
-			            __safeDI_detailBuilder(id: $0)
+			            __safeDI_detailBuilder(id: $0, safeDIOverrides: safeDIOverrides.detailBuilder)
 			        }
 			        return Root(detailBuilder: detailBuilder)
 			    }
@@ -2106,12 +2122,11 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
-			        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel(SafeDIMockScope_Api.panel_Values(session: session))
-			        func __safeDI_panel(safeDIOverrides: ((LazilyInstantiated<Session>, any Api) -> Panel)?) -> Panel {
-			            let api: any Api = __safeDI_apiBuilder_panel.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session, api) } else { Panel(session: session, api: api) }
+			        func __safeDI_panel(up: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((LazilyInstantiated<Session>, any Api) -> Panel)?) -> Panel {
+			            let api: any Api = up.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
+			            return if let safeDIBuilder { safeDIBuilder(session, api) } else { Panel(session: session, api: api) }
 			        }
-			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+			        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel(SafeDIMockScope_Api.panel_Values(session: session)), safeDIBuilder: safeDIOverrides.panel)
 			        return Detail(session: session, panel: panel)
 			    }
 			}
@@ -2159,20 +2174,19 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
-			        func __safeDI_detailBuilder() -> Detail {
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(panel: { values in __safeDI_apiBuilder_Detail_Panel_Scope(session: values.session) })
-			            }
-			            func __safeDI_apiBuilder_Detail_Panel_Scope(session: LazilyInstantiated<Session>) -> Detail.SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { _ in
-			                    let api: any Api = Live(session: session)
-			                    return api
-			                })
-			            }
-			            _ = Detail.__safeDI_Detail_mock_3EFA137283847F39.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(session: session_lazilyInstantiated, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail(), safeDIOverrides: safeDIOverrides.detailBuilder)
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(panel: { values in __safeDI_panel(session: values.session) })
 			        }
-			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        func __safeDI_panel(session: LazilyInstantiated<Session>) -> Detail.SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { _ in Live(session: session) })
+			        }
+			        func __safeDI_detailBuilder(safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_3EFA137283847F39.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(session: session_lazilyInstantiated, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+			        }
 			        return Root(session: session_lazilyInstantiated, detailBuilder: detailBuilder)
 			    }
 			}
@@ -2259,17 +2273,12 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        session: Session,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(session: values.session, renamed: values.renamed) })
+			        }
 			        func __safeDI_detailBuilder() -> Detail {
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { scope in
-			                    let session = scope.session
-			                    let renamed = scope.renamed
-			                    let api: any Api = Live(session: session, renamed: renamed)
-			                    return api
-			                })
-			            }
 			            _ = Detail.__safeDI_Detail_mock_4E6EBE8BE0A10D68.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(session: session, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail())
+			            return Detail.__safeDI_mock(session: session, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder())
 			        }
 			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 			        return Root(session: session, detailBuilder: detailBuilder)
@@ -2385,18 +2394,14 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_detail() -> Detail {
-			            func __safeDI_apiBuilder__Detail_api() -> any Api {
-			                let api: any Api = Live()
-			                return api
-			            }
-			            func __safeDI_apiBuilder__Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { _ in __safeDI_apiBuilder__Detail_api() })
-			            }
-			            _ = Detail.__safeDI_Detail_mock_606B5BFE7EDD787F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_apiBuilder__Detail_api() } }) } else { Detail.__safeDI_mock(apiBuilder_: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder__Detail()) }
+			        func __safeDI_apiBuilder_() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { _ in Live() })
 			        }
-			        let detail: Detail = __safeDI_detail()
+			        func __safeDI_detail(safeDIBuilder: ((@escaping () -> any Api) -> Detail)?) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_606B5BFE7EDD787F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { Live() } }) } else { Detail.__safeDI_mock(apiBuilder_: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_()) }
+			        }
+			        let detail: Detail = __safeDI_detail(safeDIBuilder: safeDIOverrides.detail)
 			        return Root(detail: detail)
 			    }
 			}
@@ -2535,17 +2540,14 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        handler_Void_to_Void: @escaping () -> Void,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_detail() -> Detail {
-			            func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { _ in
-			                    let api: any Api = Live(handler: handler)
-			                    return api
-			                })
-			            }
-			            _ = Detail.__safeDI_Detail_mock_6306552ABAD2ADAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(handler_Void_to_Void: handler_Void_to_Void, handler_Void_to_Int: handler_Void_to_Int, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail(), safeDIOverrides: safeDIOverrides.detail)
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(handler: handler) })
 			        }
-			        let detail: Detail = __safeDI_detail()
+			        func __safeDI_detail(safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_6306552ABAD2ADAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(handler_Void_to_Void: handler_Void_to_Void, handler_Void_to_Int: handler_Void_to_Int, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
 			        return Root(detail: detail)
 			    }
 			}
@@ -2689,6 +2691,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Detail = Detail
+
 				extension Detail {
 				    public enum __safeDI_Detail_5BF800DF64AF87BC {}
 				}
@@ -2755,6 +2759,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				        self.init(session: session, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_4B1BB82FBB5FCB74 {}
@@ -2823,6 +2829,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Detail = Detail
+
 				extension Detail {
 				    public enum __safeDI_Detail_1E431DCF4CE7D9F8 {}
 				}
@@ -2889,6 +2897,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				        self.init(session: session, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_DCB57C82D400ADD0 {}
@@ -2957,6 +2967,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Detail = Detail
+
 				extension Detail {
 				    public enum __safeDI_Detail_6DF06B279E8F6E82 {}
 				}
@@ -3008,78 +3020,9 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 		}
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutFilledCallFromNodeRecords_whenFulfillerReceivesInstanceOfLazilyInstantiatedValueMockCannotBuild() async throws {
-		// `Root`’s mock binds the wrapper it hands `Detail`’s mock under a name apart, and the call fills `Detail`’s builder
-		// with `Live`: the call’s record reads the wrapper by that name, as the walk passes it.
-		try await expectLaidOutFromNodeRecords(
-			of: Self.modules(
-				feature: [
-					Self.featureTypes,
-					Self.publicMockType(named: "Detail", declarations: ["@Received public let session: LazilyInstantiated<Session>", "@Instantiated public let api: any Api"]),
-				],
-				app: [
-					Self.fulfillingType(named: "Live", declarations: ["@Received public let session: Session"]),
-					Self.mockedRoot(declarations: ["@Received public let session: LazilyInstantiated<Session>", "@Instantiated public let detailBuilder: Instantiator<Detail>"]),
-				],
-			),
-			roots: ["Root"],
-		)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockReceivesValueSiblingsReceiveLazilyOnlyIfAvailable() async throws {
-		// `Root`’s mock promotes `session` as the `LazilyInstantiated` `Feed` reads only if available, binds it under a name apart
-		// beside the instance, and hands `Cache`’s mock the wrapper by that name: the call’s record reads it there, as the walk
-		// passes it.
-		try await expectLaidOutFromNodeRecords(
-			of: Self.modules(
-				feature: [
-					Self.featureTypes,
-					seamFixtureType(named: "Entry", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: LazilyInstantiated<Session>?"]),
-					Self.publicMockType(named: "Cache", declarations: ["@Received public let session: Session", "@Instantiated public let entry: Entry"]),
-				],
-				app: [
-					seamFixtureType(named: "Feed", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: LazilyInstantiated<Session>?"]),
-					seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: Session?"]),
-					Self.mockedRoot(declarations: ["@Received public let token: Token", "@Instantiated public let cache: Cache", "@Instantiated public let feed: Feed", "@Instantiated public let pageBuilder: Instantiator<Page>"]),
-				],
-			),
-			roots: ["Root"],
-		)
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// Expects node records, making the records of filled calls, to lay out the mock of each of `roots` in `modules`, writing
-	/// for every module the text the walk writes.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectLaidOutFromNodeRecords(
-		of modules: [ModuleFixture],
-		roots: [String],
-		sourceLocation: SourceLocation = #_sourceLocation,
-	) async throws {
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade, sourceLocation: sourceLocation)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && roots.contains(report.root) {
-			reports.append(report)
-		}
-		#expect(reports.sorted { $0.root < $1.root }.map { "\($0.root) \($0.isLaidOutFromNodeRecords)" } == roots.map { "\($0) true" }, sourceLocation: sourceLocation)
-		#expect(output.modules.mapValues(\.generatedFiles) == walkOutput.modules.mapValues(\.generatedFiles), sourceLocation: sourceLocation)
-	}
 
 	/// A public final class named `name` that generates a public mock and has an `internal` initializer, so another module
 	/// calls its mock.
@@ -3253,6 +3196,113 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			sourceLocation: sourceLocation,
 		)
 	}
+
+	/// `Feature`, where `Panel`, which the public mock of `Detail` builds, forwards a `token` above the place for `api`.
+	private static let featureForwardingToken = [
+		"""
+		public protocol Api {}
+
+		public final class Token {
+		    public init() {}
+		}
+		""",
+		seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Forwarded public let token: Token", "@Instantiated public let api: any Api"]),
+		Self.publicMockType(named: "Detail", declarations: ["@Instantiated public let panelBuilder: Instantiator<Panel>"]),
+	]
+
+	/// What SafeDI generates for `featureForwardingToken`.
+	private static let expectedFeatureForwardingToken = """
+	#if DEBUG
+	extension Detail {
+	    nonisolated public enum SafeDIMockScope_Api {
+	        nonisolated public struct panelBuilder_Values {}
+
+	        nonisolated public enum Panel_Scope {
+	            nonisolated public struct api_Values {
+	                public let token: Token
+	            }
+
+	            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	                public let api: (api_Values) -> __safeDI_Built
+
+	                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+	                    self.api = api
+	                }
+
+	                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                    self.init(api: { _ in __safeDI_builder() })
+	                }
+	            }
+	        }
+
+	        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	            public let panelBuilder: (panelBuilder_Values) -> SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<__safeDI_Built>
+
+	            public init(panelBuilder: @escaping (panelBuilder_Values) -> SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<__safeDI_Built>) {
+	                self.panelBuilder = panelBuilder
+	            }
+
+	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                self.init(panelBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+	            }
+	        }
+	    }
+
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            panelBuilder: ((Token, any Api) -> Panel)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                panelBuilder: panelBuilder
+	            )
+	        }
+
+	        public var panelBuilder: ((Token, any Api) -> Panel)? { __safeDI_storage.panelBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                panelBuilder: ((Token, any Api) -> Panel)?
+	            ) {
+	                self.panelBuilder = panelBuilder
+	            }
+
+	            let panelBuilder: ((Token, any Api) -> Panel)?
+	        }
+	    }
+
+	    public static func mock(
+	        apiBuilder: @escaping () -> any Api,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Detail {
+	        Detail.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        apiBuilder __safeDI_apiBuilder: Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Detail {
+	        func __safeDI_panelBuilder(token: Token, up: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((Token, any Api) -> Panel)?) -> Panel {
+	            let api: any Api = up.api(SafeDIMockScope_Api.Panel_Scope.api_Values(token: token))
+	            return if let safeDIBuilder { safeDIBuilder(token, api) } else { Panel(token: token, api: api) }
+	        }
+	        let panelBuilder = Instantiator<Panel> {
+	            __safeDI_panelBuilder(token: $0, up: __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values()), safeDIBuilder: safeDIOverrides.panelBuilder)
+	        }
+	        return Detail(panelBuilder: panelBuilder)
+	    }
+	}
+
+	extension Detail {
+	    public enum __safeDI_Detail_mock_5C73893887AC59F9 {}
+	}
+	#endif
+	"""
 
 	/// The plain types `Feature` declares: the hole's protocol and the types of the received values.
 	private static let featureTypes = """

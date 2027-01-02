@@ -495,14 +495,18 @@ extension Instantiable: BinarySchemaMember {
 				BinaryLayoutField("moduleName", \.moduleName),
 				BinaryLayoutField("packageName", \.packageName),
 				BinaryLayoutField("sourceFilePath", \.sourceFilePath),
+				BinaryLayoutField("typeAliasAttributes", \.typeAliasAttributes),
 				BinaryLayoutField("isInsideCompilerDecidedBlock", \.isInsideCompilerDecidedBlock),
 				BinaryLayoutField("conformanceListNamesSendable", \.conformanceListNamesSendable),
+				BinaryLayoutField("conformanceListNamesUncheckedSendable", \.conformanceListNamesUncheckedSendable),
+				BinaryLayoutField("attributesNameMainActor", \.attributesNameMainActor),
+				BinaryLayoutField("mayTakeIsolationFromElsewhere", \.mayTakeIsolationFromElsewhere),
 				BinaryLayoutField("conformanceListNamesOtherTypes", \.conformanceListNamesOtherTypes),
 				BinaryLayoutField("dependencyLabelsInUnselectedClauses", \.dependencyLabelsInUnselectedClauses),
 				BinaryLayoutField("dependencyLabelsInsideConditionalBlocks", \.dependencyLabelsInsideConditionalBlocks),
 			],
-			// `rarelySetFields` holds fields written under their own names above, and `declaredName`, what one run makes
-			// of the declaration, which no file records.
+			// `rarelySetFields` holds fields written under their own names above, and `declaredName`,
+			// `fulfillersToldApart` and `isFulfillerToldApart`, what one run makes of the declaration, which no file records.
 			unwrittenProperties: ["instantiableTypes", "rarelySetFields"],
 		)
 	}
@@ -565,8 +569,12 @@ extension Instantiable: BinarySchemaMember {
 			packageName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 		)
 		sourceFilePath = try reader.readOptional(flaggedIn: &fieldFlags) as String?
+		typeAliasAttributes = try reader.readOptional(flaggedIn: &fieldFlags) as String?
 		isInsideCompilerDecidedBlock = fieldFlags.next()
 		conformanceListNamesSendable = fieldFlags.next()
+		conformanceListNamesUncheckedSendable = fieldFlags.next()
+		attributesNameMainActor = fieldFlags.next()
+		mayTakeIsolationFromElsewhere = fieldFlags.next()
 		conformanceListNamesOtherTypes = fieldFlags.next()
 		dependencyLabelsInUnselectedClauses = try reader.read()
 		dependencyLabelsInsideConditionalBlocks = try reader.read()
@@ -605,8 +613,12 @@ extension Instantiable: BinarySchemaMember {
 			writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
 			writer.writeOptional(packageName, flaggedIn: &fieldFlags)
 			writer.writeOptional(sourceFilePath, flaggedIn: &fieldFlags)
+			writer.writeOptional(typeAliasAttributes, flaggedIn: &fieldFlags)
 			fieldFlags.append(isInsideCompilerDecidedBlock)
 			fieldFlags.append(conformanceListNamesSendable)
+			fieldFlags.append(conformanceListNamesUncheckedSendable)
+			fieldFlags.append(attributesNameMainActor)
+			fieldFlags.append(mayTakeIsolationFromElsewhere)
 			fieldFlags.append(conformanceListNamesOtherTypes)
 			writer.write(dependencyLabelsInUnselectedClauses)
 			writer.write(dependencyLabelsInsideConditionalBlocks)
@@ -728,6 +740,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 				BinaryLayoutField("moduleName", \.moduleName),
 				BinaryLayoutField("packageName", \.packageName),
 				BinaryLayoutField("sourceFilePath", \.sourceFilePath),
+				BinaryLayoutField("importKind", \.importKind),
 			],
 			unwrittenProperties: [],
 		)
@@ -743,6 +756,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			moduleName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			packageName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			sourceFilePath: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			importKind: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 		)
 		try fieldFlags.finish()
 	}
@@ -764,6 +778,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
 			writer.writeOptional(packageName, flaggedIn: &fieldFlags)
 			writer.writeOptional(sourceFilePath, flaggedIn: &fieldFlags)
+			writer.writeOptional(importKind, flaggedIn: &fieldFlags)
 		}
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
@@ -1216,9 +1231,9 @@ extension TypeDescription: BinarySchemaMember {
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		if reader.sharesSignatureValues {
-			self = try reader.readSharedByBytes { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) }
+			self = try reader.readSharedByBytes { reader throws(BinaryDecodingError) in try reader.readTypeDescription { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) } }
 		} else {
-			try self.init(readingUnsharedFrom: &reader)
+			self = try reader.readTypeDescription { reader throws(BinaryDecodingError) in try Self(readingUnsharedFrom: &reader) }
 		}
 	}
 
@@ -1336,6 +1351,9 @@ extension TypeDescription: BinarySchemaMember {
 		case let .variadic(type):
 			writer.writeTag(Tag.variadic)
 			writer.write(type)
+		case let .hidden(type):
+			// What hides the name is the module of this run’s, so another module reads the name alone.
+			type.writeCase(to: &writer)
 		}
 	}
 
@@ -1453,6 +1471,8 @@ extension ModuleInfoFile: BinarySchemaMember {
 				BinaryLayoutField("plainTypeDeclarations", \.plainTypeDeclarations),
 				BinaryLayoutField("seamSignatures", \.seamSignatures),
 				BinaryLayoutField("publicMockPlans", \.publicMockPlans),
+				BinaryLayoutField("bodySteps", \.bodySteps),
+				BinaryLayoutField("typesOfCalledSeamsTakingABuilder", \.typesOfCalledSeamsTakingABuilder),
 				BinaryLayoutField("activeCompilationConditions", \.activeCompilationConditions),
 				BinaryLayoutField("view", \.view),
 			],
@@ -1478,6 +1498,8 @@ extension ModuleInfoFile: BinarySchemaMember {
 			plainTypeDeclarations: fileWithoutView.plainTypeDeclarations,
 			seamSignatures: fileWithoutView.seamSignatures,
 			publicMockPlans: fileWithoutView.publicMockPlans,
+			bodySteps: fileWithoutView.bodySteps,
+			typesOfCalledSeamsTakingABuilder: fileWithoutView.typesOfCalledSeamsTakingABuilder,
 			activeCompilationConditions: fileWithoutView.activeCompilationConditions,
 			view: reader.read(),
 			locationCountsByFilePath: fileWithoutView.locationCountsByFilePath,
@@ -1502,6 +1524,8 @@ extension ModuleInfoFile: BinarySchemaMember {
 			plainTypeDeclarations: reader.read(),
 			seamSignatures: reader.read() as ModuleSeamSignatures,
 			publicMockPlans: reader.read() as ModulePublicMockPlans,
+			bodySteps: reader.read() as ModuleBodySteps?,
+			typesOfCalledSeamsTakingABuilder: reader.read(),
 			activeCompilationConditions: reader.read() as [String]?,
 			view: .empty,
 		)
@@ -1520,6 +1544,8 @@ extension ModuleInfoFile: BinarySchemaMember {
 	func write(to writer: inout BinaryWriter, writingSeamSignatures writeSeamSignatures: (inout BinaryWriter) -> Void) {
 		writeFieldsBeforeSeamSignatures(to: &writer)
 		writeSeamSignatures(&writer)
+		writer.write(bodySteps)
+		writer.write(typesOfCalledSeamsTakingABuilder)
 		writer.write(activeCompilationConditions)
 		writer.write(view)
 	}
@@ -1568,6 +1594,27 @@ extension ModuleSeamSignatures: BinarySchemaMember {
 	/// The encoding as a writer that writes positions writes it.
 	private var encodingWithPositions: BinaryEncoding {
 		BinaryEncoding(bytes: encoding(writingPositionsAsAbsent: false))
+	}
+}
+
+extension ModuleBodySteps: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [BinaryLayoutField("encoding", \.layoutEncoding)],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(encoding: (reader.read() as BinaryEncoding).bytes)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(layoutEncoding)
+	}
+
+	private var layoutEncoding: BinaryEncoding {
+		BinaryEncoding(bytes: encoding)
 	}
 }
 
@@ -1663,6 +1710,7 @@ extension ViewedModule: BinarySchemaMember {
 				BinaryLayoutField("plainTypeDeclarations", \.plainTypeDeclarations),
 				BinaryLayoutField("seamSignatures", \.seamSignatures),
 				BinaryLayoutField("publicMockPlans", \.publicMockPlans),
+				BinaryLayoutField("bodySteps", \.bodySteps),
 			],
 			unwrittenProperties: [],
 		)
@@ -1677,6 +1725,7 @@ extension ViewedModule: BinarySchemaMember {
 			plainTypeDeclarations: reader.read(),
 			seamSignatures: reader.read() as ModuleSeamSignatures,
 			publicMockPlans: reader.read() as ModulePublicMockPlans,
+			bodySteps: reader.read() as ModuleBodySteps?,
 		)
 	}
 
@@ -1688,5 +1737,6 @@ extension ViewedModule: BinarySchemaMember {
 		writer.write(plainTypeDeclarations)
 		writer.write(seamSignatures)
 		writer.write(publicMockPlans)
+		writer.write(bodySteps)
 	}
 }

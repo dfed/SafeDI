@@ -19,14 +19,12 @@
 // SOFTWARE.
 
 extension TypeFactsGraph {
-	/// What each edge of a world opens and which nodes some route builds inside a `@Sendable` function, read of the graph and
-	/// its fills alone, so the receives' folds (`receiveColumns(of:…)`) and the edges' facts (`edgeColumns(of:…)`) share one
-	/// computation: an array per edge and one per node, which the world keeps in its edges' facts.
+	/// What each edge of a world opens, read of the graph and its fills alone, so the receives' folds
+	/// (`receiveColumns(of:…)`) and the edges' facts (`edgeColumns(of:…)`) share one computation: an array per edge, which the
+	/// world keeps in its edges' facts.
 	struct SendableFunctionColumns {
 		/// What the function each edge's target is built in opens, by the edge's position among the graph's edges.
 		let opensByEdge: [TypeFactsFunctionOpened]
-		/// Whether some route builds each node inside a `@Sendable` function.
-		let buildsInsideSendableFunction: [Bool]
 
 		/// Whether `edge`, from `source`, is a call of a cycle, whose callee's function is declared apart.
 		func isCallEdge(_ edge: Int, from source: Int, in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
@@ -34,7 +32,7 @@ extension TypeFactsGraph {
 		}
 	}
 
-	/// What each edge of `graph` opens and the nodes some route builds inside a `@Sendable` function (`SendableFunctionColumns`).
+	/// What each edge of `graph` opens (`SendableFunctionColumns`).
 	static func sendableFunctionColumns(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		fillHoles: [(edge: Int32, hole: SeamSignature.Hole)],
@@ -52,25 +50,7 @@ extension TypeFactsGraph {
 			let targetOpens = TypeFactsGraph.opens(nodes[Int(graph.edgeTargets[edge])])
 			opensByEdge.append(fillHoleByEdge[Int32(edge)].map { $0.isSendable && targetOpens != .sendableInstantiatorBuilder && targetOpens != .sendableLazyWrapper ? TypeFactsFunctionOpened.otherSendableFunction : targetOpens } ?? targetOpens)
 		}
-		let columns = SendableFunctionColumns(opensByEdge: opensByEdge, buildsInsideSendableFunction: [])
-
-		// The nodes some route builds inside a `@Sendable` function: beneath an edge that opens one, through every edge but a
-		// call of a cycle, whose callee's function is declared apart. Each node is marked once.
-		var buildsInsideSendableFunction = [Bool](repeating: false, count: nodes.count)
-		var insideSendableToVisit = [Int]()
-		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where opensByEdge[edge].isSendable && !columns.isCallEdge(edge, from: source, in: graph) && !buildsInsideSendableFunction[Int(graph.edgeTargets[edge])] {
-				buildsInsideSendableFunction[Int(graph.edgeTargets[edge])] = true
-				insideSendableToVisit.append(Int(graph.edgeTargets[edge]))
-			}
-		}
-		while let node = insideSendableToVisit.popLast() {
-			for edge in graph.edgeIndices(from: node) where !columns.isCallEdge(edge, from: node, in: graph) && !buildsInsideSendableFunction[Int(graph.edgeTargets[edge])] {
-				buildsInsideSendableFunction[Int(graph.edgeTargets[edge])] = true
-				insideSendableToVisit.append(Int(graph.edgeTargets[edge]))
-			}
-		}
-		return SendableFunctionColumns(opensByEdge: opensByEdge, buildsInsideSendableFunction: buildsInsideSendableFunction)
+		return SendableFunctionColumns(opensByEdge: opensByEdge)
 	}
 
 	/// What `edgeColumns(of:…)` finds of a world’s edges and parents.
@@ -78,20 +58,18 @@ extension TypeFactsGraph {
 		let cycleIDs: [CycleID]
 		let twins: [Int32]
 		let edgeFacts: [TypeFactsEdge]
-		let buildsInsideSendableFunction: [Bool]
 		let parentOffsets: [Int32]
 		let parents: [TypeFactsParent]
 	}
 
-	/// The cycle identity of each node of a world, the facts of its edges, the nodes some route builds inside a
-	/// `@Sendable` function, and the parents of each node.
+	/// The cycle identity of each node of a world, the facts of its edges, and the parents of each node.
 	static func edgeColumns(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeIsFill: [Bool],
 		positions: [Int32],
 		inlinePositions: [Int32],
 		loops: [Int32],
-		carrierEdges: Set<Int>,
+		carrierEdges: [Int: SiblingOrder.Start],
 		bindingOffsets: [Int32],
 		bindingsBefore: [Int32],
 		sendableFunctions: SendableFunctionColumns,
@@ -115,11 +93,10 @@ extension TypeFactsGraph {
 					isFill: edgeIsFill[edge],
 					bindingsBefore: bindingsBefore[edge],
 					isCallEdge: sendableFunctions.isCallEdge(edge, from: index, in: graph),
-					isCarrier: carrierEdges.contains(edge),
+					isCarrier: carrierEdges[edge] == .last,
 				))
 			}
 		}
-		let buildsInsideSendableFunction = sendableFunctions.buildsInsideSendableFunction
 
 		// The parents of each node, in the order the walk meets each edge, each with the bindings before its edge.
 		var parentCounts = [Int32](repeating: 0, count: nodes.count + 1)
@@ -139,7 +116,7 @@ extension TypeFactsGraph {
 				parentSlots[target] += 1
 			}
 		}
-		return EdgeColumns(cycleIDs: cycleIDs, twins: twins, edgeFacts: edgeFacts, buildsInsideSendableFunction: buildsInsideSendableFunction, parentOffsets: parentOffsets, parents: parents)
+		return EdgeColumns(cycleIDs: cycleIDs, twins: twins, edgeFacts: edgeFacts, parentOffsets: parentOffsets, parents: parents)
 	}
 }
 
@@ -189,7 +166,7 @@ struct TypeFactsWorldEdgeRows: Sendable {
 /// Each edge's facts, by edge, parallel to the graph's edge targets: what the world holds of each edge
 /// (`TypeFactsEdgeFlags`) joined with its child and its row's build position and opened function, read from the world's
 /// row of the edge's source or the module's (`TypeFactsWorldEdgeRows`). Reading an edge by its index alone finds its
-/// source by a binary search; `edgeFacts(from:)` reads a node's edges with none, and iterating reads each edge once.
+/// source by a binary search; `edgeFacts(from:)` reads a node's edges with none.
 struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 	init(graph: OrderedGraph<TypeFactsDeclaration>, rows: TypeFactsWorldEdgeRows, flags: [TypeFactsEdgeFlags]) {
 		self.graph = graph
@@ -212,30 +189,6 @@ struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 	/// The facts of `node`'s edges, by edge index.
 	func from(_ node: Int) -> TypeFactsNodeEdges {
 		TypeFactsNodeEdges(column: self, node: node, edges: graph.edgeIndices(from: node))
-	}
-
-	func makeIterator() -> Iterator {
-		Iterator(column: self)
-	}
-
-	struct Iterator: IteratorProtocol {
-		fileprivate init(column: TypeFactsEdgeColumn) {
-			self.column = column
-		}
-
-		mutating func next() -> TypeFactsEdge? {
-			guard edge < column.flags.count else { return nil }
-			while column.graph.edgeIndices(from: node).upperBound <= edge {
-				node += 1
-			}
-			let fact = column.fact(edge, from: node)
-			edge += 1
-			return fact
-		}
-
-		private let column: TypeFactsEdgeColumn
-		private var node = 0
-		private var edge = 0
 	}
 
 	fileprivate func fact(_ edge: Int, from node: Int) -> TypeFactsEdge {
@@ -275,6 +228,17 @@ struct TypeFactsNodeEdges: RandomAccessCollection, Sendable {
 		column.fact(edge, from: node)
 	}
 
+	/// How many edges the node has beside `other`, a list with one element for each. A loop over the numbers below it reads both
+	/// without `zip`, whose iterators make Swift's runtime search the tool's conformances for this type once in every run.
+	func countBeside(_ other: ArraySlice<Int32>) -> Int {
+		Swift.min(endIndex - startIndex, other.count)
+	}
+
+	/// The edge at `position` among the node's, from 0.
+	func edge(at position: Int) -> TypeFactsEdge {
+		self[startIndex + position]
+	}
+
 	private let column: TypeFactsEdgeColumn
 	private let node: Int
 }
@@ -308,6 +272,7 @@ extension TypeFactsGraph {
 		kinds: [TypeFactsKind],
 		constructions: [TypeFactsConstruction],
 		edgeFacts: [TypeFactsEdge],
+		nodesReorderedByPlaces: Set<Int>,
 		isCleanNode: [Bool],
 		moduleDeclarationIDs: [Int32],
 		isNodeWorldBound: (_ node: Int) -> Bool,
@@ -326,19 +291,26 @@ extension TypeFactsGraph {
 		}
 		var own = TypeFactsEdgeRows.Builder()
 		var given = TypeFactsEdgeRows.Builder()
-		var givenDeclarations = [Int32]()
+		var givenDeclarations = [TypeFactsModuleEdges.OrderedDeclaration]()
 		var pending = [Pending]()
 		pending.reserveCapacity(nodes.count)
 		// The row of `node` as this world folded it, its children by the module's declaration IDs.
 		func moduleRow(of node: Int) -> [TypeFactsModuleEdges.Edge] {
 			graph.edgeIndices(from: node).map { edge in
-				// A marked seam (`TypeFactsModuleEdges`): the position is this world's sibling order.
 				TypeFactsModuleEdges.Edge(child: moduleDeclarationIDs[Int(graph.edgeTargets[edge])], buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
 			}
 		}
+		// The module's key of the row of `node`: its declaration, and the order it builds its children in where a child that
+		// holds a place moved, which is the world's and not the declaration's. A child that closes a cycle in one world leads
+		// to a place in another, so two worlds build one declaration's children in two orders.
+		func orderedDeclaration(of node: Int) -> TypeFactsModuleEdges.OrderedDeclaration {
+			let buildPositionsMovedByPlace = nodesReorderedByPlaces.contains(node) ? graph.edgeIndices(from: node).map { edgeFacts[$0].buildPosition } : []
+			GenerationWork.record(buildPositionsMovedByPlace.count, by: .keyingRowsReorderedByPlaces)
+			return TypeFactsModuleEdges.OrderedDeclaration(declaration: moduleDeclarationIDs[node], buildPositionsMovedByPlace: buildPositionsMovedByPlace)
+		}
 		for node in nodes.indices {
 			if isCleanNode[node] {
-				let declaration = moduleDeclarationIDs[node]
+				let declaration = orderedDeclaration(of: node)
 				if let address = ids.changeModuleEdges(forMockGeneration: forMockGeneration, { $0.address(of: declaration, holesArePlaces: holesArePlaces) }) {
 					pending.append(.module(address))
 					if let observer {

@@ -51,46 +51,43 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		// `Root`'s `Worker`, an actor, is handed `Leaf`, whose configuration takes the `Sendable` form beneath the actor, so the
 		// `@Sendable` `@autoclosure` of its field captures the configuration its function is handed, read once where `Leaf` is
 		// built, as the walk reads it of the local it binds the actor's overrides into.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public actor Root: Instantiable {
-					    public init(worker: Worker) {
-					        self.worker = worker
-					    }
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public actor Root: Instantiable {
+				    public init(worker: Worker) {
+				        self.worker = worker
+				    }
 
-					    @Instantiated let worker: Worker
-					}
-					""",
-					"""
-					@Instantiable
-					public actor Worker: Instantiable {
-					    public init(leaf: Leaf) {
-					        self.leaf = leaf
-					    }
+				    @Instantiated let worker: Worker
+				}
+				""",
+				"""
+				@Instantiable
+				public actor Worker: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
 
-					    @Instantiated let leaf: Leaf
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Leaf: Instantiable, Sendable {
-					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-					        self.tag = tag
-					    }
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable, Sendable {
+				    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+				        self.tag = tag
+				    }
 
-					    let tag: @Sendable () -> String
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
+				    let tag: @Sendable () -> String
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -123,7 +120,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.tag()) } else { Leaf(tag: safeDIOverrides.tag()) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.tag()) } else { Leaf(tag: safeDIOverrides.tag()) }
 		        }
 		        func __safeDI_worker(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
 		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -140,11 +137,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachFunctionItsConfiguration_whenRootBuildsActorWithConfiguredAndLeafArguments() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
 		// The actor's function and its argument's are each declared once, for the constant and the `Instantiator` alike, and
 		// no function reads `mock()`'s own overrides: `safeDIOverrides` inside one is its own argument.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -219,11 +213,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsArgumentsFunctionItsConfiguration_whenMockedTypeIsActor() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
 		#expect(output.mockFiles["Store+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Store {
@@ -325,59 +316,12 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfActorsTreeIsOverridden() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
-		// An actor has no member an override can set from outside it, so the override of the received actor builds it with a
-		// marker, and the override of the actor that receives it hands it another one, marked for the place.
-		func store(_ place: String) -> String {
-			"""
-			.init(\
-			worker: .init(leaf: { marked(Leaf(), "\(place).worker.leaf") }, { marked(Worker(leaf: $0), "\(place).worker") }), \
-			leaf: { marked(Leaf(), "\(place).leaf") }, \
-			{ worker, leaf, _ in Store(worker: worker, leaf: leaf, counter: Counter(marker: "\(place)’s own counter")) })
-			"""
-		}
-		let overridden = "Root.mock(safeDIOverrides: .init(counter: { Counter(marker: \"counter\") }, store: \(store("store")), storeBuilder: \(store("storeBuilder"))))"
-		let actorOverridden = "Store.mock(safeDIOverrides: .init(worker: .init(leaf: { marked(Leaf(), \"worker.leaf\") }, { marked(Worker(leaf: $0), \"worker\") }), leaf: { marked(Leaf(), \"leaf\") }, counter: { Counter(marker: \"counter\") }))"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe("Root.mock().storeBuilder.instantiate()"),
-				DifferentialValueProbe(name: "overridden root", expression: overridden),
-				DifferentialValueProbe(name: "overridden instantiator", expression: "\(overridden).storeBuilder.instantiate()"),
-				DifferentialValueProbe("Store.mock()"),
-				DifferentialValueProbe(name: "overridden actor root", expression: actorOverridden),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		// Every override was read: each marks a value its closure built.
-		for marker in ["counter", "store.leaf", "store.worker.leaf", "store.worker", "store’s own counter", "storeBuilder.leaf", "storeBuilder.worker.leaf", "storeBuilder.worker", "storeBuilder’s own counter", "leaf", "worker.leaf", "worker"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_declaresPlacesEnteredSendable_whenActorIsSentValueFunctionOnCycleBuilds() async throws {
 		// An actor whose argument builds the actor again through an `Instantiator`. A function on the cycle is handed the
 		// places entered, and the worker it builds is sent to the actor, so the places are declared in their `Sendable`
 		// form: the worker is then built of nothing that cannot be sent.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: Self.actorOnCycleFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.actorOnCycleFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Store+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Store {
@@ -409,90 +353,18 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Store {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_Place: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        func __safeDI_worker(__safeDI_entered: __safeDI_SendableEntered<Worker.SafeDIMockConfiguration>) -> Worker {
+		            let storeBuilder = Instantiator<Store> {
+		                __safeDI_storeBuilder(__safeDI_entered: __safeDI_entered.entering(1, Store.SafeDIMockConfiguration()))
 		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_Place?
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: found.configuration, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
-		            }
-		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_worker(__safeDI_entered: __safeDI_Entered<Worker.SafeDIMockConfiguration>) -> Worker {
-		            let storeBuilder = Instantiator<Store> { __safeDI_storeBuilder(__safeDI_entered: __safeDI_entered.entering(1, Store.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(storeBuilder) } else { Worker(storeBuilder: storeBuilder) }
 		        }
-		        func __safeDI_storeBuilder(__safeDI_entered: __safeDI_Entered<Store.SafeDIMockConfiguration>) -> Store {
+		        func __safeDI_storeBuilder(__safeDI_entered: __safeDI_SendableEntered<Store.SafeDIMockConfiguration>) -> Store {
 		            let worker: Worker = __safeDI_worker(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.worker))
 		            return Store(worker: worker)
 		        }
-		        let worker: Worker = __safeDI_worker(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.worker))
+		        let worker: Worker = __safeDI_worker(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.worker))
 		        return Store(worker: worker)
 		    }
 		}
@@ -536,250 +408,19 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Store+SafeDIMock.swift"] ?? "")")
 	}
 
-	/// A world in which an actor is sent a value a function handed the places entered builds.
-	enum ActorOnCycle: String, CaseIterable {
-		/// The mocked actor's argument builds the actor again.
-		case actorIsRoot
-		/// A mocked class builds the actor, whose argument builds the actor again.
-		case actorIsBeneathRoot
-		/// A ring of three mocked types, of which the second is an actor that holds the third by value.
-		case ringOfThree
-		/// A mocked class builds the actor, whose argument builds the actor again, and a second cycle beneath no actor.
-		case besideCycleBeneathNoActor
-		/// A mocked class builds the first of a ring of three types, each building the next in an `Instantiator`, of which the
-		/// second is an actor: the first's configuration, which the mocked type's overrides hold, nests the actor's, though
-		/// only the first is closed on inside the actor's argument.
-		case actorInRingOfInstantiators
-
-		var fixtureFiles: [String: String] {
-			let dig = """
-			func child<Value>(_ label: String, of value: Any) -> Value {
-			    Mirror(reflecting: value).children.first { $0.label == label }!.value as! Value
-			}
-			"""
-			switch self {
-			case .actorIsRoot:
-				return ["Dig.swift": dig, "Store.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[0], "Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1]]
-			case .actorIsBeneathRoot:
-				return [
-					"Dig.swift": dig,
-					"Root.swift": """
-					@Instantiable(generateMock: true)
-					public final class Root: Instantiable {
-					    public init(store: Store) {
-					        self.store = store
-					    }
-
-					    @Instantiated let store: Store
-					}
-					""",
-					"Store.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[0],
-					"Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1],
-				]
-			case .ringOfThree:
-				return [
-					"Dig.swift": dig,
-					"Alpha.swift": """
-					@Instantiable(generateMock: true)
-					public final class Alpha: Instantiable {
-					    public init(bravoBuilder: Instantiator<Bravo>) {
-					        self.bravoBuilder = bravoBuilder
-					    }
-
-					    @Instantiated let bravoBuilder: Instantiator<Bravo>
-					}
-					""",
-					"Bravo.swift": """
-					@Instantiable(generateMock: true)
-					public actor Bravo: Instantiable {
-					    public init(charlie: Charlie) {
-					        self.charlie = charlie
-					    }
-
-					    @Instantiated let charlie: Charlie
-					}
-					""",
-					"Charlie.swift": """
-					@Instantiable(generateMock: true)
-					public final class Charlie: Instantiable {
-					    public init(alphaBuilder: Instantiator<Alpha>) {
-					        self.alphaBuilder = alphaBuilder
-					    }
-
-					    @Instantiated let alphaBuilder: Instantiator<Alpha>
-					}
-					""",
-				]
-			case .besideCycleBeneathNoActor:
-				return [
-					"Dig.swift": dig,
-					"Root.swift": """
-					@Instantiable(generateMock: true)
-					public final class Root: Instantiable {
-					    public init(store: Store, left: Left) {
-					        self.store = store
-					        self.left = left
-					    }
-
-					    @Instantiated let store: Store
-					    @Instantiated let left: Left
-					}
-					""",
-					"Store.swift": """
-					@Instantiable
-					public actor Store: Instantiable {
-					    public init(worker: Worker) {
-					        self.worker = worker
-					    }
-
-					    @Instantiated let worker: Worker
-					}
-					""",
-					"Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1],
-					"Left.swift": """
-					@Instantiable
-					public final class Left: Instantiable {
-					    public init(rightBuilder: Instantiator<Right>) {
-					        self.rightBuilder = rightBuilder
-					    }
-
-					    @Instantiated let rightBuilder: Instantiator<Right>
-					}
-					""",
-					"Right.swift": """
-					@Instantiable
-					public final class Right: Instantiable {
-					    public init(leftBuilder: Instantiator<Left>) {
-					        self.leftBuilder = leftBuilder
-					    }
-
-					    @Instantiated let leftBuilder: Instantiator<Left>
-					}
-					""",
-				]
-			case .actorInRingOfInstantiators:
-				return [
-					"Dig.swift": dig,
-					"Screen.swift": """
-					@Instantiable(generateMock: true)
-					public final class Screen: Instantiable {
-					    public init(ring0Builder: Instantiator<Ring0>) {
-					        self.ring0Builder = ring0Builder
-					    }
-
-					    @Instantiated let ring0Builder: Instantiator<Ring0>
-					}
-					""",
-					"Ring0.swift": """
-					@Instantiable
-					public final class Ring0: Instantiable {
-					    public init(ring1Builder: Instantiator<Ring1>) {
-					        self.ring1Builder = ring1Builder
-					    }
-
-					    @Instantiated let ring1Builder: Instantiator<Ring1>
-					}
-					""",
-					"Ring1.swift": """
-					@Instantiable
-					public actor Ring1: Instantiable {
-					    public init(ring2Builder: Instantiator<Ring2>) {
-					        self.ring2Builder = ring2Builder
-					    }
-
-					    @Instantiated let ring2Builder: Instantiator<Ring2>
-					}
-					""",
-					"Ring2.swift": """
-					@Instantiable
-					public final class Ring2: Instantiable {
-					    public init(ring0Builder: Instantiator<Ring0>) {
-					        self.ring0Builder = ring0Builder
-					    }
-
-					    @Instantiated let ring0Builder: Instantiator<Ring0>
-					}
-					""",
-				]
-			}
-		}
-
-		var mockRoots: [String] {
-			switch self {
-			case .actorIsRoot: ["Store"]
-			case .actorIsBeneathRoot: ["Root", "Store"]
-			case .ringOfThree: ["Alpha", "Bravo", "Charlie"]
-			case .besideCycleBeneathNoActor: ["Root"]
-			case .actorInRingOfInstantiators: ["Screen"]
-			}
-		}
-
-		/// Each mock as it is, a second lap of the cycle, and a lap of a mock whose override builds the value the actor is
-		/// sent.
-		var probes: [DifferentialValueProbe] {
-			switch self {
-			case .actorIsRoot:
-				[
-					DifferentialValueProbe("Store.mock()"),
-					DifferentialValueProbe(name: "second lap", expression: #"{ let worker: Worker = child("worker", of: Store.mock()); return worker.storeBuilder.instantiate() }()"#),
-					DifferentialValueProbe(name: "overridden", expression: #"{ let worker: Worker = child("worker", of: Store.mock(safeDIOverrides: .init(worker: .init({ Worker(storeBuilder: $0) })))); return worker.storeBuilder.instantiate() }()"#),
-				]
-			case .actorIsBeneathRoot:
-				[
-					DifferentialValueProbe("Root.mock()"),
-					DifferentialValueProbe("Store.mock()"),
-					DifferentialValueProbe(name: "second lap", expression: #"{ let worker: Worker = child("worker", of: Root.mock().store); return worker.storeBuilder.instantiate() }()"#),
-					DifferentialValueProbe(name: "overridden", expression: #"{ let worker: Worker = child("worker", of: Root.mock(safeDIOverrides: .init(store: .init(worker: .init({ Worker(storeBuilder: $0) })))).store); return worker.storeBuilder.instantiate() }()"#),
-				]
-			case .ringOfThree:
-				[
-					DifferentialValueProbe("Alpha.mock()"),
-					DifferentialValueProbe("Bravo.mock()"),
-					DifferentialValueProbe("Charlie.mock()"),
-					DifferentialValueProbe(name: "second lap", expression: #"{ let charlie: Charlie = child("charlie", of: Alpha.mock().bravoBuilder.instantiate()); return charlie.alphaBuilder.instantiate().bravoBuilder.instantiate() }()"#),
-					DifferentialValueProbe(name: "overridden", expression: #"{ let charlie: Charlie = child("charlie", of: Alpha.mock(safeDIOverrides: .init(bravoBuilder: .init(charlie: .init({ Charlie(alphaBuilder: $0) })))).bravoBuilder.instantiate()); return charlie.alphaBuilder.instantiate().bravoBuilder.instantiate() }()"#),
-				]
-			case .besideCycleBeneathNoActor:
-				[
-					DifferentialValueProbe("Root.mock()"),
-					DifferentialValueProbe(name: "second lap of the actor's cycle", expression: #"{ let worker: Worker = child("worker", of: Root.mock().store); return worker.storeBuilder.instantiate() }()"#),
-					DifferentialValueProbe(name: "second lap of the plain cycle", expression: #"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock().left); let leftBuilder: Instantiator<Left> = child("leftBuilder", of: rightBuilder.instantiate()); return leftBuilder.instantiate() }()"#),
-					DifferentialValueProbe(name: "overridden", expression: #"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock(safeDIOverrides: .init(store: .init(worker: .init({ Worker(storeBuilder: $0) })), left: .init(rightBuilder: .init({ Right(leftBuilder: $0) })))).left); return rightBuilder.instantiate() }()"#),
-				]
-			case .actorInRingOfInstantiators:
-				[
-					DifferentialValueProbe("Screen.mock()"),
-					DifferentialValueProbe(name: "a lap of the ring", expression: #"{ let ring0Builder: Instantiator<Ring0> = child("ring0Builder", of: Screen.mock()); let ring1Builder: Instantiator<Ring1> = child("ring1Builder", of: ring0Builder.instantiate()); let ring2Builder: Instantiator<Ring2> = child("ring2Builder", of: ring1Builder.instantiate()); return ring2Builder.instantiate() }()"#),
-					DifferentialValueProbe(name: "overridden", expression: #"{ let ring0Builder: Instantiator<Ring0> = child("ring0Builder", of: Screen.mock(safeDIOverrides: .init(ring0Builder: .init(ring1Builder: .init(ring2Builder: .init({ Ring2(ring0Builder: $0) })))))); let ring1Builder: Instantiator<Ring1> = child("ring1Builder", of: ring0Builder.instantiate()); return ring1Builder.instantiate() }()"#),
-				]
-			}
-		}
-	}
-
 	@Test(arguments: ActorOnCycle.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenActorIsSentValueFunctionOnCycleBuilds(shape: ActorOnCycle) async throws {
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.root) == shape.mockRoots)
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == shape.mockRoots.map { _ in [] })
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == shape.mockRoots.map { _ in true })
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: shape.fixtureFiles, probes: shape.probes, filesToDelete: &filesToDelete)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_compilesLaidOut_whenModuleDefaultsToMainActorAndActorIsSentValueFunctionOnCycleBuilds() async throws {
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: Self.actorOnCycleFixture,
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
-			)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		try await RecordedMockValues.expect(
+			.digest(of: shape.rawValue, in: [
+				"actorInRingOfInstantiators": "2eaee0b10cd4e348",
+				"actorIsBeneathRoot": "c429f2d043227bd",
+				"actorIsRoot": "dc14aa0d58fa755c",
+				"besideCycleBeneathNoActor": "9a8c9dec0acac669",
+				"ringOfThree": "7784e05c4baa0bd5",
+			]),
+			ofMocksIn: shape.fixtureFiles, probes: shape.probes, filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -833,12 +474,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -877,99 +514,28 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_SendablePlace: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_SendablePlace?
-		            let jump: __safeDI_SendablePlace?
-		            let nearestOfTypeAbove: __safeDI_SendablePlace?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_SendablePlace?
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
-		                        return .init(configuration: found.configuration, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
-		            }
-		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_SendableEntered<Handed> {
-		                .init(configuration: handed, top: __safeDI_SendablePlace(slot: nil, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: handed), above: top))
-		            }
-		        }
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        func __safeDI_store(__safeDI_entered: __safeDI_SendableEntered<Store.SafeDIMockConfiguration>) -> Store {
 		            let worker: Worker = __safeDI_worker(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.worker))
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(worker) } else { Store(worker: worker) }
 		        }
 		        func __safeDI_worker(__safeDI_entered: __safeDI_SendableEntered<Worker.SafeDIMockConfiguration>) -> Worker {
-		            let storeBuilder = Instantiator<Store> { __safeDI_store(__safeDI_entered: __safeDI_entered.entering(1, Store.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let storeBuilder = Instantiator<Store> {
+		                __safeDI_store(__safeDI_entered: __safeDI_entered.entering(3, Store.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(storeBuilder) } else { Worker(storeBuilder: storeBuilder) }
 		        }
 		        let store: Store = __safeDI_store(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.store))
 		        func __safeDI_left(__safeDI_entered: __safeDI_Entered<Left.SafeDIMockConfiguration>) -> Left {
-		            let rightBuilder = Instantiator<Right> { __safeDI_rightBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.rightBuilder)) }
+		            let rightBuilder = Instantiator<Right> {
+		                __safeDI_rightBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.rightBuilder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(rightBuilder) } else { Left(rightBuilder: rightBuilder) }
 		        }
 		        func __safeDI_rightBuilder(__safeDI_entered: __safeDI_Entered<Right.SafeDIMockConfiguration>) -> Right {
-		            let leftBuilder = Instantiator<Left> { __safeDI_left(__safeDI_entered: __safeDI_entered.entering(3, Left.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let leftBuilder = Instantiator<Left> {
+		                __safeDI_left(__safeDI_entered: __safeDI_entered.entering(2, Left.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leftBuilder) } else { Right(leftBuilder: leftBuilder) }
 		        }
 		        let left: Left = __safeDI_left(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.left))
@@ -1030,12 +596,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -1068,96 +630,33 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_SendablePlace: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_SendablePlace?
-		            let jump: __safeDI_SendablePlace?
-		            let nearestOfTypeAbove: __safeDI_SendablePlace?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_SendablePlace?
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
-		                        return .init(configuration: found.configuration, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
-		            }
-		        }
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        func __safeDI_outerBuilder(__safeDI_entered: __safeDI_Entered<Outer.SafeDIMockConfiguration>) -> Outer {
-		            let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, Outer.SafeDIMockConfiguration())) }
+		            let outerBuilder = Instantiator<Outer> {
+		                __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, Outer.SafeDIMockConfiguration()))
+		            }
 		            let __safeDI_firstBuilder__overrides = __safeDI_entered.configuration.firstBuilder
-		            let firstBuilder = SendableInstantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(1, __safeDI_firstBuilder__overrides)) }
+		            let firstBuilder = SendableInstantiator<First> {
+		                __safeDI_firstBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(1, __safeDI_firstBuilder__overrides))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, firstBuilder) } else { Outer(outerBuilder: outerBuilder, firstBuilder: firstBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_firstBuilder(__safeDI_entered: __safeDI_SendableEntered<First.SafeDIMockConfiguration>) -> First {
-		            let secondBuilder = SendableInstantiator<Second> { __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.secondBuilder)) }
+		            let __safeDI_secondBuilder__overrides = __safeDI_entered.configuration.secondBuilder
+		            let secondBuilder = SendableInstantiator<Second> {
+		                __safeDI_secondBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_secondBuilder__overrides))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(secondBuilder) } else { First(secondBuilder: secondBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_secondBuilder(__safeDI_entered: __safeDI_SendableEntered<Second.SafeDIMockConfiguration>) -> Second {
-		            let firstBuilder = SendableInstantiator<First> { __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(1, First.SafeDIMockConfiguration())) }
+		            let firstBuilder = SendableInstantiator<First> {
+		                __safeDI_firstBuilder(__safeDI_entered: __safeDI_entered.entering(1, First.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(firstBuilder) } else { Second(firstBuilder: firstBuilder) }
 		        }
-		        let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.outerBuilder)) }
+		        let outerBuilder = Instantiator<Outer> {
+		            __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.outerBuilder))
+		        }
 		        return Root(outerBuilder: outerBuilder)
 		    }
 		}
@@ -1213,12 +712,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Outer+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Outer {
@@ -1269,119 +764,55 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Outer {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_SendablePlace: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_SendablePlace?
-		            let jump: __safeDI_SendablePlace?
-		            let nearestOfTypeAbove: __safeDI_SendablePlace?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
-		            let depth: Int
-		            let isLeftOut: Bool
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_SendablePlace?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                self.isLeftOut = isLeftOut
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_SendablePlace?
-		            var isLeftOut = false
-		            var leavingOut: __safeDI_SendableEntered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed>, !place.isLeftOut else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
-		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), isLeftOut: false, above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_SendableEntered<Handed> {
-		                .init(configuration: handed, top: __safeDI_SendablePlace(slot: nil, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: handed), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		            func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_SendableEntered<Handed> {
-		                .init(configuration: handed, top: top, isLeftOut: isLeftOut)
-		            }
-		        }
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
-		        let __safeDI_lazyHolder__overrides = safeDIOverrides.lazyHolder
 		        @Sendable nonisolated func __safeDI_leaf(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leaf(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Leaf.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leaf(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if __safeDI_entered.isLeftOut { Leaf(leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_entered.configuration.count()) } else { Leaf(leafBuilder: leafBuilder, count: __safeDI_entered.configuration.count()) }
 		        }
-		        @Sendable nonisolated func __safeDI_lazyHolder() -> Holder {
-		            let __safeDI_leaf__overrides = __safeDI_lazyHolder__overrides.leaf
-		            let leaf = SendableLazilyInstantiated<Leaf> { __safeDI_leaf(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(__safeDI_leaf__overrides)) }
-		            return if let safeDIBuilder = __safeDI_lazyHolder__overrides.safeDIBuilder { safeDIBuilder(leaf) } else { Holder(leaf: leaf) }
+		        @Sendable nonisolated func __safeDI_lazyHolder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let leaf = SendableLazilyInstantiated<Leaf> {
+		                __safeDI_leaf(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.leaf))
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Holder(leaf: leaf) }
 		        }
-		        let lazyHolder = SendableLazilyInstantiated<Holder>(__safeDI_lazyHolder)
-		        func __safeDI_leafBuilder(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Leaf.SafeDIMockConfiguration(), nearestOfType: true)) }
+		        let __safeDI_lazyHolder__overrides = safeDIOverrides.lazyHolder
+		        let lazyHolder = SendableLazilyInstantiated<Holder> {
+		            __safeDI_lazyHolder(safeDIOverrides: __safeDI_lazyHolder__overrides)
+		        }
+		        func __safeDI_leafBuilder(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if __safeDI_entered.isLeftOut { Leaf(leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_entered.configuration.count()) } else { Leaf(leafBuilder: leafBuilder, count: __safeDI_entered.configuration.count()) }
 		        }
-		        let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(1, safeDIOverrides.leafBuilder, nearestOfType: true)) }
+		        let leafBuilder = Instantiator<Leaf> {
+		            __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.leafBuilder, nearestOfType: true))
+		        }
 		        func __safeDI_outerBuilder(__safeDI_entered: __safeDI_Entered<Outer.SafeDIMockConfiguration>) -> Outer {
-		            let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Outer.SafeDIMockConfiguration())) }
-		            let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Holder.SafeDIMockConfiguration() : __safeDI_entered.configuration.holderBuilder)) }
-		            return if __safeDI_entered.isLeftOut { Outer(outerBuilder: outerBuilder, holderBuilder: holderBuilder, lazyHolder: lazyHolder, leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, holderBuilder, lazyHolder, leafBuilder) } else { Outer(outerBuilder: outerBuilder, holderBuilder: holderBuilder, lazyHolder: lazyHolder, leafBuilder: leafBuilder) }
+		            let outerBuilder = Instantiator<Outer> {
+		                __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Outer.SafeDIMockConfiguration()))
+		            }
+		            let __safeDI_holderBuilder__places = __safeDI_entered.isLeftOut ? __safeDI_enteredSendable.leavingOut : __safeDI_enteredSendable
+		            let holderBuilder = Instantiator<Holder> {
+		                __safeDI_holderBuilder(__safeDI_entered: __safeDI_holderBuilder__places.passing(__safeDI_entered.isLeftOut ? Holder.SafeDIMockConfiguration() : __safeDI_entered.configuration.holderBuilder))
+		            }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(outerBuilder, holderBuilder, lazyHolder, leafBuilder) } else { Outer(outerBuilder: outerBuilder, holderBuilder: holderBuilder, lazyHolder: lazyHolder, leafBuilder: leafBuilder) }
 		        }
-		        func __safeDI_holderBuilder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		        func __safeDI_holderBuilder(__safeDI_entered: __safeDI_SendableEntered<Holder.SafeDIMockConfiguration>) -> Holder {
 		            let __safeDI_leaf__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf
-		            let leaf = SendableLazilyInstantiated<Leaf> { __safeDI_leaf(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(__safeDI_leaf__overrides)) }
-		            return if __safeDI_entered.isLeftOut { Holder(leaf: leaf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf) } else { Holder(leaf: leaf) }
+		            let leaf = SendableLazilyInstantiated<Leaf> {
+		                __safeDI_leaf(__safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_leaf__overrides))
+		            }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf) } else { Holder(leaf: leaf) }
 		        }
-		        let outerBuilder = Instantiator<Outer> { __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.outerBuilder)) }
-		        let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.holderBuilder)) }
+		        let outerBuilder = Instantiator<Outer> {
+		            __safeDI_outerBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.outerBuilder))
+		        }
+		        let holderBuilder = Instantiator<Holder> {
+		            __safeDI_holderBuilder(__safeDI_entered: __safeDI_enteredSendable.passing(safeDIOverrides.holderBuilder))
+		        }
 		        return Outer(outerBuilder: outerBuilder, holderBuilder: holderBuilder, lazyHolder: lazyHolder, leafBuilder: leafBuilder)
 		    }
 		}
@@ -1431,11 +862,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		// The actor is sent the `Instantiator` it builds, so the instantiator's closure captures a local the override is read
 		// into, which is `Sendable`, and not the actor's configuration, which is not. The class's instantiator is the same
 		// node of the world, so its closure reads a local too.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sharedWrapperFixture(buildsClassFirst: false, leafIsSendable: false), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sharedWrapperFixture(buildsClassFirst: false, leafIsSendable: false), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -1477,21 +905,20 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_leafBuilder(safeDIOverrides: (() -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
-		            let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder
+		            let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__safeDIBuilder)
+		                __safeDI_leafBuilder(safeDIBuilder: __safeDI_leafBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { A(leafBuilder: leafBuilder) }
 		        }
 		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
 		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
-		            let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__safeDIBuilder)
+		                __safeDI_leafBuilder(safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { B(leafBuilder: leafBuilder) }
 		        }
@@ -1508,11 +935,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	mutating func mock_readsEachOverrideIntoLocalBeforeItsWrapper_whenActorBuildsEveryKindOfWrapper() async throws {
 		// An actor built with its hand-written mock is sent nothing the mock builds, so its instantiator's closure reads the
 		// configuration its function was handed, as the walk's does.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -1554,31 +978,31 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_lazyLeaf(safeDIOverrides: (() -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        func __safeDI_lazyLeaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        func __safeDI_serviceBuilder(safeDIOverrides: (() -> AnyService)?) -> AnyService {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { AnyService(DefaultService()) }
+		        func __safeDI_serviceBuilder(safeDIBuilder: (() -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder { safeDIBuilder() } else { AnyService(DefaultService()) }
 		        }
 		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
 		            let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
 		            let workerBuilder = Instantiator<Worker> {
 		                Worker.__safeDI_mockBuilder(safeDIOverrides: __safeDI_workerBuilder__overrides)
 		            }
-		            let __safeDI_lazyLeaf__safeDIBuilder = safeDIOverrides.lazyLeaf
+		            let __safeDI_lazyLeaf__overrides = safeDIOverrides.lazyLeaf
 		            let lazyLeaf = LazilyInstantiated<Leaf> {
-		                __safeDI_lazyLeaf(safeDIOverrides: __safeDI_lazyLeaf__safeDIBuilder)
+		                __safeDI_lazyLeaf(safeDIBuilder: __safeDI_lazyLeaf__overrides)
 		            }
-		            let __safeDI_serviceBuilder__safeDIBuilder = safeDIOverrides.serviceBuilder
+		            let __safeDI_serviceBuilder__overrides = safeDIOverrides.serviceBuilder
 		            let serviceBuilder = ErasedInstantiator<(), AnyService> {
-		                __safeDI_serviceBuilder(safeDIOverrides: __safeDI_serviceBuilder__safeDIBuilder)
+		                __safeDI_serviceBuilder(safeDIBuilder: __safeDI_serviceBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(workerBuilder, lazyLeaf, serviceBuilder) } else { Store(workerBuilder: workerBuilder, lazyLeaf: lazyLeaf, serviceBuilder: serviceBuilder) }
 		        }
 		        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
 		        func __safeDI_mockedStore(safeDIOverrides: MockedStore.SafeDIMockConfiguration) -> MockedStore {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_lazyLeaf(safeDIOverrides: safeDIOverrides.leafBuilder)
+		                __safeDI_lazyLeaf(safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { MockedStore.mock(leafBuilder: leafBuilder) }
 		        }
@@ -1603,11 +1027,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachWrappersFunctionItsLocal_whenMockedTypeIsActor() async throws {
 		// `mock()`'s own body binds each local, and hands it to the wrapper's function, which the body declares.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Store" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Store+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -1655,27 +1076,27 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Store {
-		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
 		        func __safeDI_workerBuilder(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Worker(leaf: leaf) }
 		        }
+		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
 		        let workerBuilder = Instantiator<Worker> {
 		            __safeDI_workerBuilder(safeDIOverrides: __safeDI_workerBuilder__overrides)
 		        }
-		        let __safeDI_lazyLeaf__safeDIBuilder = safeDIOverrides.lazyLeaf
-		        func __safeDI_lazyLeaf(safeDIOverrides: (() -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        func __safeDI_lazyLeaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
+		        let __safeDI_lazyLeaf__overrides = safeDIOverrides.lazyLeaf
 		        let lazyLeaf = LazilyInstantiated<Leaf> {
-		            __safeDI_lazyLeaf(safeDIOverrides: __safeDI_lazyLeaf__safeDIBuilder)
+		            __safeDI_lazyLeaf(safeDIBuilder: __safeDI_lazyLeaf__overrides)
 		        }
-		        let __safeDI_serviceBuilder__safeDIBuilder = safeDIOverrides.serviceBuilder
-		        func __safeDI_serviceBuilder(safeDIOverrides: (() -> AnyService)?) -> AnyService {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { AnyService(DefaultService()) }
+		        func __safeDI_serviceBuilder(safeDIBuilder: (() -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder { safeDIBuilder() } else { AnyService(DefaultService()) }
 		        }
+		        let __safeDI_serviceBuilder__overrides = safeDIOverrides.serviceBuilder
 		        let serviceBuilder = ErasedInstantiator<(), AnyService> {
-		            __safeDI_serviceBuilder(safeDIOverrides: __safeDI_serviceBuilder__safeDIBuilder)
+		            __safeDI_serviceBuilder(safeDIBuilder: __safeDI_serviceBuilder__overrides)
 		        }
 		        return Store(workerBuilder: workerBuilder, lazyLeaf: lazyLeaf, serviceBuilder: serviceBuilder)
 		    }
@@ -1739,9 +1160,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		// actor or the class built first. The override is set through both, through the actor alone, and through the class
 		// alone.
 		let fixture = Self.sharedWrapperFixture(buildsClassFirst: buildsClassFirst, leafIsSendable: leafIsSendable)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let throughActor = "a: .init(leafBuilder: { Leaf(marker: \"a.leafBuilder\") })"
 		let throughClass = "b: .init(leafBuilder: { Leaf(marker: \"b.leafBuilder\") })"
 		let throughBoth = (buildsClassFirst ? [throughClass, throughActor] : [throughActor, throughClass]).joined(separator: ", ")
@@ -1769,37 +1188,168 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenActorBuildsEveryKindOfWrapperAndEachIsOverridden() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+	mutating func mock_keepsPlainPlacesBesideSendablePlaces_whenNodeOnNoCycleIsBuiltInsideSendableCycleAndByPlainCycle() async throws {
+		// `Leaf`, on no cycle and building nothing, is built by `A`, on the `@Sendable` cycle beneath the actor `Store`, and
+		// by `C`, on the plain cycle of `C` and `D`. It would take the places only to read whether it was entered left out,
+		// and its one function would join the two groups, so `C`’s and `D`’s plain configurations would have to be
+		// `Sendable` and the mock was refused. It reads its parent’s field instead, in each parent, as 2.4.6 builds it, and
+		// the plain cycle keeps the plain places.
+		let fixtureFiles = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(store: Store, cBuilder: Instantiator<C>) {
+			        self.store = store
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let store: Store
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			""",
+			"Store.swift": """
+			@Instantiable
+			public actor Store: Instantiable {
+			    public init(aBuilder: SendableInstantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let aBuilder: SendableInstantiator<A>
+			}
+
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, Sendable {
+			    public init(again: SendableInstantiator<A>, leaf: Leaf) {
+			        self.again = again
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let again: SendableInstantiator<A>
+			    @Instantiated let leaf: Leaf
+			}
+
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(dBuilder: Instantiator<D>, leaf: Leaf) {
+			        self.dBuilder = dBuilder
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let dBuilder: Instantiator<D>
+			    @Instantiated let leaf: Leaf
+			}
+
+			""",
+			"D.swift": """
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(value: Int = 3) {
+			        self.value = value
+			    }
+
+			    let value: Int
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            store: Store.SafeDIMockConfiguration = .init(),
+		            cBuilder: C.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                store: store,
+		                cBuilder: cBuilder
+		            )
+		        }
+
+		        var store: Store.SafeDIMockConfiguration { __safeDI_storage.store }
+		        var cBuilder: C.SafeDIMockConfiguration { __safeDI_storage.cBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                store: Store.SafeDIMockConfiguration,
+		                cBuilder: C.SafeDIMockConfiguration
+		            ) {
+		                self.store = store
+		                self.cBuilder = cBuilder
+		            }
+
+		            let store: Store.SafeDIMockConfiguration
+		            let cBuilder: C.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
+		            let again = SendableInstantiator<A> {
+		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, A.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf))
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(again, leaf) } else { A(again: again, leaf: leaf) }
+		        }
+		        @Sendable nonisolated func __safeDI_leaf(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
+		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.value()) } else { Leaf(value: __safeDI_entered.configuration.value()) }
+		        }
+		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+		            let __safeDI_aBuilder__overrides = safeDIOverrides.aBuilder
+		            let aBuilder = SendableInstantiator<A> {
+		                __safeDI_aBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(__safeDI_aBuilder__overrides))
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aBuilder) } else { Store(aBuilder: aBuilder) }
+		        }
+		        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+		        func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<C.SafeDIMockConfiguration>) -> C {
+		            let dBuilder = Instantiator<D> {
+		                __safeDI_dBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.dBuilder))
+		            }
+		            let leaf: Leaf = __safeDI_leaf_(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf))
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(dBuilder, leaf) } else { C(dBuilder: dBuilder, leaf: leaf) }
+		        }
+		        func __safeDI_dBuilder(__safeDI_entered: __safeDI_Entered<D.SafeDIMockConfiguration>) -> D {
+		            let cBuilder = Instantiator<C> {
+		                __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, C.SafeDIMockConfiguration()))
+		            }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cBuilder) } else { D(cBuilder: cBuilder) }
+		        }
+		        func __safeDI_leaf_(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
+		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.value()) } else { Leaf(value: __safeDI_entered.configuration.value()) }
+		        }
+		        let cBuilder = Instantiator<C> {
+		            __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cBuilder))
+		        }
+		        return Root(store: store, cBuilder: cBuilder)
+		    }
 		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
-		let store = """
-		.init(\
-		workerBuilder: .init(leaf: { marked(Leaf(), "workerBuilder.leaf") }, { marked(Worker(leaf: $0), "workerBuilder") }), \
-		lazyLeaf: { marked(Leaf(), "lazyLeaf") }, \
-		serviceBuilder: { AnyService(marked(DefaultService(), "serviceBuilder")) })
-		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.wrapperFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.wrapperFixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: .init(store: \(store), mockedStore: .init(leafBuilder: { marked(Leaf(), \"mockedStore.leafBuilder\") })))"),
-				DifferentialValueProbe("Store.mock()"),
-				DifferentialValueProbe(name: "overridden actor root", expression: "Store.mock(safeDIOverrides: \(store))"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		// The comparator calls no `ErasedInstantiator`, so the erased wrapper's override is compared as present only.
-		for marker in ["workerBuilder", "workerBuilder.leaf", "lazyLeaf", "mockedStore.leafBuilder"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
-		}
+		#endif
+		""")
 	}
 
 	@Test
@@ -1837,12 +1387,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// The records hand the actor's function its configuration, as they hand every function its overrides, and read the
 		// instantiator's override into the local the walk names, before the instantiator's closure captures it.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -1876,13 +1422,13 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_leafBuilder(safeDIOverrides: (() -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
-		            let __safeDI_leafBuilder__safeDIBuilder_ = safeDIOverrides.leafBuilder
+		            let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__safeDIBuilder_)
+		                __safeDI_leafBuilder(safeDIBuilder: __safeDI_leafBuilder__overrides)
 		            }
 		            let leafBuilder__safeDIBuilder = if let safeDIBuilder = safeDIOverrides.leafBuilder__safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilder__safeDIBuilder) } else { Store(leafBuilder: leafBuilder, leafBuilder__safeDIBuilder: leafBuilder__safeDIBuilder) }
@@ -1940,12 +1486,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -1983,13 +1525,13 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_leafBuilder(safeDIOverrides: (() -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
-		            let __safeDI_leafBuilder__safeDIBuilder_ = safeDIOverrides.leafBuilder
+		            let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__safeDIBuilder_)
+		                __safeDI_leafBuilder(safeDIBuilder: __safeDI_leafBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Store(leafBuilder: leafBuilder) }
 		        }
@@ -2009,11 +1551,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesOverrideToFunctionWithoutLocal_whenActorBuildsNodeReadingRename() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
 		#expect(output.mockFiles["Shelf+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Shelf {
@@ -2052,11 +1591,11 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Shelf {
 		        let source = if let safeDIBuilder = safeDIOverrides.source { safeDIBuilder() } else { Source() }
-		        func __safeDI_reader() -> Reader {
+		        func __safeDI_reader(safeDIBuilder: ((Source) -> Reader)?) -> Reader {
 		            let namedSource: Source = source // Declared as Reader.namedSource
-		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(namedSource) } else { Reader(namedSource: namedSource) }
+		            return if let safeDIBuilder { safeDIBuilder(namedSource) } else { Reader(namedSource: namedSource) }
 		        }
-		        let reader: Reader = __safeDI_reader()
+		        let reader: Reader = __safeDI_reader(safeDIBuilder: safeDIOverrides.reader)
 		        return Shelf(source: source, reader: reader)
 		    }
 		}
@@ -2374,23 +1913,213 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		""",
 	]
 
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// mock root of the run, in the order of the roots' names.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
+	/// A world in which an actor is sent a value a function handed the places entered builds.
+	enum ActorOnCycle: String, CaseIterable {
+		/// The mocked actor's argument builds the actor again.
+		case actorIsRoot
+		/// A mocked class builds the actor, whose argument builds the actor again.
+		case actorIsBeneathRoot
+		/// A ring of three mocked types, of which the second is an actor that holds the third by value.
+		case ringOfThree
+		/// A mocked class builds the actor, whose argument builds the actor again, and a second cycle beneath no actor.
+		case besideCycleBeneathNoActor
+		/// A mocked class builds the first of a ring of three types, each building the next in an `Instantiator`, of which the
+		/// second is an actor: the first's configuration, which the mocked type's overrides hold, nests the actor's, though
+		/// only the first is closed on inside the actor's argument.
+		case actorInRingOfInstantiators
+
+		var fixtureFiles: [String: String] {
+			let dig = """
+			func child<Value>(_ label: String, of value: Any) -> Value {
+			    Mirror(reflecting: value).children.first { $0.label == label }!.value as! Value
+			}
+			"""
+			switch self {
+			case .actorIsRoot:
+				return ["Dig.swift": dig, "Store.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[0], "Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1]]
+			case .actorIsBeneathRoot:
+				return [
+					"Dig.swift": dig,
+					"Root.swift": """
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable {
+					    public init(store: Store) {
+					        self.store = store
+					    }
+
+					    @Instantiated let store: Store
+					}
+					""",
+					"Store.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[0],
+					"Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1],
+				]
+			case .ringOfThree:
+				return [
+					"Dig.swift": dig,
+					"Alpha.swift": """
+					@Instantiable(generateMock: true)
+					public final class Alpha: Instantiable {
+					    public init(bravoBuilder: Instantiator<Bravo>) {
+					        self.bravoBuilder = bravoBuilder
+					    }
+
+					    @Instantiated let bravoBuilder: Instantiator<Bravo>
+					}
+					""",
+					"Bravo.swift": """
+					@Instantiable(generateMock: true)
+					public actor Bravo: Instantiable {
+					    public init(charlie: Charlie) {
+					        self.charlie = charlie
+					    }
+
+					    @Instantiated let charlie: Charlie
+					}
+					""",
+					"Charlie.swift": """
+					@Instantiable(generateMock: true)
+					public final class Charlie: Instantiable {
+					    public init(alphaBuilder: Instantiator<Alpha>) {
+					        self.alphaBuilder = alphaBuilder
+					    }
+
+					    @Instantiated let alphaBuilder: Instantiator<Alpha>
+					}
+					""",
+				]
+			case .besideCycleBeneathNoActor:
+				return [
+					"Dig.swift": dig,
+					"Root.swift": """
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable {
+					    public init(store: Store, left: Left) {
+					        self.store = store
+					        self.left = left
+					    }
+
+					    @Instantiated let store: Store
+					    @Instantiated let left: Left
+					}
+					""",
+					"Store.swift": """
+					@Instantiable
+					public actor Store: Instantiable {
+					    public init(worker: Worker) {
+					        self.worker = worker
+					    }
+
+					    @Instantiated let worker: Worker
+					}
+					""",
+					"Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1],
+					"Left.swift": """
+					@Instantiable
+					public final class Left: Instantiable {
+					    public init(rightBuilder: Instantiator<Right>) {
+					        self.rightBuilder = rightBuilder
+					    }
+
+					    @Instantiated let rightBuilder: Instantiator<Right>
+					}
+					""",
+					"Right.swift": """
+					@Instantiable
+					public final class Right: Instantiable {
+					    public init(leftBuilder: Instantiator<Left>) {
+					        self.leftBuilder = leftBuilder
+					    }
+
+					    @Instantiated let leftBuilder: Instantiator<Left>
+					}
+					""",
+				]
+			case .actorInRingOfInstantiators:
+				return [
+					"Dig.swift": dig,
+					"Screen.swift": """
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(ring0Builder: Instantiator<Ring0>) {
+					        self.ring0Builder = ring0Builder
+					    }
+
+					    @Instantiated let ring0Builder: Instantiator<Ring0>
+					}
+					""",
+					"Ring0.swift": """
+					@Instantiable
+					public final class Ring0: Instantiable {
+					    public init(ring1Builder: Instantiator<Ring1>) {
+					        self.ring1Builder = ring1Builder
+					    }
+
+					    @Instantiated let ring1Builder: Instantiator<Ring1>
+					}
+					""",
+					"Ring1.swift": """
+					@Instantiable
+					public actor Ring1: Instantiable {
+					    public init(ring2Builder: Instantiator<Ring2>) {
+					        self.ring2Builder = ring2Builder
+					    }
+
+					    @Instantiated let ring2Builder: Instantiator<Ring2>
+					}
+					""",
+					"Ring2.swift": """
+					@Instantiable
+					public final class Ring2: Instantiable {
+					    public init(ring0Builder: Instantiator<Ring0>) {
+					        self.ring0Builder = ring0Builder
+					    }
+
+					    @Instantiated let ring0Builder: Instantiator<Ring0>
+					}
+					""",
+				]
+			}
 		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
+
+		/// Each mock as it is, a second lap of the cycle, and a lap of a mock whose override builds the value the actor is
+		/// sent.
+		var probes: [DifferentialValueProbe] {
+			switch self {
+			case .actorIsRoot:
+				[
+					DifferentialValueProbe("Store.mock()"),
+					DifferentialValueProbe(name: "second lap", expression: #"{ let worker: Worker = child("worker", of: Store.mock()); return worker.storeBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let worker: Worker = child("worker", of: Store.mock(safeDIOverrides: .init(worker: .init({ Worker(storeBuilder: $0) })))); return worker.storeBuilder.instantiate() }()"#),
+				]
+			case .actorIsBeneathRoot:
+				[
+					DifferentialValueProbe("Root.mock()"),
+					DifferentialValueProbe("Store.mock()"),
+					DifferentialValueProbe(name: "second lap", expression: #"{ let worker: Worker = child("worker", of: Root.mock().store); return worker.storeBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let worker: Worker = child("worker", of: Root.mock(safeDIOverrides: .init(store: .init(worker: .init({ Worker(storeBuilder: $0) })))).store); return worker.storeBuilder.instantiate() }()"#),
+				]
+			case .ringOfThree:
+				[
+					DifferentialValueProbe("Alpha.mock()"),
+					DifferentialValueProbe("Bravo.mock()"),
+					DifferentialValueProbe("Charlie.mock()"),
+					DifferentialValueProbe(name: "second lap", expression: #"{ let charlie: Charlie = child("charlie", of: Alpha.mock().bravoBuilder.instantiate()); return charlie.alphaBuilder.instantiate().bravoBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let charlie: Charlie = child("charlie", of: Alpha.mock(safeDIOverrides: .init(bravoBuilder: .init(charlie: .init({ Charlie(alphaBuilder: $0) })))).bravoBuilder.instantiate()); return charlie.alphaBuilder.instantiate().bravoBuilder.instantiate() }()"#),
+				]
+			case .besideCycleBeneathNoActor:
+				[
+					DifferentialValueProbe("Root.mock()"),
+					DifferentialValueProbe(name: "second lap of the actor's cycle", expression: #"{ let worker: Worker = child("worker", of: Root.mock().store); return worker.storeBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "second lap of the plain cycle", expression: #"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock().left); let leftBuilder: Instantiator<Left> = child("leftBuilder", of: rightBuilder.instantiate()); return leftBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock(safeDIOverrides: .init(store: .init(worker: .init({ Worker(storeBuilder: $0) })), left: .init(rightBuilder: .init({ Right(leftBuilder: $0) })))).left); return rightBuilder.instantiate() }()"#),
+				]
+			case .actorInRingOfInstantiators:
+				[
+					DifferentialValueProbe("Screen.mock()"),
+					DifferentialValueProbe(name: "a lap of the ring", expression: #"{ let ring0Builder: Instantiator<Ring0> = child("ring0Builder", of: Screen.mock()); let ring1Builder: Instantiator<Ring1> = child("ring1Builder", of: ring0Builder.instantiate()); let ring2Builder: Instantiator<Ring2> = child("ring2Builder", of: ring1Builder.instantiate()); return ring2Builder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let ring0Builder: Instantiator<Ring0> = child("ring0Builder", of: Screen.mock(safeDIOverrides: .init(ring0Builder: .init(ring1Builder: .init(ring2Builder: .init({ Ring2(ring0Builder: $0) })))))); let ring1Builder: Instantiator<Ring1> = child("ring1Builder", of: ring0Builder.instantiate()); return ring1Builder.instantiate() }()"#),
+				]
+			}
 		}
-		return (output, reports.sorted { $0.root < $1.root })
 	}
 }

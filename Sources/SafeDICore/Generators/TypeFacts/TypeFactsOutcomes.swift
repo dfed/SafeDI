@@ -20,8 +20,7 @@
 
 /// What each variant of a world uses for each of its reads from above: `nil`, a statement of the root's body that its
 /// function captures, that statement read into a local before a `@Sendable` function that could not capture it, or a
-/// parameter. It is the type key's `computeOutcomes` taken over the call edges between
-/// variants instead of over the places of a tree, so that it costs one join per source of a call edge, however many
+/// parameter. It is taken over the call edges between variants, so it costs one join per source of a call edge, however many
 /// paths reach a variant.
 ///
 /// Each cell, one per (variant, read), climbs a lattice once: unknown, then `nil` or one statement, then a parameter. A
@@ -44,34 +43,41 @@ struct TypeFactsOutcomes: Sendable {
 		// Which variants’ bodies are the root’s: the root’s, and the body of a variant every call of which builds it in the
 		// body of a caller whose body is the root’s. A graph with no root, the mock worlds’ shared graph, has none: its
 		// bodies are called from outside it.
-		var bodyIsRoot = [Bool](repeating: input.hasRoot, count: variantCount)
+		var bodyIsRoot = [Bool](repeating: !input.rootVariants.isEmpty, count: variantCount)
+		var isRootVariant = [Bool](repeating: false, count: variantCount)
+		for root in input.rootVariants {
+			isRootVariant[Int(root)] = true
+		}
 		var outsideRoot = [Int32]()
-		for call in callees.indices where !input.buildsInCallersBody[call] && callees[call] != 0 && bodyIsRoot[Int(callees[call])] {
+		for call in callees.indices where !input.buildsInCallersBody[call] && !isRootVariant[Int(callees[call])] && bodyIsRoot[Int(callees[call])] {
 			bodyIsRoot[Int(callees[call])] = false
 			outsideRoot.append(callees[call])
 		}
 		while let caller = outsideRoot.popLast() {
 			for callee in callees[Int(callOffsets[Int(caller)])..<Int(callOffsets[Int(caller) + 1])]
-				where callee != 0 && bodyIsRoot[Int(callee)]
+				where !isRootVariant[Int(callee)] && bodyIsRoot[Int(callee)]
 			{
 				bodyIsRoot[Int(callee)] = false
 				outsideRoot.append(callee)
 			}
 		}
 
-		/// Each call with its caller, callee, edge and the run of its sources: first the root’s call of itself with the
-		/// world’s sources, which are never still being built, at no edge.
+		/// Each call with its caller, callee and the run of its sources: first each root’s call of itself with its own
+		/// sources, which are never still being built.
 		let rootSourcesAreBeingBuilt = [Bool](repeating: false, count: input.rootSources.count)
-		/// Each call with its caller, callee, edge, the run of its sources and where that run begins among every call's
+		/// Each call with its caller, callee, the run of its sources and where that run begins among every call's
 		/// sources, -1 for the root's call of itself, whose sources no pin reaches.
-		func forEachCall(_ body: (_ caller: Int, _ callee: Int, _ edge: Int32, _ sources: ArraySlice<AnswerSource>, _ isBeingBuilt: ArraySlice<Bool>, _ firstSource: Int) -> Void) {
-			if input.hasRoot {
-				body(0, 0, -1, input.rootSources[...], rootSourcesAreBeingBuilt[...], -1)
+		func forEachCall(_ body: (_ caller: Int, _ callee: Int, _ sources: ArraySlice<AnswerSource>, _ isBeingBuilt: ArraySlice<Bool>, _ firstSource: Int) -> Void) {
+			var firstSource = 0
+			for root in input.rootVariants.map(Int.init) {
+				let run = firstSource..<firstSource + Int(readOffsets[root + 1] - readOffsets[root])
+				body(root, root, input.rootSources[run], rootSourcesAreBeingBuilt[run], -1)
+				firstSource = run.upperBound
 			}
 			for caller in 0..<variantCount {
 				for call in Int(callOffsets[caller])..<Int(callOffsets[caller + 1]) {
 					let run = Int(sourceOffsets[call])..<Int(sourceOffsets[call + 1])
-					body(caller, Int(callees[call]), input.callEdges[call], input.sources[run], input.sourceIsBeingBuilt[run], run.lowerBound)
+					body(caller, Int(callees[call]), input.sources[run], input.sourceIsBeingBuilt[run], run.lowerBound)
 				}
 			}
 		}
@@ -81,11 +87,11 @@ struct TypeFactsOutcomes: Sendable {
 			input.sourcePins.isEmpty ? .unpinnable : input.sourcePins[index]
 		}
 
-		var cells = Cells(rules: input.cellRules, readOffsets: readOffsets, families: input.families)
+		var cells = Cells(rules: input.cellRules)
 
 		// The callee cells that each caller cell feeds through a source that passes it through, as runs per caller cell.
 		var dependentOffsets = [Int32](repeating: 0, count: cells.count + 1)
-		forEachCall { caller, _, _, sources, _, _ in
+		forEachCall { caller, _, sources, _, _ in
 			for source in sources where source.kind == .passedThrough {
 				dependentOffsets[Int(readOffsets[caller] + source.payload) + 1] += 1
 			}
@@ -94,21 +100,19 @@ struct TypeFactsOutcomes: Sendable {
 			dependentOffsets[cell + 1] += dependentOffsets[cell]
 		}
 		var dependents = [Int32](repeating: 0, count: Int(dependentOffsets[cells.count]))
-		var dependentEdges = dependents
 		var dependentIsPinned = [Bool](repeating: false, count: dependents.count)
 		var nextDependent = dependentOffsets
-		forEachCall { caller, callee, edge, sources, isBeingBuilt, firstSource in
+		forEachCall { caller, callee, sources, isBeingBuilt, firstSource in
 			for (read, (source, isBeingBuilt)) in zip(sources, isBeingBuilt).enumerated() {
 				let cell = Int(readOffsets[callee]) + read
 				switch source.kind {
 				case .none:
-					cells.join(.none, into: cell, through: edge)
+					cells.join(.none, into: cell)
 				case .bound:
-					cells.join(bodyIsRoot[caller] && !isBeingBuilt ? .statement(source.payload) : .parameter, into: cell, through: edge)
+					cells.join(bodyIsRoot[caller] && !isBeingBuilt ? .statement(source.payload) : .parameter, into: cell)
 				case .passedThrough:
 					let callerCell = Int(readOffsets[caller] + source.payload)
 					dependents[Int(nextDependent[callerCell])] = Int32(cell)
-					dependentEdges[Int(nextDependent[callerCell])] = edge
 					dependentIsPinned[Int(nextDependent[callerCell])] = firstSource >= 0 && pin(firstSource + read) == .pinned
 					nextDependent[callerCell] += 1
 				}
@@ -118,7 +122,7 @@ struct TypeFactsOutcomes: Sendable {
 		while let cell = cells.nextChanged() {
 			let outcome = cells.outcomes[cell]
 			for index in Int(dependentOffsets[cell])..<Int(dependentOffsets[cell + 1]) {
-				cells.join(outcome, into: Int(dependents[index]), through: dependentEdges[index])
+				cells.join(outcome, into: Int(dependents[index]))
 			}
 		}
 
@@ -144,16 +148,21 @@ struct TypeFactsOutcomes: Sendable {
 					changed.append(Int32(cell))
 				}
 			}
-			if input.hasRoot {
-				for cell in Int(readOffsets[0])..<Int(readOffsets[1]) where input.cellReadsOnlyIfAvailable[cell] {
+			for root in input.rootVariants.map(Int.init) {
+				for cell in Int(readOffsets[root])..<Int(readOffsets[root + 1]) where input.cellReadsOnlyIfAvailable[cell] {
 					offer(input.rootTakesMockValues ? .mockRootValue : .nilValue, to: cell)
 				}
 			}
-			forEachCall { caller, callee, _, sources, _, firstSource in
+			forEachCall { caller, callee, sources, _, firstSource in
+				let calleeIsFill = !input.variantIsFill.isEmpty && input.variantIsFill[callee]
 				for (read, source) in sources.enumerated() {
 					let cell = Int(readOffsets[callee]) + read
 					guard input.cellReadsOnlyIfAvailable[cell] else { continue }
-					let callerIsRoot = input.hasRoot && input.rootTakesMockValues && caller == 0
+					// A field of the fill in another form than the read's answers it `nil` at every route, which holds that field.
+					if calleeIsFill, source.kind != .none || source.answer == -1 {
+						offer(.fillSite, to: cell)
+					}
+					let callerIsRoot = input.rootTakesMockValues && isRootVariant[caller]
 					switch Self.callAnswer(of: source, callerIsRoot: callerIsRoot, pin: firstSource >= 0 ? pin(firstSource + read) : .unpinnable) {
 					case .nilValue:
 						offer(.nilValue, to: cell)
@@ -177,10 +186,9 @@ struct TypeFactsOutcomes: Sendable {
 		self.readOffsets = readOffsets
 		forms = cells.outcomes.map(\.form)
 		declarations = cells.outcomes.map(\.declaration)
-		boundBefore = cells.outcomes.map(\.boundBefore)
 		self.callAnswers = callAnswers
 		cellReadsOnlyIfAvailable = input.cellReadsOnlyIfAvailable
-		hasRoot = input.hasRoot
+		hasRoot = !input.rootVariants.isEmpty
 		rootTakesMockValues = input.rootTakesMockValues
 		let keepsSourcePins = input.sourcePins.contains { $0 != .unpinnable }
 		sourcePins = keepsSourcePins ? input.sourcePins : []
@@ -195,28 +203,26 @@ struct TypeFactsOutcomes: Sendable {
 		/// position in its reads; `isBeingBuilt` whether an answer a call binds is still being built where its callee
 		/// reads it; and `buildsInCallersBody` whether a variant’s call at an edge, given by its index among the variant’s
 		/// calls, builds the callee in line in the caller’s own body, with no function of its own and none opened around it,
-		/// which must be false wherever the layout gives the callee a function; and `edgeOffset` the offset of a
-		/// declaration’s first edge among every declaration’s (`OrderedGraph.edgeOffset(of:)`).
+		/// which must be false wherever the layout gives the callee a function.
 		init(
 			variants: TypeFactsVariants,
 			cellRule: (_ variant: Int, _ position: Int) -> CellRule,
 			isBeingBuilt: (_ answer: Int32) -> Bool,
 			buildsInCallersBody: (_ variant: Int, _ edgeIndex: Int) -> Bool,
-			edgeOffset: (_ declaration: Int) -> Int,
 			hasRoot: Bool = true,
 			rootTakesMockValues: Bool = true,
 			sourcePin: ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> SourcePin)? = nil,
 			readsOnlyIfAvailable: ((_ variant: Int, _ position: Int) -> Bool)? = nil,
+			isFill: ((_ variant: Int) -> Bool)? = nil,
 		) {
-			self.hasRoot = hasRoot
+			rootVariants = hasRoot ? variants.rootVariants : []
 			self.rootTakesMockValues = rootTakesMockValues
 			cellReadsOnlyIfAvailable = []
+			variantIsFill = []
 			readOffsets = [0]
 			cellRules = []
-			families = []
 			callOffsets = [0]
 			callees = []
-			callEdges = []
 			self.buildsInCallersBody = []
 			sourceOffsets = [0]
 			sources = []
@@ -230,11 +236,11 @@ struct TypeFactsOutcomes: Sendable {
 					}
 				}
 				readOffsets.append(Int32(cellRules.count))
-				families.append(variants.family(of: variant))
-				let firstEdge = edgeOffset(Int(variants.node(of: variant)))
+				if let isFill {
+					variantIsFill.append(isFill(variant))
+				}
 				for (edgeIndex, callee) in variants.callees(of: variant).enumerated() {
 					callees.append(callee)
-					callEdges.append(Int32(firstEdge + edgeIndex))
 					self.buildsInCallersBody.append(buildsInCallersBody(variant, edgeIndex))
 					for (position, source) in variants.sources(ofCall: variants.callOffset(of: variant) + edgeIndex).enumerated() {
 						sources.append(source)
@@ -253,29 +259,26 @@ struct TypeFactsOutcomes: Sendable {
 		init(
 			readOffsets: [Int32],
 			cellRules: [CellRule],
-			families: [VariantFamily],
 			callOffsets: [Int32],
 			callees: [Int32],
-			callEdges: [Int32],
 			buildsInCallersBody: [Bool],
 			sourceOffsets: [Int32],
 			sources: [AnswerSource],
 			sourceIsBeingBuilt: [Bool],
 			rootSources: [AnswerSource],
 		) {
-			hasRoot = true
+			rootVariants = [0]
 			self.readOffsets = readOffsets
 			self.cellRules = cellRules
-			self.families = families
 			self.callOffsets = callOffsets
 			self.callees = callees
-			self.callEdges = callEdges
 			self.buildsInCallersBody = buildsInCallersBody
 			self.sourceOffsets = sourceOffsets
 			self.sources = sources
 			self.sourceIsBeingBuilt = sourceIsBeingBuilt
 			sourcePins = []
 			cellReadsOnlyIfAvailable = []
+			variantIsFill = []
 			self.rootSources = rootSources
 		}
 
@@ -283,37 +286,23 @@ struct TypeFactsOutcomes: Sendable {
 		enum CellRule: UInt8, Sendable {
 			/// The read carries a value, which a function captures when every call passes one statement of the root’s body.
 			case value
-			/// The read carries a value that is not `Sendable`, such as a mock’s configuration: a `@Sendable` function can
-			/// neither capture it nor be passed it, so the statement is read into a local before the function.
-			case valueOutsideSendableFunctions
 			/// The read keys the variant (its channel does not carry a value), so every call answers it alike.
 			case keysVariant
 
 			/// The rule of a read of `channel`.
 			init(channel: ReadChannel) {
-				self = if !channel.carriesValue {
-					.keysVariant
-				} else if channel == .override {
-					.valueOutsideSendableFunctions
-				} else {
-					.value
-				}
+				self = channel.carriesValue ? .value : .keysVariant
 			}
 		}
 
-		/// Per variant, where its reads begin in `cellRules`, with one more entry for the end. Variant 0 is the root.
+		/// Per variant, where its reads begin in `cellRules`, with one more entry for the end.
 		var readOffsets: [Int32]
 		/// Per (variant, read), how its outcome is decided.
 		var cellRules: [CellRule]
-		/// Per variant, whether it is built inside a `@Sendable` function.
-		var families: [VariantFamily]
 		/// Per variant, where its call edges begin in `callees`, with one more entry for the end.
 		var callOffsets: [Int32]
 		/// Per call edge, the variant it calls.
 		var callees: [Int32]
-		/// Per call edge, the offset of its edge among every declaration’s edges (`OrderedGraph.edgeOffset(of:)` plus the
-		/// edge’s index).
-		var callEdges: [Int32]
 		/// Per call edge, whether it builds its callee in line in the caller’s own body.
 		var buildsInCallersBody: [Bool]
 		/// Per call edge, where its sources begin in `sources`, with one more entry for the end. A call edge has one
@@ -330,6 +319,10 @@ struct TypeFactsOutcomes: Sendable {
 		/// (`TypeFactsCallAnswer`); empty where the world answers no call, as for any world but a mock root's built from its
 		/// root.
 		var cellReadsOnlyIfAvailable: [Bool]
+		/// Per variant, whether it is a seam's fill (`TypeFactsConstruction.fill`), whose site, not its world's call, knows
+		/// what each route to it holds; empty for a mock root's world, which asks it of no call, and where the world answers no
+		/// call.
+		var variantIsFill: [Bool]
 
 		/// What the mock root's pins make of a source.
 		enum SourcePin: UInt8, Sendable {
@@ -342,37 +335,31 @@ struct TypeFactsOutcomes: Sendable {
 			case pinned
 		}
 
-		/// Per read of the root, what the world binds for it: a seam root’s parameter, or none.
+		/// Per read of each root, the first root's first, what the world binds for it: a seam root’s parameter, or none.
 		var rootSources: [AnswerSource]
-		/// Whether variant 0 is the root's: false for the mock worlds' shared graph, whose variants start from seeds.
-		var hasRoot: Bool
+		/// The roots' variants, in order: none for a graph that joins several mocks' worlds. Only a
+		/// graph of one root takes mock values (`rootTakesMockValues`).
+		var rootVariants: [Int32]
 		/// Whether the root's body takes values `mock()` is passed: a mock root's, whose call hands a read none of its
 		/// declarations answers the mock root's value (`TypeFactsCallAnswers.mockRootValue`). A production root takes none,
 		/// so its call hands such a read `nil`.
 		var rootTakesMockValues = true
-		// No seed's outcomes: a world folded whole is built from its root or, as the shared graph's rows are, from no
-		// seed; the seeds of the mock worlds' shared graph join their outcomes round by round (`Rounds.add`).
 	}
 
 	/// What a variant’s body uses for the value of one read: its form, the statement of the root’s body it reads where it
 	/// reads one, and where that statement is read before a `@Sendable` function.
 	struct Outcome: Hashable, Sendable {
 		let form: TypeFactsOutcome
-		/// The declaration of the statement a `captured` or `readBeforeSendableFunction` outcome reads, or -1 for any
-		/// other form.
+		/// The declaration of the statement a `captured` outcome reads, or -1 for any other form.
 		let declaration: Int32
-		/// For a `readBeforeSendableFunction` outcome, the offset of the edge that opens the outermost `@Sendable`
-		/// function around the variant, before which the statement is read into a local; -1 for any other form. Two calls
-		/// that open the function at different edges read two locals, which no one function captures.
-		let boundBefore: Int32
 
-		static let none = Outcome(form: .none, declaration: -1, boundBefore: -1)
-		static let parameter = Outcome(form: .parameter, declaration: -1, boundBefore: -1)
-		static let keysVariant = Outcome(form: .keysVariant, declaration: -1, boundBefore: -1)
+		static let none = Outcome(form: .none, declaration: -1)
+		static let parameter = Outcome(form: .parameter, declaration: -1)
+		static let keysVariant = Outcome(form: .keysVariant, declaration: -1)
 
-		/// A statement of the root’s body, captured until a cell’s rule says how its variant reads it.
+		/// A statement of the root’s body, which a function captures.
 		static func statement(_ declaration: Int32) -> Outcome {
-			Outcome(form: .captured, declaration: declaration, boundBefore: -1)
+			Outcome(form: .captured, declaration: declaration)
 		}
 	}
 
@@ -381,21 +368,22 @@ struct TypeFactsOutcomes: Sendable {
 		forms[Int(readOffsets[Int(variant)])..<Int(readOffsets[Int(variant) + 1])]
 	}
 
-	/// The declaration each read of `variant` reads, in its read order: the statement a `captured` or
-	/// `readBeforeSendableFunction` outcome reads, -1 for any other.
+	/// The declaration each read of `variant` reads, in its read order: the statement a `captured`
+	/// outcome reads, -1 for any other.
 	func declarations(of variant: Int32) -> ArraySlice<Int32> {
 		declarations[Int(readOffsets[Int(variant)])..<Int(readOffsets[Int(variant) + 1])]
-	}
-
-	/// The edge each read of `variant` is bound before, in its read order (`TypeFactsWorld.boundBefore(of:)`).
-	func boundBefore(of variant: Int32) -> ArraySlice<Int32> {
-		boundBefore[Int(readOffsets[Int(variant)])..<Int(readOffsets[Int(variant) + 1])]
 	}
 
 	/// What the calls into `variant` hand its read at `position`, over every call (`TypeFactsCallAnswer`): empty for a read
 	/// that is not only if available, or of a world that answers no call.
 	func callAnswers(of variant: Int32, at position: Int) -> TypeFactsCallAnswers {
-		callAnswers.isEmpty ? [] : callAnswers[Int(readOffsets[Int(variant)]) + position]
+		callAnswers.isEmpty ? [] : callAnswers[Int(readOffsets[Int(variant)]) + position].subtracting(.fillSite)
+	}
+
+	/// Whether every call of `variant` is known to answer its read only if available at `position` `nil`: not where a fill
+	/// hands the read on, whose site holds what each route to the fill holds (`TypeFactsCallAnswers.fillSite`).
+	func everyCallAnswersNil(_ variant: Int32, at position: Int) -> Bool {
+		!callAnswers.isEmpty && callAnswers[Int(readOffsets[Int(variant)]) + position] == .nilValue
 	}
 
 	/// What `variant`'s call at `edgeIndex`, whose source for the callee's read at `position` is `source`, hands that read
@@ -445,7 +433,6 @@ struct TypeFactsOutcomes: Sendable {
 	private let readOffsets: [Int32]
 	private let forms: [TypeFactsOutcome]
 	private let declarations: [Int32]
-	private let boundBefore: [Int32]
 	/// Per cell, what the calls into it hand it (`callAnswers(of:at:)`), and whether its read is one only if available;
 	/// both empty for a world that answers no call. One byte each per cell of a mock root's world, held as long as the world.
 	private let callAnswers: [TypeFactsCallAnswers]
@@ -463,45 +450,11 @@ struct TypeFactsOutcomes: Sendable {
 
 	/// The lattice of every cell and the worklist of the cells that changed.
 	private struct Cells {
-		init(rules: [Input.CellRule], readOffsets: [Int32], families: [VariantFamily]) {
-			var readsBeforeFunction = [Bool](repeating: false, count: rules.count)
-			for (variant, family) in families.enumerated() where family == .sendable {
-				for cell in Int(readOffsets[variant])..<Int(readOffsets[variant + 1]) where rules[cell] == .valueOutsideSendableFunctions {
-					readsBeforeFunction[cell] = true
-				}
-			}
-			self.readsBeforeFunction = readsBeforeFunction
+		init(rules: [Input.CellRule]) {
 			outcomes = rules.map { $0 == .keysVariant ? .keysVariant : .none }
 			self.rules = rules
 			isKnown = rules.map { $0 == .keysVariant }
 			isQueued = [Bool](repeating: false, count: rules.count)
-			logsChanges = false
-		}
-
-		/// No cell yet, logging each cell whose outcome changes (`takeChangedCells()`): the fold over rounds of seeds.
-		init(loggingChanges _: Void) {
-			readsBeforeFunction = []
-			outcomes = []
-			rules = []
-			isKnown = []
-			isQueued = []
-			logsChanges = true
-		}
-
-		/// Adds a cell of `rule`, unknown, whose statements are read before a `@Sendable` function where
-		/// `readsBeforeFunction` says so.
-		mutating func append(rule: Input.CellRule, readsBeforeFunction: Bool) {
-			self.readsBeforeFunction.append(readsBeforeFunction)
-			outcomes.append(rule == .keysVariant ? .keysVariant : .none)
-			rules.append(rule)
-			isKnown.append(rule == .keysVariant)
-			isQueued.append(false)
-		}
-
-		/// Each cell whose outcome changed since the last call, once or more, which the log then forgets.
-		mutating func takeChangedCells() -> [Int32] {
-			defer { changedCells = [] }
-			return changedCells
 		}
 
 		var count: Int {
@@ -511,30 +464,17 @@ struct TypeFactsOutcomes: Sendable {
 		private(set) var outcomes: [Outcome]
 		private(set) var joins = 0
 
-		/// Joins `offered`, which a call at `edge` hands, into the cell. A statement a `@Sendable` function cannot capture is
-		/// read before it, as the cell’s rule says: before `edge`, which opens the function, unless a caller already reads it
-		/// before an edge further out.
-		mutating func join(_ offered: Outcome, into cell: Int, through edge: Int32) {
+		/// Joins `offered`, which a call hands, into the cell.
+		mutating func join(_ offered: Outcome, into cell: Int) {
 			joins += 1
-			let candidate: Outcome = switch offered.form {
-			case .captured:
-				readsBeforeFunction[cell] ? Outcome(form: .readBeforeSendableFunction, declaration: offered.declaration, boundBefore: edge) : offered
-			case .readBeforeSendableFunction:
-				readsBeforeFunction[cell] ? offered : .statement(offered.declaration)
-			case .none, .parameter, .keysVariant:
+			let joined: Outcome = if !isKnown[cell] || outcomes[cell] == offered {
 				offered
-			}
-			let joined: Outcome = if !isKnown[cell] || outcomes[cell] == candidate {
-				candidate
 			} else {
 				.parameter
 			}
 			guard rules[cell] != .keysVariant, !isKnown[cell] || joined != outcomes[cell] else { return }
 			outcomes[cell] = joined
 			isKnown[cell] = true
-			if logsChanges {
-				changedCells.append(Int32(cell))
-			}
 			if !isQueued[cell] {
 				isQueued[cell] = true
 				changed.append(Int32(cell))
@@ -548,128 +488,9 @@ struct TypeFactsOutcomes: Sendable {
 		}
 
 		private var rules: [Input.CellRule]
-		private var readsBeforeFunction: [Bool]
 		private var isKnown: [Bool]
 		private var isQueued: [Bool]
 		private var changed = [Int32]()
-		private let logsChanges: Bool
-		private var changedCells = [Int32]()
-	}
-
-	private init(readOffsets: [Int32], forms: [TypeFactsOutcome], declarations: [Int32], boundBefore: [Int32], joins: Int) {
-		self.readOffsets = readOffsets
-		self.forms = forms
-		self.declarations = declarations
-		self.boundBefore = boundBefore
-		callAnswers = []
-		cellReadsOnlyIfAvailable = []
-		hasRoot = true
-		rootTakesMockValues = true
-		sourcePins = []
-		pinnedCallOffsets = []
-		pinnedSourceOffsets = []
-		self.joins = joins
-	}
-
-	/// The fold of a graph with no root, the mock worlds' shared graph, over rounds of seeds: each round folds only the
-	/// variants no round before reached and the outcomes the round's seeds offer, and joins what changes into the cells
-	/// it feeds, old ones included. A join is commutative and each cell climbs its lattice at most twice, so the cells after
-	/// every round equal one fold over every round's variants and seeds, and the rounds together cost what that one fold
-	/// costs: linear in the variants, their calls' sources and the seeds' reads, however the seeds are split into rounds.
-	///
-	/// It holds every cell, each passed-through source's dependent and each read's outcome columns for as long as its
-	/// owner keeps it: the shared graph's rounds, which drop it with their other state once the last round is added.
-	struct Rounds: Sendable {
-		init() {}
-
-		/// Folds the variants from `variants.count` before this round on, with `cellRule` and `edgeOffset` as `Input`
-		/// takes them, then `seedOutcomes`, the outcomes this round's
-		/// seeds offer the variants they are, and joins each change into the cells it feeds.
-		/// - Returns: How many variants this round folded. Its other work is a constant per source of their calls and per
-		/// read of the seeds, and a constant per passed-through dependent each time a cell changes, which is at most twice
-		/// over every round.
-		mutating func add(
-			_ variants: TypeFactsVariants,
-			cellRule: (_ variant: Int, _ position: Int) -> Input.CellRule,
-			edgeOffset: (_ declaration: Int) -> Int,
-			seedOutcomes: [(variant: Int32, outcomes: [Outcome])],
-		) -> Int {
-			let firstNewVariant = readOffsets.count - 1
-			for variant in firstNewVariant..<variants.count {
-				let isSendable = variants.family(of: variant) == .sendable
-				for position in 0..<variants.keys(of: variant).count {
-					let rule = cellRule(variant, position)
-					cells.append(rule: rule, readsBeforeFunction: isSendable && rule == .valueOutsideSendableFunctions)
-					firstDependent.append(-1)
-					forms.append(rule == .keysVariant ? .keysVariant : .none)
-					declarations.append(-1)
-					boundBefore.append(-1)
-				}
-				readOffsets.append(Int32(cells.count))
-				edgeOffsets.append(edgeOffset(Int(variants.node(of: variant))))
-			}
-			// A graph with no root has no body that is the root's, so a bound source is a parameter (`init`'s `bodyIsRoot`).
-			for caller in firstNewVariant..<variants.count {
-				let firstEdge = edgeOffsets[caller]
-				for (edgeIndex, callee) in variants.callees(of: caller).enumerated() {
-					let edge = Int32(firstEdge + edgeIndex)
-					for (read, source) in variants.sources(ofCall: variants.callOffset(of: caller) + edgeIndex).enumerated() {
-						let cell = Int(readOffsets[Int(callee)]) + read
-						switch source.kind {
-						case .none:
-							cells.join(.none, into: cell, through: edge)
-						case .bound:
-							cells.join(.parameter, into: cell, through: edge)
-						case .passedThrough:
-							let callerCell = Int(readOffsets[caller] + source.payload)
-							dependentCells.append(Int32(cell))
-							dependentEdges.append(edge)
-							nextDependent.append(firstDependent[callerCell])
-							firstDependent[callerCell] = Int32(dependentCells.count - 1)
-							// The caller's cell is new too, so whatever it holds yet is queued and reaches this dependent below.
-						}
-					}
-				}
-			}
-			for (variant, offered) in seedOutcomes {
-				for (read, outcome) in offered.enumerated() {
-					cells.join(outcome, into: Int(readOffsets[Int(variant)]) + read, through: -1)
-				}
-			}
-			while let cell = cells.nextChanged() {
-				let outcome = cells.outcomes[cell]
-				var dependent = firstDependent[cell]
-				while dependent >= 0 {
-					cells.join(outcome, into: Int(dependentCells[Int(dependent)]), through: dependentEdges[Int(dependent)])
-					dependent = nextDependent[Int(dependent)]
-				}
-			}
-			for cell in cells.takeChangedCells() {
-				let outcome = cells.outcomes[Int(cell)]
-				forms[Int(cell)] = outcome.form
-				declarations[Int(cell)] = outcome.declaration
-				boundBefore[Int(cell)] = outcome.boundBefore
-			}
-			return variants.count - firstNewVariant
-		}
-
-		/// The outcomes after every round so far.
-		var outcomes: TypeFactsOutcomes {
-			TypeFactsOutcomes(readOffsets: readOffsets, forms: forms, declarations: declarations, boundBefore: boundBefore, joins: cells.joins)
-		}
-
-		private var cells = Cells(loggingChanges: ())
-		private var readOffsets: [Int32] = [0]
-		/// Each variant's first edge among every declaration's edges (`OrderedGraph.edgeOffset(of:)`).
-		private var edgeOffsets = [Int]()
-		private var forms = [TypeFactsOutcome]()
-		private var declarations = [Int32]()
-		private var boundBefore = [Int32]()
-		/// Each caller cell's passed-through dependents, as a list through `nextDependent` from `firstDependent`, -1 at its end.
-		private var firstDependent = [Int32]()
-		private var dependentCells = [Int32]()
-		private var dependentEdges = [Int32]()
-		private var nextDependent = [Int32]()
 	}
 }
 
@@ -699,6 +520,9 @@ struct TypeFactsCallAnswers: OptionSet, Hashable, Sendable {
 	static let mockRootValue = TypeFactsCallAnswers(rawValue: 1 << 0)
 	static let nilValue = TypeFactsCallAnswers(rawValue: 1 << 1)
 	static let declaration = TypeFactsCallAnswers(rawValue: 1 << 2)
+	/// What a route to a seam's fill holds, which the fill's site knows and its world's call does not: beside the answers
+	/// above, never an answer of its own (`TypeFactsOutcomes.callAnswers(of:at:)` leaves it out).
+	static let fillSite = TypeFactsCallAnswers(rawValue: 1 << 3)
 
 	/// What a pinned source hands on of these: the mock root's value is `nil` beneath the pin.
 	var pinned: TypeFactsCallAnswers {

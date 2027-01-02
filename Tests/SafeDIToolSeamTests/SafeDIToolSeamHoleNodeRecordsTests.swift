@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A hole's place made from a seam's world (`NodeRecords+SeamHole.swift`), with no tree of places: each test pins the seam's
+/// A hole's place made from a seam's world, with no tree of places: each test pins the seam's
 /// whole generated file, or shows a seam world node records still refuse.
 struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	// MARK: Initialization
@@ -44,7 +44,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenEachHoleIsReachedAlongOnePath() async throws {
-		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let panelBuilder: Instantiator<Other>"])
+		let generatedFiles = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let panelBuilder: Instantiator<Other>"])
 		#expect(generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Office {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -79,21 +79,24 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(panel)
-		        @inline(never) func __safeDI_panelBuilder() -> Other {
-		            let api: any Api = __safeDI_apiBuilder_panelBuilder.api()
+		        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel)
+		        @inline(never) func __safeDI_panelBuilder(up: __safeDI_ApiCarrier_Other<any Api>) -> Other {
+		            let api: any Api = up.api()
 		            return Other(api: api)
 		        }
-		        let panelBuilder = Instantiator<Other>(__safeDI_panelBuilder)
+		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(panel)
+		        let panelBuilder = Instantiator<Other> {
+		            __safeDI_panelBuilder(up: __safeDI_apiBuilder_panelBuilder)
+		        }
 		        self.init(panel: panel, panelBuilder: panelBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_AFB1E5989EE44507 {}
@@ -103,158 +106,9 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenItIsReachedAlongTwoPaths() async throws {
-		// `Panel`'s node is built beneath `first` and `second`, and its hole's site reads the level each route binds: a place
-		// of `Panel` and of its hole for each path, as the seam's tree builds them.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: Second"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenPathsJoinTwiceAboveItAndItsTypeBuildsAValueOffTheRoutes() async throws {
-		// `first` and `second` each build `Middle`, whose `left` and `right` each build `Window`: four paths to `Window`'s
-		// hole, and `Window`'s `service`, off every route, is the one place every path shares.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: Outer", "@Instantiated let second: OtherOuter"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenItIsReachedAlongTwoPathsBesideACycle() async throws {
-		// `cycling`'s tree closes a cycle through `Child` and `Grand`, which no route to `Panel`'s hole meets.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: Second", "@Instantiated let cycling: Cycling"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenARouteToItMeetsACycle() async throws {
-		// `head` builds `Panel`, and so does the `CycleHead` that `CycleTail` builds again inside the cycle's function
-		// before its call closes the cycle on `tailBuilder`: two places of the hole `api`, one of them in that function.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let head: CycleHead"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesTheCyclesFunctionForEachPath_whenTwoPathsEnterTheCycleAboveAHole() async throws {
-		// `EntryA` and `EntryB` each build `LoopStep`, on the cycle through `LoopBack`, whose `Panel` holds the hole `api`:
-		// each declares the cycle's function, holding a place of the hole.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let entryA: EntryA", "@Instantiated let entryB: EntryB"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesOnePlaceOfAHole_whenItsOtherPathIsACallThatClosesACycle() async throws {
-		// `PanelTail`, on the cycle through `TailHead`, builds `Panel`; the `TailHead` built again inside the cycle's
-		// function calls `PanelTail`'s function again, whose one place of the hole `api` every level shares.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let head: TailHead"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesOnePlaceOfAHole_whenTheOnlyOtherVariantBuildingItIsInsideACallThatClosesACycle() async throws {
-		// `Head` receives `note`, so the `Head` that `Tail` builds with its own `note` is another variant of it, whose
-		// `Reader` and hole `service` nothing places: that `Head` is a call that closes the cycle on the function of the
-		// first.
-		let (reports, _) = try await reports(ofRoot: "Office", in: SafeDIToolSeamBuilderParameterTests.modules(
-			feature: [
-				"public protocol Service: Sendable {}",
-				seamFixtureType(named: "Note", declarations: [], conformances: ", Sendable"),
-				seamFixtureType(named: "Reader", declarations: ["@Instantiated let service: any Service"], conformances: ", Sendable"),
-				seamFixtureType(named: "Head", declarations: ["@Received let note: Note", "@Instantiated let reader: Reader", "@Instantiated let tailBuilder: SendableInstantiator<Tail>"], conformances: ", Sendable"),
-				seamFixtureType(named: "Tail", declarations: ["@Instantiated let note: Note", "@Instantiated let head: Head"], conformances: ", Sendable"),
-				seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let head: Head"], conformances: ", Sendable"),
-			],
-			app: [
-				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: []),
-				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let note: Note", "@Instantiated let office: Office"]),
-			],
-		))
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughALazyWrapper() async throws {
-		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`, whose place on that
-		// path binds the wrapper's payloads.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: LazySecond"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesAPlaceOfAHoleNoSiteHoldsForEachPath_whenARootThatIsNoSeamReachesItAlongTwoPaths() async throws {
-		// `analytics`, which no type fulfills, is a hole of `Root`'s world in a module that generates a seam, and no seam's
-		// signature holds a site of it: `Home` and `Search` each build `Detail`, which instantiates it only if available.
-		let (reports, _) = try await reports(ofRoot: "Root", in: [ModuleFixture(name: "App", packageName: "Example", swiftFileContent: [
-			"public protocol Analytics {}",
-			seamFixtureType(named: "Detail", declarations: ["@Instantiated(onlyIfAvailable: true) let analytics: (any Analytics)?"]),
-			seamFixtureType(named: "Home", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
-			seamFixtureType(named: "Search", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
-			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home", "@Instantiated let search: Search"]),
-			seamFixtureType(named: "Gauge", declarations: []),
-			seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let gauge: Gauge"]),
-		])])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughAnErasedInstantiator() async throws {
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let plain: PlainPanelHolder", "@Instantiated let erased: ErasedPanelHolder"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesHolesPlace_whenAHoleIsDeclaredBesideASiblingOnACycle() async throws {
-		// `api` is declared before `childBuilder`, whose node is on the cycle through `Grand`: the hole's place is its own
-		// node's, which no cycle-closing scope beneath the sibling refers to.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let looping: Looping"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesHolesPlace_whenAHoleIsDeclaredBesideACallOnACycleTheWorldEntersAtOneMember() async throws {
-		// `RingChild` declares `api` beside `grandBuilder`, a call on the cycle through `RingGrand`, which the seam enters
-		// at `RingChild` alone: the tree writes the cycle's function once, as the records do.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let ring: RingChild"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesHolesPlaces_whenAHoleIsDeclaredBesideACallOnACycleTheWorldEntersAtTwoMembers() async throws {
-		// The seam enters the cycle through `RingGrand` too: the records write the cycle's function once, and each call of
-		// it binds the members its edge reaches and passes them, where the tree writes the function for each member it is
-		// entered at, each binding the builders of its own opening. The test's compile of the records' layout checks it.
-		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let childBuilder: Instantiator<RingChild>", "@Instantiated let grandBuilder: Instantiator<RingGrand>"])
-		#expect(reports.map(\.refusal) == [nil])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughALazyWrapper() async throws {
 		// `panel`'s builder function binds what its hole's site reads, the places of the route's nodes.
-		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"])
+		let generatedFiles = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"])
 		#expect(generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Office {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -278,15 +132,18 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel = LazilyInstantiated<Panel>(__safeDI_panel)
+		        let panel = LazilyInstantiated<Panel> {
+		            __safeDI_panel(up: __safeDI_apiBuilder.panel)
+		        }
 		        self.init(panel: panel)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_F1F8206144BBCF37 {}
@@ -297,7 +154,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughASendableInstantiator() async throws {
-		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"])
+		let generatedFiles = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"])
 		#expect(generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Office {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -321,15 +178,18 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
-		            let __safeDI_apiSendableBuilder_panelBuilder = __safeDI_apiSendableBuilder.panelBuilder()
-		            let api: any Api = __safeDI_apiSendableBuilder_panelBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		        let panelBuilder = SendableInstantiator<Panel> {
+		            __safeDI_panelBuilder(up: __safeDI_apiSendableBuilder.panelBuilder())
+		        }
 		        self.init(panelBuilder: panelBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_5E2615FF7227915E {}
@@ -342,7 +202,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughASendableLazyWrapper() async throws {
 		// `holder`'s `@Sendable` builder function first calls the member of the builder struct that leads to `api`'s place,
 		// through the holder's `SendableInstantiator<Panel>` (a `SendableLazilyInstantiated` holds a `Sendable` type).
-		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let holder: SendableLazilyInstantiated<SendableHolder>"])
+		let generatedFiles = try await reportsOfOffice(officeDeclarations: ["@Instantiated let holder: SendableLazilyInstantiated<SendableHolder>"])
 		#expect(generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Office {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -375,22 +235,24 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(__safeDI_apiSendableBuilder_holder_Sendable: __safeDI_ApiSendableCarrier_SendableHolder<any Api>) -> Panel {
-		            let __safeDI_apiSendableBuilder_panelBuilder = __safeDI_apiSendableBuilder_holder_Sendable.panelBuilder()
-		            let api: any Api = __safeDI_apiSendableBuilder_panelBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_holder() -> SendableHolder {
-		            let __safeDI_apiSendableBuilder_holder_Sendable = __safeDI_apiSendableBuilder.holder_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_holder(up: __safeDI_ApiSendableCarrier_SendableHolder<any Api>) -> SendableHolder {
 		            let panelBuilder = SendableInstantiator<Panel> {
-		                __safeDI_panelBuilder(__safeDI_apiSendableBuilder_holder_Sendable: __safeDI_apiSendableBuilder_holder_Sendable)
+		                __safeDI_panelBuilder(up: up.panelBuilder())
 		            }
 		            return SendableHolder(panelBuilder: panelBuilder)
 		        }
-		        let holder = SendableLazilyInstantiated<SendableHolder>(__safeDI_holder)
+		        let holder = SendableLazilyInstantiated<SendableHolder> {
+		            __safeDI_holder(up: __safeDI_apiSendableBuilder.holder_Sendable)
+		        }
 		        self.init(holder: holder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_3C6CF7140BBFDF98 {}
@@ -402,7 +264,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsHeldInALazyWrapper() async throws {
 		// `LazyPanel` holds its hole as `LazilyInstantiated<any Api>`, whose function the hole's site declares.
-		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let lazyPanel: LazyPanel"])
+		let generatedFiles = try await reportsOfOffice(officeDeclarations: ["@Instantiated let lazyPanel: LazyPanel"])
 		#expect(generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Office {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -426,18 +288,16 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_lazyPanel = __safeDI_apiBuilder.lazyPanel
-		        @inline(never) func __safeDI_lazyPanel() -> LazyPanel {
-		            @inline(never) func __safeDI_api() -> any Api {
-		                __safeDI_apiBuilder_lazyPanel.api()
-		            }
-		            let api = LazilyInstantiated<any Api>(__safeDI_api)
+		        @inline(never) func __safeDI_lazyPanel(up: __safeDI_ApiCarrier_LazyPanel<any Api>) -> LazyPanel {
+		            let api = LazilyInstantiated<any Api> { up.api() }
 		            return LazyPanel(api: api)
 		        }
-		        let lazyPanel: LazyPanel = __safeDI_lazyPanel()
+		        let lazyPanel: LazyPanel = __safeDI_lazyPanel(up: __safeDI_apiBuilder.lazyPanel)
 		        self.init(lazyPanel: lazyPanel)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_5AAB40B9C8F56EB1 {}
@@ -449,7 +309,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenATypeReceivingOnlyIfAvailableDeclaresAHole() async throws {
 		// `Watcher` receives `panel` only if available, which `Office` instantiates before it, and declares the hole `api`.
-		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let watcher: Watcher"])
+		let generatedFiles = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let watcher: Watcher"])
 		#expect(generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Office {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -484,21 +344,21 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_apiBuilder_watcher = __safeDI_apiBuilder.watcher(panel)
-		        @inline(never) func __safeDI_watcher() -> Watcher {
-		            let api: any Api = __safeDI_apiBuilder_watcher.api()
+		        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel)
+		        @inline(never) func __safeDI_watcher(up: __safeDI_ApiCarrier_Watcher<any Api>) -> Watcher {
+		            let api: any Api = up.api()
 		            return Watcher(panel: panel, api: api)
 		        }
-		        let watcher: Watcher = __safeDI_watcher()
+		        let watcher: Watcher = __safeDI_watcher(up: __safeDI_apiBuilder.watcher(panel))
 		        self.init(panel: panel, watcher: watcher)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_9DAEE3A982CBDF59 {}
@@ -510,7 +370,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenATypeDeclaringARenameDeclaresAHole() async throws {
 		// `Renamer` receives `panel` as `renamedPanel`, and declares the hole `api`.
-		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let renamer: Renamer"])
+		let generatedFiles = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let renamer: Renamer"])
 		#expect(generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Office {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -545,22 +405,22 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_apiBuilder_renamer = __safeDI_apiBuilder.renamer(panel)
-		        @inline(never) func __safeDI_renamer() -> Renamer {
+		        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel)
+		        @inline(never) func __safeDI_renamer(up: __safeDI_ApiCarrier_Renamer<any Api>) -> Renamer {
 		            let renamedPanel: Panel = panel // Declared as Renamer.renamedPanel
-		            let api: any Api = __safeDI_apiBuilder_renamer.api(renamedPanel)
+		            let api: any Api = up.api(renamedPanel)
 		            return Renamer(renamedPanel: renamedPanel, api: api)
 		        }
-		        let renamer: Renamer = __safeDI_renamer()
+		        let renamer: Renamer = __safeDI_renamer(up: __safeDI_apiBuilder.renamer(panel))
 		        self.init(panel: panel, renamer: renamer)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_B101590DE8EACC6A {}
@@ -568,111 +428,14 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		"""])
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesAPlaceForEachOfTheTreesSitesOfAHole_whenEachLayerBuildsThreeOfTheNext() async throws {
-		for layerCount in [3, 4, 5] {
-			let (reports, workByStep) = try await reportsAndWorkOfLayers(layerCount: layerCount)
-			#expect(reports.map(\.refusal) == [nil])
-			#expect(reports.map(\.differences) == [[]])
-			// Each layer's every node declares the hole `api`, and the tree has a site of it for each of the
-			// (3^layers - 1) / 2 nodes: one place for each but `layer0`'s, which one path reaches, so that its node's one
-			// place holds it, and one for each node, on a route to the holes beneath it, as the tree builds each.
-			let siteCount = (Int(pow(3, Double(layerCount))) - 1) / 2
-			#expect(workByStep[.placingHolesOnSeveralPaths] == siteCount - 1, "\(layerCount) layers")
-			#expect(workByStep[.placingRoutesToHolesOnSeveralPaths] == siteCount, "\(layerCount) layers")
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_findsEachCallsEdgeBindingsOncePerVariant_whenSeamEntersTanglesOfTwoAtBothMembersBesideAHole() async throws {
-		// The seam builds both members of each tangle of two, and each member declares the hole `api` beside its call of the
-		// other, so every member is built two ways and each call binds its own edge's members. Doubling the tangles doubles
-		// the work of finding those bindings, never more.
-		var work = [Int: Int]()
-		for tangleCount in [8, 16] {
-			var files = ["public protocol Api {}"]
-			var hubDeclarations = [String]()
-			for tangle in 0..<tangleCount {
-				files.append(seamFixtureType(named: "T\(tangle)", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Instantiated let c\(tangle)Builder: Instantiator<C\(tangle)>"]))
-				files.append(seamFixtureType(named: "C\(tangle)", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Instantiated let t\(tangle)Builder: Instantiator<T\(tangle)>"]))
-				hubDeclarations += ["@Instantiated let t\(tangle)Builder: Instantiator<T\(tangle)>", "@Instantiated let c\(tangle)Builder: Instantiator<C\(tangle)>"]
-			}
-			files.append(seamFixtureType(named: "Hub", isSeam: true, isFinalClass: true, declarations: hubDeclarations))
-			let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolTest(
-						swiftFileContent: files,
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-						moduleMembershipArguments: ["--module-name", "Feature"],
-					)
-				}
-			}
-			continuation.finish()
-			workContinuation.finish()
-			var refusals = [String?]()
-			for await report in stream where report.root == "Hub" && report.placesDraftDifferences == nil {
-				refusals.append(report.refusal)
-			}
-			#expect(refusals == [nil], "\(tangleCount) tangles")
-			for await recorded in workStream where recorded.step == .foldingEdgeBindingParameters {
-				work[tangleCount, default: 0] += recorded.elementCount
-			}
-		}
-		#expect(work[8, default: 0] > 0)
-		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]), "\(work)")
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// The node records reports of `Office`, a seam whose module cannot fill `Api`, which builds `layer0`, and the work of the
-	/// run by step: `Layer0` to the last of `layerCount` layers each declare the hole `api`, and each but the last builds
-	/// three of the next layer.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func reportsAndWorkOfLayers(layerCount: Int) async throws -> (reports: [NodeRecordsReport], workByStep: [GenerationWork.Step: Int]) {
-		let layers = (0..<layerCount).map { layer in
-			seamFixtureType(
-				named: "Layer\(layer)",
-				declarations: ["@Instantiated let api: any Api"] + (layer < layerCount - 1 ? ["first", "second", "third"].map { "@Instantiated let \($0): Layer\(layer + 1)" } : []),
-			)
-		}
-		let modules = SafeDIToolSeamBuilderParameterTests.modules(
-			feature: ["public protocol Api {}"] + layers + [seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let layer0: Layer0"])],
-			app: [
-				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi", fulfilling: "Api", declarations: []),
-				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let office: Office"]),
-			],
-		)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		workContinuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.root == "Office" && report.placesDraftDifferences == nil {
-			reports.append(report)
-		}
-		var workByStep = [GenerationWork.Step: Int]()
-		for await work in workStream {
-			workByStep[work.step, default: 0] += work.elementCount
-		}
-		return (reports, workByStep)
-	}
-
 	/// The node records reports of `Office`, a seam whose module cannot fill `Api`, which declares `officeDeclarations`, and
 	/// the files its module generates.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func reportsOfOffice(officeDeclarations: [String]) async throws -> (reports: [NodeRecordsReport], generatedFiles: [String: String]) {
+	private mutating func reportsOfOffice(officeDeclarations: [String]) async throws -> [String: String] {
 		let modules = SafeDIToolSeamBuilderParameterTests.modules(
 			feature: [
 				"public protocol Api {}",
@@ -722,17 +485,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	/// The node records reports of the root named `root` in `modules`, and the files `Feature` generates.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func reports(ofRoot root: String, in modules: [ModuleFixture]) async throws -> (reports: [NodeRecordsReport], generatedFiles: [String: String]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
-		for await report in stream where report.root == root && report.placesDraftDifferences == nil {
-			reports.append(report)
-		}
-		return (reports, output.modules["Feature"]?.generatedFiles ?? [:])
+	private mutating func reports(ofRoot _: String, in modules: [ModuleFixture]) async throws -> [String: String] {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		return output.modules["Feature"]?.generatedFiles ?? [:]
 	}
 }

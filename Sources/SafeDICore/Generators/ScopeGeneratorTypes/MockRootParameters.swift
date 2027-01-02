@@ -181,10 +181,14 @@ struct MockRootParameters {
 		struct Family: Hashable, Sendable {
 			let holeType: SeamSignature.HoleType
 			let isSendable: Bool
+			/// Whether the builder is `@Sendable` only because a `@Sendable` builder function of the mock captures it: the mocks
+			/// the tree calls take it as a plain one, so it has the plain builder’s label.
+			let isLabeledPlain: Bool
 
-			init(holeType: SeamSignature.HoleType, isSendable: Bool) {
+			init(holeType: SeamSignature.HoleType, isSendable: Bool, isLabeledPlain: Bool = false) {
 				self.holeType = holeType
 				self.isSendable = isSendable
+				self.isLabeledPlain = isLabeledPlain
 			}
 
 			/// The family of a place inside a fill (`FillPlace`): the `@Sendable` one where the place is bound inside a
@@ -218,23 +222,33 @@ struct MockRootParameters {
 		let isSendableAutoclosure: Bool
 		/// The types that create the dependency, each once (`typesCreatingDependencies`).
 		let creatingTypes: [TypeDescription]
+		/// Whether the name could be the property's label for all SafeDI knows
+		/// (`MockTreeNames.UncoveredDependency.mayBeReadUnderItsLabel`).
+		let mayBeReadUnderItsPropertysLabel: Bool
 
 		/// The lines that document, above `mock()`, a parameter whose one value is handed to several types that each
-		/// create the dependency in the app; none for a parameter that one type creates, or for a `@Sendable`
-		/// autoclosure, which each type calls for a value of its own. Swift reads a parameter's documented name as
+		/// create the dependency in the app, and one whose name holds its type for want of an answer; none for another
+		/// parameter that one type creates. A `@Sendable` autoclosure, which each type calls for a value of its own, hands
+		/// no value to several. Swift reads a parameter's documented name as
 		/// plain text and a code span ends at a backtick, so neither name is spelled with backticks. The lines offer only
 		/// a `mockOnly` fake: `safeDIOverrides` has no entry for the mocked type or for a type built beneath a `cycleEdges`
 		/// edge, and an override of a type leaves the types beneath it that receive the dependency holding this parameter.
 		var sharedValueDocumentation: [String] {
-			guard !isSendableAutoclosure, creatingTypes.count > 1 else { return [] }
+			let name = label.spelledWithoutBackticks
+			let reasonForName = mayBeReadUnderItsPropertysLabel && label != property.label
+				? ["Named with its type, as a loop here has more ways round than SafeDI follows to tell whether `\(property.label.spelledWithoutBackticks)` alone would do."]
+				: []
+			guard !isSendableAutoclosure, creatingTypes.count > 1 else {
+				return reasonForName.map { "/// - Parameter \(name): \($0)" }
+			}
 			let creatingProperties = creatingTypes.map { creatingType in
 				"`\("\(creatingType.asSource).\(property.label)".spelledWithoutBackticks)`"
 			}
 			return [
-				"/// - Parameter \(label.spelledWithoutBackticks): Passed to every type that creates this dependency:",
+				"/// - Parameter \(name): Passed to every type that creates this dependency:",
 				"///   \(creatingProperties.joinedAsList). The app creates one for each.",
 				"///   To give each its own, declare a `mockOnly` fake.",
-			]
+			] + reasonForName.map { "///   \($0)" }
 		}
 	}
 }

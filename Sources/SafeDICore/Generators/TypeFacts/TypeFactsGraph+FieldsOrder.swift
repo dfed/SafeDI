@@ -23,16 +23,18 @@ extension TypeFactsGraph {
 	struct BuildOrder {
 		let holesArePlaces: Bool
 		let casesBeneath: BitRows
-		let carrierEdges: Set<Int>
+		let carrierEdges: [Int: SiblingOrder.Start]
 		let positions: [Int32]
 		/// Each edge's position in the inline order: its parent's build order without a child that holds a place starting
-		/// after its siblings (`ScopeGenerator.inlineOrdered(_:property:)`), which orders a mock's overrides and its
+		/// after its siblings, which orders a mock's overrides and its
 		/// configurations' fields. The build order where no sibling holds a place.
 		let inlinePositions: [Int32]
+		/// The nodes whose build order isn't their inline order: a child that holds a place starts after a sibling it would
+		/// start before without the place.
+		let nodesReorderedByPlaces: Set<Int>
 		let loops: [Int32]
 		let madeAgainByEdge: [[LoopTarget]]
 		let hasLoop: Bool
-		let rootLoopMembersReadOutsideTheirLoop: [DeclarationID]
 	}
 
 	/// Where a world’s holes are places, and the order each scope builds its children in, with the loops of builders among
@@ -40,12 +42,14 @@ extension TypeFactsGraph {
 	static func buildOrder(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeIsFill: [Bool],
+		carrierEdges knownCarrierEdges: [Int: SiblingOrder.Start]? = nil,
 		forMockGeneration: Bool,
-		seeds: [Seed]?,
+		hasRoot: Bool,
+		readsEveryRoot: Bool = false,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
 		childProperties: [(instance: Int32, aliasFulfilling: Int32)],
-		siblingOrderReceives: TypeFactsReceives,
+		siblingOrderReceives: SiblingOrderReceives,
 		rootLevelSiblingOrderReceives: TypeFactsReceives?,
 		propertyFactsOfNodes: TypeFactsPropertyFacts,
 		ids: inout TypeFactsWorldIDs,
@@ -56,8 +60,10 @@ extension TypeFactsGraph {
 		}
 
 		// A hole is a place only in a seam's own tree or a public mock's: in any other world it is a property passed `nil`.
-		// The shared graph holds no place, and may hold no node.
-		let holesArePlaces = if seeds == nil, let rootInstantiable = nodes.first?.scope.instantiable {
+		// The shared graph holds no place, and may hold no node. A module's declarations are read by the bodies of apps and
+		// of libraries, so a hole is no place there and the library's bodies ask for an order of their own
+		// (`TypeFactsModuleDeclarations.children(of:startingAfterSiblings:)`).
+		let holesArePlaces = if !readsEveryRoot, hasRoot, let rootInstantiable = nodes.first?.scope.instantiable {
 			rootInstantiable.generatesDependencyTree || (forMockGeneration && rootInstantiable.generateMock == .public)
 		} else {
 			false
@@ -75,35 +81,34 @@ extension TypeFactsGraph {
 		).rows : BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in }
 		// A hole inside a fill is a place too, whose siblings in the fill's tree start before it.
 		let worldHoldsHoles = holesArePlaces && nodes.contains { $0.key.leaf == .hole }
-		let carrierEdges = worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties) : []
+		let carrierEdges = knownCarrierEdges ?? (worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, forMockGeneration: forMockGeneration, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties, childProperties: childProperties) : [:])
 
 		// The order each scope builds its children in, and the loops of builders among them.
 		var positions = [Int32](repeating: -1, count: graph.edgeCount)
 		var inlinePositions = [Int32](repeating: -1, count: graph.edgeCount)
+		var nodesReorderedByPlaces = Set<Int>()
 		var loops = [Int32](repeating: -1, count: graph.edgeCount)
 		// What each edge's member makes again as a member of its parent's loop of builders: a set per edge, never per node, so
 		// one node that two parents' loops make different members again (or that one parent builds off its loop) is made
 		// again per parent, each variant from the edge that made it.
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
-		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
+		// A test's observer, read once for the world.
+		let observer = TypeFactsBuildOrderObservation.observer
 		// A node with no edge, a leaf among them, has no child to order.
 		for index in nodes.indices where !graph.edgeIndices(from: index).isEmpty {
 			let edges = graph.edgeIndices(from: index)
 			let childEdges = edges.filter(followsEdge)
-			let children = childEdges.map { edge -> SiblingOrder.Child in
-				let target = Int(graph.edgeTargets[edge])
-				return SiblingOrder.Child(
-					property: nodeProperties[target],
-					instance: childProperties[target].instance,
-					node: Int32(target),
-					isAlias: nodes[target].key.leaf == .alias,
-					isErasedAlias: nodes[target].key.leaf == .alias && nodes[target].key.erasedToConcreteExistential,
-					onlyIfAvailableAliasFulfilling: childProperties[target].aliasFulfilling,
-					isCarrier: carrierEdges.contains(edge),
-				)
+			let children = childEdges.map { edge in
+				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			}
-			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
+			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives.ofChildren(of: 0) : siblingOrderReceives.ofChildren(of: index), facts: propertyFactsOfNodes)
+			if let observer, !forMockGeneration, hasRoot {
+				observer(TypeFactsBuildOrderObservation(
+					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
+					order: labels(of: childEdges, in: order, of: graph),
+				))
+			}
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
 			}
@@ -111,13 +116,13 @@ extension TypeFactsGraph {
 				for (position, child) in inlineOrderedIndices.enumerated() {
 					inlinePositions[childEdges[child]] = Int32(position)
 				}
+				if inlineOrderedIndices != order.orderedIndices {
+					nodesReorderedByPlaces.insert(index)
+				}
 			}
 			// A loop is named by its first member's position, which a member ordered before it does not know yet.
 			for (child, edge) in childEdges.enumerated() where order.loopByChild[child] >= 0 {
 				loops[edge] = positions[childEdges[order.loopByChild[child]]]
-			}
-			if index == 0 {
-				rootLoopMembersReadOutsideTheirLoop = order.readOutsideTheirLoop.map { DeclarationID(graph.edgeTargets[childEdges[$0]]) }.sorted()
 			}
 			// Each member a child rebinds is a call of that member's node, sorted by property as the rebindings are. A rename
 			// has no body and is no node a call reaches: a rebound rename is a call of the member it renames, the sibling
@@ -163,7 +168,7 @@ extension TypeFactsGraph {
 			// holds a place starts after the fills that hold none (`ScopeGenerator.startsAsCarrier`).
 			var fillPosition = Int32(childEdges.count)
 			for startsAsCarrier in [false, true] {
-				for edge in edges where !followsEdge(edge) && carrierEdges.contains(edge) == startsAsCarrier {
+				for edge in edges where !followsEdge(edge) && (carrierEdges[edge] == .last) == startsAsCarrier {
 					positions[edge] = fillPosition
 					fillPosition += 1
 				}
@@ -174,6 +179,25 @@ extension TypeFactsGraph {
 		for edge in inlinePositions.indices where inlinePositions[edge] < 0 {
 			inlinePositions[edge] = positions[edge]
 		}
-		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
+		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, nodesReorderedByPlaces: nodesReorderedByPlaces, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop)
 	}
+
+	/// The labels of the children `edges` build, in `order`, for an observer: a loop's members in brackets.
+	private static func labels(of edges: [Int], in order: SiblingOrder.Result, of graph: OrderedGraph<TypeFactsDeclaration>) -> [String] {
+		order.orderedIndices.map { child in
+			let label = graph.nodes[Int(graph.edgeTargets[edges[child]])].property?.label ?? ""
+			return order.loopByChild[child] < 0 ? label : "[\(label)]"
+		}
+	}
+}
+
+/// What a test sees of the order the children of a production declaration are built in, once for each time they are sorted.
+public struct TypeFactsBuildOrderObservation: Sendable {
+	/// The type the declaration builds.
+	public let type: String
+	/// The children's labels in the order they are built, each member of a loop of builders in brackets.
+	public let order: [String]
+
+	/// Called with each order, when set: by the tests, never by the tool.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsBuildOrderObservation) -> Void>?
 }

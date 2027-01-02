@@ -166,12 +166,12 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_screen(session: Session?) -> Screen {
+			            _ = Screen.__safeDI_Screen_23887EC7D88CECA7.self
+			            return Screen(__safeDI_session: session)
+			        }
 			        func __safeDI_featureBuilder(session: Session?) -> Feature {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_23887EC7D88CECA7.self
-			                return Screen(__safeDI_session: session)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(session: session)
 			            return Feature(session: session, screen: screen)
 			        }
 			        let featureBuilder = Instantiator<Feature> {
@@ -201,12 +201,12 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_screen(session: Session?) -> Screen {
+			            _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
+			            return Screen(__safeDI_session: session)
+			        }
 			        func __safeDI_featureBuilder(session: Session?) -> Feature {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
-			                return Screen(__safeDI_session: session)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(session: session)
 			            return Feature(session: session, screen: screen)
 			        }
 			        let featureBuilder = Instantiator<Feature> {
@@ -324,9 +324,9 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 		        user: User? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let database = if let database { database } else if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		        let database = if let database { database } else { if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() } }
 		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(database, logger) } else { Cache(database: database, logger: logger) }
-		        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        let user = if let user { user } else { if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() } }
 		        return Screen(user: user, cache: cache)
 		    }
 		}

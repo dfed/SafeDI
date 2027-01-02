@@ -33,6 +33,9 @@ extension DependencyTreeGenerator {
 		/// Reported at each receive in a fill's tree, or each repeat of a property on a seam's path in it, that the fill
 		/// cannot give inline's value, with a note at the declaration inline would read. See `FillFinding`.
 		case fillFindings([FillFinding])
+		/// Errors whose advice, followed alone, leaves places `nil`, with what the last of them says of those
+		/// (`DependencyTreeGenerator.namingPlacesLeftNilByAdvice(of:)`).
+		case errorsLeavingPlacesNil([DependencyTreeGeneratorError], advice: String)
 		/// Reported at each `@Instantiated` declaration in the tree of a seam whose module SafeDI does not know that no
 		/// production declaration fulfills. See `HoleInSeamOfUnnamedModule`.
 		case holesInSeamsOfUnnamedModule([HoleInSeamOfUnnamedModule])
@@ -54,6 +57,17 @@ extension DependencyTreeGenerator {
 		/// value SafeDI hands it cannot provide together, with a note at the declaration of the label the cycle builds the
 		/// type again beneath. See `UnpassableCycleLabel`.
 		case unpassableCycleLabel(UnpassableCycleLabel)
+		/// Reported at an open place of a library type that a dependency cycle leads to again where nothing hands the code what
+		/// the library type’s caller builds for it. See `UnreachableOpenPlace`.
+		case unreachableOpenPlace(UnreachableOpenPlace)
+		/// Reported at a property whose type would get another value than the nearest type above it makes, or `nil`. See
+		/// `ValueHandedWrongly`.
+		case valueHandedWrongly(ValueHandedWrongly)
+		/// A builder that a library type is handed would keep a value alive that nothing reads. See `ValueKeptUnread`.
+		case valueKeptUnread(ValueKeptUnread)
+		/// Reported at a public mock that builds a type again where a builder `mock()` takes can’t be read. See
+		/// `UnreachableMockBuilder`.
+		case unreachableMockBuilder(UnreachableMockBuilder)
 		case instantiableHasForwardedProperty(ForwardedPropertyViolation)
 		/// Reported at the dependency declaration that closes the cycle – the `@Instantiated` or `@Received`
 		/// property whose type is already on the instantiation stack, and which is not an `@Instantiated`
@@ -107,9 +121,8 @@ extension DependencyTreeGenerator {
 		/// Reported at each declaration whose access keeps the generated code from constructing a type, or, when the
 		/// declaration's file cannot be read, where this module refers to the construction. See `InaccessibleConstruction`.
 		case inaccessibleConstructions([InaccessibleConstruction])
-		/// Reported at the declaration of a root whose code its node records do not lay out, which the place tree laid out
-		/// before it was deleted, with why (`TreeFallback`), and a note that names what the records could not lay out where
-		/// they know it.
+		/// Reported at the declaration of a root whose code its node records do not lay out, with why (`TreeFallback`), and a
+		/// note that names what the records could not lay out where they know it.
 		case notLaidOut(TreeFallback, root: Instantiable, note: SourceDiagnostic? = nil)
 		/// Reported at the declaration of a seam whose generated initializer SafeDI cannot write. See `SeamError`.
 		case seam(SeamError)
@@ -120,6 +133,14 @@ extension DependencyTreeGenerator {
 		/// Errors that validations independent of one another found – those of different roots, for example – each
 		/// reported as it would be alone, in source order. See `reportingAll(of:)`.
 		case independentErrors([DependencyTreeGeneratorError])
+
+		/// `diagnostics`, whose last error also says `advice`.
+		private static func sourceDiagnostics(_ diagnostics: [SourceDiagnostic], whoseLastErrorAlsoSays advice: String) -> [SourceDiagnostic] {
+			let lastError = diagnostics.lastIndex { $0.severity == .error }
+			return diagnostics.enumerated().map { index, diagnostic in
+				index == lastError ? SourceDiagnostic(severity: diagnostic.severity, location: diagnostic.location, message: "\(diagnostic.message) \(advice)") : diagnostic
+			}
+		}
 
 		/// An error reporting every one of `errors`, or `nil` when there are none. The errors are reported in source
 		/// order, so neither which are reported nor their order depends on the order of the validations that found
@@ -320,9 +341,10 @@ extension DependencyTreeGenerator {
 				holes
 					.map(\.sourceDiagnostic)
 					.sorted(by: SourceDiagnostic.precedesInSourceOrder)
+			case let .errorsLeavingPlacesNil(errors, advice):
+				Self.sourceDiagnostics(errors.flatMap(\.sourceDiagnostics), whoseLastErrorAlsoSays: advice)
 			case let .fillFindings(fillFindings):
-				fillFindings
-					.sorted { $0.precedesInSourceOrder($1) }
+				FillFinding.inSourceOrder(fillFindings)
 					.flatMap(\.sourceDiagnostics)
 			case let .unfilledHoles(unfilledHoles):
 				unfilledHoles
@@ -350,6 +372,14 @@ extension DependencyTreeGenerator {
 				receivedPropertyHiddenInMockTree.sourceDiagnostics
 			case let .unpassableCycleLabel(unpassableCycleLabel):
 				Self.sourceDiagnostics(of: unpassableCycleLabel)
+			case let .unreachableOpenPlace(place):
+				[place.sourceDiagnostic]
+			case let .valueHandedWrongly(value):
+				value.sourceDiagnostics
+			case let .valueKeptUnread(value):
+				[value.sourceDiagnostic]
+			case let .unreachableMockBuilder(builder):
+				[builder.sourceDiagnostic]
 			case let .instantiableHasForwardedProperty(violation):
 				violation.sourceDiagnostics
 			case let .constantDependencyCycleDetected(cycle, closingDependency):
@@ -567,9 +597,10 @@ extension DependencyTreeGenerator {
 		}
 
 		/// An `error:` line that names the type declaring the wrapper, since Xcode drops notes from build-tool
-		/// output, and a `note:` at that declaration so command-line builds can navigate to it. The remedy names
-		/// every type that declares a wrapper `captures` reports captured at the same receive: each named declaration
-		/// feeds that receive, and changing all of them clears every one of these errors.
+		/// output, and a `note:` at that declaration so command-line builds can navigate to it. The remedy names the
+		/// types that declare a wrapper `captures` reports captured at the same receive, the first five in source order and
+		/// then "others" where there are more: each declaration feeds that receive, and changing all of them clears every
+		/// one of these errors.
 		private static func sourceDiagnostics(of capture: ScopeGenerator.NonSendableWrapperCapture, among captures: [ScopeGenerator.NonSendableWrapperCapture]) -> [SourceDiagnostic] {
 			let wrapperProperty = capture.wrapperProperty
 			let label = wrapperProperty.label
@@ -578,29 +609,49 @@ extension DependencyTreeGenerator {
 			let sendableWrapperType = "Sendable\(wrapperType.asSource)"
 			// A lazily instantiated property can also be received as its instance; the others only as themselves.
 			let receivesWrapper = !capture.receivedProperty.propertyType.isConstant
+			// The instance a lazily instantiated property stands for.
+			let instanceProperty = wrapperProperty.asUnwrappedProperty.asValidatedForDependencyCycles
 			let capturedProperty: String
 			let fix: String
+			let advisesForwardingInstance: Bool
 			if let declaringType = capture.wrapperDeclaringType {
 				capturedProperty = "`\(wrapperProperty.asSource)` on `\(declaringType.asSource)`"
-				// In source order, each type once. A wrapper the tree receives from outside it is left to that capture's
-				// own error, whose remedy names no declaration.
-				let declaringTypes = captures
-					.filter { $0.declarationLocation == capture.declarationLocation && $0.receivedProperty == capture.receivedProperty }
+				// In source order, each type once, the first few of them. A wrapper the tree receives from outside it is left
+				// to that capture's own error, whose remedy names no declaration.
+				let receiving = captures.filter { $0.declarationLocation == capture.declarationLocation && $0.receivedProperty == capture.receivedProperty }
+				// A forwarded wrapper is deprecated, its `Sendable` twin too, so the remedy is to forward the instance, where every
+				// type the error names forwards the wrapper. A reader that takes the wrapper would have to change with it.
+				advisesForwardingInstance = wrapperProperty.propertyType.isLazilyInstantiated && !receivesWrapper && receiving.allSatisfy { $0.isWrapperForwarded && $0.otherWrapperDeclarations.isEmpty }
+				let allDeclaringTypes = receiving
 					.flatMap { other in (other.wrapperDeclaringType.map { [WrapperDeclaration(typeName: $0.asSource, location: other.wrapperDeclarationLocation)] } ?? []) + other.otherWrapperDeclarations.map { WrapperDeclaration(typeName: $0.declaringType.asSource, location: $0.declarationLocation) } }
 					.sorted(by: WrapperDeclaration.precedesInSourceOrder)
 					.map { "`\($0.typeName)`" }
 					.uniqued()
-					.joinedAsList
-				fix = receivesWrapper
-					? "Declare `\(label)` on \(declaringTypes), and this property, as `\(sendableWrapperType)` to fix."
-					: "Declare `\(label)` on \(declaringTypes) as `\(sendableWrapperType)` to fix."
+				let namedCount = ScopeGenerator.NonSendableWrapperCapture.namedOtherWrapperDeclarationCount
+				let declaringTypes = if allDeclaringTypes.count > namedCount || receiving.contains(where: \.hasMoreOtherWrapperDeclarations) {
+					(Array(allDeclaringTypes.prefix(namedCount)) + ["others"]).joinedAsList
+				} else {
+					allDeclaringTypes.joinedAsList
+				}
+				fix = if advisesForwardingInstance {
+					"Declare `\(label)` on \(declaringTypes) as `@\(Dependency.Source.forwardedRawValue) let \(instanceProperty.asSource)` to fix"
+						// What the type instantiates is an object of its own, not the one its builder is handed.
+						+ (capture.sharesInstantiatedWrapper && allDeclaringTypes.count == 1 ? " or, if each \(declaringTypes) may have a `\(instanceProperty.typeDescription.asSource)` of its own, as `@\(Dependency.Source.instantiatedRawValue) let \(wrapperProperty.asSource)`, which SafeDI creates on first use." : ".")
+				} else {
+					receivesWrapper
+						? "Declare `\(label)` on \(declaringTypes), and this property, as `\(sendableWrapperType)` to fix."
+						: "Declare `\(label)` on \(declaringTypes) as `\(sendableWrapperType)` to fix."
+				}
 			} else {
+				advisesForwardingInstance = false
 				capturedProperty = "`\(wrapperProperty.asSource)`, which the tree of `\(capture.chain[0].asSource)` receives from outside it"
 				fix = "Declare `\(label)` as `\(sendableWrapperType)` where it is declared and where it is received as `\(wrapperType.asSource)` to fix."
 			}
-			let requirement = if wrapperProperty.propertyType.isLazilyInstantiated {
+			let requirement = if advisesForwardingInstance {
+				"`\(instanceProperty.typeDescription.asSource)` must be `Sendable`."
+			} else if wrapperProperty.propertyType.isLazilyInstantiated {
 				// The constant a lazily instantiated property stands for has the type of its instance.
-				"A `\(Dependency.sendableLazilyInstantiatedType)` requires its instance type, `\(wrapperProperty.asUnwrappedProperty.asValidatedForDependencyCycles.typeDescription.asSource)`, to be `Sendable`."
+				"A `\(Dependency.sendableLazilyInstantiatedType)` requires its instance type, `\(instanceProperty.typeDescription.asSource)`, to be `Sendable`."
 			} else {
 				"`\(sendableWrapperType)` builds `\(wrapperType.asInstantiatedType.asSource)` in a `@Sendable` function, so what the tree of `\(wrapperType.asInstantiatedType.asSource)` receives from outside that function must be `Sendable` too."
 			}
@@ -615,8 +666,6 @@ extension DependencyTreeGenerator {
 			// the `@Sendable` builder function inside the seam's tree that reads it would built inline.
 			let capturingFunction = if let seamType = capture.capturingSeamType {
 				"`\(seamType.asSource)`’s generated initializer takes `\(capture.receivedProperty.label)` as a `@Sendable` closure, because a `@Sendable` function inside `\(seamType.asSource)`’s tree reads it, and that closure"
-			} else if capture.capturingFillIsPassedOn {
-				"The function SafeDI generates to fill the builder for `\(capture.sendableBuilder.asSource)` on `\(capture.sendableBuilderDeclaringType.asSource)` is passed to the initializer SafeDI generates for a type with `generateDependencyTree: true` from inside a `@Sendable` function, or to one that takes it `@Sendable`, so it is `@Sendable` too, and it"
 			} else if let fillSeamType = capture.capturingFillSeamType {
 				"`\(fillSeamType.asSource)`’s tree builds `\(capture.sendableBuilder.asSource)` on `\(capture.sendableBuilderDeclaringType.asSource)` inside a `@Sendable` function, so the function SafeDI generates to fill its builder is `@Sendable` too, and it"
 			} else {
@@ -1133,11 +1182,11 @@ extension DependencyTreeGenerator {
 				case receiveTheSameWay
 				/// Receive the label the same way everywhere, or declare the form that provides the others on the seam,
 				/// spelled as a receiver spells it: the wrapper of the one kind received, else the by-value property.
-				case declareProvidingForm(String)
+				case declareProvidingForm(TypeDescription)
 				/// Receive the label the same way everywhere, or declare on the seam the by-value form a type of its tree
 				/// requires: the providing form would be a wrapper only the seam itself receives, which no declaration the
 				/// seam's module sees outside the seam provides, so nothing proves a caller holds it.
-				case declareRequiredForm(String)
+				case declareRequiredForm(TypeDescription)
 			}
 
 			/// Why the seam's generated initializer cannot take the parameters its tree needs. Each case names the
@@ -1358,15 +1407,15 @@ extension DependencyTreeGenerator {
 			static func labelCollisionRemedyText(seamName: String, label: String, remedy: LabelCollisionRemedy) -> String {
 				switch remedy {
 				case .rename:
-					"Rename one of the properties, or @\(Dependency.Source.instantiatedRawValue) one of them inside the tree."
+					"Rename one of the properties, or @\(Dependency.Source.instantiatedRawValue) one of them inside the tree, which then makes an instance of its own."
 				case .receiveOneWrapperKind:
 					"Receive `\(label)` as one wrapper kind in every type of the tree."
 				case .receiveTheSameWay:
 					"Receive `\(label)` the same way in every type of the tree."
 				case let .declareProvidingForm(providingForm):
-					"Receive `\(label)` the same way in every type of the tree, or declare it on \(seamName) as the form that provides the others: `@\(Dependency.Source.receivedRawValue) let \(label): \(providingForm)`."
+					"Receive `\(label)` the same way in every type of the tree, or declare it on \(seamName) as the form that provides the others: `@\(Dependency.Source.receivedRawValue) let \(label): \(providingForm.asSource)`."
 				case let .declareRequiredForm(requiredForm):
-					"Receive `\(label)` the same way in every type of the tree, or declare it on \(seamName) as the form its tree requires: `@\(Dependency.Source.receivedRawValue) let \(label): \(requiredForm)`."
+					"Receive `\(label)` the same way in every type of the tree, or declare it on \(seamName) as the form its tree requires: `@\(Dependency.Source.receivedRawValue) let \(label): \(requiredForm.asSource)`."
 				}
 			}
 
@@ -1669,6 +1718,9 @@ extension DependencyTreeGenerator {
 			/// `ForwardedProperties` typealias is as accessible as the type, and cannot name a less accessible type. Set on the
 			/// failure path, from the access proof, where the hint would advise forwarding (`withForwardingAccess(proof:)`).
 			var receiverCanForwardProperty = true
+			/// The types beside the chain that instantiate `property`, of which the declaration the hint suggests would be a
+			/// second instance. Set on the failure path, where the hint suggests one.
+			var otherInstances: InstancesBesideChain.OtherInstances?
 
 			/// This property, with `receiverCanForwardProperty` read from `proof` where its hint would advise forwarding: the
 			/// type the receiver's declaration names is at least as accessible as the receiver, compared as Swift compares
@@ -1733,6 +1785,9 @@ extension DependencyTreeGenerator {
 					} else {
 						hint.append(" to fix.")
 					}
+					if sendableForm != nil, property.propertyType.isLazilyInstantiated {
+						hint.append(" \(UnfulfillableProperty.sendableLazilyInstantiatedVersionsRemedy(for: property, declaringType: boundaryDeclaringType))")
+					}
 					return hint
 				}
 			}
@@ -1789,6 +1844,39 @@ extension DependencyTreeGenerator {
 				return suggestedAlternative
 			}
 
+			/// The hint that has the receiver share the instance that types beside the chain make for themselves, where one
+			/// declaration on the root is known to reach them all; `nil` elsewhere.
+			private func hintSharingInstance(of suggestedProperty: Property, ending: String) -> String? {
+				guard let otherInstances,
+				      let sharedDeclaration = otherInstances.sharedDeclaration,
+				      declarationsHidingReceiveInMocks.isEmpty
+				else { return nil }
+				let (root, sharedProperty) = (sharedDeclaration.root, sharedDeclaration.property)
+				let replaced = otherInstances.declaringTypes.count == 1
+					? "\(otherInstances.typeList)’s declaration"
+					: "the declarations on \(otherInstances.typeList)"
+				let receivesAnotherForm = sharedProperty != suggestedProperty
+				let hint = "\(otherInstances.clause(label: suggestedProperty.label)). To share one instance, declare `@\(Dependency.Source.instantiatedRawValue) let \(sharedProperty.asSource)` on `\(root.asSource)`\(receivesAnotherForm ? "," : " and") replace \(replaced) with `@\(Dependency.Source.receivedRawValue) let \(sharedProperty.asSource)`"
+				return if receivesAnotherForm {
+					"\(hint), and receive this property as `\(sharedProperty.typeDescription.asSource)` to fix. \(Self.sendableLazilyInstantiatedVersionsRemedy(for: suggestedProperty, declaringType: root))"
+				} else {
+					hint + ending
+				}
+			}
+
+			/// The sentence that ends a hint whose declaration is a second instance beside those of `otherInstances`; empty
+			/// where there are none, or where the hint has them share one.
+			private func secondInstanceWarning(sharesInstance: Bool) -> String {
+				guard let otherInstances, !sharesInstance else { return "" }
+				return " \(otherInstances.clause(label: property.label)), so this would be a second instance beside \(otherInstances.declaringTypes.count == 1 ? "it" : "them")."
+			}
+
+			/// The sentence that says what to declare in place of a `SendableLazilyInstantiated` form of `property` where the
+			/// module’s deployment targets are older than that type.
+			static func sendableLazilyInstantiatedVersionsRemedy(for property: Property, declaringType: TypeDescription) -> String {
+				"`\(Dependency.sendableLazilyInstantiatedType)` needs \(Dependency.sendableLazilyInstantiatedVersions). For earlier versions, declare and receive `\(property.label): \(property.typeDescription.asInstantiatedType.asSource)` in its place, which is created with `\(declaringType.asSource)` rather than on first use."
+			}
+
 			/// A single `error:` line. The suggestion or fix hint is folded into it rather than emitted as a
 			/// `note:` because it belongs at the same location, and Xcode drops notes from build-tool output.
 			var sourceDiagnostics: [SourceDiagnostic] {
@@ -1798,6 +1886,7 @@ extension DependencyTreeGenerator {
 				// and a fix-it is offered only when it is exactly the repair the hint names.
 				let hint: String
 				let fixIts: [SourceDiagnostic.FixIt]
+				var sharesInstance = false
 				if property.typeDescription.isOptional,
 				   let nonOptionalAlternative = suggestedAlternatives.first(where: { alternative in
 				   	alternative.label == property.label
@@ -1841,13 +1930,16 @@ extension DependencyTreeGenerator {
 					}
 					// A forwarded property can be optional, and fulfills a required receive of exactly its type.
 					let forwardingRemedy = "`@\(Dependency.Source.forwardedRawValue) let \(property.asSource)` on a type below `\(root.asSource)` in the chain, and pass the value to the `Instantiator` that builds that type"
+					let sharingHint = hintSharingInstance(of: suggestedProperty, ending: instantiatedDeclarationEnd)
+					sharesInstance = sharingHint != nil
 					hint = if suggestedProperty.propertyType.isErasedInstantiator {
 						// The `@Instantiated` macro requires an erased instantiator to name the type it builds.
 						"Declare `@\(Dependency.Source.instantiatedRawValue)(fulfilledByType:) let \(suggestedProperty.asSource)`, naming the type it builds, on `\(root.asSource)` or on another type in the chain\(instantiatedDeclarationEnd)"
 					} else {
 						switch instantiatedDeclaration {
 						case .possible:
-							sendableBoundaryAdvice?.hint(for: property)
+							sharingHint
+								?? sendableBoundaryAdvice?.hint(for: property)
 								?? "Declare `@\(Dependency.Source.instantiatedRawValue) let \(suggestedProperty.asSource)` on `\(root.asSource)` or on another type in the chain\(possibleDeclarationEnd)"
 						case .closesCycle:
 							// The remedies of the cycle error a declaration would lead to.
@@ -1904,7 +1996,7 @@ extension DependencyTreeGenerator {
 					SourceDiagnostic(
 						severity: .error,
 						location: declarationLocation,
-						message: "\(summary). \(hint)",
+						message: "\(summary). \(hint)\(secondInstanceWarning(sharesInstance: sharesInstance))",
 						fixIts: fixIts,
 					),
 				]
@@ -1986,9 +2078,12 @@ extension DependencyTreeGenerator {
 				init(identity: Identity, enclosingDeclarations: [LabelDeclaration]) {
 					self.identity = identity
 					self.enclosingDeclarations = enclosingDeclarations
+					identityHash = identity.hashValue
 				}
 
 				let identity: Identity
+				/// Made once: a memo hashes the declarations of many labels for each tree it asks for.
+				let identityHash: Int
 				let enclosingDeclarations: [LabelDeclaration]
 			}
 
@@ -2001,11 +2096,11 @@ extension DependencyTreeGenerator {
 			}
 
 			static func == (lhs: LabelDeclaration, rhs: LabelDeclaration) -> Bool {
-				lhs.storage.identity == rhs.storage.identity
+				lhs.storage === rhs.storage || lhs.storage.identity == rhs.storage.identity
 			}
 
 			func hash(into hasher: inout Hasher) {
-				hasher.combine(storage.identity)
+				hasher.combine(storage.identityHash)
 			}
 		}
 
@@ -2149,6 +2244,155 @@ extension DependencyTreeGenerator {
 					message: "`\(redeclaration.property.asSource)` is declared here",
 				),
 			]
+		}
+
+		/// An open place of a library type, `seamType`, whose tree calls other library types that build the place's type again
+		/// where nothing can hand it what the library type's caller builds for the place.
+		struct UnreachableOpenPlace: Hashable {
+			/// Why nothing can.
+			enum Reason: Hashable {
+				/// The type is built again inside a `@Sendable` function. That function can't capture the level of the library
+				/// type's builders that leads to the place, and the library type is handed none that such a function may read.
+				case insideSendableFunction
+				/// The type is built again beneath another module's library type, and the library type's level leads to the place
+				/// there only through a member whose values that module alone can make.
+				case throughValuesOfOtherModule
+				/// A dependency loop builds the type again, and a place built only if available would be `nil` there without a word,
+				/// as nothing on the way round hands on what the library type's caller builds.
+				case inLaterRound
+
+				var clause: String {
+					switch self {
+					case .insideSendableFunction: "inside a `@Sendable` function, which cannot read it"
+					case .inLaterRound: "in a dependency loop, where nothing on the way round hands it on"
+					case .throughValuesOfOtherModule: "beneath a type of another module, and only that module’s code can read it there"
+					}
+				}
+			}
+
+			let seamType: TypeDescription
+			/// The type that declares the place.
+			let ownerType: TypeDescription
+			let property: Property
+			let instantiatedType: TypeDescription
+			/// Where the module's own code leads to the place (`SeamSignature.Hole.forwardingLocation`).
+			let location: Dependency.DeclarationLocation?
+			let seamModuleName: String?
+			let reason: Reason
+
+			/// Never names an import as a way out. For `throughValuesOfOtherModule`, that module may import the module of `ownerType`
+			/// only where no loop of modules comes of it and nothing else on the way hides the place, which this run can't see.
+			var sourceDiagnostic: SourceDiagnostic {
+				SourceDiagnostic(
+					severity: .error,
+					location: location,
+					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again \(reason.clause). To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))).",
+				)
+			}
+		}
+
+		/// A value that a library type is forwarded, and that a builder in its tree would keep alive, though nothing built for the
+		/// place beneath that builder reads it (`TypeBodies.valuesKeptUnread()`).
+		struct ValueKeptUnread: Hashable {
+			let value: Property
+			/// The library type that is forwarded the value.
+			let forwardingType: TypeDescription
+			/// The property that builds `forwardingType`.
+			let outerBuilder: Property
+			/// The builder that would keep the value.
+			let builder: Property
+			let builderOwnerType: TypeDescription
+			let place: Property
+			let placeOwnerType: TypeDescription
+			/// Whether what fills the place reads another value of the kind, which a `Sendable` `builder` would hide from it.
+			let isBuilderReadPast: Bool
+			/// The `Sendable` wrappers from what `builder` builds to the place, on account of which a `@Sendable` function fills it.
+			let sendableProperties: [Property]
+			/// The library types on the way to `builder`, sorted, whose generated initializers hand it on.
+			let libraryTypesAbove: [TypeDescription]
+			/// Where the type that fills the place is declared, or the module’s first root where nothing fills it.
+			let location: Dependency.DeclarationLocation?
+			/// Why the module can’t build `libraryTypesAbove` itself, which would keep nothing.
+			var reasonNotBuiltInline: ReasonNotBuiltInline?
+
+			enum ReasonNotBuiltInline: Hashable {
+				/// A library type builds a declaration that the module doesn’t see.
+				case declarationNotSeen(type: TypeDescription, moduleName: String?)
+				/// The module’s own library type builds `libraryType`, which the modules that call it have to know of.
+				case builtByOwnLibraryType(TypeDescription, libraryType: TypeDescription)
+
+				var isDeclarationNotSeen: Bool {
+					switch self {
+					case .declarationNotSeen: true
+					case .builtByOwnLibraryType: false
+					}
+				}
+			}
+
+			var sourceDiagnostic: SourceDiagnostic {
+				let (explanation, lastWayOut) = switch reasonNotBuiltInline {
+				case nil:
+					("", "")
+				case let .declarationNotSeen(type, moduleName):
+					(" This module can’t build these types itself, which would keep nothing, because it doesn’t see `\(type.asSource)`\(moduleName.map { " of `\($0)`" } ?? "").", "")
+				case let .builtByOwnLibraryType(ownLibraryType, libraryType):
+					(" This module can’t build these types itself, which would keep nothing, because `\(ownLibraryType.asSource)` builds `\(libraryType.asSource)`, and its `generateDependencyTree: true` lets other modules build `\(ownLibraryType.asSource)`.", ", or, if no other module builds `\(ownLibraryType.asSource)`, remove `generateDependencyTree: true` from it")
+				}
+				let sendablePrefix = "Sendable"
+				let wrapperName = builder.propertyType.wrapperTypeName ?? ""
+				let plainWrappers = sendableProperties.map { property in
+					let wrapperName = property.propertyType.wrapperTypeName ?? ""
+					return "`\(property.label)` as `\(wrapperName.dropFirst(sendablePrefix.count))` in place of `\(wrapperName)`"
+				}.joinedAsList
+				return SourceDiagnostic(
+					severity: .error,
+					location: location,
+					message: "The builder `\(builder.asSource)` of `\(builderOwnerType.asSource)` can keep `\(value.asSource)` alive, which `\(outerBuilder.asSource)` forwards to `\(forwardingType.asSource)`, though nothing built for `\(place.asSource)` of `\(placeOwnerType.asSource)` reads `\(value.label)`. If `\(value.label)` holds that builder in turn, neither is ever freed.\(explanation) To fix this, \(isBuilderReadPast ? "" : "declare `\(builder.label)` as `\(sendablePrefix)\(wrapperName)` in place of `\(wrapperName)`, or ")declare \(plainWrappers)\(lastWayOut).",
+				)
+			}
+		}
+
+		/// A builder that a public mock takes for the places of one type, where the mock builds a type that declares such a
+		/// place, or leads to it, in a function that is handed no way to the builder.
+		struct UnreachableMockBuilder: Hashable {
+			enum Reason: Hashable {
+				/// The mock builds the type again inside a `@Sendable` function. That function can't capture the builder, which
+				/// isn't `@Sendable`, and `mock()` takes none that such a function may read.
+				case builtInSendableFunction
+				/// A type that the mock builds for a place of another module holds the type as a value (`PlaceLostInFill`).
+				case heldAsValue(by: TypeDescription, property: Property, namesFulfillingType: Bool)
+			}
+
+			/// The type whose public mock takes the builder.
+			let mockedType: TypeDescription
+			/// The type built again, which declares the place or leads to it.
+			let builtAgainType: TypeDescription
+			let holeType: SeamSignature.HoleType
+			let reason: Reason
+			let declarationLocation: Dependency.DeclarationLocation?
+
+			var sourceDiagnostic: SourceDiagnostic {
+				let mockedType = mockedType.asSource
+				let builtAgainType = builtAgainType.asSource
+				let holeType = holeType.instantiatedType
+				let (cause, remedy) = switch reason {
+				case .builtInSendableFunction:
+					(
+						"the mock builds `\(builtAgainType)` again inside a `@Sendable` function, which cannot read it",
+						"use `generateMock: true` on `\(mockedType)`, whose mock then takes no builder",
+					)
+				case let .heldAsValue(holder, property, namesFulfillingType):
+					(
+						"the `\(builtAgainType)` that `\(holder.asSource)` holds as `\(property.label)` would be built without it",
+						"change the type of `\(holder.asSource)`’s `\(property.label)` to `\(namesFulfillingType ? "\(Dependency.erasedInstantiatorType)<(), " : "\(Dependency.instantiatorType)<")\(property.typeDescription.asSource)>`",
+					)
+				}
+				return SourceDiagnostic(
+					severity: .error,
+					location: declarationLocation,
+					message: "SafeDI cannot hand every `\(builtAgainType)` in `\(mockedType)`’s public mock the builder that `mock()` takes for `\(holeType.asSource)`: \(cause). To fix this, \(remedy), or \(SeamAccessExplanation.fulfillRemedy(fulfilling: holeType, seamModuleName: nil, effect: nil)).",
+				)
+			}
 		}
 
 		/// A required receive in a mock's tree, beneath or beside a required receive of its label, on a type in that tree,

@@ -44,6 +44,97 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 	// MARK: Generated and hand-written implementations
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsWrappersInstanceInSharedFill_whenOneRouteHandsRenamesLabelLazilyAndAnotherHandsNothing() async throws {
+		// `Seam`'s hole `api2` beneath `Mid` is filled by `Live`, whose rename only if available `y` reads `x`. One route
+		// to the fill holds no `x`, the other `Wrap`'s `LazilyInstantiated<X>`, so the one fill function takes
+		// `x: LazilyInstantiated<X>?`, and the rename reads its instance through the optional, as 2.4.5 writes it.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "shop", swiftFileContent: [
+				"""
+				public protocol XP {}
+				public final class X: Sendable, XP { public init() {} }
+				public protocol Api {}
+				@Instantiable
+				extension X: Instantiable {
+				    public static func instantiate() -> X { X() }
+				}
+				@Instantiable(generateDependencyTree: true)
+				public final class Seam: Instantiable {
+				    public init(mid: Mid, wrap: Wrap) { self.mid = mid; self.wrap = wrap }
+				    @Instantiated let mid: Mid
+				    @Instantiated let wrap: Wrap
+				}
+				@Instantiable
+				public final class Wrap: Instantiable {
+				    public init(x: LazilyInstantiated<X>, mid: Mid) { self.x = x; self.mid = mid }
+				    @Instantiated let x: LazilyInstantiated<X>
+				    @Instantiated let mid: Mid
+				}
+				@Instantiable
+				public final class Mid: Instantiable {
+				    public init(api2: any Api) { self.api2 = api2 }
+				    @Instantiated let api2: any Api
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [
+				"""
+				import Feature
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(seam: Seam) { self.seam = seam }
+				    @Instantiated let seam: Seam
+				}
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class Live: Instantiable, Api {
+				    public init(y: X?, inner: Inner) { self.y = y; self.inner = inner }
+				    @Received(fulfilledByDependencyNamed: "x", ofType: X.self, onlyIfAvailable: true) let y: X?
+				    @Instantiated let inner: Inner
+				}
+				@Instantiable
+				public final class Inner: Instantiable {
+				    public init(y: X?) { self.y = y }
+				    @Received(onlyIfAvailable: true) let y: X?
+				}
+				""",
+			], dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier<any Api> {
+		            .init(mid: __safeDI_mid(x: { LazilyInstantiated<X?> { nil } }), wrap: { values_mid in __safeDI_wrap() })
+		        }
+		        func __safeDI_mid(x: @escaping () -> LazilyInstantiated<X?>) -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Mid<any Api> {
+		            .init(api2: { __safeDI_api2(x: x) })
+		        }
+		        func __safeDI_api2(x: @escaping () -> LazilyInstantiated<X?>) -> Live {
+		            let y: X? = x().instance // Declared as Live.y
+		            let inner = Inner(y: y)
+		            return Live(y: y, inner: inner)
+		        }
+		        func __safeDI_wrap() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Wrap<any Api> {
+		            .init(mid: { values_x in __safeDI_mid(x: { LazilyInstantiated<X?> { values_x.instance } }) })
+		        }
+		        func __safeDI_seam() -> Seam {
+		            _ = Seam.__safeDI_Seam_93DC9938527CAB11.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Seam(__safeDI_apiBuilder: __safeDI_apiBuilder())
+		        }
+		        let seam: Seam = __safeDI_seam()
+		        self.init(seam: seam)
+		    }
+		}
+		"""])
+	}
+
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration: MultiModuleIntegration) async throws {
@@ -68,7 +159,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 			    public init(exportService: ExportService, uploaderBuilder: @escaping () -> any Uploader) {
-			        @Sendable nonisolated func __safeDI_noScope_ExportFeature_SafeDICarrierScope_Uploader<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_ExportFeature_SafeDICarrierScope_Uploader<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built> {
 			            .init(uploader: { _, _ in __safeDI_builder() })
 			        }
 			        self.init(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_noScope_ExportFeature_SafeDICarrierScope_Uploader(uploaderBuilder))
@@ -87,6 +178,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_ExportFeature = ExportFeature
+
 			extension ExportFeature {
 			    public enum __safeDI_ExportFeature_FF2BE1522AF7694B {}
 			}
@@ -104,23 +197,19 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			            ExportService()
 			        }
 			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_screenBuilder in __safeDI_uploader() })
+			        }
+			        func __safeDI_uploader() -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
+			            return DefaultUploader(jobBuilder: jobBuilder)
+			        }
+			        func __safeDI_jobBuilder() -> UploadJob {
+			            UploadJob(exportService: exportService.instance)
+			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			                func __safeDI_uploader() -> DefaultUploader {
-			                    func __safeDI_jobBuilder() -> UploadJob {
-			                        UploadJob(exportService: exportService.instance)
-			                    }
-			                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                    return DefaultUploader(jobBuilder: jobBuilder)
-			                }
-			                let uploader: any Uploader = __safeDI_uploader()
-			                return uploader
-			            }
-			            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			                .init(uploader: { scope_exportService, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_screenBuilder) })
-			            }
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -147,19 +236,16 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			            .init(uploader: { scope_exportService, scope_screenBuilder in
-			                let uploader: any Uploader = DefaultUploader()
-			                return uploader
-			            })
-			        }
 			        func __safeDI_exportService() -> ExportService {
 			            ExportService()
 			        }
 			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_screenBuilder in DefaultUploader() })
+			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -210,15 +296,18 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			            ExportScreen(exportService: exportService.instance)
 			        }
 			        let screenBuilder = Instantiator<ExportScreen>(__safeDI_screenBuilder)
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
-			            let __safeDI_uploaderSendableBuilder_panelBuilder = __safeDI_uploaderSendableBuilder.panelBuilder()
-			            let uploader: any Uploader = __safeDI_uploaderSendableBuilder_panelBuilder.uploader()
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_UploaderCarrier_Panel<any Uploader>) -> Panel {
+			            let uploader: any Uploader = up.uploader()
 			            return Panel(uploader: uploader)
 			        }
-			        let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+			        let panelBuilder = SendableInstantiator<Panel> {
+			            __safeDI_panelBuilder(up: __safeDI_uploaderSendableBuilder.panelBuilder())
+			        }
 			        self.init(screenBuilder: screenBuilder, panelBuilder: panelBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_ExportFeature = ExportFeature
 
 			extension ExportFeature {
 			    public enum __safeDI_ExportFeature_D277063526227E2B {}
@@ -237,26 +326,22 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			            ExportService()
 			        }
 			        let exportService = SendableLazilyInstantiated<ExportService>(__safeDI_exportService)
+			        @Sendable nonisolated func __safeDI_uploaderSendableBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderSendableCarrier<any Uploader> {
+			            .init(panelBuilder: { __safeDI_panelBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier_Panel<any Uploader> {
+			            .init(uploader: { __safeDI_uploader() })
+			        }
+			        @Sendable nonisolated func __safeDI_uploader() -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
+			            return DefaultUploader(jobBuilder: jobBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_jobBuilder() -> UploadJob {
+			            UploadJob(exportService: exportService.instance)
+			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_D277063526227E2B.self\(Self.pluginComment(integration))
-			            @Sendable nonisolated func __safeDI_uploaderSendableBuilder_ExportFeature_Panel_Scope_uploader() -> any Uploader {
-			                func __safeDI_uploader() -> DefaultUploader {
-			                    func __safeDI_jobBuilder() -> UploadJob {
-			                        UploadJob(exportService: exportService.instance)
-			                    }
-			                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                    return DefaultUploader(jobBuilder: jobBuilder)
-			                }
-			                let uploader: any Uploader = __safeDI_uploader()
-			                return uploader
-			            }
-			            @Sendable nonisolated func __safeDI_uploaderSendableBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderSendableCarrier<any Uploader> {
-			                .init(panelBuilder: { __safeDI_uploaderBuilder_ExportFeature_Panel_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_uploaderBuilder_ExportFeature_Panel_Scope() -> ExportFeature.__safeDI_UploaderCarrier_Panel<any Uploader> {
-			                .init(uploader: { __safeDI_uploaderSendableBuilder_ExportFeature_Panel_Scope_uploader() })
-			            }
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderSendableBuilder: __safeDI_uploaderSendableBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderSendableBuilder: __safeDI_uploaderSendableBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -309,23 +394,19 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			            ExportService()
 			        }
 			        let exportService = SendableLazilyInstantiated<ExportService>(__safeDI_exportService)
+			        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_screenBuilder in __safeDI_uploader() })
+			        }
+			        func __safeDI_uploader() -> DefaultUploader {
+			            let jobBuilder = SendableInstantiator<UploadJob>(__safeDI_jobBuilder)
+			            return DefaultUploader(jobBuilder: jobBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_jobBuilder() -> UploadJob {
+			            UploadJob(exportService: exportService.instance)
+			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			                func __safeDI_uploader() -> DefaultUploader {
-			                    @Sendable nonisolated func __safeDI_jobBuilder() -> UploadJob {
-			                        UploadJob(exportService: exportService.instance)
-			                    }
-			                    let jobBuilder = SendableInstantiator<UploadJob>(__safeDI_jobBuilder)
-			                    return DefaultUploader(jobBuilder: jobBuilder)
-			                }
-			                let uploader: any Uploader = __safeDI_uploader()
-			                return uploader
-			            }
-			            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			                .init(uploader: { scope_exportService, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_screenBuilder) })
-			            }
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -404,6 +485,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_ExportFeature = ExportFeature
+
 			extension ExportFeature {
 			    public enum __safeDI_ExportFeature_26BF8476637AFB9E {}
 			}
@@ -425,24 +508,21 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			            Logger()
 			        }
 			        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+			        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_logger, values_analytics, values_screenBuilder in __safeDI_uploader(analytics: values_analytics) })
+			        }
+			        func __safeDI_uploader(analytics: Analytics) -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob> {
+			                __safeDI_jobBuilder(analytics: analytics)
+			            }
+			            return DefaultUploader(jobBuilder: jobBuilder)
+			        }
+			        func __safeDI_jobBuilder(analytics: Analytics) -> UploadJob {
+			            UploadJob(exportService: exportService.instance, logger: logger.instance, analytics: analytics)
+			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_26BF8476637AFB9E.self\(Self.pluginComment(integration))
-			            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_logger: LazilyInstantiated<Logger>, _ scope_analytics: Analytics, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			                let analytics = scope_analytics
-			                func __safeDI_uploader() -> DefaultUploader {
-			                    func __safeDI_jobBuilder() -> UploadJob {
-			                        UploadJob(exportService: exportService.instance, logger: logger.instance, analytics: analytics)
-			                    }
-			                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                    return DefaultUploader(jobBuilder: jobBuilder)
-			                }
-			                let uploader: any Uploader = __safeDI_uploader()
-			                return uploader
-			            }
-			            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			                .init(uploader: { scope_exportService, scope_logger, scope_analytics, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_logger, scope_analytics, scope_screenBuilder) })
-			            }
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, logger: logger, exportFeature: exportFeature)
@@ -495,6 +575,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_ExportFeature = ExportFeature
+
 			extension ExportFeature {
 			    public enum __safeDI_ExportFeature_13B7298D34DB4439 {}
 			}
@@ -514,23 +596,19 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 				            ExportService()
 				        }
 				        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+				        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+				            .init(uploader: { values_exportService, values_logger, values_screenBuilder in __safeDI_uploader() })
+				        }
+				        func __safeDI_uploader() -> DefaultUploader {
+				            let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
+				            return DefaultUploader(jobBuilder: jobBuilder)
+				        }
+				        func __safeDI_jobBuilder() -> UploadJob {
+				            UploadJob(exportService: exportService.instance, logger: nil)
+				        }
 				        func __safeDI_exportFeature() -> ExportFeature {
 				            _ = ExportFeature.__safeDI_ExportFeature_13B7298D34DB4439.self\(Self.pluginComment(integration))
-				            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_logger: LazilyInstantiated<Logger?>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-				                func __safeDI_uploader() -> DefaultUploader {
-				                    func __safeDI_jobBuilder() -> UploadJob {
-				                        UploadJob(exportService: exportService.instance, logger: nil)
-				                    }
-				                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-				                    return DefaultUploader(jobBuilder: jobBuilder)
-				                }
-				                let uploader: any Uploader = __safeDI_uploader()
-				                return uploader
-				            }
-				            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-				                .init(uploader: { scope_exportService, scope_logger, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_logger, scope_screenBuilder) })
-				            }
-				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: nil, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: nil, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 				        }
 				        let exportFeature: ExportFeature = __safeDI_exportFeature()
 				        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -547,23 +625,19 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 				            Logger()
 				        }
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+				            .init(uploader: { values_exportService, values_logger, values_screenBuilder in __safeDI_uploader() })
+				        }
+				        func __safeDI_uploader() -> DefaultUploader {
+				            let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
+				            return DefaultUploader(jobBuilder: jobBuilder)
+				        }
+				        func __safeDI_jobBuilder() -> UploadJob {
+				            UploadJob(exportService: exportService.instance, logger: logger.instance)
+				        }
 				        func __safeDI_exportFeature() -> ExportFeature {
 				            _ = ExportFeature.__safeDI_ExportFeature_13B7298D34DB4439.self\(Self.pluginComment(integration))
-				            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_logger: LazilyInstantiated<Logger?>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-				                func __safeDI_uploader() -> DefaultUploader {
-				                    func __safeDI_jobBuilder() -> UploadJob {
-				                        UploadJob(exportService: exportService.instance, logger: logger.instance)
-				                    }
-				                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-				                    return DefaultUploader(jobBuilder: jobBuilder)
-				                }
-				                let uploader: any Uploader = __safeDI_uploader()
-				                return uploader
-				            }
-				            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-				                .init(uploader: { scope_exportService, scope_logger, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_logger, scope_screenBuilder) })
-				            }
-				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 				        }
 				        let exportFeature: ExportFeature = __safeDI_exportFeature()
 				        self.init(exportService: exportService, logger: logger, exportFeature: exportFeature)
@@ -584,23 +658,19 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 				            ExportService()
 				        }
 				        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+				        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+				            .init(uploader: { values_exportService, values_logger, values_screenBuilder in __safeDI_uploader() })
+				        }
+				        func __safeDI_uploader() -> DefaultUploader {
+				            let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
+				            return DefaultUploader(jobBuilder: jobBuilder)
+				        }
+				        func __safeDI_jobBuilder() -> UploadJob {
+				            UploadJob(exportService: exportService.instance, logger: nil)
+				        }
 				        func __safeDI_exportFeature() -> ExportFeature {
 				            _ = ExportFeature.__safeDI_ExportFeature_13B7298D34DB4439.self\(Self.pluginComment(integration))
-				            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_logger: LazilyInstantiated<Logger?>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-				                func __safeDI_uploader() -> DefaultUploader {
-				                    func __safeDI_jobBuilder() -> UploadJob {
-				                        UploadJob(exportService: exportService.instance, logger: nil)
-				                    }
-				                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-				                    return DefaultUploader(jobBuilder: jobBuilder)
-				                }
-				                let uploader: any Uploader = __safeDI_uploader()
-				                return uploader
-				            }
-				            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-				                .init(uploader: { scope_exportService, scope_logger, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_logger, scope_screenBuilder) })
-				            }
-				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: nil, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: nil, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 				        }
 				        let exportFeature: ExportFeature = __safeDI_exportFeature()
 				        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -622,23 +692,19 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 				            Logger()
 				        }
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
+				        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+				            .init(uploader: { values_exportService, values_logger, values_screenBuilder in __safeDI_uploader() })
+				        }
+				        func __safeDI_uploader() -> DefaultUploader {
+				            let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
+				            return DefaultUploader(jobBuilder: jobBuilder)
+				        }
+				        func __safeDI_jobBuilder() -> UploadJob {
+				            UploadJob(exportService: exportService.instance, logger: logger.instance)
+				        }
 				        func __safeDI_exportFeature() -> ExportFeature {
 				            _ = ExportFeature.__safeDI_ExportFeature_13B7298D34DB4439.self\(Self.pluginComment(integration))
-				            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_logger: LazilyInstantiated<Logger?>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-				                func __safeDI_uploader() -> DefaultUploader {
-				                    func __safeDI_jobBuilder() -> UploadJob {
-				                        UploadJob(exportService: exportService.instance, logger: logger.instance)
-				                    }
-				                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-				                    return DefaultUploader(jobBuilder: jobBuilder)
-				                }
-				                let uploader: any Uploader = __safeDI_uploader()
-				                return uploader
-				            }
-				            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-				                .init(uploader: { scope_exportService, scope_logger, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_logger, scope_screenBuilder) })
-				            }
-				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+				            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_logger: logger.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 				        }
 				        let exportFeature: ExportFeature = __safeDI_exportFeature()
 				        self.init(exportService: exportService, logger: logger, exportFeature: exportFeature)
@@ -692,6 +758,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_ExportFeature = ExportFeature
+
 			extension ExportFeature {
 			    public enum __safeDI_ExportFeature_C772DE6862E17433 {}
 			}
@@ -713,24 +781,21 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			            Report()
 			        }
 			        let reportBuilder = Instantiator<Report>(__safeDI_reportBuilder)
+			        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_reportBuilder, values_screenBuilder in __safeDI_uploader(reportBuilder: values_reportBuilder) })
+			        }
+			        func __safeDI_uploader(reportBuilder: Instantiator<Report>) -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob> {
+			                __safeDI_jobBuilder(reportBuilder: reportBuilder)
+			            }
+			            return DefaultUploader(jobBuilder: jobBuilder)
+			        }
+			        func __safeDI_jobBuilder(reportBuilder: Instantiator<Report>) -> UploadJob {
+			            UploadJob(exportService: exportService.instance, reportBuilder: reportBuilder)
+			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_C772DE6862E17433.self\(Self.pluginComment(integration))
-			            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_reportBuilder: Instantiator<Report>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			                let reportBuilder = scope_reportBuilder
-			                func __safeDI_uploader() -> DefaultUploader {
-			                    func __safeDI_jobBuilder() -> UploadJob {
-			                        UploadJob(exportService: exportService.instance, reportBuilder: reportBuilder)
-			                    }
-			                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                    return DefaultUploader(jobBuilder: jobBuilder)
-			                }
-			                let uploader: any Uploader = __safeDI_uploader()
-			                return uploader
-			            }
-			            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			                .init(uploader: { scope_exportService, scope_reportBuilder, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_reportBuilder, scope_screenBuilder) })
-			            }
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_reportBuilder: reportBuilder, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_reportBuilder: reportBuilder, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, reportBuilder: reportBuilder, exportFeature: exportFeature)
@@ -779,6 +844,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_ExportFeature = ExportFeature
+
 			extension ExportFeature {
 			    public enum __safeDI_ExportFeature_FF2BE1522AF7694B {}
 			}
@@ -796,23 +863,19 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			            ExportService()
 			        }
 			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_screenBuilder in __safeDI_uploader() })
+			        }
+			        func __safeDI_uploader() -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
+			            return DefaultUploader(jobBuilder: jobBuilder)
+			        }
+			        func __safeDI_jobBuilder() -> UploadJob {
+			            UploadJob(exportService: exportService)
+			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			                func __safeDI_uploader() -> DefaultUploader {
-			                    func __safeDI_jobBuilder() -> UploadJob {
-			                        UploadJob(exportService: exportService)
-			                    }
-			                    let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                    return DefaultUploader(jobBuilder: jobBuilder)
-			                }
-			                let uploader: any Uploader = __safeDI_uploader()
-			                return uploader
-			            }
-			            func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			                .init(uploader: { scope_exportService, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_screenBuilder) })
-			            }
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -860,6 +923,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_ExportFeature = ExportFeature
+
 		extension ExportFeature {
 		    public enum __safeDI_ExportFeature_6A5C265A262ED540 {}
 		}
@@ -872,28 +937,25 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: any Exporting, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			            let exportService = scope_exportService
-			            func __safeDI_uploader() -> DefaultUploader {
-			                func __safeDI_jobBuilder() -> UploadJob {
-			                    UploadJob(exportService: exportService)
-			                }
-			                let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                return DefaultUploader(jobBuilder: jobBuilder)
-			            }
-			            let uploader: any Uploader = __safeDI_uploader()
-			            return uploader
-			        }
-			        func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			            .init(uploader: { scope_exportService, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_screenBuilder) })
-			        }
 			        func __safeDI_exportService() -> ExportService {
 			            ExportService()
 			        }
 			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			        func __safeDI_uploaderBuilder() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_screenBuilder in __safeDI_uploader(exportService: values_exportService) })
+			        }
+			        func __safeDI_uploader(exportService: any Exporting) -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob> {
+			                __safeDI_jobBuilder(exportService: exportService)
+			            }
+			            return DefaultUploader(jobBuilder: jobBuilder)
+			        }
+			        func __safeDI_jobBuilder(exportService: any Exporting) -> UploadJob {
+			            UploadJob(exportService: exportService)
+			        }
 			        func __safeDI_exportFeature() -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_6A5C265A262ED540.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let exportFeature: ExportFeature = __safeDI_exportFeature()
 			        self.init(exportService: exportService, exportFeature: exportFeature)
@@ -941,6 +1003,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_ExportFeature = ExportFeature
+
 		extension ExportFeature {
 		    public enum __safeDI_ExportFeature_FF2BE1522AF7694B {}
 		}
@@ -948,9 +1012,9 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		extension Shell {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_UploaderCarrier<__safeDI_Built> {
-		        public let exportFeature: ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built>
+		        public let exportFeature: __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built>
 
-		        public init(exportFeature: ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built>) {
+		        public init(exportFeature: __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built>) {
 		            self.exportFeature = exportFeature
 		        }
 		    }
@@ -963,14 +1027,16 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		            Header(exportService: exportService.instance)
 		        }
 		        let headerBuilder = Instantiator<Header>(__safeDI_headerBuilder)
-		        @inline(never) func __safeDI_exportFeature() -> ExportFeature {
+		        @inline(never) func __safeDI_exportFeature(up: __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader>) -> ExportFeature {
 		            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self
-		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder.exportFeature)
+		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: up)
 		        }
-		        let exportFeature: ExportFeature = __safeDI_exportFeature()
+		        let exportFeature: ExportFeature = __safeDI_exportFeature(up: __safeDI_uploaderBuilder.exportFeature)
 		        self.init(headerBuilder: headerBuilder, exportFeature: exportFeature)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Shell = Shell
 
 		extension Shell {
 		    public enum __safeDI_Shell_BD1CFAC75C7AF53A {}
@@ -999,6 +1065,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_ExportFeature = ExportFeature
+
 		extension ExportFeature {
 		    public enum __safeDI_ExportFeature_FF2BE1522AF7694B {}
 		}
@@ -1006,9 +1074,9 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		extension Shell {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_UploaderCarrier<__safeDI_Built> {
-		        public let exportFeature: ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built>
+		        public let exportFeature: __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built>
 
-		        public init(exportFeature: ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built>) {
+		        public init(exportFeature: __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<__safeDI_Built>) {
 		            self.exportFeature = exportFeature
 		        }
 		    }
@@ -1021,14 +1089,16 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		            Header(exportService: exportService.instance)
 		        }
 		        let headerBuilder = Instantiator<Header>(__safeDI_headerBuilder)
-		        @inline(never) func __safeDI_exportFeature() -> ExportFeature {
+		        @inline(never) func __safeDI_exportFeature(up: __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader>) -> ExportFeature {
 		            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self
-		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder.exportFeature)
+		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: up)
 		        }
-		        let exportFeature: ExportFeature = __safeDI_exportFeature()
+		        let exportFeature: ExportFeature = __safeDI_exportFeature(up: __safeDI_uploaderBuilder.exportFeature)
 		        self.init(headerBuilder: headerBuilder, exportFeature: exportFeature)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Shell = Shell
 
 		extension Shell {
 		    public enum __safeDI_Shell_BD1CFAC75C7AF53A {}
@@ -1042,31 +1112,28 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			            let exportService = scope_exportService
-			            func __safeDI_uploader() -> DefaultUploader {
-			                func __safeDI_jobBuilder() -> UploadJob {
-			                    UploadJob(exportService: exportService.instance)
-			                }
-			                let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                return DefaultUploader(jobBuilder: jobBuilder)
-			            }
-			            let uploader: any Uploader = __safeDI_uploader()
-			            return uploader
-			        }
-			        func __safeDI_uploaderBuilder_Shell() -> Shell.__safeDI_UploaderCarrier<any Uploader> {
-			            .init(exportFeature: __safeDI_uploaderBuilder_ExportFeature())
-			        }
-			        func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			            .init(uploader: { scope_exportService, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_screenBuilder) })
-			        }
 			        func __safeDI_exportService() -> ExportService {
 			            ExportService()
 			        }
 			        let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			        func __safeDI_uploaderBuilder() -> __safeDI_Feature_Shell.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(exportFeature: __safeDI_exportFeature())
+			        }
+			        func __safeDI_exportFeature() -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_screenBuilder in __safeDI_uploader(exportService: values_exportService) })
+			        }
+			        func __safeDI_uploader(exportService: LazilyInstantiated<ExportService>) -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob> {
+			                __safeDI_jobBuilder(exportService: exportService)
+			            }
+			            return DefaultUploader(jobBuilder: jobBuilder)
+			        }
+			        func __safeDI_jobBuilder(exportService: LazilyInstantiated<ExportService>) -> UploadJob {
+			            UploadJob(exportService: exportService.instance)
+			        }
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_BD1CFAC75C7AF53A.self\(Self.pluginComment(integration, seam: "Shell"))
-			            return Shell(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_Shell())
+			            return Shell(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder())
 			        }
 			        let shell: Shell = __safeDI_shell()
 			        self.init(exportService: exportService, shell: shell)
@@ -1109,6 +1176,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        self.init(screenBuilder: screenBuilder, uploader: uploader)
 			    }
 			}
+
+			public typealias __safeDI_Feature_ExportFeature = ExportFeature
 
 			extension ExportFeature {
 			    public enum __safeDI_ExportFeature_FF2BE1522AF7694B {}
@@ -1181,11 +1250,13 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        exportService: ExportService? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> ExportFeature {
-			        let exportService = if let exportService { exportService } else if let safeDIBuilder = safeDIOverrides.exportService { safeDIBuilder() } else { ExportService() }
-			        func __safeDI_screenBuilder() -> ExportScreen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(exportService) } else { ExportScreen(exportService: exportService) }
+			        let exportService = if let exportService { exportService } else { if let safeDIBuilder = safeDIOverrides.exportService { safeDIBuilder() } else { ExportService() } }
+			        func __safeDI_screenBuilder(safeDIBuilder: ((ExportService) -> ExportScreen)?) -> ExportScreen {
+			            if let safeDIBuilder { safeDIBuilder(exportService) } else { ExportScreen(exportService: exportService) }
 			        }
-			        let screenBuilder = Instantiator<ExportScreen>(__safeDI_screenBuilder)
+			        let screenBuilder = Instantiator<ExportScreen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        let uploader: any Uploader = __safeDI_uploaderBuilder.uploader(SafeDIMockScope_Uploader.uploader_Values(exportService: exportService, screenBuilder: screenBuilder))
 			        return ExportFeature(screenBuilder: screenBuilder, uploader: uploader)
 			    }
@@ -1220,6 +1291,8 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        self.init(screenBuilder: screenBuilder, uploader: uploader)
 			    }
 			}
+
+			public typealias __safeDI_Feature_ExportFeature = ExportFeature
 
 			extension ExportFeature {
 			    public enum __safeDI_ExportFeature_FF2BE1522AF7694B {}
@@ -1293,11 +1366,13 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        exportService: ExportService? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> ExportFeature {
-			        let exportService = if let exportService { exportService } else if let safeDIBuilder = safeDIOverrides.exportService { safeDIBuilder() } else { ExportService() }
-			        func __safeDI_screenBuilder() -> ExportScreen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(exportService) } else { ExportScreen(exportService: exportService) }
+			        let exportService = if let exportService { exportService } else { if let safeDIBuilder = safeDIOverrides.exportService { safeDIBuilder() } else { ExportService() } }
+			        func __safeDI_screenBuilder(safeDIBuilder: ((ExportService) -> ExportScreen)?) -> ExportScreen {
+			            if let safeDIBuilder { safeDIBuilder(exportService) } else { ExportScreen(exportService: exportService) }
 			        }
-			        let screenBuilder = Instantiator<ExportScreen>(__safeDI_screenBuilder)
+			        let screenBuilder = Instantiator<ExportScreen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        let uploader: any Uploader = __safeDI_uploaderBuilder.uploader(SafeDIMockScope_Uploader.uploader_Values(exportService: exportService, screenBuilder: screenBuilder))
 			        return ExportFeature(screenBuilder: screenBuilder, uploader: uploader)
 			    }
@@ -1332,41 +1407,37 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.ExportService
 			#endif
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			            let exportService = scope_exportService
-			            func __safeDI_uploader() -> DefaultUploader {
-			                func __safeDI_jobBuilder() -> UploadJob {
-			                    UploadJob(exportService: exportService.instance)
-			                }
-			                let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                func __safeDI_reentry() -> Reentry {
-			                    let exportService = ExportService()
-			                    func __safeDI_featureBuilder() -> ExportFeature {
-			                        _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			                        return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
-			                    }
-			                    let featureBuilder = Instantiator<ExportFeature>(__safeDI_featureBuilder)
-			                    return Reentry(exportService: exportService, featureBuilder: featureBuilder)
-			                }
-			                let reentry: Reentry = __safeDI_reentry()
-			                return DefaultUploader(jobBuilder: jobBuilder, reentry: reentry)
-			            }
-			            let uploader: any Uploader = __safeDI_uploader()
-			            return uploader
-			        }
-			        func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			            .init(uploader: { scope_exportService, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_screenBuilder) })
-			        }
 			        let exportService = ExportService()
-			        func __safeDI_exportFeature() -> ExportFeature {
+			        func __safeDI_exportFeature(exportService: ExportService) -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder(exportService: exportService))
 			        }
-			        let exportFeature: ExportFeature = __safeDI_exportFeature()
+			        func __safeDI_uploaderBuilder(exportService: ExportService) -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_screenBuilder in __safeDI_uploader(exportService: exportService) })
+			        }
+			        func __safeDI_uploader(exportService: ExportService) -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob> {
+			                __safeDI_jobBuilder(exportService: exportService)
+			            }
+			            let reentry: Reentry = __safeDI_reentry()
+			            return DefaultUploader(jobBuilder: jobBuilder, reentry: reentry)
+			        }
+			        func __safeDI_reentry() -> Reentry {
+			            let exportService = ExportService()
+			            let featureBuilder = Instantiator<ExportFeature> {
+			                __safeDI_exportFeature(exportService: exportService)
+			            }
+			            return Reentry(exportService: exportService, featureBuilder: featureBuilder)
+			        }
+			        func __safeDI_jobBuilder(exportService: ExportService) -> UploadJob {
+			            UploadJob(exportService: exportService)
+			        }
+			        let exportFeature: ExportFeature = __safeDI_exportFeature(exportService: exportService)
 			        self.init(exportService: exportService, exportFeature: exportFeature)
 			    }
 			}
@@ -1391,44 +1462,40 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.ExportService
 			#endif
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_uploaderBuilder_ExportFeature_uploader(_ scope_exportService: LazilyInstantiated<ExportService>, _ scope_screenBuilder: Instantiator<ExportScreen>) -> any Uploader {
-			            let exportService = scope_exportService
-			            func __safeDI_uploader() -> DefaultUploader {
-			                func __safeDI_jobBuilder() -> UploadJob {
-			                    UploadJob(exportService: exportService.instance)
-			                }
-			                let jobBuilder = Instantiator<UploadJob>(__safeDI_jobBuilder)
-			                func __safeDI_reentry() -> Reentry {
-			                    func __safeDI_exportService() -> ExportService {
-			                        ExportService()
-			                    }
-			                    let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
-			                    func __safeDI_featureBuilder() -> ExportFeature {
-			                        _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			                        return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
-			                    }
-			                    let featureBuilder = Instantiator<ExportFeature>(__safeDI_featureBuilder)
-			                    return Reentry(exportService: exportService, featureBuilder: featureBuilder)
-			                }
-			                let reentry: Reentry = __safeDI_reentry()
-			                return DefaultUploader(jobBuilder: jobBuilder, reentry: reentry)
-			            }
-			            let uploader: any Uploader = __safeDI_uploader()
-			            return uploader
-			        }
-			        func __safeDI_uploaderBuilder_ExportFeature() -> ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
-			            .init(uploader: { scope_exportService, scope_screenBuilder in __safeDI_uploaderBuilder_ExportFeature_uploader(scope_exportService, scope_screenBuilder) })
-			        }
 			        let exportService = ExportService()
-			        func __safeDI_exportFeature() -> ExportFeature {
+			        func __safeDI_exportFeature(exportService: @escaping () -> LazilyInstantiated<ExportService>) -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder_ExportFeature())
+			            return ExportFeature(__safeDI_exportService: exportService().instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder(exportService: exportService))
 			        }
-			        let exportFeature: ExportFeature = __safeDI_exportFeature()
+			        func __safeDI_uploaderBuilder(exportService: @escaping () -> LazilyInstantiated<ExportService>) -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			            .init(uploader: { values_exportService, values_screenBuilder in __safeDI_uploader(exportService: exportService) })
+			        }
+			        func __safeDI_uploader(exportService: @escaping () -> LazilyInstantiated<ExportService>) -> DefaultUploader {
+			            let jobBuilder = Instantiator<UploadJob> {
+			                __safeDI_jobBuilder(exportService: exportService)
+			            }
+			            let reentry: Reentry = __safeDI_reentry()
+			            return DefaultUploader(jobBuilder: jobBuilder, reentry: reentry)
+			        }
+			        func __safeDI_reentry() -> Reentry {
+			            let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
+			            let featureBuilder = Instantiator<ExportFeature> {
+			                __safeDI_exportFeature(exportService: { exportService })
+			            }
+			            return Reentry(exportService: exportService, featureBuilder: featureBuilder)
+			        }
+			        func __safeDI_jobBuilder(exportService: @escaping () -> LazilyInstantiated<ExportService>) -> UploadJob {
+			            UploadJob(exportService: exportService().instance)
+			        }
+			        func __safeDI_exportService() -> ExportService {
+			            ExportService()
+			        }
+			        let exportFeature: ExportFeature = __safeDI_exportFeature(exportService: { LazilyInstantiated<ExportService> { exportService } })
 			        self.init(exportService: exportService, exportFeature: exportFeature)
 			    }
 			}

@@ -736,12 +736,12 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 
 		extension AppRoot {
 		    public convenience init() {
+		        func __safeDI_service(title: String) -> Service {
+		            _ = Service.__safeDI_Service_29874EE5B00C89A6.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
+		            return Service(__safeDI_title: title)
+		        }
 		        func __safeDI_shellBuilder(title: String) -> AppShell {
-		            func __safeDI_service() -> Service {
-		                _ = Service.__safeDI_Service_29874EE5B00C89A6.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
-		                return Service(__safeDI_title: title)
-		            }
-		            let service: Service = __safeDI_service()
+		            let service: Service = __safeDI_service(title: title)
 		            return AppShell(title: title, service: service)
 		        }
 		        let shellBuilder = Instantiator<AppShell> {

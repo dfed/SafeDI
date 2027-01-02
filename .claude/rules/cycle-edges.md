@@ -3,7 +3,7 @@ paths:
   - "Sources/SafeDICore/Generators/{CLAUDE.md,ConfigurationStorage.swift,Construction*.swift,DependencyTreeGenerator.swift,PublicMock*.swift,Scope*.swift,ValidationWalkObservation.swift}"
   - "Sources/SafeDICore/Generators/DependencyTreeGenerator+{Constructions,CycleValidation,DeclarationValidation,Errors,FulfillmentValidation,MockOrchestration,MockRootPromotion,ScopeMapping,SeamDriver}.swift"
   - "Sources/SafeDICore/Generators/Seam{BuilderFamilies,BuilderParameters,DeclarationGraph,ScopeEnumsByType}.swift"
-  - "Sources/SafeDICore/Generators/Emission/{ArgumentSource,BindingDeclaration,BuilderBody,BuilderFunctionGraph,ConstructionTarget,Expression,FillInlining,GeneratedCode}.swift"
+  - "Sources/SafeDICore/Generators/Emission/{ArgumentSource,BindingDeclaration,ConstructionTarget,Expression}.swift"
   - "Sources/SafeDICore/Models/{Scope,Property,Dependency,CycleParameter}.swift"
   - "Sources/SafeDICore/Utilities/DeferredRelease.swift"
   - "Tests/**/*{Cycle,DeepTree,SendableBuilder,DiagnosticOrder,OnlyIfAvailable}*.swift"
@@ -16,7 +16,7 @@ These parts of the cycle mechanisms load wherever `cycle-generation.md` does and
 | Name | Scope | Set by / when | Role |
 |------|-------|---------------|------|
 | `isPropertyCycle` on a scope/node | Per-root, syntactic | `Scope.createScopeGenerator` when a property, as cycle validation sees it, repeats an entry of the ancestor stack built for the same concrete type | Terminates infinite descent during a single root's walk; differs between roots for the same underlying cycle. |
-| `cycleEdges` (set of `CycleEdge`) | Global | `DependencyTreeGenerator.computeCycleEdges`, alphabetical-DFS feedback arc set | Chooses a single back-edge per cycle consistently across all roots — required because shared `SafeDIMockConfiguration` structs must have one shape. Consumed by struct generation AND override-path navigation in mock bodies. Each root returns the nodes of the types its tree configures (`MockLowering.configurationCode(of:…)`); `generateMockCode` keeps the first root's node for each type, in alphabetical root order, and only then generates that struct (`ScopeGenerator.generateConfigurationStruct`), so no root generates a struct that is thrown away. |
+| `cycleEdges` (set of `CycleEdge`) | Global | `DependencyTreeGenerator.computeCycleEdges`, alphabetical-DFS feedback arc set | Chooses a single back-edge per cycle consistently across all roots — required because shared `SafeDIMockConfiguration` structs must have one shape. Consumed by struct generation AND override-path navigation in mock bodies. Each root returns the nodes of the types its tree configures (`MockLowering.configurationCode(of:…)`); `generateMockCode` keeps the first root's node for each type, in alphabetical root order, and only then generates that struct, so no root generates a struct that is thrown away. |
 
 ## Memoized walks
 

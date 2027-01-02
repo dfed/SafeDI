@@ -368,9 +368,11 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///   - writesModuleProjections: Under `.moduleInfo` with `viewsReferToModules`, whether every module that writes a
 ///     `.safedi` writes its projection beside it (`--module-projection-output`), and every module told of the modules
 ///     beneath it reads those projections (`--module-projections-beside-module-info`), as the Bazel rule does.
-///   - generatesAsRunNoTestObserves: Whether each module generates as a run no test observes, as a build does
-///     (`generateUnderTestObservers`): it observes no place graph, so a seam whose tree holds its own place reads its
-///     signature from the facts.
+///   - comparesRunComputingStoredBlocks: Whether each `generate` that reads a stored block has to write what one that computes them all does.
+///     Where a module opens a type of a module it doesn’t list, a run that computes the plan of a mock in a ring refuses what
+///     the plan in the file lets it write.
+///   - checksEveryWorldReport: Whether each world is checked against itself (`TypeFactsChecks`). A world’s report draws every
+///     path through it, so a test whose paths multiply with its size asks for none.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func executeSafeDIToolMultiModuleTest(
 	modules: [ModuleFixture],
@@ -380,45 +382,43 @@ func executeSafeDIToolMultiModuleTest(
 	scansDuringGenerate: Bool = false,
 	moduleInfoOverrides: [String: String] = [:],
 	discardsStoredSeamSignatures: Bool = false,
+	comparesRunComputingStoredBlocks: Bool = true,
 	writesDOTTrees: Bool = false,
 	modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil,
 	viewsReferToModules: Bool = false,
 	writesModuleTypes: Bool = false,
 	writesModuleProjections: Bool = false,
+	checksEveryWorldReport: Bool = true,
 	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
-	generatesAsRunNoTestObserves: Bool = false,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
-	// A module's `generate` that returns hands on its node records reports only once every module's has: where a later
-	// module rejects the graph, the graph generates nothing (`NodeRecordsChecks.handingOnReportsOnlyIfEveryGenerateReturns`).
-	try await NodeRecordsChecks.handingOnReportsOnlyIfEveryGenerateReturns {
-		try await executeSafeDIToolMultiModuleTestHoldingReports(
-			modules: modules,
-			integration: integration,
-			compileVerification: compileVerification,
-			writesTargetGraph: writesTargetGraph,
-			scansDuringGenerate: scansDuringGenerate,
-			moduleInfoOverrides: moduleInfoOverrides,
-			discardsStoredSeamSignatures: discardsStoredSeamSignatures,
-			writesDOTTrees: writesDOTTrees,
-			modulesBeneath: modulesBeneath,
-			viewsReferToModules: viewsReferToModules,
-			writesModuleTypes: writesModuleTypes,
-			writesModuleProjections: writesModuleProjections,
-			fixtureDirectoryName: fixtureDirectoryName,
-			filesToDelete: &filesToDelete,
-			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
-			recordDirectory: recordDirectory,
-			sourceLocation: sourceLocation,
-		)
-	}
+	try await executeSafeDIToolMultiModuleTestRun(
+		modules: modules,
+		integration: integration,
+		compileVerification: compileVerification,
+		writesTargetGraph: writesTargetGraph,
+		scansDuringGenerate: scansDuringGenerate,
+		moduleInfoOverrides: moduleInfoOverrides,
+		discardsStoredSeamSignatures: discardsStoredSeamSignatures,
+		comparesRunComputingStoredBlocks: comparesRunComputingStoredBlocks,
+		writesDOTTrees: writesDOTTrees,
+		modulesBeneath: modulesBeneath,
+		viewsReferToModules: viewsReferToModules,
+		writesModuleTypes: writesModuleTypes,
+		writesModuleProjections: writesModuleProjections,
+		checksEveryWorldReport: checksEveryWorldReport,
+		fixtureDirectoryName: fixtureDirectoryName,
+		filesToDelete: &filesToDelete,
+		recordDirectory: recordDirectory,
+		sourceLocation: sourceLocation,
+	)
 }
 
 /// See `executeSafeDIToolMultiModuleTest`, which runs this with the node records reports of each module's `generate` held.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-private func executeSafeDIToolMultiModuleTestHoldingReports(
+private func executeSafeDIToolMultiModuleTestRun(
 	modules: [ModuleFixture],
 	integration: MultiModuleIntegration,
 	compileVerification: MultiModuleCompileVerification,
@@ -426,14 +426,15 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	scansDuringGenerate: Bool,
 	moduleInfoOverrides: [String: String],
 	discardsStoredSeamSignatures: Bool,
+	comparesRunComputingStoredBlocks: Bool,
 	writesDOTTrees: Bool,
 	modulesBeneath: ((_ moduleNames: [String]) -> [String])?,
 	viewsReferToModules: Bool,
 	writesModuleTypes: Bool,
 	writesModuleProjections: Bool,
+	checksEveryWorldReport: Bool,
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
-	generatesAsRunNoTestObserves _: Bool,
 	recordDirectory: URL?,
 	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {
@@ -485,8 +486,6 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	// respelled, so only runs over module info files have the twin.
 	let comparesUnobservedRun = integration == .moduleInfo && moduleInfoOverrides.isEmpty
 	var outputs = [String: ModuleTestOutput]()
-	// The homes each module's mocks call, recorded with its outputs (`ExpectationRecording.homeClaims(of:among:)`).
-	var homeClaimsByModuleName = [String: [String: MockHomeClaims]]()
 	// What `modulesBeneath` gave for each module it was asked about, which a record's inputs hold.
 	var modulesBeneathByModuleName = [String: [String]]()
 	for module in writtenModules {
@@ -685,15 +684,8 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let tool = try Generate.parse(generateArguments)
 			// Call `generate()` rather than `run()`: `run()` prints located errors in compiler format and
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
-			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
-				homeClaimsContinuation.finish()
-				for await claimsByType in homeClaimsStream {
-					for (type, claims) in claimsByType {
-						homeClaimsByModuleName[moduleName, default: [:]][type.asSource] = claims
-					}
-				}
+				generateOutput = try await generateUnderTestObservers(tool: tool, checksEveryWorldReport: checksEveryWorldReport)
 			} catch {
 				// A run that read a stored seam signature and failed reports what a run computing every signature reports.
 				if !discardsStoredSeamSignatures {
@@ -716,12 +708,25 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 
 		if let generateOutput {
 			// With the stored blocks it read, the run must not throw where computing everything does not (`StoredBlockDecodeChecks`).
-			StoredBlockDecodeChecks.expectNoDiscardedRun(throwing: generateOutput.errorOfDiscardedRunThatReadStoredBlocks, inRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
+			StoredBlockDecodeChecks.expectNoDiscardedRun(
+				throwing: generateOutput.errorOfDiscardedRunThatReadStoredBlocks,
+				inRunOfModuleNamed: moduleName,
+				sourceLocation: sourceLocation,
+			)
 		}
 		var unobservedGenerateOutput: Generate.Output?
 		if comparesUnobservedRun, let generateArguments, let generateOutput {
 			unobservedGenerateOutput = try await UnobservedRun.expectMatches(
 				.success((warnings: generateOutput.warnings, generatedFiles: generatedSwiftFiles(in: outputDirectory))),
+				arguments: generateArguments,
+				moduleName: moduleName,
+				fixtureRoot: fixtureRoot,
+				sourceLocation: sourceLocation,
+			)
+		}
+		if !discardsStoredSeamSignatures, comparesRunComputingStoredBlocks, let generateArguments, let generateOutput {
+			try await expectCodeMatchesRunComputingEveryStoredBlock(
+				(warnings: generateOutput.warnings, generatedFiles: generatedSwiftFiles(in: outputDirectory)),
 				arguments: generateArguments,
 				moduleName: moduleName,
 				fixtureRoot: fixtureRoot,
@@ -779,7 +784,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let moduleName = module.fixture.name
 			let output = outputs[moduleName]
 			for (fileName, content) in (output?.generatedFiles ?? [:]).sorted(by: { $0.key < $1.key }) {
-				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: fileName, content: content, homeClaims: ExpectationRecording.homeClaims(of: content, among: homeClaimsByModuleName[moduleName] ?? [:])))
+				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: fileName, content: content))
 			}
 			if let dotTree = output?.dotTree {
 				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: ExpectationRecording.dotTreeOutputName, content: dotTree))
@@ -895,7 +900,7 @@ private struct WrittenModule {
 /// The transitive dependencies of each of `modules`, by module name, each in the order the modules were given.
 /// Throws when a module's name repeats, or a dependency does not name a module given before it or names one that omits
 /// its module name.
-private func transitiveDependenciesByModuleName(of modules: [ModuleFixture]) throws -> [String: [String]] {
+func transitiveDependenciesByModuleName(of modules: [ModuleFixture]) throws -> [String: [String]] {
 	let moduleNames = modules.map(\.name)
 	var transitiveDependencies = [String: [String]]()
 	for module in modules {
@@ -932,35 +937,61 @@ private func generatedSwiftFiles(in outputDirectory: URL) throws -> [String: Str
 /// so the two never differ. Each file is restored afterwards.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 private func expectErrorMatchesRunComputingEverySeamSignature(_ error: any Error, arguments: [String], sourceLocation: SourceLocation) async throws {
+	try await withStoredBlocksTakenOut(ofModuleInfoFilesListedIn: arguments) {
+		let computingError: (any Error)?
+		do {
+			try await Generate.parse(arguments).generate()
+			computingError = nil
+		} catch {
+			computingError = error
+		}
+		#expect(computingError.map { "\($0)" } == "\(error)", "a run reading stored seam signatures reports what a run computing them reports", sourceLocation: sourceLocation)
+	}
+}
+
+/// Runs `generate` with `arguments` again, where a module info file they list holds a seam signature or a public mock plan, over
+/// those files with every stored block taken out, and expects it to warn and generate as `run`, which read them, did: a file
+/// says less of a mock's plan than its module's run computed, and a mock written from less took a builder as optional that the
+/// same app asks for under the SwiftPM plugin, whose runs compute every plan. Each file is restored afterwards.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+private func expectCodeMatchesRunComputingEveryStoredBlock(_ run: (warnings: [SourceDiagnostic], generatedFiles: [String: String]), arguments: [String], moduleName: String, fixtureRoot: URL, sourceLocation: SourceLocation) async throws {
+	try await withStoredBlocksTakenOut(ofModuleInfoFilesListedIn: arguments) {
+		try await UnobservedRun.expectMatches(
+			.success(run),
+			arguments: arguments,
+			moduleName: moduleName,
+			fixtureRoot: fixtureRoot,
+			directoryNameSuffix: "Computing",
+			condition: "when it computes the signatures and plans it reads",
+			sourceLocation: sourceLocation,
+		)
+	}
+}
+
+/// Runs `body` while the module info files `arguments` list hold no seam signature and no public mock plan, and restores them.
+/// Runs nothing where none of them holds one.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+private func withStoredBlocksTakenOut(ofModuleInfoFilesListedIn arguments: [String], _ body: () async throws -> Void) async throws {
 	var moduleInfoPaths = [String]()
 	for (index, argument) in arguments.enumerated() where ["--dependent-module-info-file-path", "--transitive-module-info-file-path"].contains(argument) && arguments.indices.contains(index + 1) {
 		let listed = try String(contentsOfFile: arguments[index + 1], encoding: .utf8)
 		moduleInfoPaths += listed.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
 	}
-	var originalBytesByPath = [String: Data]()
-	for path in Set(moduleInfoPaths).sorted() where FileManager.default.fileExists(atPath: path) {
+	let files = try Set(moduleInfoPaths).sorted().filter { FileManager.default.fileExists(atPath: $0) }.map { path in
 		let data = try Data(contentsOf: URL(fileURLWithPath: path))
-		let file = try ModuleInfoFile(moduleInfoData: data)
-		let withoutSignatures = try file.withoutSeamSignatures.moduleInfoData
-		if withoutSignatures != data {
-			originalBytesByPath[path] = data
-			try withoutSignatures.write(to: URL(fileURLWithPath: path))
-		}
+		return try (path: path, data: data, file: ModuleInfoFile(moduleInfoData: data))
 	}
-	guard !originalBytesByPath.isEmpty else { return }
+	let stripped = try files.map { try (path: $0.path, data: $0.data, dataWithoutBlocks: $0.file.withoutSeamSignatures.moduleInfoData) }.filter { $0.dataWithoutBlocks != $0.data }
+	guard !stripped.isEmpty else { return }
 	defer {
-		for (path, data) in originalBytesByPath {
-			try? data.write(to: URL(fileURLWithPath: path))
+		for file in stripped {
+			try? file.data.write(to: URL(fileURLWithPath: file.path))
 		}
 	}
-	let computingError: (any Error)?
-	do {
-		try await Generate.parse(arguments).generate()
-		computingError = nil
-	} catch {
-		computingError = error
+	for file in stripped {
+		try file.dataWithoutBlocks.write(to: URL(fileURLWithPath: file.path))
 	}
-	#expect(computingError.map { "\($0)" } == "\(error)", "a run reading stored seam signatures reports what a run computing them reports", sourceLocation: sourceLocation)
+	try await body()
 }
 
 /// The run of a module with none of the observers a test sets, as a production run of `generate` has: observers record and
@@ -970,17 +1001,20 @@ enum UnobservedRun {
 	/// Runs `generate` with `arguments` respelled to write its code and module info file to directories of their own,
 	/// detached, so it inherits no task-local value of the test's, and expects it to warn and generate as `observedRun` did,
 	/// or to throw its description. Returns what the unobserved run returned, where it succeeded.
+	/// - Parameter condition: What sets this run apart, as an issue says it.
 	@discardableResult
 	static func expectMatches(
 		_ observedRun: Result<(warnings: [SourceDiagnostic], generatedFiles: [String: String]), any Error>,
 		arguments: [String],
 		moduleName: String,
 		fixtureRoot: URL,
+		directoryNameSuffix: String = "Unobserved",
+		condition: String = "when no test observes the run",
 		sourceLocation: SourceLocation,
 	) async throws -> Generate.Output? {
 		let observedOutputDirectory = fixtureRoot.appendingPathComponent("Output").appendingPathComponent(moduleName).path
-		let unobservedOutputDirectory = fixtureRoot.appendingPathComponent("OutputUnobserved").appendingPathComponent(moduleName)
-		let unobservedModuleInfoDirectory = fixtureRoot.appendingPathComponent("ModuleInfoUnobserved")
+		let unobservedOutputDirectory = fixtureRoot.appendingPathComponent("Output\(directoryNameSuffix)").appendingPathComponent(moduleName)
+		let unobservedModuleInfoDirectory = fixtureRoot.appendingPathComponent("ModuleInfo\(directoryNameSuffix)")
 		try FileManager.default.createDirectory(at: unobservedOutputDirectory, withIntermediateDirectories: true)
 		try FileManager.default.createDirectory(at: unobservedModuleInfoDirectory, withIntermediateDirectories: true)
 		var unobservedArguments = [String]()
@@ -991,43 +1025,11 @@ enum UnobservedRun {
 				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
 		}
-		// Whether node records lay a root out, whether they record filled calls, and whether mocks write homes, is no
-		// observer but the mode the observed run generated in, a test's or the sweep's switch's
-		// (`NodeRecordsChecks.laysOutMockRoots`, `NodeRecordsChecks.recordsFilledCalls`,
-		// `NodeRecordsChecks.writesHomes`), so the unobserved run takes it again.
-		let laysOutRoots = NodeRecordsChecks.laysOutRoots
-		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
-		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
-		let writesHomes = NodeRecordsChecks.writesHomes
-		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
+		// No observer, but what a test binds to stand at the limit.
+		let waysOfAllSearches = MockParameterHidingLimit.waysOfAllSearches
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
-				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
-				var observers = [ObserverOfGenerate]()
-				observers.append { generate in
-					try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await generate()
-				}
-				observers.append { generate in
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-						try await generate()
-					}
-				}
-				let output = try await generate(under: observers[...]) {
+				let output = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(waysOfAllSearches) {
 					try await Generate.parse(unobservedArguments).generate()
 				}
 				return .success(output)
@@ -1037,15 +1039,15 @@ enum UnobservedRun {
 		}.value
 		switch (observedRun, unobservedRun) {
 		case let (.success(observed), .success(unobserved)):
-			#expect(unobserved.warnings.map(\.formatted) == observed.warnings.map(\.formatted), "Module \(moduleName) warns otherwise when no test observes the run.", sourceLocation: sourceLocation)
+			#expect(unobserved.warnings.map(\.formatted) == observed.warnings.map(\.formatted), "Module \(moduleName) warns otherwise \(condition).", sourceLocation: sourceLocation)
 			let unobservedFiles = try generatedSwiftFiles(in: unobservedOutputDirectory)
-			#expect(unobservedFiles == observed.generatedFiles, "Module \(moduleName) generates other code when no test observes the run.", sourceLocation: sourceLocation)
+			#expect(unobservedFiles == observed.generatedFiles, "Module \(moduleName) generates other code \(condition).", sourceLocation: sourceLocation)
 		case let (.failure(observed), .failure(unobserved)):
-			#expect("\(unobserved)" == "\(observed)", "Module \(moduleName) fails otherwise when no test observes the run.", sourceLocation: sourceLocation)
+			#expect("\(unobserved)" == "\(observed)", "Module \(moduleName) fails otherwise \(condition).", sourceLocation: sourceLocation)
 		case let (.success, .failure(unobserved)):
-			Issue.record("Module \(moduleName) fails when no test observes the run: \(unobserved)", sourceLocation: sourceLocation)
+			Issue.record("Module \(moduleName) fails \(condition): \(unobserved)", sourceLocation: sourceLocation)
 		case let (.failure(observed), .success):
-			Issue.record("Module \(moduleName) succeeds when no test observes the run, where the observed run fails: \(observed)", sourceLocation: sourceLocation)
+			Issue.record("Module \(moduleName) succeeds \(condition), where the first run fails: \(observed)", sourceLocation: sourceLocation)
 		}
 		return try? unobservedRun.get()
 	}

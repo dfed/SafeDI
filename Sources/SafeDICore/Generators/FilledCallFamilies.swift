@@ -90,9 +90,9 @@ struct SharedFilledCallBuilders: Sendable {
 			flatReceivedProperties: [],
 			filledFamilies: families,
 			typesDeclaredEscaping: [],
-			builderFunctionNames: [],
-			namesBoundInTheTree: [],
-			namesBoundInTheFills: [],
+			builderFunctionNames: NamesBoundInMockTree(),
+			namesBoundInTheTree: NamesBoundInMockTree(),
+			namesBoundInTheFills: NamesBoundInMockTree(),
 		)
 		labels = Set(builders.map(\.label))
 		buildersByFamily = MockLowering.RootSignature.filledCallBuildersByFamily(of: builders)

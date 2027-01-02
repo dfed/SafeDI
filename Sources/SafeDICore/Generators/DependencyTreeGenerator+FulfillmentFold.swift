@@ -81,6 +81,13 @@ extension DependencyTreeGenerator {
 			let isRequired: Bool
 			/// Whether the receive is a rename's read of the property it is fulfilled by.
 			let isRename: Bool
+			/// See `Dependency.isRenameUnderItsOwnLabel`.
+			let isRenameUnderItsOwnLabel: Bool
+
+			/// Whether the receive reads a property above its type, which creates `createdProperties`, rather than one of them.
+			func readsFromAbove(typeCreating createdProperties: Set<Property>) -> Bool {
+				isRenameUnderItsOwnLabel || acceptedProperties.isDisjoint(with: createdProperties)
+			}
 		}
 
 		/// The receives `scope`'s own type makes, in declaration order, for the initializer: the facts core's `receives(of:)`
@@ -99,6 +106,7 @@ extension DependencyTreeGenerator {
 						acceptedProperties: [dependency.property, dependency.property.asUnwrappedProperty],
 						isRequired: !onlyIfAvailable,
 						isRename: false,
+						isRenameUnderItsOwnLabel: false,
 					)
 				case let .aliased(fulfillingProperty, _, onlyIfAvailable):
 					Receive(
@@ -108,6 +116,7 @@ extension DependencyTreeGenerator {
 							: [fulfillingProperty, fulfillingProperty.asUnwrappedProperty],
 						isRequired: !onlyIfAvailable,
 						isRename: true,
+						isRenameUnderItsOwnLabel: dependency.isRenameUnderItsOwnLabel,
 					)
 				case .instantiated, .forwarded:
 					nil
@@ -479,7 +488,7 @@ extension DependencyTreeGenerator {
 			var verifiedScopesByRead = [Set<Property>: Set<Int>]()
 			for scopeIndex in 0..<nodeCount where isValidatedForHiddenReceives[scopeIndex] {
 				for receive in receives[scopeIndex] where hidingLabels.contains(receive.property.label) {
-					guard receive.acceptedProperties.isDisjoint(with: createdProperties[scopeIndex]),
+					guard receive.readsFromAbove(typeCreating: createdProperties[scopeIndex]),
 					      cyclesOnly || !receive.acceptedProperties.isDisjoint(with: propertiesSomeNodeProvides),
 					      verifiedScopesByRead[receive.acceptedProperties, default: []].insert(scopeIndex).inserted
 					else { continue }

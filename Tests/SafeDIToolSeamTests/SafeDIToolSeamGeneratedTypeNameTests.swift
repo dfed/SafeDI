@@ -84,22 +84,25 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let detailValues = detailBuilder_Values()
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(detailValues)
-		        @inline(never) func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
-		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api()
+		        @inline(never) func __safeDI_leafBuilder(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		            let api: any Api = up.api()
 		            return Leaf(api: api)
 		        }
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder)
 		            }
 		            return Detail(leafBuilder: leafBuilder)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(detailValues)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		        }
 		        self.init(detailValues: detailValues, detailBuilder: detailBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_CF7F566E9AD09F37 {}
@@ -108,25 +111,23 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.detailBuilder_Values
 		#endif
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(detailBuilder: { values_detailValues in __safeDI_apiBuilder_Home_Detail_Scope(detailValues: values_detailValues) })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(detailBuilder: { values_detailValues in __safeDI_detailBuilder(detailValues: values_detailValues) })
 		        }
-		        func __safeDI_apiBuilder_Home_Detail_Scope(detailValues: detailBuilder_Values) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(leafBuilder: __safeDI_apiBuilder_Home_Leaf_Scope(detailValues: detailValues))
+		        func __safeDI_detailBuilder(detailValues: detailBuilder_Values) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(leafBuilder: __safeDI_leafBuilder(detailValues: detailValues))
 		        }
-		        func __safeDI_apiBuilder_Home_Leaf_Scope(detailValues: detailBuilder_Values) -> Home.__safeDI_ApiCarrier_Leaf<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi(detailValues: detailValues)
-		                return api
-		            })
+		        func __safeDI_leafBuilder(detailValues: detailBuilder_Values) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Leaf<any Api> {
+		            .init(api: { LiveApi(detailValues: detailValues) })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_CF7F566E9AD09F37.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -184,29 +185,30 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder
-		        @inline(never) func __safeDI_scopeBuilder(__safeDI_apiBuilder_scopeBuilder: __safeDI_ApiCarrier_Detail_Scope<any Api>) -> Detail_Scope {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_scopeBuilder.leafBuilder
+		        @inline(never) func __safeDI_scopeBuilder(up: __safeDI_ApiCarrier_Detail_Scope<any Api>) -> Detail_Scope {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder)
 		            }
 		            return Detail_Scope(leafBuilder: leafBuilder)
 		        }
-		        @inline(never) func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
-		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api()
+		        @inline(never) func __safeDI_leafBuilder(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		            let api: any Api = up.api()
 		            return Leaf(api: api)
 		        }
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_scopeBuilder = __safeDI_apiBuilder_detailBuilder.scopeBuilder
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 		            let scopeBuilder = Instantiator<Detail_Scope> {
-		                __safeDI_scopeBuilder(__safeDI_apiBuilder_scopeBuilder: __safeDI_apiBuilder_scopeBuilder)
+		                __safeDI_scopeBuilder(up: up.scopeBuilder)
 		            }
 		            return Detail(scopeBuilder: scopeBuilder)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder.detailBuilder)
+		        }
 		        self.init(detailBuilder: detailBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_5E00940DB1757F7F {}
@@ -219,24 +221,21 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(detailBuilder: __safeDI_apiBuilder_Home_Detail_Scope())
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_Detail_Scope() -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(scopeBuilder: __safeDI_apiBuilder_Home_Detail_Scope_Scope())
+		        func __safeDI_detailBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(scopeBuilder: __safeDI_scopeBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_Detail_Scope_Scope() -> Home.__safeDI_ApiCarrier_Detail_Scope<any Api> {
-		            .init(leafBuilder: __safeDI_apiBuilder_Home_Leaf_Scope())
+		        func __safeDI_scopeBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail_Scope<any Api> {
+		            .init(leafBuilder: __safeDI_leafBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_Leaf_Scope() -> Home.__safeDI_ApiCarrier_Leaf<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_leafBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Leaf<any Api> {
+		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_5E00940DB1757F7F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -285,22 +284,24 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder
-		        @inline(never) func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
-		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api()
+		        @inline(never) func __safeDI_leafBuilder(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		            let api: any Api = up.api()
 		            return Leaf(api: api)
 		        }
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder)
 		            }
 		            return Detail(leafBuilder: leafBuilder)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder.detailBuilder)
+		        }
 		        self.init(detailBuilder: detailBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_3768984570F7981B {}
@@ -313,21 +314,18 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(detailBuilder: __safeDI_apiBuilder_Home_Detail_Scope())
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_Detail_Scope() -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(leafBuilder: __safeDI_apiBuilder_Home_Leaf_Scope())
+		        func __safeDI_detailBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(leafBuilder: __safeDI_leafBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_Leaf_Scope() -> Home.__safeDI_ApiCarrier_Leaf<any Api> {
-		            .init(api: {
-		                let api: any Api = LiveApi()
-		                return api
-		            })
+		        func __safeDI_leafBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Leaf<any Api> {
+		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_3768984570F7981B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -377,22 +375,24 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_liveApi_ApiBuilder: __safeDI_LiveApi_ApiCarrier<any Api>) {
-		        let __safeDI_liveApi_ApiBuilder_detailBuilder = __safeDI_liveApi_ApiBuilder.detailBuilder
-		        @inline(never) func __safeDI_leafBuilder(__safeDI_liveApi_ApiBuilder_leafBuilder: __safeDI_LiveApi_ApiCarrier_Leaf<any Api>) -> Leaf {
-		            let apiBuilder = ErasedInstantiator<Built, any Api>(__safeDI_liveApi_ApiBuilder_leafBuilder.apiBuilder())
+		        @inline(never) func __safeDI_leafBuilder(up: __safeDI_LiveApi_ApiCarrier_Leaf<any Api>) -> Leaf {
+		            let apiBuilder = ErasedInstantiator<Built, any Api>(up.apiBuilder())
 		            return Leaf(apiBuilder: apiBuilder)
 		        }
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_liveApi_ApiBuilder_leafBuilder = __safeDI_liveApi_ApiBuilder_detailBuilder.leafBuilder
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_LiveApi_ApiCarrier_Detail<any Api>) -> Detail {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(__safeDI_liveApi_ApiBuilder_leafBuilder: __safeDI_liveApi_ApiBuilder_leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder)
 		            }
 		            return Detail(leafBuilder: leafBuilder)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_liveApi_ApiBuilder.detailBuilder)
+		        }
 		        self.init(detailBuilder: detailBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_9134C880C0249592 {}
@@ -405,24 +405,21 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_liveApi_ApiBuilder_Home_Leaf_Scope_apiBuilder() -> ErasedInstantiator<Built, any Api>.Builder {
-		            func __safeDI_apiBuilder(built: Built) -> LiveApi {
-		                LiveApi(built: built)
-		            }
-		            return { forwarded in __safeDI_apiBuilder(built: forwarded) }
+		        func __safeDI_liveApi_ApiBuilder() -> __safeDI_Feature_Home.__safeDI_LiveApi_ApiCarrier<any Api> {
+		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_liveApi_ApiBuilder_Home() -> Home.__safeDI_LiveApi_ApiCarrier<any Api> {
-		            .init(detailBuilder: __safeDI_liveApi_ApiBuilder_Home_Detail_Scope())
+		        func __safeDI_detailBuilder() -> __safeDI_Feature_Home.__safeDI_LiveApi_ApiCarrier_Detail<any Api> {
+		            .init(leafBuilder: __safeDI_leafBuilder())
 		        }
-		        func __safeDI_liveApi_ApiBuilder_Home_Detail_Scope() -> Home.__safeDI_LiveApi_ApiCarrier_Detail<any Api> {
-		            .init(leafBuilder: __safeDI_liveApi_ApiBuilder_Home_Leaf_Scope())
+		        func __safeDI_leafBuilder() -> __safeDI_Feature_Home.__safeDI_LiveApi_ApiCarrier_Leaf<any Api> {
+		            .init(apiBuilder: { { __safeDI_apiBuilder(built: $0) } })
 		        }
-		        func __safeDI_liveApi_ApiBuilder_Home_Leaf_Scope() -> Home.__safeDI_LiveApi_ApiCarrier_Leaf<any Api> {
-		            .init(apiBuilder: { __safeDI_liveApi_ApiBuilder_Home_Leaf_Scope_apiBuilder() })
+		        func __safeDI_apiBuilder(built: Built) -> LiveApi {
+		            LiveApi(built: built)
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_9134C880C0249592.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder_Home())
+		            return Home(__safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -471,22 +468,24 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_liveApi_ApiBuilder: __safeDI_LiveApi_ApiCarrier<any Api>) {
-		        let __safeDI_liveApi_ApiBuilder_detailBuilder = __safeDI_liveApi_ApiBuilder.detailBuilder
-		        @inline(never) func __safeDI_leafBuilder(__safeDI_liveApi_ApiBuilder_leafBuilder: __safeDI_LiveApi_ApiCarrier_Leaf<any Api>) -> Leaf {
-		            let apiBuilder = ErasedInstantiator<(built: Built, id: Int), any Api>(__safeDI_liveApi_ApiBuilder_leafBuilder.apiBuilder())
+		        @inline(never) func __safeDI_leafBuilder(up: __safeDI_LiveApi_ApiCarrier_Leaf<any Api>) -> Leaf {
+		            let apiBuilder = ErasedInstantiator<(built: Built, id: Int), any Api>(up.apiBuilder())
 		            return Leaf(apiBuilder: apiBuilder)
 		        }
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_liveApi_ApiBuilder_leafBuilder = __safeDI_liveApi_ApiBuilder_detailBuilder.leafBuilder
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_LiveApi_ApiCarrier_Detail<any Api>) -> Detail {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(__safeDI_liveApi_ApiBuilder_leafBuilder: __safeDI_liveApi_ApiBuilder_leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder)
 		            }
 		            return Detail(leafBuilder: leafBuilder)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_liveApi_ApiBuilder.detailBuilder)
+		        }
 		        self.init(detailBuilder: detailBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_98BA726F198227ED {}
@@ -499,24 +498,21 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_liveApi_ApiBuilder_Home_Leaf_Scope_apiBuilder() -> ErasedInstantiator<(built: Built, id: Int), any Api>.Builder {
-		            func __safeDI_apiBuilder(built: Built, id: Int) -> LiveApi {
-		                LiveApi(built: built, id: id)
-		            }
-		            return { forwarded in __safeDI_apiBuilder(built: forwarded.built, id: forwarded.id) }
+		        func __safeDI_liveApi_ApiBuilder() -> __safeDI_Feature_Home.__safeDI_LiveApi_ApiCarrier<any Api> {
+		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_liveApi_ApiBuilder_Home() -> Home.__safeDI_LiveApi_ApiCarrier<any Api> {
-		            .init(detailBuilder: __safeDI_liveApi_ApiBuilder_Home_Detail_Scope())
+		        func __safeDI_detailBuilder() -> __safeDI_Feature_Home.__safeDI_LiveApi_ApiCarrier_Detail<any Api> {
+		            .init(leafBuilder: __safeDI_leafBuilder())
 		        }
-		        func __safeDI_liveApi_ApiBuilder_Home_Detail_Scope() -> Home.__safeDI_LiveApi_ApiCarrier_Detail<any Api> {
-		            .init(leafBuilder: __safeDI_liveApi_ApiBuilder_Home_Leaf_Scope())
+		        func __safeDI_leafBuilder() -> __safeDI_Feature_Home.__safeDI_LiveApi_ApiCarrier_Leaf<any Api> {
+		            .init(apiBuilder: { { __safeDI_apiBuilder(built: $0.built, id: $0.id) } })
 		        }
-		        func __safeDI_liveApi_ApiBuilder_Home_Leaf_Scope() -> Home.__safeDI_LiveApi_ApiCarrier_Leaf<any Api> {
-		            .init(apiBuilder: { __safeDI_liveApi_ApiBuilder_Home_Leaf_Scope_apiBuilder() })
+		        func __safeDI_apiBuilder(built: Built, id: Int) -> LiveApi {
+		            LiveApi(built: built, id: id)
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_98BA726F198227ED.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder_Home())
+		            return Home(__safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -605,29 +601,30 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_serviceBuilder_Other() -> Other.__safeDI_ServiceCarrier<any Service> {
-		            .init(gadgetBuilder: __safeDI_serviceBuilder_Other_Gadget_Scope())
+		        @inline(never) func __safeDI_serviceBuilder() -> __safeDI_Lib_Other.__safeDI_ServiceCarrier<any Service> {
+		            .init(gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Other_Gadget_Scope() -> Other.__safeDI_ServiceCarrier_Gadget<any Service> {
-		            .init(service: {
-		                let service: any Service = LiveService()
-		                return service
-		            })
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Lib_Other.__safeDI_ServiceCarrier_Gadget<any Service> {
+		            .init(service: { LiveService() })
 		        }
 		        @inline(never) func __safeDI_other() -> Other {
 		            _ = Other.__safeDI_Other_A0298DBB0B47435B.self // If this line does not compile, compile the code SafeDI generates for module Lib into Lib: under Bazel, add Lib’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Other(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Other())
+		            return Other(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let other: Other = __safeDI_other()
-		        let __safeDI_apiBuilder_serviceBuilder_Other = __safeDI_apiBuilder.serviceBuilder_Other(other)
-		        @inline(never) func __safeDI_serviceBuilder_Other_Detail() -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_serviceBuilder_Other.api()
+		        @inline(never) func __safeDI_serviceBuilder_Other(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        let serviceBuilder_Other = Instantiator<Detail>(__safeDI_serviceBuilder_Other_Detail)
+		        let __safeDI_apiBuilder_serviceBuilder_Other = __safeDI_apiBuilder.serviceBuilder_Other(other)
+		        let serviceBuilder_Other = Instantiator<Detail> {
+		            __safeDI_serviceBuilder_Other(up: __safeDI_apiBuilder_serviceBuilder_Other)
+		        }
 		        self.init(serviceBuilder_Other: serviceBuilder_Other, other: other)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_6BD423EEED951EF8 {}
@@ -694,29 +691,30 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_serviceBuilder: __safeDI_serviceCarrier<any service>) {
-		        @inline(never) func __safeDI_serviceBuilder_Other() -> Other.__safeDI_ServiceCarrier<any Service> {
-		            .init(gadgetBuilder: __safeDI_serviceBuilder_Other_Gadget_Scope_())
+		        @inline(never) func __safeDI_serviceBuilder_() -> __safeDI_Lib_Other.__safeDI_ServiceCarrier<any Service> {
+		            .init(gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Other_Gadget_Scope_() -> Other.__safeDI_ServiceCarrier_Gadget<any Service> {
-		            .init(service: {
-		                let service: any Service = LiveService()
-		                return service
-		            })
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Lib_Other.__safeDI_ServiceCarrier_Gadget<any Service> {
+		            .init(service: { LiveService() })
 		        }
 		        @inline(never) func __safeDI_other() -> Other {
 		            _ = Other.__safeDI_Other_A0298DBB0B47435B.self // If this line does not compile, compile the code SafeDI generates for module Lib into Lib: under Bazel, add Lib’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Other(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Other())
+		            return Other(__safeDI_serviceBuilder: __safeDI_serviceBuilder_())
 		        }
 		        let other: Other = __safeDI_other()
-		        let __safeDI_serviceBuilder_Other_Gadget_Scope = __safeDI_serviceBuilder.Other_Gadget_Scope(other)
-		        @inline(never) func __safeDI_Other_Gadget_Scope() -> Detail {
-		            let api: any service = __safeDI_serviceBuilder_Other_Gadget_Scope.api()
+		        @inline(never) func __safeDI_Other_Gadget_Scope(up: __safeDI_serviceCarrier_Detail<any service>) -> Detail {
+		            let api: any service = up.api()
 		            return Detail(api: api)
 		        }
-		        let Other_Gadget_Scope = Instantiator<Detail>(__safeDI_Other_Gadget_Scope)
+		        let __safeDI_serviceBuilder_Other_Gadget_Scope = __safeDI_serviceBuilder.Other_Gadget_Scope(other)
+		        let Other_Gadget_Scope = Instantiator<Detail> {
+		            __safeDI_Other_Gadget_Scope(up: __safeDI_serviceBuilder_Other_Gadget_Scope)
+		        }
 		        self.init(Other_Gadget_Scope: Other_Gadget_Scope, other: other)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_A4844F28C2D59E46 {}

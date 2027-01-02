@@ -30,15 +30,7 @@ public struct TaskLocalFunction<Function: Sendable>: Sendable {
 		self.function = function
 	}
 
-	public init<Argument, Result>(_ function: @escaping @Sendable (Argument) async -> Result) where Function == @Sendable (Argument) async -> Result {
-		self.function = function
-	}
-
 	public init<First, Second, Result>(_ function: @escaping @Sendable (First, Second) -> Result) where Function == @Sendable (First, Second) -> Result {
-		self.function = function
-	}
-
-	public init<First, Second, Third, Result>(_ function: @escaping @Sendable (First, Second, Third) -> Result) where Function == @Sendable (First, Second, Third) -> Result {
 		self.function = function
 	}
 
@@ -53,9 +45,5 @@ public struct TaskLocalFunction<Function: Sendable>: Sendable {
 
 	public func callAsFunction<First, Second, Result>(_ first: First, _ second: Second) -> Result where Function == @Sendable (First, Second) -> Result {
 		function(first, second)
-	}
-
-	public func callAsFunction<First, Second, Third, Result>(_ first: First, _ second: Second, _ third: Third) -> Result where Function == @Sendable (First, Second, Third) -> Result {
-		function(first, second, third)
 	}
 }

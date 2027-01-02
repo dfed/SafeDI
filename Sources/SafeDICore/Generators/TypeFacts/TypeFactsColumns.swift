@@ -21,8 +21,7 @@
 // The columns the table side builds beside the frozen interface's (`TypeFactsWorld.swift`): what names properties, labels
 // and types by the world's own IDs, until the run's snapshot can look them up.
 
-/// One binding a declaration makes, by the world's IDs (`TypeFactsBinding` names the run's, which the graph cannot look
-/// up yet), in the order its scope binds them: the forwarded properties, then each child as it is built. A seam's own
+/// One binding a declaration makes, by the world's IDs, in the order its scope binds them: the forwarded properties, then each child as it is built. A seam's own
 /// parameters are no binding yet: the graph's reads take them from above its root, as its caller hands them, so
 /// `isSeamParameter` is set by no binding yet. Trivially copyable.
 struct TypeFactsWorldBinding: Hashable, Sendable {
@@ -65,10 +64,6 @@ struct TypeFactsFill: Hashable, Sendable {
 	let fieldCount: Int32
 	/// Why the fill channel does not model the fill yet, or `nil` where it does.
 	let refusal: TypeFactsFillRefusal?
-	/// The run of `TypeFactsGraph.fillSitePathLabels` that a site's path inside the fill holds before the hole's
-	/// property (`SeamSignature.Hole.pathBeforePropertyInItsFill`), root first.
-	let sitePathStart: Int32
-	let sitePathCount: Int32
 	/// Whether the seam the fill is passed to takes it `@Sendable`: one input of `buildsInSendableFunction`.
 	let holeIsSendable: Bool
 	/// Whether the fill builds its tree in a `@Sendable` function of its own, the tree's mark
@@ -86,11 +81,28 @@ struct TypeFactsFill: Hashable, Sendable {
 	let handedMemoCount: Int32
 }
 
+/// What tells a fill that a call takes beneath one of its fills from every other: a call there that takes the same one enters
+/// it again. One type can fill the places of two libraries, which are two fills of one declaration, and a call of a public
+/// mock inside a fill can fill the same place with a declaration of its own, which is a fill of its own too.
+struct TypeFactsTakenFill: Hashable, Comparable, Sendable {
+	/// The fill's key (`TypeFactsFill.key`).
+	let key: Int32
+	/// The declaration the fill builds.
+	let declaration: DeclarationID
+
+	static func < (left: Self, right: Self) -> Bool {
+		(left.key, left.declaration) < (right.key, right.declaration)
+	}
+}
+
 /// A field of the place a fill fills, which the fill binds for its tree (`TypeFactsFill.fieldStart`): by the world's IDs.
 struct TypeFactsFillField: Hashable, Sendable {
 	let label: Int32
 	let property: Int32
 	let declaringType: Int32
+	/// Whether the fill declares the field as a deferred parameter's memo, a wrapper SafeDI makes, whose instance is read
+	/// where the field is (`SeamSignature.Hole.Field.isDeferredParameter`).
+	let isMemo: Bool
 }
 
 /// The memo a fill takes of one label some route hands it a memo of (`ScopeGenerator.FillDispatcher.HandedMemo`): the
@@ -100,15 +112,6 @@ struct TypeFactsHandedMemo: Hashable, Sendable {
 	let label: Int32
 	let property: Int32
 	let deferral: SeamSignature.Parameter.Deferral
-}
-
-/// A hole a call passes up: the caller's declarations hold no type that fulfills it, so the seam whose tree makes the call
-/// takes the builder for it from its own caller. Trivially copyable.
-struct TypeFactsPassUp: Hashable, Sendable {
-	/// The hole's position among the called signature's holes.
-	let holeIndex: Int32
-	/// The case of the called signature's places that holds the hole, or -1 where the called graph names none.
-	let calledCaseIndex: Int32
 }
 
 /// One entry of a fill's path: the property built and the concrete type built for it, by the world's IDs.

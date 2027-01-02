@@ -66,11 +66,12 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        gizmo: \(renamedHole.type),
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_settingsBuilder() -> Settings {
-		            let gizmo: Instantiator<Widget> = gizmo_Instantiator__Widget
-		            return if let safeDIBuilder = safeDIOverrides.settingsBuilder { safeDIBuilder(gizmo) } else { Settings(gizmo: gizmo) }
+		        func __safeDI_settingsBuilder(safeDIBuilder: ((Instantiator<Widget>) -> Settings)?) -> Settings {
+		            if let safeDIBuilder { safeDIBuilder(gizmo_Instantiator__Widget) } else { Settings(gizmo: gizmo_Instantiator__Widget) }
 		        }
-		        let settingsBuilder = Instantiator<Settings>(__safeDI_settingsBuilder)
+		        let settingsBuilder = Instantiator<Settings> {
+		            __safeDI_settingsBuilder(safeDIBuilder: safeDIOverrides.settingsBuilder)
+		        }
 		        return Screen(settingsBuilder: settingsBuilder, gizmo: gizmo)
 		    }
 		"""
@@ -132,11 +133,12 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        gadget: Gadget,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_settingsBuilder() -> Settings {
-		            let gizmo: Instantiator<Widget> = gizmo_Instantiator__Widget
-		            return if let safeDIBuilder = safeDIOverrides.settingsBuilder { safeDIBuilder(gizmo) } else { Settings(gizmo: gizmo) }
+		        func __safeDI_settingsBuilder(safeDIBuilder: ((Instantiator<Widget>) -> Settings)?) -> Settings {
+		            if let safeDIBuilder { safeDIBuilder(gizmo_Instantiator__Widget) } else { Settings(gizmo: gizmo_Instantiator__Widget) }
 		        }
-		        let settingsBuilder = Instantiator<Settings>(__safeDI_settingsBuilder)
+		        let settingsBuilder = Instantiator<Settings> {
+		            __safeDI_settingsBuilder(safeDIBuilder: safeDIOverrides.settingsBuilder)
+		        }
 		        return Screen(settingsBuilder: settingsBuilder, gizmo: gizmo, gadget: gadget)
 		    }
 		"""
@@ -280,14 +282,13 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        settingsBuilder: Instantiator<Settings>? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_settingsBuilder() -> Settings {
-		            if let safeDIBuilder = safeDIOverrides.settingsBuilder { safeDIBuilder(gizmo) } else { Settings(gizmo: gizmo) }
+		        func __safeDI_settingsBuilder(safeDIBuilder: ((Instantiator<Widget>) -> Settings)?) -> Settings {
+		            if let safeDIBuilder { safeDIBuilder(gizmo) } else { Settings(gizmo: gizmo) }
 		        }
-		        let settingsBuilder = if let settingsBuilder { settingsBuilder } else { Instantiator<Settings>(__safeDI_settingsBuilder) }
-		        func __safeDI_screenGizmo() -> Gizmo {
-		            __safeDI_gizmoBuilder.screenGizmo(SafeDIMockScope_Gizmo.screenGizmo_Values(gizmo: gizmo, settingsBuilder: settingsBuilder))
-		        }
-		        let screenGizmo = LazilyInstantiated<Gizmo>(__safeDI_screenGizmo)
+		        let settingsBuilder = if let settingsBuilder { settingsBuilder } else { Instantiator<Settings> {
+		            __safeDI_settingsBuilder(safeDIBuilder: safeDIOverrides.settingsBuilder)
+		        } }
+		        let screenGizmo = LazilyInstantiated<Gizmo> { __safeDI_gizmoBuilder.screenGizmo(SafeDIMockScope_Gizmo.screenGizmo_Values(gizmo: gizmo, settingsBuilder: settingsBuilder)) }
 		        let gadget: Gadget = __safeDI_gadgetBuilder.gadget(SafeDIMockScope_Gadget.gadget_Values(gizmo: gizmo, settingsBuilder: settingsBuilder, screenGizmo: screenGizmo))
 		        return Screen(settingsBuilder: settingsBuilder, screenGizmo: screenGizmo, gadget: gadget)
 		    }
@@ -351,11 +352,12 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		\(panel.internalBinding)
-		        func __safeDI_settingsBuilder() -> Settings {
-		            let gizmo: Instantiator<Widget> = gizmo_Instantiator__Widget
-		            return if let safeDIBuilder = safeDIOverrides.settingsBuilder { safeDIBuilder(gizmo) } else { Settings(gizmo: gizmo) }
+		        func __safeDI_settingsBuilder(safeDIBuilder: ((Instantiator<Widget>) -> Settings)?) -> Settings {
+		            if let safeDIBuilder { safeDIBuilder(gizmo_Instantiator__Widget) } else { Settings(gizmo: gizmo_Instantiator__Widget) }
 		        }
-		        let settingsBuilder = Instantiator<Settings>(__safeDI_settingsBuilder)
+		        let settingsBuilder = Instantiator<Settings> {
+		            __safeDI_settingsBuilder(safeDIBuilder: safeDIOverrides.settingsBuilder)
+		        }
 		        return Screen(settingsBuilder: settingsBuilder, gizmo: gizmo, panel: panel)
 		    }
 		"""
@@ -556,23 +558,19 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        gizmoBuilder_Settings: Settings? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_gizmoBuilder_Instantiator__Settings() -> Settings {
-		            if let safeDIBuilder = safeDIOverrides.gizmoBuilder_Instantiator__Settings { safeDIBuilder() } else { Settings() }
+		        func __safeDI_gizmoBuilder(safeDIBuilder: (() -> Settings)?) -> Settings {
+		            if let safeDIBuilder { safeDIBuilder() } else { Settings() }
 		        }
-		        let gizmoBuilder_Instantiator__Settings = if let gizmoBuilder_Instantiator__Settings { gizmoBuilder_Instantiator__Settings } else { Instantiator<Settings>(__safeDI_gizmoBuilder_Instantiator__Settings) }
-		        func __safeDI_other() -> Other {
-		            let gizmoBuilder: Instantiator<Settings> = gizmoBuilder_Instantiator__Settings
-		            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(gizmoBuilder) } else { Other(gizmoBuilder: gizmoBuilder) }
+		        let gizmoBuilder_Instantiator__Settings = if let gizmoBuilder_Instantiator__Settings { gizmoBuilder_Instantiator__Settings } else { Instantiator<Settings> {
+		            __safeDI_gizmoBuilder(safeDIBuilder: safeDIOverrides.gizmoBuilder_Instantiator__Settings)
+		        } }
+		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(gizmoBuilder_Instantiator__Settings) } else { Other(gizmoBuilder: gizmoBuilder_Instantiator__Settings) }
+		        let gizmoBuilder_Settings = if let gizmoBuilder_Settings { gizmoBuilder_Settings } else { if let safeDIBuilder = safeDIOverrides.gizmoBuilder_Settings { safeDIBuilder() } else { Settings() } }
+		        func __safeDI_panel(up: SafeDIMockScope_Gizmo.Panel_Scope.__safeDI_Builder<Gizmo>, safeDIBuilder: ((Settings, Gizmo) -> Panel)?) -> Panel {
+		            let service: Gizmo = up.service(SafeDIMockScope_Gizmo.Panel_Scope.service_Values(gizmoBuilder: gizmoBuilder_Settings))
+		            return if let safeDIBuilder { safeDIBuilder(gizmoBuilder_Settings, service) } else { Panel(gizmoBuilder: gizmoBuilder_Settings, service: service) }
 		        }
-		        let other: Other = __safeDI_other()
-		        let gizmoBuilder_Settings = if let gizmoBuilder_Settings { gizmoBuilder_Settings } else if let safeDIBuilder = safeDIOverrides.gizmoBuilder_Settings { safeDIBuilder() } else { Settings() }
-		        let __safeDI_gizmoBuilder_panel = __safeDI_gizmoBuilder_.panel(SafeDIMockScope_Gizmo.panel_Values(other: other))
-		        func __safeDI_panel(safeDIOverrides: ((Settings, Gizmo) -> Panel)?) -> Panel {
-		            let gizmoBuilder: Settings = gizmoBuilder_Settings
-		            let service: Gizmo = __safeDI_gizmoBuilder_panel.service(SafeDIMockScope_Gizmo.Panel_Scope.service_Values(gizmoBuilder: gizmoBuilder))
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gizmoBuilder, service) } else { Panel(gizmoBuilder: gizmoBuilder, service: service) }
-		        }
-		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        let panel: Panel = __safeDI_panel(up: __safeDI_gizmoBuilder_.panel(SafeDIMockScope_Gizmo.panel_Values(other: other)), safeDIBuilder: safeDIOverrides.panel)
 		        return Screen(panel: panel, other: other)
 		    }
 		}
@@ -761,10 +759,12 @@ enum PlaceHolder: CaseIterable, CustomTestStringConvertible {
 			"        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(gadget) } else { Panel(gadget: gadget) }"
 		case .instantiator, .lazilyInstantiated:
 			"""
-			        func __safeDI_panel() -> Panel {
-			            if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(gadget) } else { Panel(gadget: gadget) }
+			        func __safeDI_panel(safeDIBuilder: ((Gadget) -> Panel)?) -> Panel {
+			            if let safeDIBuilder { safeDIBuilder(gadget) } else { Panel(gadget: gadget) }
 			        }
-			        let panel = \(type)(__safeDI_panel)
+			        let panel = \(type) {
+			            __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
+			        }
 			"""
 		}
 	}

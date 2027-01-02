@@ -57,22 +57,55 @@ struct TypeFactsVariantCycleParameters {
 		closingCallsByVariant[variant] ?? []
 	}
 
+	/// The labels a function takes as cycle parameters at a place of a route, in the order it takes them.
+	struct ParametersAtPlace {
+		var labels = [String]()
+		/// Whether the route builds the declaration above already, so that the place is a later round's.
+		var isOfLaterRound = false
+	}
+
 	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the labels its function
 	/// takes as parameters at the place the route builds it (beneath the declarations of its group,
-	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them; empty for a
-	/// `nil` entry and at a place whose function takes none. One pass along the route. `world` is the world whose cycle fold
-	/// this is.
-	func parameterLabelsAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [[String]] {
+	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them, and whether that
+	/// place is a later round's; no labels for a `nil` entry and at a place whose function takes none. One pass along the route.
+	/// `world` is the world whose cycle fold this is.
+	func parametersAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [ParametersAtPlace] {
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		return route.map { declaration in
-			guard let declaration else { return [] }
+			guard let declaration else { return ParametersAtPlace() }
+			var isOfLaterRound = false
 			let group = cycleGroups[Int(declaration)]
+			// A later round of a loop builds a declaration that the route builds above already. Its call closes the cycle on that
+			// function, so its place is the one above, and the route goes on from there.
+			if group >= 0, let earlier = membersAboveByGroup[group]?.firstIndex(of: declaration) {
+				membersAboveByGroup[group]?.removeSubrange(earlier...)
+				isOfLaterRound = true
+			}
 			let membersAbove = group < 0 ? [] : placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world)
 			if group >= 0 {
 				membersAboveByGroup[group, default: []].append(declaration)
 			}
-			return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label)
+			return ParametersAtPlace(
+				labels: parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label),
+				isOfLaterRound: isOfLaterRound,
+			)
 		}
+	}
+
+	/// The labels that the function of the last declaration of `route`, a route down the seam's tree from its root, takes as
+	/// parameters at the place the route builds it, in the order it takes them (`parametersAtEachPlace(along:in:)`). A later
+	/// round of a loop goes on from the place of the round before here too.
+	func parameterLabels(atEndOf route: [DeclarationID], in world: TypeFactsGraph) -> [String] {
+		guard let declaration = route.last, cycleGroups[Int(declaration)] >= 0 else { return [] }
+		var membersAbove = [DeclarationID]()
+		for member in route where cycleGroups[Int(member)] == cycleGroups[Int(declaration)] {
+			if let earlier = membersAbove.firstIndex(of: member) {
+				membersAbove.removeSubrange(earlier...)
+			}
+			membersAbove.append(member)
+		}
+		let place = TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: placeMembers(of: declaration, in: Array(membersAbove.dropLast()), in: world))
+		return parameters(atPlace: place).map(\.parameter.property.label)
 	}
 
 	/// The members of `declaration`'s group on `path`, outermost first, that the place of its function keeps
@@ -95,7 +128,7 @@ struct TypeFactsVariantCycleParameters {
 	/// Each declaration's group (`TypeFactsCycleFunctionParameters.cycleGroups`).
 	let cycleGroups: [Int32]
 	/// The cycles a call beneath each declaration can close on (`TypeFactsCycleFunctionParameters.closableCycles`).
-	let closableCycles: [Set<CycleID>]
+	let closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles
 }
 
 extension TypeFactsGraph {
@@ -171,7 +204,7 @@ extension TypeFactsGraph {
 			// A variant met at several places takes what any of them takes (the definition's section 2), each label once, in
 			// the order the walk meets them; each place of a variant is visited once.
 			var visitedPlaces = Set<[Int32]>()
-			var variantsToVisit = [(variant: rootVariant(0), path: [DeclarationID]())]
+			var variantsToVisit = (0..<rootCount).reversed().map { (variant: rootVariant($0), path: [DeclarationID]()) }
 			while let (variant, path) = variantsToVisit.popLast() {
 				let declaration = declaration(of: variant)
 				let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: path))
@@ -199,7 +232,7 @@ extension TypeFactsGraph {
 				}
 				let pathBeneath = path + [declaration]
 				var callees = [(variant: VariantID, path: [DeclarationID])]()
-				for (child, callee) in zip(edges(from: declaration), calls(of: variant)) where !pathBeneath.contains(where: { closesCycle(child, on: $0) }) {
+				for (child, callee) in zip(edges(from: declaration), calls(of: variant)) where !isBuiltAbove(child, on: pathBeneath, cycleGroups: solved.cycleGroups) {
 					callees.append((callee, pathBeneath))
 				}
 				variantsToVisit.append(contentsOf: callees.reversed())

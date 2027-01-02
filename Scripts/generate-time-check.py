@@ -226,6 +226,10 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
   P-seam-hole-at-every-screen  module `Feature`: a seam over layers of six screens, each holding `Instantiator`s of
                                three screens of the next layer, instantiating `any Tracker`, which only `LiveTracker`
                                in module `App` fulfills, and receiving `service`. Every screen is a place of the hole.
+  PD-seam-hole-at-every-screen-of-deep-library
+                               the same at ten and twelve layers, each screen opening two of the next layer, so that
+                               1,023 and 4,095 paths lead to a place: what each path costs once the paths are most of
+                               the work, which six and eight layers don't show.
   L-label-declared-again       one module: layers of four screens, each holding `Instantiator`s of three screens of
                                the next layer and instantiating `model`, of a type of its own, and `viewModel`, which
                                receives it. Validation once kept one answer per path to a screen, since the label is
@@ -238,6 +242,22 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
   MH-public-mock-hole-at-every-screen
                                the same, with every screen also instantiating `any Tracker`, which only `LiveTracker`
                                in `App` fulfills, so every screen is a place of the mock's builder.
+  PP-plans-of-public-mocks-over-shared-chain
+                               module `Feature`: public mocks that each build the first of one chain of types; module
+                               `App`: one mock that calls them all, generated as the SwiftPM plugin generates it.
+  DP-public-mock-over-dense-loop
+                               one module: a public mock over a loop of types that each instantiate an `Engine` nothing
+                               fulfills and hold an `Instantiator` of every other type of the loop.
+  RP-public-mock-over-ring     the same, where each type holds an `Instantiator` of the next two of a ring.
+  SP-public-mocks-with-places-over-shared-chain
+                               one module: public mocks that each build the first of one chain of types, the last of
+                               which instantiates an `Engine` nothing fulfills.
+  CP-chain-of-public-mocks-with-places
+                               one module: a chain of public mocks, each of which builds the next and instantiates an
+                               `Engine` nothing fulfills.
+  LP-loop-of-public-mocks-with-places
+                               one module: a loop of public mocks, each of which holds an `Instantiator` of the next and
+                               instantiates an `Engine` nothing fulfills.
   Q-seam-own-module-paths      module `Feature`: layers of four screens, each receiving `service` and holding
                                `Instantiator`s of three screens of the next layer, every screen of the first layer a
                                seam, and no hole; module `App`: the root, which instantiates the first seam.
@@ -265,6 +285,12 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                public mocks that instantiate `any Api`, which only module `App` fulfills, and every
                                seam of the next module both as itself and as an `Instantiator`; module `App`: the
                                mocked root, which builds the first seam.
+  LB-chain-of-libraries-filling-previous-screen
+                               a chain of libraries, the row's number its length above the first. The first one's
+                               screen has a place. Each other library declares a screen that holds an `Instantiator`
+                               of the screen before, and a type that fills the place the library before leaves open,
+                               holds that `Instantiator` too and leaves a place of its own open, which module `App`
+                               fills at the end. Each library's file stores the way to its places.
   H-seam-holes-in-cycles       module `Feature`: layers of two screens, each instantiating `any Tracker`, which only
                                module `App` fulfills, and holding `Instantiator`s of the next layer's screens and of
                                a screen of the layer before, the last layer's of a first-layer screen instead; every
@@ -296,10 +322,24 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                of a ring of screens, the row's number its length, each receiving `service` and
                                holding an `Instantiator` of the next, the last one's of the first. It compares 1,000
                                screens with 2,000.
+  RAC-ring-with-actors         one module: the root holds an `Instantiator` of every screen of a ring, the row's number
+                               its length. Each screen builds an actor that receives the builder of the next screen,
+                               which the actor's function makes itself. It compares 500 screens with 1,000.
+  RNA-nested-loops-with-actors one module: a chain of pages, the row's number its length, each with a loop of its own and
+                               an actor that receives the builder of the page's before it, so each page's functions
+                               stand inside the function of the page before it. It compares 160 pages with 320.
   SS-seams-over-one-shared-tree
                                one module: a binary tree of 200 types, each receiving `service`, and the row's number
                                of seams, each receiving `service` and instantiating the tree's first type, so every
                                seam writes the whole tree. It compares 20 seams with 40.
+  RA-app-roots-beside-each-other
+                               one module: as many roots of an app as the row's number, each building a model and a
+                               service of its own. What is asked of the whole module for each root grows with the roots
+                               times the types. It compares 400 roots with 800.
+  RL-library-types-beside-each-other
+                               the shape I800-seam (`shape_i`): module `Feature` with as many seams as the row's number,
+                               each building a model of its own, and a root in `App` that builds them all. It compares
+                               400 seams with 800.
   DC-chain-of-declarations-at-depth
                                one module: a chain of screens, two thousand for each of the row's number, each
                                instantiating the next, so the last has every other one above it. Its larger graph is
@@ -387,7 +427,9 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
 
 As the SwiftPM plugin generates: every other row is generated per module with `.safedi` files, as the comparison's
 shapes are. A Swift package's modules write none: the SafeDIGenerator plugin hands each module's `generate` the sources
-of every module beneath it. A row that names a module is generated that way, the named module alone: the check writes
+of every module beneath it. A module of a shape that is named for another one and `ADDED_DIRECTORY` is a directory the
+other's configuration adds: the plugin lists its file among the inputs and no target of the graph has it. A row that
+names a module is generated that way, the named module alone: the check writes
 what the plugin writes (`InputSwiftFiles.csv`, which lists the module's file and the file of every module beneath it,
 relative to the package, and the target graph beside it), runs the plugin's `scan`, which is not timed, and then times
 the plugin's `generate` command, with `DEBUG` as the target's one condition (`createBuildCommands` in
@@ -576,6 +618,16 @@ def shape_i(count):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_app_roots(count):
+    """One module: `count` roots of an app, each building a model and a service of its own, which the model receives."""
+    app = "import SafeDI\n\n"
+    for root in range(count):
+        app += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", f"model{root}", f"Model{root}"), ("@Instantiated", f"service{root}", f"Service{root}")])
+        app += declaration("@Instantiable", f"Model{root}", [("@Received", f"service{root}", f"Service{root}")])
+        app += declaration("@Instantiable", f"Service{root}", [])
+    return [("App", [], app)]
+
+
 def shape_h(count):
     feature = "import SafeDI\n\npublic protocol Api {}\n\n"
     for seam in range(count):
@@ -598,6 +650,32 @@ def shape_seam_calls_with_fills(count):
         middle += declaration("@Instantiable(generateDependencyTree: true)", f"MidSeam{seam}", [("@Instantiated", "token", "Token"), ("@Instantiated", "feature", f"FeatureSeam{seam}")])
     app = declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"midSeam{seam}", f"MidSeam{seam}") for seam in range(count)])
     return [("Feature", [], feature), ("Mid", ["Feature"], "import Feature\nimport SafeDI\n\n" + middle), ("App", ["Feature", "Mid"], "import Feature\nimport Mid\nimport SafeDI\n\n" + app)]
+
+
+def shape_fill_layers_holding_two_seam_calls(layers):
+    """Two modules. `Feature`: seams `L0` through `L<layers>`, each instantiating `any L<i>Service`, which only `App`
+    fulfills. `App`: `DefaultL<i>Service`, the fill of each hole, and a root that holds an `Instantiator` of `L0`.
+    `L0`'s fill holds one of `L1`; `L1`'s fill two of `L2` and a `SendableInstantiator` of `Mid`, which holds one of
+    `L1` again, so `L1`'s fill is `@Sendable` by reference; each further fill holds two `Instantiator`s of the next
+    seam, and the last fill none. So every layer is a fill holding two seam calls, beneath a fill made `@Sendable`."""
+    sendable = "Instantiable, @unchecked Sendable"
+    feature = "import SafeDI\n\n" + "".join(f"public protocol L{layer}Service: Sendable {{}}\n" for layer in range(layers + 1)) + "\n"
+    for layer in range(layers + 1):
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"L{layer}", [("@Instantiated", f"l{layer}Service", f"any L{layer}Service")], conformances=sendable)
+    app = ""
+    for layer in range(layers + 1):
+        if layer == layers:
+            properties = []
+        elif layer == 0:
+            properties = [("@Instantiated", "l1Builder", "Instantiator<L1>")]
+        else:
+            properties = [("@Instantiated", f"{side}L{layer + 1}Builder", f"Instantiator<L{layer + 1}>") for side in ("a", "b")]
+            if layer == 1:
+                properties.append(("@Instantiated", "midBuilder", "SendableInstantiator<Mid>"))
+        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [L{layer}Service.self])", f"DefaultL{layer}Service", properties, conformances=f"{sendable}, L{layer}Service")
+    app += declaration("@Instantiable", "Mid", [("@Instantiated", "innerL1Builder", "Instantiator<L1>")], conformances=sendable)
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "l0Builder", "Instantiator<L0>")])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
 def shape_package_seam_fill_chain(seams, ports=16):
@@ -727,6 +805,42 @@ def shape_m(hole_types, mocks):
     return [("Base", [], base), ("Feat", ["Base"], feat), ("App", ["Base", "Feat"], app)]
 
 
+def shape_public_mock_places_and_received_values(count):
+    """`count` places of thread-safe lazy values in one public mock that takes `count` values from its caller too."""
+    base = "import SafeDI\n\n" + "".join(f"public protocol Api{index}: AnyObject, Sendable {{}}\n" + declaration("@Instantiable", f"Value{index}", [], conformances="Instantiable, @unchecked Sendable") for index in range(count))
+    properties = [("@Received", f"value{index}", f"Value{index}") for index in range(count)] + [("@Instantiated", f"api{index}", f"SendableLazilyInstantiated<any Api{index}>") for index in range(count)]
+    feature = "import Base\nimport SafeDI\n\n" + declaration("@Instantiable(generateMock: .public)", "Feature", properties)
+    live = "".join(f"@Instantiable(fulfillingAdditionalTypes: [(any Api{index}).self])\npublic final class Live{index}: Api{index}, Instantiable, @unchecked Sendable {{\n\tpublic init() {{}}\n}}\n\n" for index in range(count))
+    root = [("@Instantiated", f"value{index}", f"Value{index}") for index in range(count)] + [("@Instantiated", "feature", "Feature")]
+    app = "import Base\nimport Feat\nimport SafeDI\n\n" + live + declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", root)
+    return [("Base", [], base), ("Feat", ["Base"], feature), ("App", ["Base", "Feat"], app)]
+
+
+def shape_public_mock_with_places(mocked, protocols):
+    """A module whose public mock `Feature` builds the types of `mocked`, and an app that fills its places with a type for each of `protocols`."""
+    base = "import SafeDI\n\n" + "".join(f"public protocol {name}: AnyObject, Sendable {{}}\n" for name in protocols) + declaration("@Instantiable", "Value", [], conformances="Instantiable, @unchecked Sendable")
+    live = "".join(f"@Instantiable(fulfillingAdditionalTypes: [(any {name}).self])\npublic final class Live{name}: {name}, Instantiable, @unchecked Sendable {{\n\tpublic init() {{}}\n}}\n\n" for name in protocols)
+    app = "import Base\nimport Feat\nimport SafeDI\n\n" + live + declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "feature", "Feature")])
+    return [("Base", [], base), ("Feat", ["Base"], "import Base\nimport SafeDI\n\n" + mocked), ("App", ["Base", "Feat"], app)]
+
+
+def shape_public_mock_chain_of_places(count):
+    """A public mock over a chain of `count` types that each make a value and hold a place."""
+    def link(index):
+        properties = [("@Instantiated", f"value{index}", "Value"), ("@Instantiated", f"api{index}", f"any Api{index}")]
+        return properties + ([("@Instantiated", "next", f"Link{index + 1}")] if index < count - 1 else [])
+    mocked = declaration("@Instantiable(generateMock: .public)", "Feature", link(0)) + "".join(declaration("@Instantiable", f"Link{index}", link(index)) for index in range(1, count))
+    return shape_public_mock_with_places(mocked, [f"Api{index}" for index in range(count)])
+
+
+def shape_public_mock_place_beneath_one_label(count):
+    """A public mock whose `count` types each make a value under one label above one shared place."""
+    mocked = declaration("@Instantiable", "Panel", [("@Instantiated", "api", "any Api")])
+    mocked += "".join(declaration("@Instantiable", f"Page{index}", [("@Instantiated", "value", "Value"), ("@Instantiated", "panel", "Panel")]) for index in range(count))
+    mocked += declaration("@Instantiable(generateMock: .public)", "Feature", [("@Instantiated", f"page{index}", f"Page{index}") for index in range(count)])
+    return shape_public_mock_with_places(mocked, ["Api"])
+
+
 def shape_s(count, seed, mocks):
     """One module: `count` screens that hold builders of three other screens each, chosen by `seed`."""
     generator = random.Random(seed)
@@ -826,15 +940,15 @@ def shape_seams_over_shared_tree(seams, types=200):
     return [("Feature", [], source)]
 
 
-def shape_p(layers, width=6):
-    """Module `Feature`: a seam over `layers` layers of `width` screens, each holding `Instantiator`s of three screens
+def shape_p(layers, width=6, opened=3):
+    """Module `Feature`: a seam over `layers` layers of `width` screens, each holding `Instantiator`s of `opened` screens
     of the next layer, instantiating `any Tracker`, which no type of the module fulfills, and receiving `service`.
-    Module `App`: the root and the only `Tracker`. Every screen is a place of the hole, and 3^(layers - 1) paths
-    reach the last layer."""
+    Module `App`: the root and the only `Tracker`. Every screen is a place of the hole, and
+    opened^(layers - 1) paths reach the last layer."""
     feature = "import SafeDI\n\npublic protocol Tracker: AnyObject {}\n\n" + declaration("@Instantiable", "Service", [])
     for layer in range(layers):
         for position in range(width):
-            children = [f"Screen{layer + 1}x{(position + offset) % width}" for offset in range(3)] if layer + 1 < layers else []
+            children = [f"Screen{layer + 1}x{(position + offset) % width}" for offset in range(opened)] if layer + 1 < layers else []
             properties = [("@Instantiated", "tracker", "any Tracker"), ("@Received", "service", "Service")]
             properties += [("@Instantiated", f"screen{child[6:]}Builder", f"Instantiator<{child}>") for child in children]
             attribute = "@Instantiable(generateDependencyTree: true)" if (layer, position) == (0, 0) else "@Instantiable"
@@ -875,6 +989,19 @@ def shape_k(layers, width=4):
     return [("Feature", [], source)]
 
 
+def shape_public_mock_over_loop(members, links=None):
+    """One module: a public mock of the first of `members` types, each of which instantiates an `Engine` no type fulfills,
+    so each is a place of the mock's builder, and holds an `Instantiator` of the next `links` of them, or of every other
+    one: a loop whose routes grow by a factor with each type, where the mock's builder has one level per type."""
+    module = "import SafeDI\n\npublic final class Engine {\n    public init() {}\n}\n\n"
+    for index in range(members):
+        targets = [(index + offset) % members for offset in range(1, members if links is None else links + 1)]
+        properties = [("@Instantiated", "engine", "Engine")]
+        properties += [("@Instantiated", f"member{target}Builder", f"Instantiator<Member{target}>") for target in targets]
+        module += declaration("@Instantiable(generateMock: .public)" if index == 0 else "@Instantiable", f"Member{index}", properties)
+    return [("App", [], module)]
+
+
 def shape_public_mock_layers(layers, hole, width=4):
     """Module `Feature`: a public mock over `layers` layers of `width` screens, each holding `Instantiator`s of three
     screens of the next layer and receiving `service`; with `hole`, every screen also instantiates `any Tracker`, which
@@ -894,6 +1021,49 @@ def shape_public_mock_layers(layers, hole, width=4):
         app += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Tracker).self])", "LiveTracker", [("@Received", "service", "Service")], conformances="Instantiable, Tracker")
     app += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "home", "Screen0x0")])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_public_mocks_over_shared_chain(mocks, chain=60):
+    """Module `Feature`: `mocks` public mocks `Panel0`…, each building `Link0`, the first of a chain of `chain` types that
+    are the same for all of them. Module `App`: `Home`, whose mock calls every one, since it can't call their internal
+    initializers. As the SwiftPM plugin generates, `App` computes the plan of each."""
+    feature = "import SafeDI\n\n"
+    for link in range(chain):
+        children = [("@Instantiated", f"link{link + 1}", f"Link{link + 1}")] if link + 1 < chain else []
+        feature += declaration("@Instantiable", f"Link{link}", children, initializer_access="")
+    for mock in range(mocks):
+        feature += declaration("@Instantiable(generateMock: .public)", f"Panel{mock}", [("@Instantiated", "link0", "Link0")], initializer_access="")
+    app = declaration("@Instantiable(generateMock: true)", "Home", [("@Instantiated", f"panel{mock}", f"Panel{mock}") for mock in range(mocks)])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_public_mocks_beside_added_directory(mocks):
+    """`App` with `mocks` public mocks over one chain of 60 types (`shape_public_mocks_with_places`) and a directory its
+    configuration adds. No module lists that directory's type, so callers of the mocks can't see it, and `App` works out
+    what they see of each mock."""
+    (name, dependencies, module), = shape_public_mocks_with_places(mocks, shared=60)
+    return [(name + ADDED_DIRECTORY, [], "import SafeDI\n\n" + declaration("@Instantiable", "Gizmo", [])), (name, dependencies, module)]
+
+
+def shape_public_mocks_with_places(mocks, shared=0, closes=False):
+    """One module: `mocks` public mocks whose builders have a place for every `Engine`, which nothing fulfills. With
+    `shared`, each builds the first of one chain of that many types, whose last instantiates an `Engine`. Without it, each
+    builds the next mocked type and instantiates an `Engine`; where `closes`, each holds an `Instantiator` of the next
+    instead, the last one of the first."""
+    module = "import SafeDI\n\npublic final class Engine {\n    public init() {}\n}\n\n"
+    for link in range(shared):
+        child = ("@Instantiated", f"link{link + 1}", f"Link{link + 1}") if link + 1 < shared else ("@Instantiated", "engine", "Engine")
+        module += declaration("@Instantiable", f"Link{link}", [child])
+    for mock in range(mocks):
+        following = (mock + 1) % mocks
+        if shared:
+            properties = [("@Instantiated", "link0", "Link0")]
+        elif closes:
+            properties = [("@Instantiated", "engine", "Engine"), ("@Instantiated", f"panel{following}Builder", f"Instantiator<Panel{following}>")]
+        else:
+            properties = [("@Instantiated", "engine", "Engine")] + ([("@Instantiated", f"panel{following}", f"Panel{following}")] if following else [])
+        module += declaration("@Instantiable(generateMock: .public)", f"Panel{mock}", properties)
+    return [("App", [], module)]
 
 
 def shape_nested_cycles(depth, receives_tag=False, mocks=None):
@@ -916,6 +1086,36 @@ def shape_nested_cycles(depth, receives_tag=False, mocks=None):
     for name, declared in properties.items():
         source += declaration("@Instantiable(generateMock: true)" if mocks == "every" else "@Instantiable", name, declared)
     return [("App", [], source)]
+
+
+def shape_only_if_available_cycles_in_seam(cycles):
+    """One module: the seam `CycleSeam` holds `cycles` cycles, each `CycleKA` building `CycleKB` through a
+    `SendableInstantiator`, `CycleKB` building `CycleKReader`, `CycleKC` and `CycleKA` lazily, and `CycleKC` building
+    `CycleTag` lazily and `CycleKB` again. `CycleKReader` receives `CycleTag?` only if available, so the calls of each
+    cycle's members see the label's two declarations, `CycleTag?` from the seam's parameter and
+    `SendableLazilyInstantiated<CycleTag>` from `CycleKC`, in other orders. The walk that answers reads only if available
+    re-reads a member while what its calls see grows; a merge of those contexts that traded one declaration for another
+    never settled, and the run never ended (value hunt seed 30005202), which the row's time limit catches."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "CycleTag", [], conformances="Instantiable, Sendable")
+    source += declaration("@Instantiable(generateDependencyTree: true)", "CycleSeam", [("@Instantiated", f"a{cycle}", f"SendableLazilyInstantiated<Cycle{cycle}A>") for cycle in range(cycles)], conformances="Instantiable, Sendable")
+    for cycle in range(cycles):
+        source += declaration("@Instantiable", f"Cycle{cycle}A", [("@Instantiated", "bBuilder", f"SendableInstantiator<Cycle{cycle}B>")], conformances="Instantiable, Sendable")
+        source += declaration("@Instantiable", f"Cycle{cycle}B", [("@Instantiated", "reader", f"Cycle{cycle}Reader"), ("@Instantiated", "c", f"SendableLazilyInstantiated<Cycle{cycle}C>"), ("@Instantiated", "a", f"SendableLazilyInstantiated<Cycle{cycle}A>")], conformances="Instantiable, Sendable")
+        source += declaration("@Instantiable", f"Cycle{cycle}C", [("@Instantiated", "tag", "SendableLazilyInstantiated<CycleTag>"), ("@Instantiated", "bBuilder", f"SendableInstantiator<Cycle{cycle}B>")], conformances="Instantiable, Sendable")
+        source += declaration("@Instantiable", f"Cycle{cycle}Reader", [("@Received(onlyIfAvailable: true)", "tag", "CycleTag?")], conformances="Instantiable, Sendable")
+    return [("Feature", [], source)]
+
+
+def shape_public_mock_calls_beneath_sendable_self_loop(calls):
+    """Module `Feature`: `calls` public mocks `Badge0`…. Module `App`: `Panel`, a public mock that builds itself again
+    through a `SendableInstantiator` and builds each badge through an `Instantiator`, so each badge's call is built inside
+    the loop's `@Sendable` function and at the root."""
+    feature = "import SafeDI\n\n"
+    for call in range(calls):
+        feature += declaration("@Instantiable(generateMock: .public)", f"Badge{call}", [], conformances="Instantiable, @unchecked Sendable")
+    properties = [("@Instantiated", "panelBuilder", "SendableInstantiator<Panel>")] + [("@Instantiated", f"badge{call}Builder", f"Instantiator<Badge{call}>") for call in range(calls)]
+    app = declaration("@Instantiable(generateMock: .public)", "Panel", properties, conformances="Instantiable, @unchecked Sendable")
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
 def shape_public_mock_seam_chain(depth, fan=3):
@@ -943,6 +1143,36 @@ def shape_public_mock_seam_chain(depth, fan=3):
     app = "import SafeDI\n" + "".join(f"import {name}\n" for name in names) + "\n"
     app += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [("@Received", "service", "Service")], conformances="Instantiable, Api")
     app += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "f", "F0_0")])
+    modules.append(("App", names, app))
+    return modules
+
+
+def shape_library_chain_filling_previous_screen(depth):
+    """Modules `L0` up to `L{depth}`, then `App`, each depending on every module before it. `L0`'s screen `Page0` builds a
+    `Sheet`, whose place `any Mark0` is open. Library `L{i}` declares `Tag{i}`, which fills `any Mark{i-1}`, leaves `any
+    Mark{i}` open and holds an `Instantiator` of `Page{i-1}`, and the screen `Page{i}`, which holds that `Instantiator` too.
+    `App` fills the last place with a type that receives a value of its root. A caller's fill takes over the first way that
+    a library lists to its place: where that is the one that leads once more round through `Tag{i}`'s screen, each
+    library holds the one before it twice, and its file doubles."""
+    modules = []
+    library = "@Instantiable(generateDependencyTree: true)"
+    for i in range(depth + 1):
+        dependencies = [f"L{k}" for k in range(i)]
+        source = "import SafeDI\n" + "".join(f"import {name}\n" for name in dependencies) + f"\npublic protocol Mark{i} {{}}\n\n"
+        place = ("@Instantiated(fulfilledByType: \"%s\")" % ("Pin" if i == depth else f"Tag{i + 1}"), "mark", f"any Mark{i}")
+        if i == 0:
+            source += declaration("@Instantiable", "Sheet", [place])
+            source += declaration(library, "Page0", [("@Instantiated", "sheet", "Sheet")])
+        else:
+            opened = ("@Instantiated", "pageBuilder", f"Instantiator<Page{i - 1}>")
+            source += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Mark{i - 1}).self])", f"Tag{i}", [place, opened], conformances=f"Instantiable, Mark{i - 1}")
+            source += declaration(library, f"Page{i}", [opened])
+        modules.append((f"L{i}", dependencies, source))
+    names = [name for name, _, _ in modules]
+    app = "import SafeDI\n" + "".join(f"import {name}\n" for name in names) + "\n"
+    app += declaration("@Instantiable", "Ledger", [])
+    app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Mark{depth}).self])", "Pin", [("@Received", "ledger", "Ledger")], conformances=f"Instantiable, Mark{depth}")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "ledger", "Ledger"), ("@Instantiated", "page", f"Page{depth}")])
     modules.append(("App", names, app))
     return modules
 
@@ -1449,9 +1679,7 @@ def shape_screens_opening_screen_above_over_twin_cycle(layers, width=2):
     """One module: `shape_screens_opening_screen_above`'s layers of screens over a cycle whose member is declared twice,
     lazily and by value. Each last-layer screen instantiates `TwinFirst`, which instantiates `model` as a
     `LazilyInstantiated<Model>`; `Model` holds an `Instantiator<TwinSecond>`, and `TwinSecond` instantiates `model` by
-    value. The two declarations of `model` partition the cycle's variants apart, so node records refuse the root
-    (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
-    (`bodyBuildsNoPlace`): the tree is built again whole, with a place per path through the links up."""
+    value, so the two declarations of `model` partition the cycle's variants apart."""
     source = "import SafeDI\n\n"
     source += declaration("@Instantiable", "TwinFirst", [("@Instantiated", "model", "LazilyInstantiated<Model>")])
     source += declaration("@Instantiable", "TwinSecond", [("@Instantiated", "model", "Model")])
@@ -1484,6 +1712,242 @@ def shape_seam_screens_opening_screen_above(layers, width=2):
     app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [], conformances="Instantiable, Api")
     app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "home", "Home")])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_loop_of_sendable_library_builders(types):
+    """Module `Stages`: `types` seams in a loop, each holding a `SendableInstantiator` of the next; the first also holds an
+    `ErasedInstantiator` of `any Prop`, which no type of the module fulfills. Module `Theaters`: `Theater`, a seam that
+    instantiates the loop's second type lazily, and `Puppet`, which fills the place, holds a `SendableInstantiator` of the
+    loop's first type and instantiates `any Glow` only if available, a place of `Theater`. Module `App`: the root and the
+    only `Glow`."""
+    sendable = "Instantiable, @unchecked Sendable"
+    stages = "import SafeDI\n\npublic protocol Prop: AnyObject, Sendable {}\n\npublic protocol Glow: Sendable {}\n\n"
+    for index in range(types):
+        following = (index + 1) % types
+        properties = [("@Instantiated", f"stage{following}Builder", f"SendableInstantiator<Stage{following}>")]
+        if index == 0:
+            properties.append(('@Instantiated(fulfilledByType: "Puppet")', "prop", "ErasedInstantiator<(), any Prop>"))
+        stages += declaration("@Instantiable(generateDependencyTree: true)", f"Stage{index}", properties, conformances=sendable)
+    theaters = declaration("@Instantiable(generateDependencyTree: true)", "Theater", [("@Instantiated", "stage1", "LazilyInstantiated<Stage1>")], conformances=sendable)
+    theaters += declaration("@Instantiable", "Puppet", [("@Instantiated", "stage0Builder", "SendableInstantiator<Stage0>"), ("@Instantiated(onlyIfAvailable: true)", "glow", "(any Glow)?")], conformances="Instantiable, Prop, @unchecked Sendable")
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])", "LiveGlow", [], conformances="Instantiable, Glow, @unchecked Sendable")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "theater", "Theater")], conformances=sendable)
+    return [
+        ("Stages", [], stages),
+        ("Theaters", ["Stages"], "import SafeDI\nimport Stages\n\n" + theaters),
+        ("App", ["Stages", "Theaters"], "import SafeDI\nimport Stages\nimport Theaters\n\n" + app),
+    ]
+
+
+def shape_loop_opened_at_every_type(types):
+    """Module `Home`: a loop of `types` types, every second one behind an `Instantiator`, whose last builds a place, and `House`,
+    a library type that builds each type of the loop itself. Module `App`: the root and the pane that fills the place."""
+    public = "Instantiable, @unchecked Sendable"
+    indices = range(types)
+    home = "import SafeDI\n\npublic protocol Window: Sendable {}\n\n"
+    held = [(f"room{index}", f"Room{index}" if index % 2 else f"Instantiator<Room{index}>") for index in indices]
+    for index in indices:
+        properties = [("@Instantiated", *held[(index + 1) % types])]
+        if index == types - 1:
+            properties.insert(0, ("@Instantiated", "window", "any Window"))
+        home += declaration("@Instantiable", f"Room{index}", properties, conformances=public)
+    home += declaration("@Instantiable(generateDependencyTree: true)", "House", [("@Instantiated", *room) for room in held], conformances=public)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Window).self])", "Pane", [], conformances=f"{public}, Window")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "house", "House")], conformances=public)
+    return [
+        ("Home", [], home),
+        ("App", ["Home"], "import SafeDI\nimport Home\n\n" + app),
+    ]
+
+
+def shape_library_fills_filled_themselves(fills):
+    """Module `Services`: a protocol per fill and `Glow`. One module per library: `Library0`, and `Library1` through
+    `Library<fills>`, each fulfilling the place of the one before it and holding a place of its own for the next; the last
+    one's place, `any Glow` only if available, only `App` fulfills. Module `Shell`: `Caller`, a seam that instantiates
+    `Library0` and so fills every place but the last. Module `App`: the root and the only `Glow`."""
+    sendable = "Instantiable, @unchecked Sendable"
+    services = "import SafeDI\n\npublic protocol Glow: Sendable {}\n\n" + "".join(f"public protocol Service{index}: Sendable {{}}\n" for index in range(fills))
+    modules = [("Services", [], services)]
+    for index in range(fills + 1):
+        place = ("@Instantiated(onlyIfAvailable: true)", "glow", "(any Glow)?") if index == fills else ("@Instantiated", "service", f"any Service{index}")
+        fulfilled = "" if index == 0 else f", fulfillingAdditionalTypes: [(any Service{index - 1}).self]"
+        library = declaration(f"@Instantiable(generateDependencyTree: true{fulfilled})", f"Library{index}", [place], conformances=sendable + ("" if index == 0 else f", Service{index - 1}"))
+        modules.append((f"Library{index}Module", ["Services"], "import SafeDI\nimport Services\n\n" + library))
+    beneath = [name for name, _, _ in modules]
+    caller = declaration("@Instantiable(generateDependencyTree: true)", "Caller", [("@Instantiated", "library", "Library0")], conformances=sendable)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])", "LiveGlow", [], conformances=f"{sendable}, Glow")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "caller", "Caller")], conformances=sendable)
+    return modules + [
+        ("Shell", beneath, "import SafeDI\n" + "".join(f"import {name}\n" for name in beneath) + "\n" + caller),
+        ("App", beneath + ["Shell"], "import SafeDI\nimport Services\nimport Shell\n\n" + app),
+    ]
+
+
+def shape_library_places_left_nil(places):
+    """Module `Plans`: a protocol per place, `Home`, `Den`, `Lamp`, and `Block`, a seam that builds the only `Home`. Module
+    `Houses`: `House`, the seam that is that `Home`, which builds a `Lamp` and a `Den`. Module `Rooms`: `Room`, the seam that is
+    that `Den` and holds `places` places only if available. Module `Streets`: `Street`, a seam that instantiates `Block` and
+    fills it with the other two. Module `App`: `Root`, and one type that fulfills every place and reads the `Lamp`,
+    which nothing hands it. One finding stands for all the places, and each is left `nil` with a comment that says why. `Root`
+    is a library type of the app, since SafeDI stops an app whose own root leaves a place `nil` that a type fulfills."""
+    public = "Instantiable, @unchecked Sendable"
+    plans = "import SafeDI\n\npublic protocol Home: Sendable {}\n\npublic protocol Den: Sendable {}\n\n" + "".join(f"public protocol Window{index}: Sendable {{}}\n" for index in range(places)) + "\n"
+    plans += declaration("@Instantiable", "Lamp", [], conformances=public)
+    plans += declaration("@Instantiable(generateDependencyTree: true)", "Block", [('@Instantiated(fulfilledByType: "House")', "houseBuilder", "ErasedInstantiator<(), any Home>")], conformances=public)
+    houses = declaration("@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Home).self])", "House", [("@Instantiated", "lamp", "Lamp"), ("@Instantiated", "den", "any Den")], conformances=f"{public}, Home")
+    rooms = declaration("@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self])", "Room", [("@Instantiated(onlyIfAvailable: true)", f"window{index}", f"(any Window{index})?") for index in range(places)], conformances=f"{public}, Den")
+    streets = declaration("@Instantiable(generateDependencyTree: true)", "Street", [("@Instantiated", "block", "Block")], conformances=public)
+    windows = [f"Window{index}" for index in range(places)]
+    app = declaration(f"@Instantiable(fulfillingAdditionalTypes: [{', '.join(f'(any {window}).self' for window in windows)}])", "Pane", [("@Received", "lamp", "Lamp")], conformances=", ".join([public] + windows))
+    app += declaration("@Instantiable(generateDependencyTree: true)", "Root", [("@Instantiated", "street", "Street")], conformances=public)
+    return [
+        ("Plans", [], plans),
+        ("Houses", ["Plans"], "import SafeDI\nimport Plans\n\n" + houses),
+        ("Rooms", ["Plans"], "import SafeDI\nimport Plans\n\n" + rooms),
+        ("Streets", ["Plans", "Houses", "Rooms"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\n\n" + streets),
+        ("App", ["Plans", "Houses", "Rooms", "Streets"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\nimport Streets\n\n" + app),
+    ]
+
+
+def shape_loop_through_libraries(libraries, places=1, wrappers=("Instantiator", "SendableInstantiator", None)):
+    """Module `Yards`: `Shed`, a seam that builds `places` seams, `Latch0`, `Latch1` and so on, each of which holds a place of
+    its own; and `libraries` more seams, `Gate0`, `Gate1` and so on, each of which builds a `Shed`. Module `Houses`: `Room`,
+    which holds every `Gate`, each in the next of `wrappers`, or itself for `None`, and `any Window` only if available; a
+    type for each place, which fills it and holds a builder of `Room`; and `House`, the seam that holds a builder of `Room`.
+    Module `App`: the root and the only `Window`. The loop leads from `Room` through each `Gate` back to `Room`, so the seams
+    can stand around each other in any order."""
+    public = "Instantiable, @unchecked Sendable"
+    library = "@Instantiable(generateDependencyTree: true)"
+    yards = "import SafeDI\n\n" + "".join(f"public protocol Bolt{index}: Sendable {{}}\n\n" for index in range(places))
+    for index in range(places):
+        yards += declaration(library, f"Latch{index}", [("@Instantiated", "bolt", f"any Bolt{index}")], conformances=public)
+    yards += declaration(library, "Shed", [("@Instantiated", f"latch{index}", f"Latch{index}") for index in range(places)], conformances=public)
+    gates = []
+    for index in range(libraries):
+        yards += declaration(library, f"Gate{index}", [("@Instantiated", "shed", "Shed")], conformances=public)
+        wrapper = wrappers[index % len(wrappers)]
+        gates.append(("@Instantiated", f"gate{index}", f"{wrapper}<Gate{index}>" if wrapper else f"Gate{index}"))
+    room = ("@Instantiated", "roomBuilder", "Instantiator<Room>")
+    houses = "import SafeDI\nimport Yards\n\npublic protocol Window: Sendable {}\n\n"
+    houses += declaration("@Instantiable", "Room", [("@Instantiated(onlyIfAvailable: true)", "window", "(any Window)?")] + gates, conformances=public)
+    for index in range(places):
+        houses += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Bolt{index}).self])", f"Rod{index}", [room], conformances=f"{public}, Bolt{index}")
+    houses += declaration(library, "House", [room], conformances=public)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Window).self])", "Pane", [], conformances=f"{public}, Window")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "house", "House")], conformances=public)
+    return [
+        ("Yards", [], yards),
+        ("Houses", ["Yards"], houses),
+        ("App", ["Yards", "Houses"], "import SafeDI\nimport Houses\nimport Yards\n\n" + app),
+    ]
+
+
+def shape_rooms_leading_back_to_one_another(rooms):
+    """Module `Porches`: `Shed`, a seam that builds a place, and a seam per room, `Gate0` and so on, each of which builds a
+    `Shed`. Module `Houses`: the rooms, each of which holds a builder of its own gate and `any Window` only if available;
+    `Pole`, which fills the place and holds a builder of every room; and `House`, the seam that holds a builder of every room
+    too. Module `App`: the root and the only `Window`. So beneath each gate every room stands again, and as many ways as there
+    are rooms lead to each room there."""
+    public = "Instantiable, @unchecked Sendable"
+    library = "@Instantiable(generateDependencyTree: true)"
+    opened = [("@Instantiated", f"room{index}", f"Instantiator<Room{index}>") for index in range(rooms)]
+    porches = "import SafeDI\n\npublic protocol Post: Sendable {}\n\n"
+    porches += declaration(library, "Shed", [("@Instantiated", "post", "any Post")], conformances=public)
+    porches += "".join(declaration(library, f"Gate{index}", [("@Instantiated", "shed", "Shed")], conformances=public) for index in range(rooms))
+    houses = "import Porches\nimport SafeDI\n\npublic protocol Window: Sendable {}\n\n"
+    houses += "".join(declaration("@Instantiable", f"Room{index}", [("@Instantiated(onlyIfAvailable: true)", "window", "(any Window)?"), ("@Instantiated", f"gate{index}", f"Instantiator<Gate{index}>")], conformances=public) for index in range(rooms))
+    houses += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Post).self])", "Pole", opened, conformances=f"{public}, Post")
+    houses += declaration(library, "House", opened, conformances=public)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Window).self])", "Pane", [], conformances=f"{public}, Window")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "house", "House")], conformances=public)
+    return [
+        ("Porches", [], porches),
+        ("Houses", ["Porches"], houses),
+        ("App", ["Porches", "Houses"], "import Houses\nimport Porches\nimport SafeDI\n\n" + app),
+    ]
+
+
+def shape_library_places_refused_in_turn(places, in_ring=False):
+    """`shape_library_places_left_nil`'s modules with a `Street`, `Block`, `House` and `Room` per place. The library type `Town`
+    in module `App` builds every street, and the pane that fills each place builds a `Town` again. Each pane but the last reads
+    the lamp that the next one's place isn't handed, and the first its own place's too. So each fill is an error only while
+    the one before it is made, and every second place is filled. `Root` is a library type here
+    too. `in_ring`: each street stands in a library type of its own, `Town0` and so on, and the pane that fills its place
+    builds the next one, the last the first."""
+    public = "Instantiable, @unchecked Sendable"
+    seam = "@Instantiable(generateDependencyTree: true"
+    indices = range(places)
+    plans = "import SafeDI\n\n" + "".join(f"public protocol {name}{index}: Sendable {{}}\n" for index in indices for name in ("Home", "Den", "Window")) + "\n"
+    plans += "".join(declaration("@Instantiable", f"Lamp{index}", [], conformances=public) for index in indices)
+    plans += "".join(declaration(f"{seam})", f"Block{index}", [(f'@Instantiated(fulfilledByType: "House{index}")', "houseBuilder", f"ErasedInstantiator<(), any Home{index}>")], conformances=public) for index in indices)
+    houses = "".join(declaration(f"{seam}, fulfillingAdditionalTypes: [(any Home{index}).self])", f"House{index}", [("@Instantiated", f"lamp{index}", f"Lamp{index}"), ("@Instantiated", "den", f"any Den{index}")], conformances=f"{public}, Home{index}") for index in indices)
+    rooms = "".join(declaration(f"{seam}, fulfillingAdditionalTypes: [(any Den{index}).self])", f"Room{index}", [("@Instantiated(onlyIfAvailable: true)", "window", f"(any Window{index})?")], conformances=f"{public}, Den{index}") for index in indices)
+    streets = "".join(declaration(f"{seam})", f"Street{index}", [("@Instantiated", "block", f"Block{index}")], conformances=public) for index in indices)
+    app = ""
+    for index in indices:
+        lamps = ([0] if index == 0 else []) + ([index + 1] if index + 1 < places else [])
+        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Window{index}).self])", f"Pane{index}", [("@Received", f"lamp{lamp}", f"Lamp{lamp}") for lamp in lamps] + [("@Instantiated", "townBuilder", f"Instantiator<Town{(index + 1) % places if in_ring else ''}>")], conformances=f"{public}, Window{index}")
+    streets_by_town = [("Town" + (f"{index}" if in_ring else ""), [index] if in_ring else indices) for index in (indices if in_ring else [0])]
+    app += "".join(declaration(f"{seam})", town, [("@Instantiated", f"street{index}", f"Street{index}") for index in built], conformances=public) for town, built in streets_by_town)
+    app += declaration(f"{seam})", "Root", [("@Instantiated", f"lamp{index}", f"Lamp{index}") for index in indices] + [("@Instantiated", "town", streets_by_town[0][0])], conformances=public)
+    return [
+        ("Plans", [], plans),
+        ("Houses", ["Plans"], "import SafeDI\nimport Plans\n\n" + houses),
+        ("Rooms", ["Plans"], "import SafeDI\nimport Plans\n\n" + rooms),
+        ("Streets", ["Plans", "Houses", "Rooms"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\n\n" + streets),
+        ("App", ["Plans", "Houses", "Rooms", "Streets"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\nimport Streets\n\n" + app),
+    ]
+
+
+def shape_library_fills_reading_every_value(values, places=16):
+    """Module `Rooms`: `values` types, `Room`, which holds `places` places, `House`, which builds each of the values and the
+    `Room`, and `Street`, a seam that builds the `House`. Module `App`: the root, and a type for each place that fulfills it and
+    receives every value, so each place is handed all of them and each fill reads them all."""
+    rooms = "import SafeDI\n\n" + "".join(f"public protocol Window{index}: AnyObject {{}}\n" for index in range(places)) + "\n"
+    rooms += "".join(declaration("@Instantiable", f"Lamp{index}", []) for index in range(values))
+    rooms += declaration("@Instantiable", "Room", [("@Instantiated", f"window{index}", f"any Window{index}") for index in range(places)])
+    rooms += declaration("@Instantiable", "House", [("@Instantiated", f"lamp{index}", f"Lamp{index}") for index in range(values)] + [("@Instantiated", "room", "Room")])
+    rooms += declaration("@Instantiable(generateDependencyTree: true)", "Street", [("@Instantiated", "house", "House")])
+    app = "".join(declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Window{place}).self])", f"Pane{place}", [("@Received", f"lamp{index}", f"Lamp{index}") for index in range(values)], conformances=f"Instantiable, Window{place}") for place in range(places))
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "street", "Street")])
+    return [
+        ("Rooms", [], rooms),
+        ("App", ["Rooms"], "import SafeDI\nimport Rooms\n\n" + app),
+    ]
+
+
+def shape_layers_building_both_of_the_next(layers):
+    """Module `Library`: `Home`, a seam over `layers` layers of two types, each of which builds both types of the next layer,
+    so the ways to the last layer double with each layer. Each type of the last layer holds the place, `any Glow` only if
+    available, that only `App` fulfills. Module `App`: the root, which instantiates `Home`, and the only `Glow`."""
+    both = lambda layer: [("@Instantiated", f"screen{layer}x{position}", f"Screen{layer}x{position}") for position in range(2)]
+    library = "import SafeDI\n\npublic protocol Glow {}\n\n" + declaration("@Instantiable(generateDependencyTree: true)", "Home", both(0))
+    for layer in range(layers):
+        properties = both(layer + 1) if layer + 1 < layers else [("@Instantiated(onlyIfAvailable: true)", "glow", "(any Glow)?")]
+        library += "".join(declaration("@Instantiable", f"Screen{layer}x{position}", properties) for position in range(2))
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])", "LiveGlow", [], conformances="Instantiable, Glow")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "home", "Home")])
+    return [("Library", [], library), ("App", ["Library"], "import SafeDI\nimport Library\n\n" + app)]
+
+
+def shape_layers_beside_a_way_back(layers):
+    """Module `Rooms`: `House`, a seam that opens a `Room`, whose `any Light` only `Shop`'s module fulfills. Module `Shops`:
+    `Shop`, a seam that opens the `House` and fills that place with a `Lamp`, which opens a `Room` again through a
+    `SendableInstantiator`, holds a place of its own that only `App` fulfills, and opens `layers` layers of two types. Each
+    of them opens both types of the next layer, and the last both of the first again. No place lies beneath the layers."""
+    sendable = "Instantiable, @unchecked Sendable"
+    both = lambda layer: [("@Instantiated", f"screen{layer % layers}x{position}Builder", f"Instantiator<Screen{layer % layers}x{position}>") for position in range(2)]
+    rooms = "import SafeDI\n\npublic protocol Light: Sendable {}\n\n"
+    rooms += declaration("@Instantiable", "Room", [('@Instantiated(fulfilledByType: "Lamp")', "light", "LazilyInstantiated<any Light>")], conformances=sendable)
+    rooms += declaration("@Instantiable(generateDependencyTree: true)", "House", [("@Instantiated", "roomBuilder", "Instantiator<Room>")], conformances=sendable)
+    shops = "import SafeDI\nimport Rooms\n\npublic protocol Shading: Sendable {}\n\n"
+    shops += declaration("@Instantiable", "Lamp", both(0) + [("@Instantiated", "roomBuilder", "SendableInstantiator<Room>"), ("@Instantiated", "shade", "any Shading")], conformances=f"{sendable}, Light")
+    for layer in range(layers):
+        shops += "".join(declaration("@Instantiable", f"Screen{layer}x{position}", both(layer + 1), conformances=sendable) for position in range(2))
+    shops += declaration("@Instantiable(generateDependencyTree: true)", "Shop", [("@Instantiated", "houseBuilder", "Instantiator<House>")], conformances=sendable)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])", "Shade", [], conformances=f"{sendable}, Shading")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "shop", "Shop")], conformances=sendable)
+    return [("Rooms", [], rooms), ("Shops", ["Rooms"], shops), ("App", ["Rooms", "Shops"], "import SafeDI\nimport Rooms\nimport Shops\n\n" + app)]
 
 
 def shape_w(width):
@@ -1576,6 +2040,36 @@ def shape_ring(screens, mock=False):
     for screen in range(screens):
         source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service"), builder((screen + 1) % screens)])
     source += declaration("@Instantiable(generateMock: true)" if mock else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), builder(0)])
+    return [("App", [], source)]
+
+
+def shape_ring_with_actors(screens):
+    """One module: a root that holds an `Instantiator` of each of `screens` screens on one cycle. Each screen builds a cache,
+    an `actor` that receives the `Instantiator` of the next screen, the last one's of the first, so the function that
+    constructs each cache makes that builder itself."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [builder(screen) for screen in range(screens)])
+    for screen in range(screens):
+        _, label, type_ = builder((screen + 1) % screens)
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Instantiated", f"cache{screen}", f"Cache{screen}")])
+        source += declaration("@Instantiable", f"Cache{screen}", [("@Received", label, type_)]).replace("final class", "actor")
+    return [("App", [], source)]
+
+
+def shape_nested_loops_with_actors(pages):
+    """One module: a root that holds an `Instantiator` of the first of `pages` pages. Each page declares the `Instantiator`
+    of its screen, which holds that `Instantiator` too and the next page's, and each page but the first builds a cache, an
+    `actor` that receives the `Instantiator` of the screen before it. The function that constructs a cache makes that
+    builder itself, so each page's functions are declared inside the function of the page before it."""
+    def instantiator(name):
+        return f"{name[0].lower()}{name[1:]}Builder", f"Instantiator<{name}>"
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", *instantiator("Page0"))])
+    for page in range(pages):
+        cache = [("@Instantiated", f"cache{page}", f"Cache{page}")] if page else []
+        source += declaration("@Instantiable", f"Page{page}", [("@Instantiated", *instantiator(f"Screen{page}"))] + cache)
+        following = [("@Instantiated", *instantiator(f"Page{page + 1}"))] if page + 1 < pages else []
+        source += declaration("@Instantiable", f"Screen{page}", following + [("@Received", *instantiator(f"Screen{page}"))])
+        if page:
+            source += declaration("@Instantiable", f"Cache{page}", [("@Received", *instantiator(f"Screen{page - 1}"))]).replace("final class", "actor")
     return [("App", [], source)]
 
 
@@ -1735,11 +2229,51 @@ ONE_ARENA_SHAPES = frozenset(SHAPES)
 # The tool alone, on the smallest graph, peaks at about 33 MB. K (36.6 MB and 67.4 MB, 1.84) and W (52.4 MB and
 # 94.9 MB, 1.74 to 1.82 in five runs) stay under the default limit without room to spare.
 GROWTH_ROWS = {
+    # Calls of other modules' public mocks beneath a public mock that builds itself again through a SendableInstantiator.
+    "PSL-public-mock-calls-beneath-sendable-self-loop": (lambda calls: shape_public_mock_calls_beneath_sendable_self_loop(calls), (40, 80), {}),
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
+    # PD: P over a deeper library, each screen opening two of the next layer, so that 1,023 and 4,095 paths lead to the 60
+    # and 72 places of the hole. A library's `.safedi` file publishes a place once for each path to it, so its bytes grow
+    # 4.93 times where the code grows 1.29 times. The row holds that growth at what it measured, with room for noise, until
+    # a place is published once per type, which removes it. Release builds, four-core Linux: 0.957 s and 3.448 s (3.60; 4.6
+    # beside other work), 76.1 MB and 198.2 MB (2.61), 3,998,127,717 and 16,912,578,735 instructions (4.23). Where the
+    # judge of the app's fills met a call's one fill once per place, with the keys of every place, it took 1.103 s and
+    # 9.333 s (8.47) and 9.18 times the instructions, which P's six and eight layers don't show.
+    "PD-seam-hole-at-every-screen-of-deep-library": (lambda layers: shape_p(layers, opened=2), (10, 12), {"time": 4.9, "memory": 2.9, "size": 5.0, "instructions": 4.4}),
     "L-label-declared-again": (lambda layers: shape_l(layers), 9, {}),
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
     "M-public-mock-layers": (lambda layers: shape_public_mock_layers(layers, hole=False), 6, {"time": 5.0, "code": 9.0}),
     "MH-public-mock-hole-at-every-screen": (lambda layers: shape_public_mock_layers(layers, hole=True), 6, {"time": 12.5, "memory": 5.5, "size": 12.5, "code": 9.0}),
+    # PP is generated as the SwiftPM plugin generates `App`, which then computes the plans of `Feature`'s 100 and 200 public
+    # mocks, all over one chain of 60 types. Its limits are a doubling's, as CH's are: one more mock adds its call and its
+    # own type. The chain is walked again for each mock only to find what `App` can't construct (`publicMockCalls`).
+    "PP-plans-of-public-mocks-over-shared-chain": (lambda mocks: shape_public_mocks_over_shared_chain(mocks), (100, 200), {"time": 2.3, "memory": 2.3, "code": 2.3}, lambda mocks: "App"),
+    # AP is SP's module as the SwiftPM plugin generates it, with a directory its configuration adds: what callers see of
+    # each public mock is worked out beside what the module sees.
+    "AP-public-mocks-beside-added-directory": (lambda mocks: shape_public_mocks_beside_added_directory(mocks), (100, 200), {"time": 2.4, "memory": 2.3, "code": 2.3}, lambda mocks: "App"),
+    # SP, CP and LP hold what a module's public mocks with places cost together: one graph serves them all, a mock adds its
+    # own calls and its own type, and what two mocks build alike is built once. SP 2.20 s and 4.65 s (2.11), 103 MB and
+    # 166 MB (1.61), 477,730 and 947,932 bytes of `.safedi` (1.98), 7,902,658 and 15,725,358 bytes of code (1.99): each
+    # mock writes the 60 types of the chain into its own `mock()`. In CP and LP a mock writes every type beneath it, so
+    # code grows with the square of the mocks, and a `.safedi` file publishes a place once for each way to it, which adds
+    # a power until a place is published once per type. CP 0.34 s and 1.44 s (4.24), 47 MB and 95 MB (2.02), 191,242 and
+    # 1,869,682 bytes of `.safedi` (9.78), 607,457 and 2,303,982 bytes of code (3.79). LP 0.70 s and 4.83 s (6.90), 68 MB
+    # and 288 MB (4.24), 699,787 and 7,367,821 bytes of `.safedi` (10.53), 1,353,745 and 5,236,595 bytes of code (3.87).
+    # 2.4.6 grows 2.10, 5.08 and 6.20 times in time and takes 1.5 to 2.9 times as long at each size.
+    "SP-public-mocks-with-places-over-shared-chain": (lambda mocks: shape_public_mocks_with_places(mocks, shared=60), (100, 200), {"time": 2.4, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    "CP-chain-of-public-mocks-with-places": (lambda mocks: shape_public_mocks_with_places(mocks), (25, 50), {"time": 5.5, "memory": 2.6, "size": 11.0, "code": 4.3}),
+    "LP-loop-of-public-mocks-with-places": (lambda mocks: shape_public_mocks_with_places(mocks, closes=True), (25, 50), {"time": 8.5, "memory": 5.0, "size": 12.0, "code": 4.4}),
+    # A public mock's builder holds a place for each route through a loop, in memory and in its `.safedi` file, so these two
+    # grow by a factor with each type of the loop. DP 0.054 s and 0.424 s (7.83), 43.2 MB and 71.3 MB (1.65), 12,939 and
+    # 556,491 bytes of `.safedi` (43.01), 35,671 and 71,936 bytes of code (2.02, which is each type's builders of every
+    # other), 0.291 and 3.341 billion instructions (11.47); RP 0.077 s and 0.363 s (4.73), 45.4 MB and 71.6 MB (1.58),
+    # 51,564 and 510,273 bytes of `.safedi` (9.90), 51,082 and 73,582 bytes of code (1.44), 0.518 and 2.934 billion
+    # instructions (5.67). A tool that solves the loop's parameters twice for each mock root, also where no type of the loop
+    # receives a label, grows 12.66 and 6.24 times in time, 20.10 and 8.21 in instructions. The
+    # maintainer allowed this growth for 2.4.7 (`Documentation/Design/growth-debt.md`); a public mock
+    # that keeps one hole per case removes these limits.
+    "DP-public-mock-over-dense-loop": (lambda members: shape_public_mock_over_loop(members), (4, 6), {"time": 10.5, "size": 47.0, "code": 2.3, "instructions": 12.5}),
+    "RP-public-mock-over-ring": (lambda members: shape_public_mock_over_loop(members, links=2), (8, 12), {"time": 6.0, "size": 11.0, "instructions": 6.2}),
     "Q-seam-own-module-paths": (lambda layers: shape_q(layers), 9, {}),
     # These two start at few layers because more take minutes today. Once a row's growth is removed, give it more
     # layers with its limits' removal: from two layers to four, work that grows with the graph doubles.
@@ -1754,6 +2288,11 @@ GROWTH_ROWS = {
     # four's time). 0.26 s and 3.17 s (12.4), 38 MB and 196 MB (5.1), 122,250 and 4,137,809 bytes of `.safedi` (33.8),
     # 282,609 and 4,967,332 bytes of code (17.6).
     "F9-public-mock-seam-chain": (lambda layers: shape_public_mock_seam_chain(layers), 3, {"time": 16.0, "memory": 6.0, "size": 36.0, "code": 19.0}),
+    # LB, 8 and 10 libraries on a four-core Linux machine: 113,175 and 184,445 bytes of `.safedi` (1.63), 93,128 and
+    # 138,781 bytes of code (1.49), 1.34 times the time and 1.01 times the peak memory; the 2.4.6 release 92,710 and
+    # 149,371 bytes of `.safedi` (1.61). A tool that lists the way that leads once more round the loop before the
+    # shortest one wrote 249,428 and 786,669 bytes (3.15).
+    "LB-chain-of-libraries-filling-previous-screen": (lambda libraries: shape_library_chain_filling_previous_screen(libraries), 8, {}),
     # H 0.15 s and 2.1 s (13.7 and 14.5 in two runs), 35 MB and 74 MB (2.13), 25,811 and 1,406,899 bytes of `.safedi`
     # (54.5), 31,432 and 126,780 bytes of code (4.03). Starts at three layers: at six, Feature alone takes 9.8 s.
     "H-seam-holes-in-cycles": (lambda layers: shape_seam_holes_in_cycles(layers), 3, {"time": 22.0, "memory": 2.6, "size": 65.0, "code": 5.0}),
@@ -1768,14 +2307,10 @@ GROWTH_ROWS = {
     # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
     # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
     "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
-    # LST is LS's layers over a cycle whose member is declared twice, lazily and by value: node records refuse the root
-    # (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
-    # (`bodyBuildsNoPlace`), so the tree is built again whole, with a place per path through the links up. It is the
-    # 2.4.5 release's debt, the growth sweep's twin draws (seed 155): from four layers to six, the 2.4.5 release grows
-    # 7.01 times in time and 1.69 in peak memory, and a tool with the cycles lane's fold fix 0.145 s and 1.021 s (7.06;
-    # 9.64 in another run, whose four layers took 0.114 s), 48.4 MB and 79.7 MB (1.65), on a four-core Linux machine.
-    # The limit is that tool's with room; laying the type key's body out where it builds no place deletes it.
-    "LST-layered-screens-opening-screen-above-over-twin-cycle": (lambda layers: shape_screens_opening_screen_above_over_twin_cycle(layers), 4, {"time": 13.0}),
+    # LST is LS's layers over a cycle whose member is declared twice, lazily and by value. SafeDI 2.4.6 built the root's
+    # tree whole, with a place per path through the links up, and grew 7 times in time from four layers to six; each
+    # screen's code is written once now.
+    "LST-layered-screens-opening-screen-above-over-twin-cycle": (lambda layers: shape_screens_opening_screen_above_over_twin_cycle(layers), 4, {}),
     # LSH is LS inside a seam with a hole at every leaf. Its seam's own root still emits a function for each path
     # through the links up, so the code and the `.safedi` grow by a factor per layer. On a four-core Linux machine, one
     # run each, release builds, wall time, peak memory and `Feature`'s generated code at three, four, five and six
@@ -1821,6 +2356,20 @@ GROWTH_ROWS = {
     # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
     # doubling's, as CH's are.
     "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RAC: RG's ring with an actor in each screen, whose function makes the builder of the next screen itself, 500 screens
+    # against 1,000. On a four-core Linux machine, a release build: 0.283 s and 0.509 s (1.80), 58.0 MB and 75.4 MB (1.30),
+    # 249,743 and 501,243 bytes of code (2.01), 1.20 G and 2.33 G instructions (1.93). Settling which loop's builder a
+    # function makes by asking every caller again for each screen would show here. The root binds the loop, so no function
+    # stands inside another; RNA has those.
+    "RAC-ring-with-actors": (lambda screens: shape_ring_with_actors(screens), (500, 1000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RNA: a chain of loops, each with an actor that receives the builder of the loop before it, 160 pages against 320, so
+    # that each page's functions stand inside the function of the page before it. On the same machine: 0.224 s and 0.361 s
+    # (1.61), 50.9 MB and 64.4 MB (1.26), 901,820 and 3,343,100 bytes of code (3.71), 0.73 G and 1.46 G instructions
+    # (2.01). The indentation of functions inside one another grows with the square of the depth, as in 2.4.6, which writes
+    # 1,117,919 and 4,286,559 bytes (`generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor` in
+    # SafeDIToolTypeBodyWorkTests keeps the bytes at four depths); the work must not. Where each level indented the lines
+    # inside it again, the instructions grew 3.84 times.
+    "RNA-nested-loops-with-actors": (lambda pages: shape_nested_loops_with_actors(pages), (160, 320), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 3.9}),
     # SS: 20 seams against 40, each writing the whole tree of 200 types, under the default limits: the code doubles
     # (1.9995), and the fixed cost of the module's types leaves the time and instructions under it. Each seam's world
     # builds the facts, records and text of the same types again. On a four-core Linux machine, a release build of the
@@ -1828,6 +2377,12 @@ GROWTH_ROWS = {
     # 433,607 and 866,987 bytes of code, 3.02 G and 5.66 G instructions (1.88). Facts and records shared per declaration
     # across the seams of a module would make the instructions grow slower than the code.
     "SS-seams-over-one-shared-tree": (lambda seams: shape_seams_over_shared_tree(seams), (20, 40), {}),
+    # RA and RL: 400 roots or seams against 800, each with types of its own, so what a module holds and writes doubles. A
+    # tool that read every type of the module again for each root, to learn whether one of them holds a plain builder,
+    # executed 1.70 G and 4.50 G instructions for RA (2.65) and 2.60 G and 6.20 G for RL (2.38). Asked once per module it
+    # takes 1.10 G and 2.11 G (1.92), and 2.01 G and 3.85 G (1.91); 2.4.6 took 1.32 G and 2.56 G, and 2.07 G and 3.98 G.
+    "RA-app-roots-beside-each-other": (lambda roots: shape_app_roots(roots), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    "RL-library-types-beside-each-other": (lambda seams: shape_i(seams), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "RGM-mocked-ring-of-instantiators": (lambda screens: shape_ring(screens, mock=True), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
@@ -1852,6 +2407,17 @@ GROWTH_ROWS = {
     # 3.17 and the `.safedi` 2.09; indexing each declaration's edges once, 1,629 M and 4,536 M (2.79). Its time is held to
     # 3.0, which the cube fails, its code to 3.3 and its `.safedi` to 2.3.
     "PMH-public-mock-holes": (lambda holes: shape_m(holes, 1), (80, 160), {"time": 3.0, "code": 3.3, "size": 2.3}),
+    # PMV: a public mock with as many `SendableLazilyInstantiated` places as values it takes from its caller, so both double. Each
+    # place lists the values it can read, so the `.safedi` file grows 3.15 times and the instructions 2.98 (release 2.4.6: the
+    # file 3.76). Asking for each value of a place whether a field binds it took 37% longer than 2.4.6 at 320.
+    "PMV-public-mock-places-and-received-values": (lambda count: shape_public_mock_places_and_received_values(count), (160, 320), {"time": 3.3, "instructions": 3.3, "memory": 2.9, "size": 3.4, "code": 2.3}),
+    # PMC: a public mock over a chain of types that each make a value and hold a place. A place lists what the types above it make,
+    # so what is stored is the square of the chain: the file grows 3.72 times and the code 3.62, the time 2.01 (release 2.4.6: the
+    # file 5.66, the time 3.24).
+    "PMC-public-mock-chain-of-places": (lambda count: shape_public_mock_chain_of_places(count), (40, 80), {"time": 2.6, "instructions": 3.1, "memory": 2.3, "size": 3.9, "code": 3.8}),
+    # PML: a public mock whose types each make a value of one label above one shared place, so the place has as many ways, each with
+    # another value. The time grows 2.22 times and the code 2.84 (release 2.4.6: the file 3.64 times, here 2.02).
+    "PML-public-mock-place-beneath-one-label": (lambda count: shape_public_mock_place_beneath_one_label(count), (160, 320), {"time": 2.6, "instructions": 2.9, "memory": 2.3, "size": 2.3, "code": 3.1}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than
@@ -1943,7 +2509,8 @@ GROWTH_ROWS = {
     # limit, which a walk that grows by a factor per level again is far over; the code and `.safedi` bytes are printed,
     # not judged. NC's refused form, where the deepest type receives what a `@Sendable` function above it cannot
     # capture, grew the same way in the refusal's search for its chain (29 to 30 s at 10 levels on 2.4.5, 2.4.6 and the
-    # line); a refused `generate` fails a row here, so a counted test holds that form instead.
+    # line); a refused `generate` fails a row here, so a counted test holds that form instead
+    # (`run_findsCapturesInLinearWork_whenNestedLoopsBeneathTheWrapperDouble` in `SafeDIToolTypeBodyWorkTests`).
     "NCM-nested-cycles-entered-twice-with-mocks": (lambda levels: shape_nested_cycles(levels, mocks="every"), (5, 10), {"time": 2.3, "memory": 2.3, "instructions": 2.3, "per code": ("time", "memory", "instructions"), "listed": {"size": "listed debt: mock roots times types", "code": "listed debt: mock roots times types"}}),
     # MT: mt200f16's app (`shape_stacked_features`) at 100 screens in 8 features and 200 in 16, its `App` module
     # generated as the SwiftPM plugin generates it, three runs each, release builds, four-core Linux. The 2.4.6
@@ -1953,8 +2520,74 @@ GROWTH_ROWS = {
     # beneath it grows faster than the features: listed debt of the release, so the limits are 2.4.6's growth with
     # room for noise, and no more.
     "MT-stacked-feature-seams": (lambda features: shape_stacked_features(25 * features // 2, features), (8, 16), {"time": 4.2, "memory": 2.8, "code": 2.3}, lambda features: "App"),
+    # LSB: a loop of library types behind `Sendable` builders, and a fill that builds the first of them again. A level that
+    # held itself once more in each round never let `Theaters` end; a run that does not end fails the row at the time limit.
+    "LSB-loop-of-sendable-library-builders": (lambda types: shape_loop_of_sendable_library_builders(types), (8, 16), {}),
+    # LFF: a chain of libraries, each filling the place of the one before it, whose last place only the app's module fills.
+    # `Shell`, the caller that makes every fill, has a level for each: one member, whose type names the next level's.
+    "LFF-library-fills-filled-themselves": (lambda fills: shape_library_fills_filled_themselves(fills), (8, 16), {}, lambda fills: "Shell"),
+    # LBB: a library whose layers each build both types of the next, at 8 and 16 and at 12 and 20 layers. The walks that
+    # shape the library's builders followed every way to a type, so their time doubled with each layer.
+    "LBB-library-layers-building-both-of-the-next": (lambda layers: shape_layers_building_both_of_the_next(layers), (8, 16), {}),
+    "LBD-library-layers-building-both-of-the-next-deeper": (lambda layers: shape_layers_building_both_of_the_next(layers), (12, 20), {}),
+    # LWB: what fills a library's place opens that library's type again from a `@Sendable` function, beside 8 and 16 layers
+    # that lead to no place. The search for the loops closed beneath the fill went through them once for each set of their
+    # types above, 2.3 times as long with each layer; 17 layers took 84 s with a debug tool, and 0.3 s without that.
+    "LWB-layers-beside-a-way-back-into-a-library": (lambda layers: shape_layers_beside_a_way_back(layers), (8, 16), {}),
+    # LPN and LPO: one library type with 16, 32 and 64 places that a library type of the app leaves `nil`, each with a
+    # comment that says why. A comment that named every place left `nil` made the code 168,482, 455,970 and 1,408,802 bytes
+    # (2.71 and 3.09); naming its own place alone, it is 116,218, 225,050 and 442,714 (1.94 and 1.97). The size isn't judged:
+    # each place a library passes up is stored with the values bound beside it, so `Streets`' file grows faster than
+    # the places, as release 2.4.6's does where the library calls `Room` itself (755,769 bytes there and 751,146 here at 256
+    # places).
+    "LPN-library-places-left-nil": (lambda places: shape_library_places_left_nil(places), (16, 32), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
+    "LPO-library-places-left-nil-more": (lambda places: shape_library_places_left_nil(places), (32, 64), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
+    # LPT: a library type each of whose places is filled by a pane that builds it again, so each fill is an error only while the
+    # one before it is made. Before `FillsRefusedInTurn` it was settled twice for every two of them: 1.8 and 6.8 s on a debug
+    # build at 16 and 32 places, 0.7 and 1.5 s since.
+    "LPT-library-places-refused-in-turn": (lambda places: shape_library_places_refused_in_turn(places), (16, 32), {}),
+    # LPR: the same places, each in a library type of its own, and the pane that fills it builds the next of these types. Each
+    # hands on what every other one asks for, so the code holds types times lamps. Finding the
+    # receivers of one lamp read those of all lamps, the cube: 14.3 s of processor time at 256 places on Linux, 9.0 s since.
+    "LPR-library-places-refused-in-turn-in-a-ring": (lambda places: shape_library_places_refused_in_turn(places, in_ring=True), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up", "code": "listed debt, a loop's values at each of its types"}}),
+    # LRV: a library type that hands 16 places 512 and 1,024 values, and a type for each place that receives them all. A place's
+    # values were looked through again for each value its fill reads, so that work grew with the square of the values:
+    # release 2.4.6 takes 1.0 and 3.05 s there.
+    "LRV-library-fills-reading-every-value": (lambda values: shape_library_fills_reading_every_value(values), (512, 1024), {}),
+    # LRP: the same library type and app at 32 places with 256 values and at 64 with 512, so that both double. Each place's type
+    # receives every value, so the app's own text grows four times as long, and the work may grow as much: 3.9 times the processor time. Release
+    # 2.4.6 takes 5.3 times as long (0.73 and 3.89 s), the values read times the values handed.
+    "LRP-library-fills-reading-every-value-and-more-places": (lambda values: shape_library_fills_reading_every_value(values, places=values // 8), (256, 512), {"time": 4.2, "instructions": 4.2, "memory": 3.2, "size": 4.0, "code": 4.0}),
+    # LTG and LTP: a loop that leads through several library types of another module, whose seams can stand around each other in
+    # any order. While each order was a parameter of the loop's functions, `Houses`' code was 226 KB, 1.79 MB and 15.7 MB at 4, 6
+    # and 8 of them, and with two places in each of four, one as `Sendable`, `generate` didn't end. Each function is handed the
+    # seam of its own library alone since: 28, 38 and 47 KB in all modules. Release build, four-core Linux: LTP 52, 71 and 90 KB
+    # at 2, 3 and 4 places.
+    "LTG-loop-through-libraries-held-in-every-way": (lambda libraries: shape_loop_through_libraries(libraries), (4, 8), {}),
+    "LTP-loop-through-libraries-with-several-places": (lambda places: shape_loop_through_libraries(4, places=places), (2, 3), {}),
+    # LRR: library screens that each open every screen again, at 20 and 25 screens: each way to a place leads through many
+    # levels, and reading all of them for each way grew past the cube. Judged by instructions alone, which two runs agree
+    # on: a quarter more screens may not double them, and did (2.10 times, 1.93 since each way's shared levels are read once).
+    "LRR-rooms-leading-back-to-one-another": (lambda rooms: shape_rooms_leading_back_to_one_another(rooms), (20, 25), {"listed": {measure: "judged by instructions alone" for measure in ("time", "memory", "size", "code")}}),
+    # LOE: a library type that builds each type of a loop itself, at 32 and 64 types: each is met from every other one, so twice as
+    # many types make four times as many ways, and each way brings a form of every label above it. The published 2.4.6, which
+    # read the whole route again for each way, took 0.27 and 1.24 s of processor time for `Home` (4.6 times); 0.10 and 0.33 s
+    # since. A place is stored with the values bound on each way to it: 2.4.6's file is 35,944 and 134,101 bytes, this one's
+    # 13,763 and 39,438.
+    "LOE-loop-opened-at-every-type": (lambda types: shape_loop_opened_at_every_type(types), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up"}}, lambda types: "Home"),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The
+    # walk that answers reads only if available never ended here before its merge of a member's call contexts only grew;
+    # a run that does not end fails the row at the time limit.
+    "OIA-only-if-available-cycles-in-seam": (lambda cycles: shape_only_if_available_cycles_in_seam(cycles), (20, 40), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # FL: layers of seam fills, each holding two calls of the next seam, beneath a fill made `@Sendable` by reference
+    # (`shape_fill_layers_holding_two_seam_calls`). A decision that kept a seam call's fills where the call is spelled
+    # whenever a fill's own `@Sendable` function lay above it declared each fill once per spelling, so the code doubled
+    # with each layer: App's 110, 190, 350, 670, 1,310 and 2,590 lines at three to eight layers, and at six and eight
+    # 87,509 and 387,315 bytes of code (4.43). Declaring each fill once, it is 90 lines at three layers and 20 more
+    # with each one, 19,445 and 25,635 bytes (1.32), so the default limit holds it to code that grows with the layers.
+    "FL-fill-layers-holding-two-seam-calls": (lambda layers: shape_fill_layers_holding_two_seam_calls(layers), 6, {}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
@@ -1980,14 +2613,19 @@ def write(path, text):
         handle.write(text)
 
 
+# What the name of a directory's module has after the name of the module whose configuration adds the directory.
+ADDED_DIRECTORY = "+Added"
+
+
 def plugin_command(tool, name, direct, beneath, sources, output, environment):
     """The `generate` command the SwiftPM plugin runs for module `name` ("As the SwiftPM plugin generates" in the
     header), after writing what the plugin writes and running its `scan`, which is not timed."""
     file = lambda module: f"{module}/Types.swift"
     target = lambda module: {"moduleName": module, "packageID": "generatetimecheck", "sourceFilePaths": [file(module)], "dependencyModuleNames": sorted(direct[module])}
+    added = [module for module in direct if module == name + ADDED_DIRECTORY]
     inputs = f"{output}/{name}/InputSwiftFiles.csv"
     manifest = f"{output}/{name}/SafeDIManifest.json"
-    write(inputs, ",".join(file(module) for module in [name] + beneath[name]))
+    write(inputs, ",".join(file(module) for module in [name] + added + beneath[name]))
     write(inputs + ".targets.json", json.dumps({"target": target(name), "dependencyTargets": [target(module) for module in beneath[name]]}))
     # The build system makes the directory of the outputs a command declares.
     os.makedirs(f"{output}/{name}/SafeDIOutput", exist_ok=True)
@@ -2194,7 +2832,8 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 print(f"{shape}: {label}'s peak memory of each run with one arena, lowest first, in MB: {' '.join(f'{peak / 1024 / 1024:.1f}' for peak in sorted(peaks[label]))}", flush=True)
         figure = lambda label: f"{median[label][0]:.3f} s / {median[label][1]:.3f} s"
         verdict = " and ".join(name for name, failed in (("time", over), ("memory", memory_over)) if failed)
-        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ''} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
+        code_note = f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ""
+        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{code_note} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
         print(f"{shape}: base {figure('base')}, head {figure('head')} (wall / CPU), ratio {ratio:.2f}; peak memory base {megabytes(median['base'][2])}, head {megabytes(median['head'][2])}, ratio {memory_ratio:.2f}{one_arena}", flush=True)
     return rows, size_rows, failures
 

@@ -42,6 +42,16 @@ protocol BinaryCodable {
 
 	/// Appends this value to `writer`.
 	func write(to writer: inout BinaryWriter)
+
+	/// Whether the type is a ``BinaryPosition``. Asking the type itself, not Swift's runtime (`is any BinaryPosition.Type`),
+	/// spares every run a search through all of the tool's conformances for each type it asks about.
+	static var isPosition: Bool { get }
+}
+
+extension BinaryCodable {
+	static var isPosition: Bool {
+		false
+	}
 }
 
 /// A struct or enum whose layout is part of the schema of the files in ``BinaryFile``.
@@ -79,6 +89,12 @@ extension BinarySchemaMember {
 /// A line and column in a source file, which a module info file writes as absent where a declaration another module
 /// records is read without positions (``BinaryWriter/writingPositionsAsAbsent(_:)``).
 protocol BinaryPosition: BinaryCodable {}
+
+extension BinaryPosition {
+	static var isPosition: Bool {
+		true
+	}
+}
 
 protocol BinaryTag: RawRepresentable, CaseIterable where RawValue == UInt8 {}
 
@@ -240,9 +256,9 @@ struct BinaryWriter {
 		var stringTable = BinaryWriter()
 		stringTable.writeUnsigned(UInt64(strings.count))
 		for string in strings {
-			let utf8 = string.utf8
-			stringTable.writeUnsigned(UInt64(utf8.count))
-			stringTable.bytes.append(contentsOf: utf8)
+			let spelling = BinaryStringTableSpelling.bytes(of: string)
+			stringTable.writeUnsigned(UInt64(spelling.count))
+			stringTable.bytes.append(contentsOf: spelling)
 		}
 		return stringTable.bytes + bytes
 	}
@@ -365,7 +381,7 @@ struct BinaryWriter {
 	/// only when it holds one. A ``BinaryPosition`` is written as absent inside ``writingPositionsAsAbsent(_:)``, as
 	/// `Optional`'s own coder writes it.
 	mutating func writeOptional<Value: BinaryCodable>(_ value: Value?, flaggedIn flags: inout BinaryFieldFlags) {
-		if let value, !(writesPositionsAsAbsent && Value.self is any BinaryPosition.Type) {
+		if let value, !(writesPositionsAsAbsent && Value.isPosition) {
 			flags.append(true)
 			write(value)
 		} else {
@@ -460,6 +476,52 @@ struct BinaryWriter {
 		}
 	}
 
+	/// Writes `list` as ``writeShared(_:)`` does, for a list whose elements hold shared values themselves, such as the places
+	/// of a tree with their ways. It is looked up by the bytes it writes in place, where each of those values is a reference
+	/// once it was written before. Written by itself to be looked up, the list would hold every one of them in full.
+	///
+	/// A list that repeats one whose strings were new when it was written can be written once more, which costs bytes alone.
+	mutating func writeSharedListOfSharedValues<Element: BinaryCodable>(_ list: [Element]) {
+		let storage = list.withUnsafeBufferPointer { elements in
+			elements.baseAddress.map { SharedValueStorage(valueType: ObjectIdentifier([Element].self), address: UnsafeRawPointer($0), count: elements.count) }
+		}
+		if let storage, let written = sharedValueIndicesByStorage[storage] {
+			writeUnsigned(written.index + 1)
+			return
+		}
+		let referenceStart = bytes.count
+		let sharedValueCountBefore = sharedValueCount
+		writeUnsigned(0)
+		var keyStart = bytes.count
+		write(list)
+		let listEnd = bytes.count
+		if sharedValueCount != sharedValueCountBefore {
+			// The values it wrote for the first time are references in a second writing, by which a later list like it is found.
+			keyStart = listEnd
+			write(list)
+		}
+		let valueType = ObjectIdentifier([Element].self)
+		let writtenIndex = bytes.withUnsafeBytes { bytes in
+			sharedValueIndicesByOwnBytes[valueType]?.index(of: UnsafeRawBufferPointer(rebasing: bytes[keyStart...]))
+		}
+		let index: UInt64
+		if let writtenIndex {
+			index = writtenIndex
+			bytes.removeSubrange(referenceStart...)
+			writeUnsigned(index + 1)
+		} else {
+			index = sharedValueCount
+			bytes.withUnsafeBytes { bytes in
+				sharedValueIndicesByOwnBytes[valueType, default: SharedValueIndicesByBytes()].insert(index, for: UnsafeRawBufferPointer(rebasing: bytes[keyStart...]))
+			}
+			bytes.removeSubrange(listEnd...)
+			sharedValueCount += 1
+		}
+		if let storage {
+			sharedValueIndicesByStorage[storage] = (index, list)
+		}
+	}
+
 	/// Writes `list`, one of the lists a seam signature or a public mock plan holds for each of its places, as its
 	/// difference from a list written before in the same `slot`, wherever a signature's repeated values are written once
 	/// (``sharesSignatureValues``), and as any list is written elsewhere.
@@ -498,9 +560,9 @@ struct BinaryWriter {
 			writeUnsigned(0)
 			return
 		}
-		var history = listHistoriesBySlot[slot] ?? ListHistory()
 		// Taken out while it changes, so that it is changed in place.
-		listHistoriesBySlot[slot] = nil
+		var history = ListHistory()
+		swap(&history, &listHistoriesBySlot[slot.rawValue])
 		let listStart = bytes.count
 		var elements = [Int]()
 		elements.reserveCapacity(list.count)
@@ -517,8 +579,8 @@ struct BinaryWriter {
 			} else {
 				// The element wrote a shared value for the first time, in full, and is written as a reference to it from
 				// now on: it is the same element then, so it is known by those bytes, which writing it once more gives.
-				// Every shared value it holds at its outermost level is written by now, and nothing is shared inside a
-				// value written in full, so this second writing writes no value for the first time, and removing its
+				// Every shared value it holds at its outermost level is written by now, and what is shared inside one of
+				// those isn’t written again, so this second writing writes no value for the first time, and removing its
 				// bytes leaves every table as it was. Only an element's first writing pays for it.
 				writeElement(element, &self)
 				elements.append(bytes.withUnsafeBytes { history.identifier(ofElementWrittenAs: UnsafeRawBufferPointer(rebasing: $0[elementEnd...])) })
@@ -550,7 +612,7 @@ struct BinaryWriter {
 			bytes.insert(contentsOf: wholeHeader.bytes, at: listStart)
 		}
 		history.append(elements)
-		listHistoriesBySlot[slot] = history
+		listHistoriesBySlot[slot.rawValue] = history
 	}
 
 	/// The lists ``writeDifference(of:in:)`` wrote in one slot, each element as a number that two elements share exactly
@@ -564,12 +626,12 @@ struct BinaryWriter {
 				// Most elements are a reference of a byte or two to a value written before.
 				var word: UInt64 = 0
 				withUnsafeMutableBytes(of: &word) { $0.copyMemory(from: bytes) }
-				let key = ShortElement(word: word, count: bytes.count)
-				if let identifier = identifiersByShortBytes[key] {
+				let key = UnsignedPair(first: word, second: UInt64(bytes.count))
+				if let identifier = identifiersByShortBytes.value(for: key) {
 					return identifier
 				} else {
 					let identifier = identifiersByShortBytes.count + identifiersByLongBytes.count
-					identifiersByShortBytes[key] = identifier
+					identifiersByShortBytes.setValue(identifier, for: key)
 					return identifier
 				}
 			} else {
@@ -626,12 +688,8 @@ struct BinaryWriter {
 			lists.append(elements)
 		}
 
-		private struct ShortElement: Hashable {
-			let word: UInt64
-			let count: Int
-		}
-
-		private var identifiersByShortBytes = [ShortElement: Int]()
+		/// By an element's bytes, in one word, and how many they are.
+		private var identifiersByShortBytes = TableByWords<UnsignedPair, Int>()
 		private var identifiersByLongBytes = [[UInt8]: Int]()
 		/// The first of the longest lists written that start with each element, and that end with each.
 		private var longestListByFirstElement = [Int: Int]()
@@ -640,7 +698,8 @@ struct BinaryWriter {
 		private var firstListByElements = [[Int]: Int]()
 	}
 
-	private var listHistoriesBySlot = [BinaryDifferenceSlot: ListHistory]()
+	/// By the slot's `rawValue`.
+	private var listHistoriesBySlot = [ListHistory](repeating: ListHistory(), count: BinaryDifferenceSlot.allCases.count)
 
 	/// Whether a value a seam signature repeats is written through ``writeSharedByBytes(_:)``, as it is inside
 	/// ``writeSharingSignatureValues(_:)``.
@@ -826,7 +885,7 @@ private struct TableByWords<Key: WordsKey, Value> {
 	}
 
 	private var slots = [(key: Key, value: Value)?]()
-	private var count = 0
+	private(set) var count = 0
 
 	/// The slot that holds `key`, or the empty one it belongs in. The table is never full.
 	private func slot(for key: Key) -> Int {
@@ -874,7 +933,7 @@ private struct ValueRepresentation: WordsKey {
 	}
 }
 
-/// Two unsigned integers a reader read one after the other.
+/// Two unsigned integers: what a reader read one after the other, or a short element's bytes and how many they are.
 private struct UnsignedPair: WordsKey {
 	let first: UInt64
 	let second: UInt64
@@ -958,6 +1017,30 @@ private struct SharedValueIndicesByBytes {
 	}
 }
 
+/// How the string table of ``BinaryWriter/encoded`` spells a string: its UTF-8 bytes, with one byte in place of the prefix that
+/// most names SafeDI generates begin with. The names of a library's levels and type aliases are a large part of a `.safedi`.
+private enum BinaryStringTableSpelling {
+	static func bytes(of string: String) -> [UInt8] {
+		if string.utf8.starts(with: prefix.utf8) {
+			[prefixByte] + string.utf8.dropFirst(prefix.utf8.count)
+		} else {
+			Array(string.utf8)
+		}
+	}
+
+	static func string(spelledAs bytes: UnsafeRawBufferPointer) -> String {
+		if bytes.first == prefixByte {
+			prefix + String(decoding: bytes.dropFirst(), as: UTF8.self)
+		} else {
+			String(decoding: bytes, as: UTF8.self)
+		}
+	}
+
+	private static let prefix = ReservedName.builderFunctionNamePrefix
+	/// A byte that no UTF-8 text holds.
+	private static let prefixByte: UInt8 = 0xFF
+}
+
 /// Reads values in SafeDITool's binary format from bytes that ``BinaryWriter/encoded`` produced.
 ///
 /// Every read is checked against the bytes that remain, so bytes that were not written by the same layout
@@ -981,7 +1064,7 @@ struct BinaryReader {
 		for _ in 0..<stringCount {
 			let length = try readCount()
 			if decodesStringsUpFront {
-				strings.append(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[offset..<offset + length]), as: UTF8.self))
+				strings.append(BinaryStringTableSpelling.string(spelledAs: UnsafeRawBufferPointer(rebasing: bytes[offset..<offset + length])))
 			} else {
 				stringRanges.append(offset..<offset + length)
 			}
@@ -1080,6 +1163,14 @@ struct BinaryReader {
 		return Int(count)
 	}
 
+	/// Reads a list where it is empty, and says whether it was. Of what a hole tells of a label nearly every list is, and one
+	/// byte is quicker read than found among the values read before (``readSharingStorageOfRepeats(_:)``).
+	mutating func skipEmptyList() -> Bool {
+		guard offset < bytes.count, bytes[offset] == 0 else { return false }
+		offset += 1
+		return true
+	}
+
 	/// For each file of the locations read without a position, the highest rank read there: of a module info file's own
 	/// entry, the number of distinct locations its module recorded in that file, which is every location the file holds
 	/// without a position, since its view and its seam signatures and public mock plans hold none.
@@ -1140,7 +1231,7 @@ struct BinaryReader {
 		}
 		return decodesStringsUpFront
 			? strings[Int(index)]
-			: String(decoding: UnsafeRawBufferPointer(rebasing: bytes[stringRanges[Int(index)]]), as: UTF8.self)
+			: BinaryStringTableSpelling.string(spelledAs: UnsafeRawBufferPointer(rebasing: bytes[stringRanges[Int(index)]]))
 	}
 
 	/// Reads a value that ``BinaryWriter/writeShared(_:)`` wrote: the value itself where it was first written, and
@@ -1186,7 +1277,7 @@ struct BinaryReader {
 	}
 
 	/// Reads a list ``BinaryWriter/writeDifference(of:in:writingElement:)`` wrote without a part of each element, and
-	/// then what `readSuffix` reads of that part, given the list's count, which `apply` sets in every element of the
+	/// then what `readSuffix` reads of that part, given the list, which `apply` sets in every element of the
 	/// list: a list's elements come from the list it differs from, so each holds that list's part until then.
 	///
 	/// The list read is changed in place where nothing else holds it, so its elements are held once, and the list made
@@ -1198,12 +1289,12 @@ struct BinaryReader {
 	mutating func readDifference<Element, Suffix>(
 		in slot: BinaryDifferenceSlot,
 		readingElement readElement: (inout BinaryReader) throws(BinaryDecodingError) -> Element,
-		readingSuffix readSuffix: (inout BinaryReader, Int) throws(BinaryDecodingError) -> Suffix,
+		readingSuffix readSuffix: (inout BinaryReader, [Element]) throws(BinaryDecodingError) -> Suffix,
 		applying apply: (Suffix, inout [Element]) -> Void,
 	) throws(BinaryDecodingError) -> [Element] {
 		var list = try readDifferenceNotYetKept(in: slot, sharingStorageOfRepeats: false, readingElement: readElement)
 		let suffixOffset = offset
-		let suffix = try readSuffix(&self, list.count)
+		let suffix = try readSuffix(&self, list)
 		// The lists read as differences are held as long as the reader, so an address names one list.
 		let suffixBytes = [UInt8](UnsafeRawBufferPointer(rebasing: bytes[suffixOffset..<offset]))
 		let key = ListWithSuffixKey(storage: list.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }, suffixBytes: suffixBytes)
@@ -1235,7 +1326,7 @@ struct BinaryReader {
 			return
 		}
 		listDifferencesRead += 1
-		listsReadBySlot[slot, default: []].append(list)
+		listsReadBySlot[slot.rawValue].append(list)
 	}
 
 	private mutating func readDifferenceNotYetKept<Element>(in slot: BinaryDifferenceSlot, sharingStorageOfRepeats: Bool, readingElement readElement: (inout BinaryReader) throws(BinaryDecodingError) -> Element) throws(BinaryDecodingError) -> [Element] {
@@ -1268,7 +1359,7 @@ struct BinaryReader {
 			}
 		} else {
 			let unsharedCount = header >> 1
-			let history = listsReadBySlot[slot] ?? []
+			let history = listsReadBySlot[slot.rawValue]
 			let distance = try readUnsigned()
 			let sharedAtStart = try readUnsigned()
 			let sharedAtEnd = try readUnsigned()
@@ -1303,7 +1394,7 @@ struct BinaryReader {
 	/// Every list ``readDifference(in:)`` read that is not empty, by slot, for as long as the reader lives, which is one
 	/// module's signatures or plans. The signatures read hold the same storage, so this holds one reference per list,
 	/// but for the labels a case binds later, which the signature keeps as a set, and which it so holds a second copy of.
-	private var listsReadBySlot = [BinaryDifferenceSlot: [Any]]()
+	private var listsReadBySlot = [[Any]](repeating: [], count: BinaryDifferenceSlot.allCases.count)
 	/// How many lists ``readDifference(in:)`` read that are not empty: a value that holds one is not one
 	/// ``readSharingStorageOfRepeats(_:)`` hands back for the same bytes, since what those bytes say depends on the
 	/// lists read before, and the lists read after depend on its being read.
@@ -1435,6 +1526,25 @@ struct BinaryReader {
 		}
 	}
 
+	/// Has every type description read from here on hold the names of `hiddenNames` marked. A table of strings that holds
+	/// none of them leaves nothing to mark.
+	mutating func mark(_ hiddenNames: NamesHiddenByModule?) {
+		guard let hiddenNames, hiddenNames.hidesName(among: strings) else { return }
+		hiddenNamesToMark = hiddenNames
+	}
+
+	/// Reads a type description and marks the names in it once, as a whole.
+	mutating func readTypeDescription(_ read: (inout BinaryReader) throws(BinaryDecodingError) -> TypeDescription) throws(BinaryDecodingError) -> TypeDescription {
+		// The descriptions inside this one are read without marks.
+		guard let hiddenNames = hiddenNamesToMark else {
+			return try read(&self)
+		}
+		hiddenNamesToMark = nil
+		let typeDescription = try hiddenNames.marked(read(&self))
+		hiddenNamesToMark = hiddenNames
+		return typeDescription
+	}
+
 	/// Reads a value that may contain itself, such as a type description, throwing rather than recursing
 	/// without bound when the bytes nest more deeply than ``maximumNestingDepth``, which no SafeDITool writes.
 	mutating func readNested<Value>(_ read: (inout BinaryReader) throws(BinaryDecodingError) -> Value) throws(BinaryDecodingError) -> Value {
@@ -1462,6 +1572,7 @@ struct BinaryReader {
 	private var repeatableValues = TableByWords<RepeatableValueKey, (start: Int, box: AnyObject)>()
 	/// The lengths of the values in `repeatableValues` of eight bytes or more, by their first eight bytes.
 	private var lengthsOfRepeatableValuesByLeadingBytes = TableByWords<RepeatableValueKey, [Int]>()
+	private var hiddenNamesToMark: NamesHiddenByModule?
 	private var nestingDepth = 0
 
 	private mutating func readByte() throws(BinaryDecodingError) -> UInt8 {
@@ -1594,7 +1705,7 @@ extension Optional: BinaryCodable where Wrapped: BinaryCodable {
 	}
 
 	func write(to writer: inout BinaryWriter) {
-		if let self, !(writer.writesPositionsAsAbsent && Wrapped.self is any BinaryPosition.Type) {
+		if let self, !(writer.writesPositionsAsAbsent && Wrapped.isPosition) {
 			writer.write(true)
 			writer.write(self)
 		} else {
@@ -1606,7 +1717,9 @@ extension Optional: BinaryCodable where Wrapped: BinaryCodable {
 extension Array: BinaryCodable where Element: BinaryCodable {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		// A list inside a type description, which nests, is read in this frame alone: a type's lists are never shared.
-		if reader.sharesSignatureValues {
+		if reader.sharesSignatureValues, reader.skipEmptyList() {
+			self = []
+		} else if reader.sharesSignatureValues {
 			self = try reader.readSharingStorageOfRepeats { reader throws(BinaryDecodingError) in
 				try [Element](readingElementsFrom: &reader)
 			}
@@ -1675,14 +1788,19 @@ struct BinarySharingSignatureValues<Value: BinaryCodable>: BinaryCodable {
 
 /// The lists a seam signature or a public mock plan writes as differences (``BinaryWriter/writeDifference(of:in:)``):
 /// a list differs from one written before in its own slot.
-enum BinaryDifferenceSlot: Hashable {
+enum BinaryDifferenceSlot: Int, CaseIterable {
 	/// The fields bound before a place: `SeamSignature.Hole.fields`, `SeamSignature.Hole.EnumPlace.values` and
 	/// `SeamSignature.ScopeEnum.Values.fields`, which hold the same list for one place.
 	case fields
 	/// `SeamSignature.Hole.uncarriedDeclarations`, each without `builtAfter`.
 	case uncarriedDeclarations
-	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, sorted.
+	/// `SeamSignature.Hole.factsOfOtherWays`, their uncarried declarations each without `builtAfter`.
+	case factsOfOtherWays
+	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, `LevelsRecord.Level.labelsWithheld`, and a `LevelsRecord.Place.NotHanded`’s
+	/// `labelsWithheld`, `labelsReplaced` and `labelsBoundAbove`, each sorted.
 	case labelsBoundLater
+	/// `SeamSignature.ScopeEnum.Values.runs`, which the cases of one sequence of values share.
+	case runsOfValues
 }
 
 /// A value written once however often a file holds it (``BinaryWriter/writeShared(_:)``).
@@ -1699,6 +1817,24 @@ struct BinaryShared<Value: BinaryCodable & BidirectionalCollection & Equatable>:
 
 	func write(to writer: inout BinaryWriter) {
 		writer.writeShared(value)
+	}
+}
+
+/// A list written once however often a file holds it, whose elements hold shared values themselves
+/// (``BinaryWriter/writeSharedListOfSharedValues(_:)``).
+struct BinarySharedList<Element: BinaryCodable>: BinaryCodable {
+	init(_ value: [Element]) {
+		self.value = value
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		value = try reader.readShared()
+	}
+
+	let value: [Element]
+
+	func write(to writer: inout BinaryWriter) {
+		writer.writeSharedListOfSharedValues(value)
 	}
 }
 

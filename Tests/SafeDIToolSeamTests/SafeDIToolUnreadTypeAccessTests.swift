@@ -645,6 +645,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Screen = Screen
+
 			extension Screen {
 			    public enum __safeDI_Screen_F1D802A503A635E2 {}
 			}
@@ -701,6 +703,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			        self.init(renderer: renderer, cache: cache)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Screen = Screen
 
 			extension Screen {
 			    public enum __safeDI_Screen_40E57C412AD7B892 {}
@@ -968,7 +972,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			        user: User? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let user: User = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User.mock() }
+			        let user: User = if let user { user } else { if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User.mock() } }
 			        return Screen(user: user)
 			    }
 			}
@@ -1023,7 +1027,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			        user: User? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let user: User = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User.mock() }
+			        let user: User = if let user { user } else { if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User.mock() } }
 			        return Screen(user: user)
 			    }
 			}
@@ -2790,13 +2794,12 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 		        brushBuilder __safeDI_brushBuilder: Screen.SafeDIMockScope_Brush.__safeDI_Builder<Brush>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_brushBuilder_badgeBuilder = __safeDI_brushBuilder.badgeBuilder(SafeDIMockScope_Brush.badgeBuilder_Values())
-		        func __safeDI_badgeBuilder(image: Image, safeDIOverrides: ((Image, Brush) -> Badge)?) -> Badge {
-		            let brush: Brush = __safeDI_brushBuilder_badgeBuilder.brush(SafeDIMockScope_Brush.Badge_Scope.brush_Values(image: image))
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(image, brush) } else { Badge(image: image, brush: brush) }
+		        func __safeDI_badgeBuilder(image: Image, up: SafeDIMockScope_Brush.Badge_Scope.__safeDI_Builder<Brush>, safeDIBuilder: ((Image, Brush) -> Badge)?) -> Badge {
+		            let brush: Brush = up.brush(SafeDIMockScope_Brush.Badge_Scope.brush_Values(image: image))
+		            return if let safeDIBuilder { safeDIBuilder(image, brush) } else { Badge(image: image, brush: brush) }
 		        }
 		        let badgeBuilder = Instantiator<Badge> {
-		            __safeDI_badgeBuilder(image: $0, safeDIOverrides: safeDIOverrides.badgeBuilder)
+		            __safeDI_badgeBuilder(image: $0, up: __safeDI_brushBuilder.badgeBuilder(SafeDIMockScope_Brush.badgeBuilder_Values()), safeDIBuilder: safeDIOverrides.badgeBuilder)
 		        }
 		        return Screen(badgeBuilder: badgeBuilder)
 		    }
@@ -5835,11 +5838,11 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorNamingNoMention_whenPublicMocksTreeReceivesTypeSafeDICannotReadThroughAlias() async {
-		// B2.14 for a public mock: `Consumer` receives `session: [3 of Int]` through its alias `auth`, and no member SafeDI
+		// B2.14 for a public mock: `Consumer` receives `session: [[3 of Int]]` through its alias `auth`, and no member SafeDI
 		// records mentions `[3 of Int]`, so the error names `Consumer` and its alias.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:29: error: SafeDI cannot generate the public mock of `Screen`: its `public` tier, which `generateMock: .public` requires, cannot take `session: [3 of Int]`, which the initializer of `Consumer` receives through its alias `auth` (`fulfilledByDependencyNamed: "session"`), and cannot pass `nil` for it, since it is required. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and no initializer, `instantiate(…)` or mock method SafeDI records mentions it. Mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; receive `auth` with `onlyIfAvailable: true` and an optional type; or use `generateMock: .internal`.
+			\(fixtures["Screen.swift"]):1:29: error: SafeDI cannot generate the public mock of `Screen`: its `public` tier, which `generateMock: .public` requires, cannot take `session: [[3 of Int]]`, which the initializer of `Consumer` receives through its alias `auth` (`fulfilledByDependencyNamed: "session"`), and cannot pass `nil` for it, since it is required. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and no initializer, `instantiate(…)` or mock method SafeDI records mentions it. Mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; receive `auth` with `onlyIfAvailable: true` and an optional type; or use `generateMock: .internal`.
 			\(fixtures["Consumer.swift"]):7:5: note: `Consumer` receives `auth: any Auth` here.
 			"""
 		}) {
@@ -5847,7 +5850,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 				swiftFileContent: [
 					"@Instantiable(generateMock: .public)\npublic struct Screen: Instantiable {\n    public init(consumer: Consumer) {\n        self.consumer = consumer\n    }\n\n    @Instantiated let consumer: Consumer\n}",
 					"public protocol Auth {}",
-					"@Instantiable\npublic struct Consumer: Instantiable {\n    public init(auth: any Auth) {\n        self.auth = auth\n    }\n\n    @Received(fulfilledByDependencyNamed: \"session\", ofType: [3 of Int].self) let auth: any Auth\n}",
+					"@Instantiable\npublic struct Consumer: Instantiable {\n    public init(auth: any Auth) {\n        self.auth = auth\n    }\n\n    @Received(fulfilledByDependencyNamed: \"session\", ofType: [[3 of Int]].self) let auth: any Auth\n}",
 				],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
@@ -6004,6 +6007,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			        self.init(badgeBuilder: badgeBuilder, sendableBadgeBuilder: sendableBadgeBuilder, erasedBadgeBuilder: erasedBadgeBuilder, sendableErasedBadgeBuilder: sendableErasedBadgeBuilder, service: service, cache: cache)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Screen = Screen
 
 			extension Screen {
 			    public enum __safeDI_Screen_2F181DDDC8B0ED96 {}

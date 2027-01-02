@@ -49,6 +49,9 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		moduleName: String? = nil,
 		packageName: String? = nil,
 		conformanceListNamesSendable: Bool = false,
+		conformanceListNamesUncheckedSendable: Bool = false,
+		attributesNameMainActor: Bool = false,
+		mayTakeIsolationFromElsewhere: Bool = false,
 		conformanceListNamesOtherTypes: Bool = false,
 	) {
 		storage = Storage(Fields(
@@ -81,6 +84,9 @@ public struct Instantiable: Codable, Hashable, Sendable {
 			moduleName: moduleName,
 			packageName: packageName,
 			conformanceListNamesSendable: conformanceListNamesSendable,
+			conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
+			attributesNameMainActor: attributesNameMainActor,
+			mayTakeIsolationFromElsewhere: mayTakeIsolationFromElsewhere,
 			conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 		))
 	}
@@ -132,6 +138,19 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		set { updateFields { $0.dependencies = newValue } }
 	}
 
+	/// This declaration once it declares `receive` and its initializer takes it, in place of its own declaration of that label
+	/// where it has one.
+	func declaring(_ receive: Dependency) -> Instantiable {
+		var instantiable = self
+		if let position = dependencies.firstIndex(where: { $0.property.label == receive.property.label }) {
+			instantiable.dependencies[position] = receive
+		} else {
+			instantiable.dependencies.append(receive)
+		}
+		instantiable.initializer = initializer?.taking(receive.property)
+		return instantiable
+	}
+
 	/// The declaration type of the Instantiable’s concrete type.
 	public var declarationType: DeclarationType {
 		storage.fields.declarationType
@@ -165,6 +184,16 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// own `access` is the extension's.
 	public var enclosingExtensionAccess: AccessDeclaration? {
 		rarelySetFields?.fields.enclosingExtensionAccess
+	}
+
+	/// The attributes that the type alias of a type with `generateDependencyTree: true` is declared with
+	/// (`ReservedName.seamTypeAliasName(ofSeamType:inModuleNamed:)`): each `@available` and `@_spi` of the type and of the types
+	/// it is nested in, as spelled. `nil` where SafeDI declares no alias: for any other type, and where Swift would refuse it, or
+	/// SafeDI can't tell – for a type nested in a generic one, one in an extension, whose extended type is declared elsewhere,
+	/// and one with an attribute inside an `#if` block.
+	public var typeAliasAttributes: String? {
+		get { rarelySetFields?.fields.typeAliasAttributes }
+		set { updateRarelySetFields { $0.typeAliasAttributes = newValue } }
 	}
 
 	/// Attributes to add to the initializers SafeDI generates for this type (e.g. `"@MainActor"`) – a root's `init()`,
@@ -334,26 +363,34 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// replaces wherever it sits inside them.
 	public var typesMembersSpell: [TypeDescription] {
 		var types = [TypeDescription]()
+		_ = membersSpellType { type in
+			types.append(type)
+			return false
+		}
+		return types
+	}
+
+	/// Whether a member of the declaration spells a type that `predicate` holds for: each of `typesMembersSpell` in turn, up to
+	/// the first.
+	func membersSpellType(where predicate: (TypeDescription) -> Bool) -> Bool {
 		for dependency in dependencies {
-			types.append(dependency.property.typeDescription)
+			guard !predicate(dependency.property.typeDescription) else { return true }
 			switch dependency.source {
 			case let .instantiated(fulfillingTypeDescription, _):
-				if let fulfillingTypeDescription {
-					types.append(fulfillingTypeDescription)
-				}
+				guard fulfillingTypeDescription.map(predicate) != true else { return true }
 			case let .aliased(fulfillingProperty, _, _):
-				types.append(fulfillingProperty.typeDescription)
+				guard !predicate(fulfillingProperty.typeDescription) else { return true }
 			case .forwarded, .received:
 				break
 			}
 		}
-		for memberInitializer in [initializer, mockInitializer].compactMap(\.self) + otherInitializers {
-			types.append(contentsOf: memberInitializer.arguments.map(\.typeDescription))
+		func initializerSpells(_ memberInitializer: Initializer) -> Bool {
+			memberInitializer.arguments.contains { predicate($0.typeDescription) }
 		}
-		if let mockReturnType {
-			types.append(mockReturnType)
-		}
-		return types
+		return initializer.map(initializerSpells) == true
+			|| mockInitializer.map(initializerSpells) == true
+			|| otherInitializers.contains(where: initializerSpells)
+			|| mockReturnType.map(predicate) == true
 	}
 
 	/// Returns a copy of this Instantiable that fulfills `instantiableTypes` in place of the types it fulfills, its first
@@ -365,17 +402,28 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		replacingMentions mentions: [TypeDescription: TypeDescription],
 		fulfillingInstantiationsOf instantiations: [TypeDescription: TypeDescription],
 	) -> Instantiable {
-		func replacedType(_ typeDescription: TypeDescription) -> TypeDescription {
-			typeDescription.replacingTypes(mentions) ?? typeDescription
-		}
-		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
-			argument.typeDescription.replacingTypes(mentions).map(argument.withUpdatedTypeDescription) ?? argument
-		}
-		var instantiable = self
+		var instantiable = respellingMembers({ $0.replacingTypes(mentions) }, fulfillingInstantiationsOf: instantiations)
 		if instantiableTypes[0] != concreteInstantiable {
 			instantiable.declaredName = concreteInstantiable
 		}
 		instantiable.instantiableTypes = instantiableTypes
+		return instantiable
+	}
+
+	/// Returns a copy of this Instantiable with each type a member of the declaration spells (`typesMembersSpell`) replaced
+	/// by what `replacement` returns for it, or kept where that is `nil`, and each dependency that instantiates a type
+	/// `instantiations` holds fulfilled by the type it holds there.
+	func respellingMembers(
+		_ replacement: (TypeDescription) -> TypeDescription?,
+		fulfillingInstantiationsOf instantiations: [TypeDescription: TypeDescription] = [:],
+	) -> Instantiable {
+		func replacedType(_ typeDescription: TypeDescription) -> TypeDescription {
+			replacement(typeDescription) ?? typeDescription
+		}
+		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
+			replacement(argument.typeDescription).map(argument.withUpdatedTypeDescription) ?? argument
+		}
+		var instantiable = self
 		instantiable.dependencies = dependencies.map { dependency in
 			let source: Dependency.Source = switch dependency.source {
 			case let .instantiated(fulfillingTypeDescription, erasedToConcreteExistential):
@@ -442,14 +490,49 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// scan's cache sound without any condition joining `consultedCompilationConditions`.
 	public var isInsideCompilerDecidedBlock: Bool {
 		get { storage.fields.isInsideCompilerDecidedBlock }
-		set { updateFields { $0.isInsideCompilerDecidedBlock = newValue } }
+		set {
+			guard newValue != storage.fields.isInsideCompilerDecidedBlock else { return }
+			updateFields { $0.isInsideCompilerDecidedBlock = newValue }
+		}
 	}
 
 	/// Whether the type’s declaration lists `Sendable` among what it conforms to, which requires each stored property
 	/// to be of a `Sendable` type. `@unchecked Sendable` is not counted, since it accepts a property of any type.
 	public var conformanceListNamesSendable: Bool {
 		get { storage.fields.conformanceListNamesSendable }
-		set { updateFields { $0.conformanceListNamesSendable = newValue } }
+		set {
+			guard newValue != storage.fields.conformanceListNamesSendable else { return }
+			updateFields { $0.conformanceListNamesSendable = newValue }
+		}
+	}
+
+	/// Whether the type’s declaration lists `@unchecked Sendable` among what it conforms to.
+	public var conformanceListNamesUncheckedSendable: Bool {
+		get { storage.fields.conformanceListNamesUncheckedSendable }
+		set { updateFields { $0.conformanceListNamesUncheckedSendable = newValue } }
+	}
+
+	/// Whether the type’s own declaration says that the type is `Sendable`: an `actor`, or a type that lists `Sendable` or
+	/// `@unchecked Sendable`. `false` says nothing: an extension, a superclass, a protocol or a global actor may make the
+	/// type `Sendable` too.
+	public var isDeclaredSendable: Bool {
+		declarationType == .actorType || conformanceListNamesSendable || conformanceListNamesUncheckedSendable
+	}
+
+	/// Whether `@MainActor` stands on the type’s declaration, which makes the type `Sendable` unless it inherits from a class
+	/// that is neither `Sendable` nor on the main actor. A superclass is spelled as a protocol is, so SafeDI can’t tell.
+	public var attributesNameMainActor: Bool {
+		get { storage.fields.attributesNameMainActor }
+		set { updateFields { $0.attributesNameMainActor = newValue } }
+	}
+
+	/// Whether something besides what the type’s declaration spells of its isolation may put the type on a global actor: a
+	/// superclass, a protocol, an attribute SafeDI doesn’t know, or an `#if` among the attributes. SafeDI sees none of them
+	/// declared. What only its module’s settings say counts for no `Instantiable` type, whose protocol inherits
+	/// `SendableMetatype`.
+	public var mayTakeIsolationFromElsewhere: Bool {
+		get { storage.fields.mayTakeIsolationFromElsewhere }
+		set { updateFields { $0.mayTakeIsolationFromElsewhere = newValue } }
 	}
 
 	/// Whether the type’s declaration lists a type besides `Instantiable` and a counted `Sendable`, such as a protocol
@@ -457,7 +540,10 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// module’s generation may not read it. Advice that depends on whether the type is `Sendable` names both forms.
 	public var conformanceListNamesOtherTypes: Bool {
 		get { storage.fields.conformanceListNamesOtherTypes }
-		set { updateFields { $0.conformanceListNamesOtherTypes = newValue } }
+		set {
+			guard newValue != storage.fields.conformanceListNamesOtherTypes else { return }
+			updateFields { $0.conformanceListNamesOtherTypes = newValue }
+		}
 	}
 
 	/// The labels of the dependencies the declaration's members declare in the `#if` clauses SafeDITool's evaluation did
@@ -467,14 +553,20 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// of it is sound.
 	public var dependencyLabelsInUnselectedClauses: [DependencyLabelInUnselectedClause] {
 		get { storage.fields.dependencyLabelsInUnselectedClauses }
-		set { updateFields { $0.dependencyLabelsInUnselectedClauses = newValue } }
+		set {
+			guard !(newValue.isEmpty && storage.fields.dependencyLabelsInUnselectedClauses.isEmpty) else { return }
+			updateFields { $0.dependencyLabelsInUnselectedClauses = newValue }
+		}
 	}
 
 	/// The labels of `dependencies` declared inside an `#if` block, in declaration order: those a hand-written mock moved
 	/// into another clause may not find. Covered by the same consulted conditions as `dependencyLabelsInUnselectedClauses`.
 	public var dependencyLabelsInsideConditionalBlocks: [String] {
 		get { storage.fields.dependencyLabelsInsideConditionalBlocks }
-		set { updateFields { $0.dependencyLabelsInsideConditionalBlocks = newValue } }
+		set {
+			guard newValue != storage.fields.dependencyLabelsInsideConditionalBlocks else { return }
+			updateFields { $0.dependencyLabelsInsideConditionalBlocks = newValue }
+		}
 	}
 
 	/// A dependency label a member declares in an `#if` clause SafeDITool's evaluation did not select, with that clause.
@@ -507,12 +599,39 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		set { updateRarelySetFields { $0.declaredName = newValue } }
 	}
 
+	/// For a type whose own module’s run generates its tree or public mock, the types of that module that fulfill a name which
+	/// more than one module’s types fulfill, so that this run tells them apart
+	/// (`distinguishingTypesUnnameable(from:among:plainTypeDeclarations:modulesRead:)`): two libraries that each fill the same
+	/// place of a third. The library’s place spells the bare name, which leads to none of them, so what its caller’s tree reaches
+	/// is read from here. `nil` where there are none. Never recorded in a file, as `declaredName` isn’t.
+	public var fulfillersToldApart: [TypeDescription]? {
+		get { rarelySetFields?.fields.fulfillersToldApart }
+		set {
+			guard newValue != fulfillersToldApart else { return }
+			updateRarelySetFields { $0.fulfillersToldApart = newValue }
+		}
+	}
+
+	/// Whether this run tells the type apart from another module’s under a name that both fulfill, so that it is one of its
+	/// module’s `fulfillersToldApart`. A tree reaches such a type even where no place takes it, so an error about what it
+	/// needs waits for a call that hands it to a place. Never recorded in a file, as `declaredName` isn’t.
+	public var isFulfillerToldApart: Bool {
+		get { rarelySetFields?.fields.isFulfillerToldApart ?? false }
+		set {
+			guard newValue != isFulfillerToldApart else { return }
+			updateRarelySetFields { $0.isFulfillerToldApart = newValue }
+		}
+	}
+
 	/// The path to the source file that declared this Instantiable, as the build system supplied it.
 	/// `scan` rewrites it to a project-relative form so cached module info matches manifest entries;
 	/// `declarationLocation.filePath` keeps the path exactly as parsed for diagnostics.
 	public var sourceFilePath: String? {
 		get { storage.fields.sourceFilePath }
-		set { updateFields { $0.sourceFilePath = newValue } }
+		set {
+			guard newValue != storage.fields.sourceFilePath else { return }
+			updateFields { $0.sourceFilePath = newValue }
+		}
 	}
 
 	/// Where the decorated declaration begins in source: its first attribute, as for `Dependency.declarationLocation`.
@@ -532,11 +651,15 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		storage.fields.rarelySetFields
 	}
 
-	/// Sets the rarely set fields to what `update` makes of them, keeping no box while every one is `nil`.
+	/// Sets the rarely set fields to what `update` makes of them, keeping no box while every one is `nil`, and the same
+	/// `Storage` where every one stays `nil`. Other equal fields are set all the same: two types `==` calls equal can be
+	/// spelled apart.
 	private mutating func updateRarelySetFields(_ update: (inout RarelySetFields) -> Void) {
 		var fields = rarelySetFields?.fields ?? RarelySetFields()
 		update(&fields)
-		updateFields { $0.rarelySetFields = RarelySetFieldsBox(holding: fields) }
+		let updated = RarelySetFieldsBox(holding: fields)
+		guard rarelySetFields != nil || updated != nil else { return }
+		updateFields { $0.rarelySetFields = updated }
 	}
 
 	// MARK: Storage
@@ -545,7 +668,8 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// and signatures many times per type, and copying the fields themselves retained and released each of them.
 	private var storage: Storage
 
-	/// Sets the fields to what `update` makes of them, in a new `Storage`, which is never changed once made.
+	/// Sets the fields to what `update` makes of them, in a new `Storage`, which is never changed once made. It copies every
+	/// field, so a setter most declarations are given a field's default through sets nothing where that changes nothing.
 	private mutating func updateFields(_ update: (inout Fields) -> Void) {
 		var fields = storage.fields
 		update(&fields)
@@ -574,6 +698,9 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var packageName: String?
 		var isInsideCompilerDecidedBlock = false
 		var conformanceListNamesSendable: Bool
+		var conformanceListNamesUncheckedSendable: Bool
+		var attributesNameMainActor: Bool
+		var mayTakeIsolationFromElsewhere: Bool
 		var conformanceListNamesOtherTypes: Bool
 		var dependencyLabelsInUnselectedClauses = [DependencyLabelInUnselectedClause]()
 		var dependencyLabelsInsideConditionalBlocks = [String]()
@@ -608,6 +735,9 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var mockDeclarationModuleName: String?
 		var mockDeclarationPackageName: String?
 		var declaredName: TypeDescription?
+		var fulfillersToldApart: [TypeDescription]?
+		var isFulfillerToldApart = false
+		var typeAliasAttributes: String?
 	}
 
 	/// `RarelySetFields` behind a reference, compared and hashed by its fields, so an `Instantiable` equals another
@@ -643,6 +773,15 @@ public struct Instantiable: Codable, Hashable, Sendable {
 				true
 			case .actorType, .classType, .structType:
 				false
+			}
+		}
+
+		/// The word that an import of the type by itself is written with, or `nil` for an extension, which declares no type.
+		var importKind: String? {
+			switch self {
+			case .actorType, .classType: "class"
+			case .structType: "struct"
+			case .extensionType: nil
 			}
 		}
 	}
@@ -694,10 +833,14 @@ extension Instantiable {
 		case packageName
 		case isInsideCompilerDecidedBlock
 		case conformanceListNamesSendable
+		case conformanceListNamesUncheckedSendable
+		case attributesNameMainActor
+		case mayTakeIsolationFromElsewhere
 		case conformanceListNamesOtherTypes
 		case dependencyLabelsInUnselectedClauses
 		case dependencyLabelsInsideConditionalBlocks
 		case declaredName
+		case typeAliasAttributes
 		case sourceFilePath
 		case declarationLocation
 	}
@@ -719,6 +862,7 @@ extension Instantiable {
 				mockDeclarationModuleName: container.decodeIfPresent(String.self, forKey: .mockDeclarationModuleName),
 				mockDeclarationPackageName: container.decodeIfPresent(String.self, forKey: .mockDeclarationPackageName),
 				declaredName: container.decodeIfPresent(TypeDescription.self, forKey: .declaredName),
+				typeAliasAttributes: container.decodeIfPresent(String.self, forKey: .typeAliasAttributes),
 			)),
 			isRoot: container.decode(Bool.self, forKey: .isRoot),
 			generatesDependencyTree: container.decode(Bool.self, forKey: .generatesDependencyTree),
@@ -736,6 +880,9 @@ extension Instantiable {
 			packageName: container.decodeIfPresent(String.self, forKey: .packageName),
 			isInsideCompilerDecidedBlock: container.decode(Bool.self, forKey: .isInsideCompilerDecidedBlock),
 			conformanceListNamesSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesSendable) ?? false,
+			conformanceListNamesUncheckedSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesUncheckedSendable) ?? false,
+			attributesNameMainActor: container.decodeIfPresent(Bool.self, forKey: .attributesNameMainActor) ?? false,
+			mayTakeIsolationFromElsewhere: container.decodeIfPresent(Bool.self, forKey: .mayTakeIsolationFromElsewhere) ?? false,
 			conformanceListNamesOtherTypes: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesOtherTypes) ?? false,
 			dependencyLabelsInUnselectedClauses: container.decode([DependencyLabelInUnselectedClause].self, forKey: .dependencyLabelsInUnselectedClauses),
 			dependencyLabelsInsideConditionalBlocks: container.decode([String].self, forKey: .dependencyLabelsInsideConditionalBlocks),
@@ -769,9 +916,18 @@ extension Instantiable {
 		try container.encodeIfPresent(moduleName, forKey: .moduleName)
 		try container.encodeIfPresent(packageName, forKey: .packageName)
 		try container.encode(isInsideCompilerDecidedBlock, forKey: .isInsideCompilerDecidedBlock)
-		// Written only when set, as the conformance lists of most declarations name neither.
+		// Written only when set, as most declarations name none of them.
 		if conformanceListNamesSendable {
 			try container.encode(conformanceListNamesSendable, forKey: .conformanceListNamesSendable)
+		}
+		if conformanceListNamesUncheckedSendable {
+			try container.encode(conformanceListNamesUncheckedSendable, forKey: .conformanceListNamesUncheckedSendable)
+		}
+		if attributesNameMainActor {
+			try container.encode(attributesNameMainActor, forKey: .attributesNameMainActor)
+		}
+		if mayTakeIsolationFromElsewhere {
+			try container.encode(mayTakeIsolationFromElsewhere, forKey: .mayTakeIsolationFromElsewhere)
 		}
 		if conformanceListNamesOtherTypes {
 			try container.encode(conformanceListNamesOtherTypes, forKey: .conformanceListNamesOtherTypes)
@@ -779,6 +935,7 @@ extension Instantiable {
 		try container.encode(dependencyLabelsInUnselectedClauses, forKey: .dependencyLabelsInUnselectedClauses)
 		try container.encode(dependencyLabelsInsideConditionalBlocks, forKey: .dependencyLabelsInsideConditionalBlocks)
 		try container.encodeIfPresent(declaredName, forKey: .declaredName)
+		try container.encodeIfPresent(typeAliasAttributes, forKey: .typeAliasAttributes)
 		try container.encodeIfPresent(sourceFilePath, forKey: .sourceFilePath)
 		try container.encodeIfPresent(declarationLocation, forKey: .declarationLocation)
 	}

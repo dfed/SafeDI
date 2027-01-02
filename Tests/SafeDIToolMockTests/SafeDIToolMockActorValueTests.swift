@@ -44,6 +44,183 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsOverrideOfActorArgumentsLeaf_whenPublicMocksSendableInstantiatorBuildsActor() async throws {
+		// `Hub`, an actor `Shelf`'s `SendableInstantiator` builds, is handed `Tag`, a leaf built in line with no function of
+		// its own, and `Label`, whose default gives it one. The `@Sendable` function that builds `Hub` reads the overrides of
+		// its tree from the locals its extraction binds before it, both leaves' among them, since a public mock's
+		// `SafeDIOverrides` is not `Sendable`.
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Shelf.mock()
+			<1> Hub
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  tag: <2> Tag
+			    name: String "tag"
+			  label: <3> Label
+			    count: Int 3
+			probe Shelf.mock() with Tag overridden
+			<1> Hub
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  tag: <2> Tag
+			    name: String "overridden"
+			  label: <3> Label
+			    count: Int 3
+			probe Shelf.mock() with Label's default overridden
+			<1> Hub
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  tag: <2> Tag
+			    name: String "tag"
+			  label: <3> Label
+			    count: Int 9
+
+			"""),
+			ofMocksIn: Self.shelfFixture,
+			probes: [
+				DifferentialValueProbe(name: "Shelf.mock()", expression: "Shelf.mock().hubBuilder.instantiate()"),
+				DifferentialValueProbe(name: "Shelf.mock() with Tag overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(tag: { Tag(name: \"overridden\") }))).hubBuilder.instantiate()"),
+				DifferentialValueProbe(name: "Shelf.mock() with Label's default overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(label: .init(count: { 9 })))).hubBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsRootActorsWrapperOverrideIntoLocal_whenPublicMockActorRootIsOnCycle() async throws {
+		// `Member`, an actor and the public mock's root, is on a cycle through `Middle`'s `SendableInstantiator`, so its
+		// world enters places. The `Instantiator<Leaf>` the root sends `Member`'s initializer captures the override of
+		// `Leaf` read into a local before it, since a public mock's `SafeDIOverrides` is not `Sendable`.
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Member.mock()
+			<1> Member
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  middle: <2> Middle
+			    memberMaker: SendableInstantiator<Member>
+			      instantiate(): <3> Member
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        middle: <4> Middle
+			          memberMaker: SendableInstantiator<Member>
+			            instantiate(): <5> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <6> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <7> Leaf
+			                  stamp: <8> Stamp
+			                    mark: String "default"
+			                instantiate() again: <9> Leaf
+			                  stamp: <10> Stamp
+			                    mark: String "default"
+			            instantiate() again: <11> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <12> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <13> Leaf
+			                  stamp: <14> Stamp
+			                    mark: String "default"
+			        leafBuilder: Instantiator<Leaf>
+			          instantiate(): <15> Leaf
+			            stamp: <16> Stamp
+			              mark: String "default"
+			          instantiate() again: <17> Leaf
+			            stamp: <18> Stamp
+			              mark: String "default"
+			      instantiate() again: <19> Member
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        middle: <20> Middle
+			          memberMaker: SendableInstantiator<Member>
+			            instantiate(): <21> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <22> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <23> Leaf
+			                  stamp: <24> Stamp
+			                    mark: String "default"
+			        leafBuilder: Instantiator<Leaf>
+			          instantiate(): <25> Leaf
+			            stamp: <26> Stamp
+			              mark: String "default"
+			  leafBuilder: Instantiator<Leaf>
+			    instantiate(): <27> Leaf
+			      stamp: <28> Stamp
+			        mark: String "default"
+			    instantiate() again: <29> Leaf
+			      stamp: <30> Stamp
+			        mark: String "default"
+			probe Member.mock() with Leaf's default overridden
+			<1> Member
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  middle: <2> Middle
+			    memberMaker: SendableInstantiator<Member>
+			      instantiate(): <3> Member
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        middle: <4> Middle
+			          memberMaker: SendableInstantiator<Member>
+			            instantiate(): <5> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <6> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <7> Leaf
+			                  stamp: <8> Stamp
+			                    mark: String "default"
+			                instantiate() again: <9> Leaf
+			                  stamp: <10> Stamp
+			                    mark: String "default"
+			            instantiate() again: <11> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <12> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <13> Leaf
+			                  stamp: <14> Stamp
+			                    mark: String "default"
+			        leafBuilder: Instantiator<Leaf>
+			          instantiate(): <15> Leaf
+			            stamp: <16> Stamp
+			              mark: String "default"
+			          instantiate() again: <17> Leaf
+			            stamp: <18> Stamp
+			              mark: String "default"
+			      instantiate() again: <19> Member
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        middle: <20> Middle
+			          memberMaker: SendableInstantiator<Member>
+			            instantiate(): <21> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <22> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <23> Leaf
+			                  stamp: <24> Stamp
+			                    mark: String "default"
+			        leafBuilder: Instantiator<Leaf>
+			          instantiate(): <25> Leaf
+			            stamp: <26> Stamp
+			              mark: String "default"
+			  leafBuilder: Instantiator<Leaf>
+			    instantiate(): <27> Leaf
+			      stamp: <28> Stamp
+			        mark: String "overridden"
+			    instantiate() again: <29> Leaf
+			      stamp: <30> Stamp
+			        mark: String "overridden"
+
+			"""),
+			ofMocksIn: Self.memberOnCycleFixture,
+			probes: [
+				DifferentialValueProbe(name: "Member.mock()", expression: "Member.mock()"),
+				DifferentialValueProbe(name: "Member.mock() with Leaf's default overridden", expression: "Member.mock(safeDIOverrides: .init(leafBuilder: .init(stamp: Stamp(mark: \"overridden\"))))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsProductionsValues_whenActorReceivesSendableAndNonSendableValues() async throws {
 		let (mockFile, path) = try await Self.storeMockAndPath(of: Self.storeFixture(generateMock: "true"), filesToDelete: &filesToDelete)
 
@@ -89,7 +266,7 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Store {
 		        func __safeDI_tracker(safeDIOverrides: Tracker.SafeDIMockConfiguration) -> Tracker {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.name()) } else { Tracker(name: safeDIOverrides.name()) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.name()) } else { Tracker(name: safeDIOverrides.name()) }
 		        }
 		        func __safeDI_childBuilder(tracker: Tracker, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(tracker, safeDIOverrides.name()) } else { Child(tracker: tracker, name: safeDIOverrides.name()) }
@@ -215,26 +392,21 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 		        config: Config? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Store {
-		        let __safeDI_worker__worker_tracker_safeDIBuilder = safeDIOverrides.worker.tracker.safeDIBuilder
-		        let __safeDI_worker__worker_tracker_name = safeDIOverrides.worker.tracker.name
-		        let __safeDI_worker__worker_childBuilder_safeDIBuilder = safeDIOverrides.worker.childBuilder.safeDIBuilder
-		        let __safeDI_worker__worker_childBuilder_name = safeDIOverrides.worker.childBuilder.name
-		        let __safeDI_worker__safeDIBuilder = safeDIOverrides.worker.safeDIBuilder
-		        func __safeDI_tracker() -> Tracker {
-		            return Tracker.__safeDI_init(name: __safeDI_worker__worker_tracker_name(), safeDIBuilder: __safeDI_worker__worker_tracker_safeDIBuilder)
+		        func __safeDI_tracker(safeDIOverrides: __safeDI_Tracker_MockConfiguration) -> Tracker {
+		            Tracker.__safeDI_init(name: safeDIOverrides.name(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_childBuilder(tracker: Tracker) -> Child {
-		            Child.__safeDI_init(tracker: tracker, name: __safeDI_worker__worker_childBuilder_name(), safeDIBuilder: __safeDI_worker__worker_childBuilder_safeDIBuilder)
+		        func __safeDI_childBuilder(tracker: Tracker, safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+		            Child.__safeDI_init(tracker: tracker, name: safeDIOverrides.name(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_worker() -> Worker {
-		            let tracker: Tracker = __safeDI_tracker()
+		        func __safeDI_worker(safeDIOverrides: __safeDI_Worker_MockConfiguration) -> Worker {
+		            let tracker: Tracker = __safeDI_tracker(safeDIOverrides: safeDIOverrides.tracker)
 		            let childBuilder = Instantiator<Child> {
-		                __safeDI_childBuilder(tracker: tracker)
+		                __safeDI_childBuilder(tracker: tracker, safeDIOverrides: safeDIOverrides.childBuilder)
 		            }
-		            return Worker.__safeDI_init(tracker: tracker, childBuilder: childBuilder, safeDIBuilder: __safeDI_worker__safeDIBuilder)
+		            return Worker.__safeDI_init(tracker: tracker, childBuilder: childBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let worker: Worker = __safeDI_worker()
-		        let config = if let config { config } else if let safeDIBuilder = safeDIOverrides.config { safeDIBuilder() } else { Config() }
+		        let worker: Worker = __safeDI_worker(safeDIOverrides: safeDIOverrides.worker)
+		        let config = if let config { config } else { if let safeDIBuilder = safeDIOverrides.config { safeDIBuilder() } else { Config() } }
 		        return Store(config: config, worker: worker)
 		    }
 		}
@@ -322,6 +494,97 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 	/// builds `Tracker`, which is not either, and `Child` through an instantiator, which receives `Tracker`. A value that
 	/// is not `Sendable` reaches the actor only from inside its argument's tree: production cannot send one received
 	/// from above the actor to its initializer either.
+	private static let memberOnCycleFixture = [
+		"Member.swift": """
+		import SafeDI
+
+		public final class Stamp: Sendable {
+		    public init(mark: String = "default") {
+		        self.mark = mark
+		    }
+
+		    let mark: String
+		}
+
+		@Instantiable(generateMock: .public)
+		public actor Member: Instantiable {
+		    public init(middle: Middle, leafBuilder: Instantiator<Leaf>) {
+		        self.middle = middle
+		        self.leafBuilder = leafBuilder
+		    }
+
+		    @Instantiated let middle: Middle
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+
+		@Instantiable
+		public final class Middle: Instantiable, Sendable {
+		    public init(memberMaker: SendableInstantiator<Member>) {
+		        self.memberMaker = memberMaker
+		    }
+
+		    @Instantiated let memberMaker: SendableInstantiator<Member>
+		}
+
+		@Instantiable
+		public final class Leaf: Instantiable, Sendable {
+		    public init(stamp: Stamp = Stamp()) {
+		        self.stamp = stamp
+		    }
+
+		    let stamp: Stamp
+		}
+		""",
+	]
+
+	private static let shelfFixture = [
+		"Shelf.swift": """
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public final class Shelf: Instantiable {
+		    public init(hubBuilder: SendableInstantiator<Hub>) {
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+
+		@Instantiable
+		public actor Hub: Instantiable {
+		    public init(tag: Tag, label: Label) {
+		        self.tag = tag
+		        self.label = label
+		    }
+
+		    @Instantiated let tag: Tag
+		    @Instantiated let label: Label
+		}
+
+		@Instantiable
+		public final class Tag: Instantiable, Sendable {
+		    public init() {
+		        name = "tag"
+		    }
+
+		    init(name: String) {
+		        self.name = name
+		    }
+
+		    let name: String
+		}
+
+		@Instantiable
+		public final class Label: Instantiable, Sendable {
+		    public init(count: @autoclosure @escaping @Sendable () -> Int = 3) {
+		        self.count = count()
+		    }
+
+		    let count: Int
+		}
+		""",
+	]
+
 	private static func storeFixture(generateMock: String) -> [String: String] {
 		[
 			"Root.swift": """

@@ -52,10 +52,27 @@ struct ReadsFromAboveTests {
 	}
 
 	@Test
-	func reads_takesNothingAlongReenteredFill_whenItsTargetIsServed() {
+	func bitRows_saysWhetherTheFirstIdLackedIsTheOnlyOne_whenARowSpansWords() {
+		let rows = BitRows(rowCount: 3, columnCount: 130) { row, insert in
+			[[3, 129], [3, 70], [70]][row].forEach(insert)
+		}
+		func answer(inRow row: Int, lackedBy held: [Int32: UInt64]) -> String {
+			var passedWordCount = 0
+			var readWordCount = 0
+			let first = rows.firstColumn(inRow: row, lackedBy: held, passedWordCount: &passedWordCount, readWordCount: &readWordCount)
+			return "\(first.map { "\($0.column) \($0.isOnlyOne)" } ?? "none"), passed \(passedWordCount), read \(readWordCount)"
+		}
+
+		#expect(answer(inRow: 0, lackedBy: [:]) == "3 false, passed 0, read 2")
+		#expect(answer(inRow: 0, lackedBy: [0: 1 << 3]) == "129 true, passed 1, read 2")
+		#expect(answer(inRow: 1, lackedBy: [1: 1 << 6]) == "3 true, passed 0, read 2")
+		#expect(answer(inRow: 2, lackedBy: [1: 1 << 6]) == "none, passed 1, read 1")
+	}
+
+	@Test
+	func reads_takesNothingAlongReenteredFill_whenItsTargetReadsMore() {
 		// 0 calls a seam and fills its place with 1; 2, inside that fill, passes the fill 0 takes by name (a re-entered fill,
-		// which the components leave out), so 2 reads nothing of 1. 1 is served the module's row, which a world holds
-		// whether or not it re-enters the fill: following the edge would give 2 that row in one world and not in another.
+		// which the components leave out), so 2 reads nothing of 1.
 		var graph = OrderedGraph(root: 0) { node in
 			[0: [1], 1: [2], 2: [1]][node, default: []]
 		}
@@ -64,12 +81,11 @@ struct ReadsFromAboveTests {
 			[[], [7], [5]][row].forEach(insert)
 		}
 		let hidden = BitRows(rowCount: 3, columnCount: 10) { _, _ in }
-		let served = ServedReadRows(rowByNode: [-1, 0, -1], rows: TypeFactsSharedValues([[5, 7, 9]]), labelRows: TypeFactsSharedValues([[]]))
-		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, served: served)
+		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden)
 
 		#expect(graph.isReenteredFill == [false, false, true])
 		#expect(reads.reads(of: 2) == [5])
-		#expect(reads.reads(of: 0) == [5, 7, 9])
+		#expect(reads.reads(of: 0) == [5, 7])
 	}
 
 	@Test

@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -64,6 +64,31 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		}
 
 		#expect(strings.map { Array($0.utf8) } == [Array(Self.precomposedCafe.utf8), Array(Self.decomposedCafe.utf8)])
+	}
+
+	@Test(arguments: [false, true])
+	func binaryReader_readsBackEachString_whenSomeBeginWithThePrefixOfGeneratedNames(decodesStringsUpFront: Bool) throws {
+		let strings = ["__safeDI_Plans_Block", "__safeDI_", "__safeDI", "a__safeDI_b", "", "__safeDI___safeDI_", "__safeDI_\(Self.decomposedCafe)", "\u{FF}"]
+		var writer = BinaryWriter()
+		writer.write(strings)
+
+		let readStrings = try writer.encoded.withUnsafeBytes { bytes in
+			var reader = try BinaryReader(bytes: bytes, decodesStringsUpFront: decodesStringsUpFront)
+			let strings: [String] = try reader.read()
+			try reader.finish()
+			return strings
+		}
+
+		#expect(readStrings.map { Array($0.utf8) } == strings.map { Array($0.utf8) })
+	}
+
+	@Test
+	func binaryWriter_writesOneByte_forThePrefixOfGeneratedNames() {
+		var writer = BinaryWriter()
+		writer.write("__safeDI_ab")
+
+		// One string of three bytes, the first in place of the prefix, then its index.
+		#expect(writer.encoded == [1, 3, 0xFF, UInt8(ascii: "a"), UInt8(ascii: "b"), 0])
 	}
 
 	@Test
@@ -142,6 +167,30 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		#expect(writes.count == 3)
 		// The string table (one string), then six elements: the first written in full, every other a reference to it.
 		#expect(writer.encoded == [1, 1, 97] + [6, 0, 1, 0, 1, 1, 1, 1, 1])
+	}
+
+	@Test
+	func binaryWriter_writesReferenceToFirstWrite_whenListOfSharedValuesRepeatsInAnyStorage() throws {
+		// Two equal lists in storages of their own, whose elements are shared values. A list found by its storage or by the
+		// references that it holds is a reference itself, and the values in a new list are references where they were written before.
+		let first = [BinaryShared(["a"]), BinaryShared(["b"])]
+		let second = [BinaryShared(["a"]), BinaryShared(["b"])]
+		let reversed = [BinaryShared(["b"]), BinaryShared(["a"])]
+		var writer = BinaryWriter()
+		writer.write([BinarySharedList(first), BinarySharedList(second), BinarySharedList(first), BinarySharedList(second), BinarySharedList(reversed)])
+		let encoded = writer.encoded
+
+		let values = try encoded.withUnsafeBytes { bytes in
+			var reader = try BinaryReader(bytes: bytes)
+			let values: [BinarySharedList<BinaryShared<[String]>>] = try reader.read()
+			try reader.finish()
+			return values
+		}
+
+		// The string table (two strings), then five lists: the first in full with both its values (the shared values 1 and 2, before
+		// the list itself, which is 3), three references to it, and the last with a reference to each value.
+		#expect(encoded == [2, 1, 97, 1, 98] + [5, 0, 2, 0, 1, 0, 0, 1, 1, 3, 3, 3, 0, 2, 2, 1])
+		#expect(values.map { $0.value.map(\.value) } == [[["a"], ["b"]], [["a"], ["b"]], [["a"], ["b"]], [["a"], ["b"]], [["b"], ["a"]]])
 	}
 
 	@Test
@@ -250,6 +299,59 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		#expect(Self.encoded(readReasons.value) == Self.encoded(reasons))
 		// The string table, then four elements: two written in full, then a reference to each.
 		#expect(encoded.count == Self.encoded(Array(reasons.prefix(2))).count + 2 + 2)
+	}
+
+	/// A `.safedi` lists such a declaration for each value that a place's fill can't read, so a byte more for each would show.
+	@Test
+	func binaryWriter_writesNoByteMore_whenUncarriedDeclarationIsHandedOn() throws {
+		let declaration = try SeamSignature.Hole.UncarriedDeclaration.sample(isDistinct: true)
+		let sizes = [false, true].map { isHandedOn in
+			Self.encoded(SeamSignature.Hole.UncarriedDeclaration(
+				storing: declaration.property,
+				declaringType: declaration.declaringType,
+				declarationLocation: declaration.declarationLocation,
+				parameterTakingType: declaration.parameterTakingType,
+				builtAfter: declaration.builtAfter,
+				reason: declaration.reason,
+				isBoundFromCallersArgument: declaration.isBoundFromCallersArgument,
+				isBuildableAboveSeam: declaration.isBuildableAboveSeam,
+				labelsHeldAboveSeam: declaration.labelsHeldAboveSeam,
+				placesInTree: declaration.placesInTree,
+				holdsPlaceFilledElsewhere: declaration.holdsPlaceFilledElsewhere,
+				isHandedOn: isHandedOn,
+			)).count
+		}
+
+		#expect(sizes[0] == sizes[1])
+	}
+
+	/// The four flags of such a declaration are written into one number, so a flag read in another's place would go unseen
+	/// wherever both are equal.
+	@Test(arguments: 0..<4)
+	func binaryReader_readsBackEachFlagOfUncarriedDeclaration_whenOneAloneIsSet(setFlag: Int) throws {
+		let declaration = try SeamSignature.Hole.UncarriedDeclaration.sample(isDistinct: true)
+
+		let readDeclaration: SeamSignature.Hole.UncarriedDeclaration = try read(Self.encoded(SeamSignature.Hole.UncarriedDeclaration(
+			storing: declaration.property,
+			declaringType: declaration.declaringType,
+			declarationLocation: declaration.declarationLocation,
+			parameterTakingType: declaration.parameterTakingType,
+			builtAfter: declaration.builtAfter,
+			reason: declaration.reason,
+			isBoundFromCallersArgument: setFlag == 0,
+			isBuildableAboveSeam: setFlag == 1,
+			labelsHeldAboveSeam: declaration.labelsHeldAboveSeam,
+			placesInTree: declaration.placesInTree,
+			holdsPlaceFilledElsewhere: setFlag == 2,
+			isHandedOn: setFlag == 3,
+		)))
+
+		#expect([
+			readDeclaration.isBoundFromCallersArgument,
+			readDeclaration.isBuildableAboveSeam,
+			readDeclaration.holdsPlaceFilledElsewhere,
+			readDeclaration.isHandedOn,
+		] == (0..<4).map { $0 == setFlag })
 	}
 
 	@Test
@@ -483,19 +585,6 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	}
 
 	@Test
-	func placeGraphLevel_writesNoByteForItsLists_whenEveryListIsEmpty() throws {
-		// Beside its flags, a level that holds no list writes its key and the index of its declarations alone.
-		let level = try SeamSignature.Places.Level.sample(isDistinct: false)
-		var levelWriter = BinaryWriter()
-		levelWriter.write(level)
-		var keyWriter = BinaryWriter()
-		keyWriter.write(level.key)
-
-		#expect(level.fillBaseStack.isEmpty && level.pathSegment.isEmpty && level.pathTypes.isEmpty && level.parents.isEmpty && level.declaredSegmentByParent.isEmpty)
-		#expect(levelWriter.bytes.count == keyWriter.bytes.count + 2)
-	}
-
-	@Test
 	func binaryFileReadError_explains_whenBodyHoldsFieldFlagNoFieldReads() {
 		let error = BinaryFileReadError(kind: .moduleInfo, reason: .malformedBody(.unreadFieldFlags(offset: 7)))
 
@@ -670,9 +759,9 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		signatureWriter.write([SeamSignature.Builder]())
 		signatureWriter.write([SeamSignature.ScopeEnum]())
 		signatureWriter.write(Set<TypeDescription>())
-		// A place graph whose levels' declarations and cycle re-entries carry positions too, and the case of no hole.
-		try signatureWriter.write(SeamSignature.Places.sample(isDistinct: true))
-		signatureWriter.write([Int]())
+		signatureWriter.write(true)
+		try signatureWriter.write([SeamSignature.HoleType.sample(isDistinct: true)] as [SeamSignature.HoleType]?)
+		try signatureWriter.write([SeamSignature.HoleType.sample(isDistinct: true)] as [SeamSignature.HoleType]?)
 		let signature: SeamSignature = try read(signatureWriter.encoded)
 		let signatures = try [StoredSeamSignature(seamType: TypeDescription.sample(isDistinct: true), signature: signature), StoredSeamSignature.sample(isDistinct: false)]
 		func file(holding seamSignatures: [StoredSeamSignature]) -> ModuleInfoFile {
@@ -692,31 +781,31 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 				view: .empty,
 			)
 		}
-		// The body `moduleInfoData` wrote of copies of these signatures with every position `nil`, captured when SafeDITool
-		// still made those copies, and captured again when format version 3 moved the signatures into an encoding of their
-		// own; the public mock plans that follow the signatures were added by hand, as were the two fields a cycle re-entry
-		// declaration gained (no called seam, and a place in no further `@Sendable` function), and format version 4 doubled the count of each list of siblings written whole (`writeDifference(of:in:)`). The bytes each signature ends with, its place graph and the case of each hole, were captured when the graph joined the signature: nothing before them changed but the encoding's length. They were captured again when the graph came to hold each list of declarations once: the encoding's length and the graph's own bytes alone changed. When a level and a case came to write an empty list as a flag alone, the graph lost ten counts of zero, the level's six empty lists and the case's four, and the encoding's length went from 256 to 246, and the cycle re-entry declaration's two fields made it 248. When a hole's field took field flags, the one field these signatures write in full lost seven bytes, its four absent optionals and four false Booleans becoming one byte of flags. When a signature stopped holding its seam's call routes, the signature these write in full lost the byte of its empty list of them. With both, the encoding's length is 240. The comparison leaves out the header, whose schema fingerprint every layout change moves.
+		// The body `moduleInfoData` writes of these signatures, captured. The comparison leaves out the header, whose schema
+		// fingerprint every layout change moves.
 		let bodyWithoutPositions: [UInt8] = [
 			0x02, 0x06, 0x4D, 0x6F, 0x64, 0x75, 0x6C, 0x65, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x01, 0x03, 0x00, 0x08,
-			0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x11, 0x5F, 0x5F, 0x73, 0x61, 0x66, 0x65, 0x44,
-			0x49, 0x5F, 0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xEF, 0x01, 0x03, 0x00, 0x08,
+			0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x09, 0xFF, 0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01,
 			0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01,
-			0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00,
-			0x01, 0x01, 0x01, 0x00, 0x01, 0x01, 0x00, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00, 0x01, 0x00, 0x02,
+			0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x01, 0xFE, 0x7F, 0x01,
+			0x01, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00, 0x01, 0x00, 0x02,
 			0x01, 0x02, 0x01, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x02, 0x00, 0x01,
-			0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x02, 0x00, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02, 0x00,
-			0x00, 0x00, 0x02, 0x02, 0x02, 0x02, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00,
-			0x02, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x02, 0x02, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x03, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00,
-			0x02, 0x02, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
-			0x02, 0x02, 0x00, 0x02, 0x02, 0x01, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
-			0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
-			0x02, 0x00,
+			0x00, 0x02, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x02, 0x00, 0x00, 0x02,
+			0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00,
+			0x02, 0x02, 0x02, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x02, 0x02,
+			0x00, 0x00, 0x00, 0x02, 0x00, 0x02, 0x00, 0x02, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x00, 0x01, 0x03, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x02,
+			0x00, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02,
+			0x00, 0x02, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x00,
+			0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x02, 0x00,
 			// No public mock plans: no mocked type, `compilesGeneratedMocks` false, and an encoding of no plan.
 			0x00, 0x00, 0x02, 0x00, 0x00,
+			// No steps of the bodies of library types.
+			0x00,
+			// No type of a called seam that takes a builder.
+			0x00,
 			// No conditions the module's files were walked under: a file no run of `generate` wrote.
 			0x00,
 			// The empty view.
@@ -730,7 +819,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		var writerWithoutPositions = BinaryWriter()
 		writerWithoutPositions.writingPositionsAsAbsent { $0.write(signatures) }
 		#expect(writerWithPositions.encoded != writerWithoutPositions.encoded)
-		#expect(try Array(file(holding: signatures).moduleInfoData.dropFirst(headerLength)) == bodyWithoutPositions)
+		let body = try Array(file(holding: signatures).moduleInfoData.dropFirst(headerLength))
+		#expect(body == bodyWithoutPositions, "The bytes written: \(body.map { "0x\(String($0, radix: 16, uppercase: true))" }.joined(separator: ", "))")
 	}
 
 	@Test
@@ -753,6 +843,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	/// The types a module info file writes only inside the signature of a seam, or the plan of a public mock, its module
 	/// declares.
 	private static let seamSignatureMembers: [any BinarySchemaMember.Type] = [
+		ModuleBodySteps.self,
 		StoredSeamSignature.self,
 		StoredPublicMockPlan.self,
 		StoredPublicMockPlan.Parameter.self,
@@ -760,6 +851,13 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		StoredPublicMockPlan.NestedOmission.self,
 		StoredPublicMockPlan.Receiver.self,
 		SeamSignature.self,
+		LevelsRecord.self,
+		LevelsRecord.Level.self,
+		LevelsRecord.Member.self,
+		LevelsRecord.Kind.self,
+		LevelsRecord.Place.self,
+		LevelsRecord.Place.NotHanded.self,
+		LevelsRecord.DeclarationNotHanded.self,
 		SeamSignature.Receiver.self,
 		SeamSignature.NestedSeamCall.self,
 		SeamSignature.Parameter.self,
@@ -785,25 +883,15 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		SeamSignature.Hole.RouteStep.InnerScope.self,
 		SeamSignature.Hole.DeclaredProperty.self,
 		SeamSignature.Hole.Site.self,
+		SeamSignature.Hole.FactsOfOtherWay.self,
 		SeamSignature.HoleType.self,
 		SeamSignature.ScopeEnum.self,
 		SeamSignature.ScopeEnum.Key.self,
 		SeamSignature.ScopeEnum.Values.self,
 		SeamSignature.ScopeEnum.Case.self,
 		SeamSignature.ScopeEnum.Case.Kind.self,
+		SeamSignature.ScopeEnum.ValuesRun.self,
 		SeamSignature.Builder.self,
-		SeamSignature.Places.self,
-		SeamSignature.Places.Level.self,
-		SeamSignature.Places.LevelKey.self,
-		SeamSignature.Places.Declaration.self,
-		SeamSignature.Places.ChildFacts.self,
-		SeamSignature.Places.Buildability.self,
-		SeamSignature.Places.FillFieldHiding.self,
-		SeamSignature.Places.SendableFunctionOpened.self,
-		SeamSignature.Places.StackEntry.self,
-		SeamSignature.Places.Case.self,
-		SeamSignature.Places.Case.Access.self,
-		SeamSignature.Places.CalledCase.self,
 		TypeAccessProof.Cause.self,
 		TypeAccessProof.Prover.self,
 		TypeAccessProof.MemberKind.self,
@@ -1081,7 +1169,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dumpScanCache_explains_whenFormatVersionDiffers() async throws {
 		try await assertDumpThrows(
-			"The scan cache is in format version 3, but this SafeDITool reads format version 4.",
+			"The scan cache is in format version 3, but this SafeDITool reads format version 9.",
 			whenCacheIs: { cache in
 				var cache = cache
 				cache[cache.startIndex + 4] = 3
@@ -1522,6 +1610,81 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func dump_printsEveryValueThatLoopKeepsFromFillsAsJSON() async throws {
+		// `Feature` fills `Hall`’s place with a type that opens a `Room` again, so its file tells whoever fills the `Vent` inside the
+		// `Room`’s `Hat` which rope the function that opens the later `Room`s doesn’t hand on.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Kit", packageName: "Town", swiftFileContent: [
+					"public protocol Cap: AnyObject, Sendable {}",
+					"public protocol Hat: AnyObject, Sendable {}",
+					"public protocol Vent: AnyObject, Sendable {}",
+					"""
+					@Instantiable
+					public final class Rope: Instantiable, @unchecked Sendable {
+					    public init() {  }
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hall: Instantiable, @unchecked Sendable {
+					    public init(rope: Rope, capBuilder: ErasedInstantiator<(), any Cap>) { self.rope = rope; self.capBuilder = capBuilder }
+					    @Instantiated public let rope: Rope
+					    @Instantiated(fulfilledByType: "CapFill") public let capBuilder: ErasedInstantiator<(), any Cap>
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Room: Instantiable, @unchecked Sendable {
+					    public init(hallBuilder: Instantiator<Hall>, hat: any Hat) { self.hallBuilder = hallBuilder; self.hat = hat }
+					    @Instantiated public let hallBuilder: Instantiator<Hall>
+					    @Instantiated public let hat: any Hat
+					}
+					""",
+				]),
+				ModuleFixture(name: "Feature", packageName: "Town", swiftFileContent: [
+					"""
+					import Kit
+					@Instantiable(fulfillingAdditionalTypes: [(any Cap).self])
+					public final class CapFill: Instantiable, Cap, @unchecked Sendable {
+					    public init(roomBuilder: SendableInstantiator<Room>) { self.roomBuilder = roomBuilder }
+					    @Instantiated public let roomBuilder: SendableInstantiator<Room>
+					}
+					""",
+					"""
+					import Kit
+					@Instantiable(fulfillingAdditionalTypes: [(any Hat).self])
+					public final class HatFill: Instantiable, Hat, @unchecked Sendable {
+					    public init(ventBuilder: ErasedInstantiator<(), any Vent>) { self.ventBuilder = ventBuilder }
+					    @Instantiated(fulfilledByType: "VentFill") public let ventBuilder: ErasedInstantiator<(), any Vent>
+					}
+					""",
+					"""
+					import Kit
+					@Instantiable(generateDependencyTree: true)
+					public final class House: Instantiable, @unchecked Sendable {
+					    public init(room: Room) { self.room = room }
+					    @Instantiated public let room: Room
+					}
+					""",
+				], dependencies: ["Kit"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		let feature = try #require(output.modules["Feature"])
+
+		let json = try Dump.parse([#require(feature.moduleInfoOutputPath)]).json()
+
+		let dumped = try JSONDecoder().decode(ModuleInfoFile.self, from: Data(json.utf8))
+		let written = try #require(feature.moduleInfoFile)
+		let labelsKeptFromFills = try dumped.seamSignatures.decoded.flatMap { $0.signature?.holes ?? [] }.flatMap(\.reenteringPlaceFields).map(\.carried.field.property.label)
+		#expect(Set(labelsKeptFromFills) == ["rope"])
+		#expect(try reflectedDescription(of: dumped.seamSignatures.decoded) == reflectedDescription(of: written.seamSignatures.decoded))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dump_printsEveryPublicMockPlanModuleInfoFileHoldsAsJSON() async throws {
 		// `Host`'s public mock takes a builder for `service`, which its module does not fulfill, so its plan holds a hole.
 		let output = try await executeSafeDIToolMultiModuleTest(
@@ -1679,12 +1842,14 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(arguments: [UInt8(3), 4, 5, 6, 7, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenDependentModuleInfoFileIsInAnEarlierFormatVersion() async throws {
+	mutating func generate_throwsError_whenDependentModuleInfoFileIsInAnEarlierFormatVersion(formatVersion: UInt8) async throws {
 		// A project upgrades SafeDI in every module at once, so a file an earlier SafeDITool wrote is reported, with the
 		// remedy that regenerates it, and never read as this version's layout: format version 3 wrote whole the lists this
-		// version reads as differences from one another.
+		// version reads as differences from one another, version 4 listed a library's place once for each way to it, version 5
+		// held a graph of the places beside them, versions 6 and 7 held only a library's levels, and version 8 held nothing of what
+		// a library's bodies do.
 		let upstream = try await executeSafeDIToolTest(
 			swiftFileContent: [Self.upstreamServiceSource],
 			filesToDelete: &filesToDelete,
@@ -1692,14 +1857,43 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		)
 		var moduleInfo = try Data(contentsOf: URL(fileURLWithPath: upstream.writtenModuleInfoOutputPath))
 		// The format version is the two bytes after the magic, least significant first.
-		moduleInfo[moduleInfo.startIndex + 4] = 3
+		moduleInfo[moduleInfo.startIndex + 4] = formatVersion
 		try moduleInfo.write(to: URL(fileURLWithPath: upstream.writtenModuleInfoOutputPath))
 
 		let upstreamModuleInfoPath = try upstream.writtenModuleInfoOutputPath
-		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version 3, but this SafeDITool reads format version 4. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
+		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 9. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [Self.downstreamRootSource],
 				dependentModuleInfoPaths: [upstream.writtenModuleInfoOutputPath],
+				buildCombinedOutput: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenDependentModuleInfoFileHoldsTypesLaidOutAsEarlierSafeDIToolWroteThem() async throws {
+		// The file of a SafeDITool that didn't write yet whether a type declares itself `@unchecked Sendable`, which its
+		// schema fingerprint tells.
+		let earlierSchemaFingerprint: UInt64 = 0xF29DF7290984F72C
+		let upstream = try await executeSafeDIToolTest(
+			swiftFileContent: [Self.upstreamServiceSource],
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "Upstream", "--package-name", "Example"],
+		)
+		let upstreamModuleInfoPath = try upstream.writtenModuleInfoOutputPath
+		var moduleInfo = try Data(contentsOf: URL(fileURLWithPath: upstreamModuleInfoPath))
+		// The fingerprint is the eight bytes after the format version, least significant first.
+		for byte in 0..<8 {
+			moduleInfo[moduleInfo.startIndex + 6 + byte] = UInt8(truncatingIfNeeded: earlierSchemaFingerprint >> (8 * byte))
+		}
+		try moduleInfo.write(to: URL(fileURLWithPath: upstreamModuleInfoPath))
+
+		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file was written by a SafeDITool whose types are laid out differently: its schema fingerprint is 0xf29df7290984f72c, but this SafeDITool’s is 0x\(String(BinaryFile.schemaFingerprint, radix: 16)). A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [Self.downstreamRootSource],
+				dependentModuleInfoPaths: [upstreamModuleInfoPath],
 				buildCombinedOutput: true,
 				filesToDelete: &filesToDelete,
 			)
@@ -1898,8 +2092,11 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        _ = UpstreamService.__safeDI_UpstreamService_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Upstream into Upstream: under Bazel, add Upstream’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let upstreamService = UpstreamService.__safeDI_mock(safeDIOverrides: safeDIOverrides.upstreamService)
+		        func __safeDI_upstreamService(safeDIOverrides: UpstreamService.SafeDIOverrides) -> UpstreamService {
+		            _ = UpstreamService.__safeDI_UpstreamService_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Upstream into Upstream: under Bazel, add Upstream’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return UpstreamService.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let upstreamService: UpstreamService = __safeDI_upstreamService(safeDIOverrides: safeDIOverrides.upstreamService)
 		        return Screen(upstreamService: upstreamService)
 		    }
 		}
@@ -1977,9 +2174,9 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsBackEachPlacesSiblings_whenPublicMockPlanWritesThemAsDifferences() async throws {
+	mutating func generate_readsBackEachPlacesSiblings_whenPublicMockPlanStoresLevelsAlone() async throws {
 		// Twelve builders, whose places are stored in the order of their labels (`api0Builder`, `api10Builder`, `api11Builder`, `api1Builder`),
-		// so that a place's lists differ from those of a place written long before it.
+		// which its level lists as members alone: what is bound before and after each place is worked out from them.
 		let builderCount = 12
 		let plan = try #require(try await publicMockPlans(ofModuleWithBuilderCount: builderCount).decoded.first)
 
@@ -1990,20 +2187,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			#expect(hole.fields.map(\.property.label) == Array(labels[..<index]), "fields of \(labels[index])")
 			#expect(hole.fields.map(\.property.typeDescription.asSource) == (0..<index).map { "any Api\($0)" }, "fields of \(labels[index])")
 			#expect(hole.enumPlace?.values.map(\.property.label) == Array(labels[..<index]), "values of \(labels[index])")
-			#expect(hole.uncarriedDeclarations.map(\.property.label) == Array(labels[index...]), "declarations bound after \(labels[index])")
-			#expect(hole.uncarriedDeclarations.map(\.builtAfter?.label) == [nil] + Array(repeating: labels[index], count: builderCount - index - 1), "declarations bound after \(labels[index])")
-			#expect(hole.uncarriedDeclarations.map(\.labelsHeldAboveSeam) == labels[index...].map { [$0] }, "declarations bound after \(labels[index])")
+			#expect(hole.uncarriedDeclarations.map(\.property.label) == labels[index...].sorted(), "declarations bound after \(labels[index])")
 		}
-		// A place's fields, its case's payload and its scope's are one list, written in one slot, so they are one storage
-		// once read: of the last place here, whose list is long enough to be written as a difference.
-		func storage(_ fields: [SeamSignature.Hole.Field]) -> UnsafeRawPointer? {
-			fields.withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress) }
-		}
-		let lastPlace = try #require(indicesInLabelOrder.firstIndex(of: builderCount - 1))
-		let lastHole = plan.holes[lastPlace]
-		#expect(lastHole.fields.count == builderCount - 1)
-		#expect(try storage(#require(lastHole.enumPlace).values) == storage(lastHole.fields))
-		#expect(try storage(#require(plan.scopeEnums[lastPlace].cases.first?.values).fields) == storage(lastHole.fields))
 		#expect(plan.scopeEnums.count == builderCount)
 		for (scopeEnum, index) in zip(plan.scopeEnums, indicesInLabelOrder) {
 			let values = try #require(scopeEnum.cases.first?.values)
@@ -2102,6 +2287,57 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	}
 
 	@Test
+	func factsOfOtherWays_readBackEveryField_whenPlacesFactsAreWrittenAsDifferencesFromOneAnother() throws {
+		// Facts for each field, distinct from the rest in that field alone, and facts of a declaration for each of a
+		// declaration's fields, one of which is built after a place.
+		typealias Declaration = SeamSignature.Hole.UncarriedDeclaration
+		typealias Facts = SeamSignature.Hole.FactsOfOtherWay
+		guard case let .structure(declarationFields, _) = Declaration.binaryLayout, case let .structure(factsFields, _) = Facts.binaryLayout else {
+			Issue.record("The layout of a declaration or of another way's facts lists cases")
+			return
+		}
+		let declarations: [Declaration] = try declarationFields.map { distinctField in
+			var writer = BinaryWriter()
+			try writeFieldSamples(of: Declaration.self, fields: declarationFields, to: &writer) { $0.name == distinctField.name }
+			return try read(writer.encoded)
+		}
+		#expect(declarations.count { $0.builtAfter != nil } == 1)
+		var facts: [Facts] = try factsFields.map { distinctField in
+			var writer = BinaryWriter()
+			try writeFieldSamples(of: Facts.self, fields: factsFields, to: &writer) { $0.name == distinctField.name }
+			return try read(writer.encoded)
+		}
+		#expect(Set(facts.map(Self.encoded)).count == factsFields.count)
+		for held in [declarations, declarations.reversed(), declarations.filter { $0.builtAfter == nil }] {
+			var factsOfDeclarations = facts[0]
+			factsOfDeclarations.uncarriedDeclarations = held
+			facts.append(factsOfDeclarations)
+		}
+		// Each list a place writes: all the facts, all of them reversed, the lists that drop some from either end, and the
+		// first again.
+		var lists = [FactsWrittenAsDifference(facts: facts), FactsWrittenAsDifference(facts: facts.reversed())]
+		lists += facts.indices.map { FactsWrittenAsDifference(facts: Array(facts[$0...])) }
+		lists += facts.indices.map { FactsWrittenAsDifference(facts: Array(facts[..<$0])) }
+		lists.append(FactsWrittenAsDifference(facts: facts))
+
+		var sharingWriter = BinaryWriter()
+		sharingWriter.write(BinarySharingSignatureValues(lists))
+		let readLists = try sharingWriter.encoded.withUnsafeBytes { bytes in
+			var reader = try BinaryReader(bytes: bytes)
+			let readLists: BinarySharingSignatureValues<[FactsWrittenAsDifference]> = try reader.read()
+			try reader.finish()
+			return readLists.value
+		}
+		#expect(readLists.map { $0.facts.map(Self.encoded) } == lists.map { $0.facts.map(Self.encoded) })
+
+		// Outside a signature's shared values each list is written whole.
+		var writer = BinaryWriter()
+		writer.write(lists)
+		let listsReadWhole: [FactsWrittenAsDifference] = try read(writer.encoded)
+		#expect(listsReadWhole.map { $0.facts.map(Self.encoded) } == lists.map { $0.facts.map(Self.encoded) })
+	}
+
+	@Test
 	func uncarriedDeclarations_areOneStorage_whenPlacesHoldSameDeclarationsBuiltAfterSamePlaces() throws {
 		// A seam's places come again in every signature that reaches them, each with the same declarations built after
 		// the same place, and a declaration is some 460 bytes: such lists are one storage once read, as they were when
@@ -2127,6 +2363,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			labelsHeldAboveSeam: builtAfterPlace.labelsHeldAboveSeam,
 			placesInTree: builtAfterPlace.placesInTree,
 			holdsPlaceFilledElsewhere: builtAfterPlace.holdsPlaceFilledElsewhere,
+			isHandedOn: builtAfterPlace.isHandedOn,
 		)
 		#expect(builtAfterPlace.builtAfter != nil)
 		let afterPlace = DeclarationsWrittenAsDifference(declarations: [builtAfterPlace, builtAfterPlace, builtAfterNoPlace])
@@ -2829,7 +3066,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			public final class Kitchen: Instantiable {
 			    public init(
 			        pantry kitchenPantry: Pantry,
-			        stove: any Stove,
+			        stove: AnyStove,
 			        timer: Timer? = nil,
 			        storage: Pantry?,
 			        recipe: Recipe.Ingredient<String>,
@@ -2866,7 +3103,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			    }
 
 			    @Instantiated let pantry: Pantry
-			    @Instantiated(fulfilledByType: "GasStove", erasedToConcreteExistential: true) let stove: any Stove
+			    @Instantiated(fulfilledByType: "GasStove", erasedToConcreteExistential: true) let stove: AnyStove
 			    @Received(onlyIfAvailable: true) let timer: Timer?
 			    @Received(fulfilledByDependencyNamed: "pantry", ofType: Pantry.self, erasedToConcreteExistential: false, onlyIfAvailable: true) let storage: Pantry?
 			    @Forwarded let recipe: Recipe.Ingredient<String>
@@ -2918,9 +3155,14 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 			@Instantiable
 			public struct Clock: Instantiable {
-			    public init() {}
 			    #if FEATURE
+			    public init(alarm: Alarm) {
+			        self.alarm = alarm
+			    }
+
 			    @Received let alarm: Alarm
+			    #else
+			    public init() {}
 			    #endif
 			}
 
@@ -2935,7 +3177,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			@Instantiable
 			public struct Broken: Instantiable {
 			    public init() {}
-			    let value: = 1
+			    let value: = 1 // macro-check: rejected on purpose, so that the cache holds a file with a syntax error
 			}
 			""",
 			"Workshop.swift": """
@@ -2950,9 +3192,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			@Instantiable
 			struct Shed: Instantiable {
 			    public init() {}
-			    private static func mock() -> Shed {
-			        Shed()
-			    }
+			    private init(shelves: Int) {}
 			}
 
 			@Instantiable(conformsElsewhere: true)
@@ -3224,6 +3464,12 @@ extension BinaryShared: BinarySample where Value: BinarySample {
 	}
 }
 
+extension BinarySharedList: BinarySample where Element: BinarySample {
+	fileprivate static func sample(isDistinct: Bool) throws -> BinarySharedList<Element> {
+		try BinarySharedList([Element].sample(isDistinct: isDistinct))
+	}
+}
+
 extension Array: BinarySample where Element: BinarySample {
 	fileprivate static func sample(isDistinct: Bool) throws -> [Element] {
 		isDistinct ? [try Element.sample(isDistinct: false)] : []
@@ -3283,6 +3529,7 @@ extension TypeDescription.TupleElement: BinarySample {}
 extension UnorderedEquatingCollection: BinarySample where Element: BinarySample {}
 extension StoredSeamSignature: BinarySample {}
 extension ModuleSeamSignatures: BinarySample {}
+extension ModuleBodySteps: BinarySample {}
 extension ModulePublicMockPlans: BinarySample {}
 extension StoredPublicMockPlan: BinarySample {}
 extension StoredPublicMockPlan.Parameter: BinarySample {}
@@ -3297,6 +3544,13 @@ extension BinaryEncoding: BinarySample {
 }
 
 extension SeamSignature: BinarySample {}
+extension LevelsRecord: BinarySample {}
+extension LevelsRecord.Level: BinarySample {}
+extension LevelsRecord.Member: BinarySample {}
+extension LevelsRecord.Kind: BinarySample {}
+extension LevelsRecord.Place: BinarySample {}
+extension LevelsRecord.Place.NotHanded: BinarySample {}
+extension LevelsRecord.DeclarationNotHanded: BinarySample {}
 extension SeamSignature.Receiver: BinarySample {}
 extension SeamSignature.NestedSeamCall: BinarySample {}
 extension SeamSignature.Parameter: BinarySample {}
@@ -3322,30 +3576,37 @@ extension SeamSignature.Hole.RouteStep.Values: BinarySample {}
 extension SeamSignature.Hole.RouteStep.InnerScope: BinarySample {}
 extension SeamSignature.Hole.DeclaredProperty: BinarySample {}
 extension SeamSignature.Hole.Site: BinarySample {}
+extension SeamSignature.Hole.FactsOfOtherWay: BinarySample {}
 extension SeamSignature.HoleType: BinarySample {}
 extension SeamSignature.ScopeEnum: BinarySample {}
 extension SeamSignature.ScopeEnum.Key: BinarySample {}
 extension SeamSignature.ScopeEnum.Values: BinarySample {}
 extension SeamSignature.ScopeEnum.Case: BinarySample {}
 extension SeamSignature.ScopeEnum.Case.Kind: BinarySample {}
+extension SeamSignature.ScopeEnum.ValuesRun: BinarySample {}
 extension SeamSignature.Builder: BinarySample {}
-extension SeamSignature.Places: BinarySample {}
-extension SeamSignature.Places.Level: BinarySample {}
-extension SeamSignature.Places.LevelKey: BinarySample {}
-extension SeamSignature.Places.Declaration: BinarySample {}
-extension SeamSignature.Places.ChildFacts: BinarySample {}
-extension SeamSignature.Places.Buildability: BinarySample {}
-extension SeamSignature.Places.FillFieldHiding: BinarySample {}
-extension SeamSignature.Places.SendableFunctionOpened: BinarySample {}
-extension SeamSignature.Places.StackEntry: BinarySample {}
-extension SeamSignature.Places.Case: BinarySample {}
-extension SeamSignature.Places.Case.Access: BinarySample {}
-extension SeamSignature.Places.CalledCase: BinarySample {}
 extension TypeAccessProof.Cause: BinarySample {}
 extension TypeAccessProof.Prover: BinarySample {}
 extension TypeAccessProof.MemberKind: BinarySample {}
 extension ModuleIdentity: BinarySample {}
 extension AccessRequirement: BinarySample {}
+
+/// The facts of a place's other ways, written as a hole writes them.
+private struct FactsWrittenAsDifference: BinaryCodable {
+	init(facts: [SeamSignature.Hole.FactsOfOtherWay]) {
+		self.facts = facts
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		facts = try SeamSignature.Hole.FactsOfOtherWay.listReadAsDifference(from: &reader)
+	}
+
+	let facts: [SeamSignature.Hole.FactsOfOtherWay]
+
+	func write(to writer: inout BinaryWriter) {
+		SeamSignature.Hole.FactsOfOtherWay.writeAsDifference(facts, to: &writer)
+	}
+}
 
 /// A place's uncarried declarations, written as a seam signature writes them.
 private struct DeclarationsWrittenAsDifference: BinaryCodable {

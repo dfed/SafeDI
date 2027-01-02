@@ -304,10 +304,521 @@ struct SafeDIToolLazilyInstantiatedValueTests: ~Copyable {
 		""")
 	}
 
+	/// A `LazilyInstantiated` declaration's instance is built at its first read where a type on its cycle receives it only
+	/// if available and the cycle's function is called with the wrapper, with a constant of the label, and with `nil`:
+	/// the function takes the optional wrapper, in the tree and in the mock alike, so building the declaring type builds
+	/// no instance, whichever builder reached it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles and runs the generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsLazilyInstantiatedInstanceAtFirstRead_whenOnlyIfAvailableReceiverOnCycleIsAlsoCalledWithConstantAndNil() async throws {
+		let source = """
+		@Instantiable(isRoot: true, generateMock: true)
+		public final class PlanLazyOptionalRoot: Instantiable {
+		    public init(hub: PlanLazyOptionalHub, hubBuilder: Instantiator<PlanLazyOptionalHub>) {
+		        self.hub = hub
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hub: PlanLazyOptionalHub
+		    @Instantiated public let hubBuilder: Instantiator<PlanLazyOptionalHub>
+		}
+
+		@Instantiable
+		public final class PlanLazyOptionalHub: Instantiable {
+		    public init(readerBuilder: Instantiator<PlanLazyOptionalReader>, providerBuilder: Instantiator<PlanLazyOptionalProvider>) {
+		        self.readerBuilder = readerBuilder
+		        self.providerBuilder = providerBuilder
+		    }
+
+		    @Instantiated public let readerBuilder: Instantiator<PlanLazyOptionalReader>
+		    @Instantiated public let providerBuilder: Instantiator<PlanLazyOptionalProvider>
+		}
+
+		@Instantiable
+		public final class PlanLazyOptionalProvider: Instantiable {
+		    public init(readerBuilder: Instantiator<PlanLazyOptionalReader>, leaf: PlanLazyOptionalLeaf) {
+		        self.readerBuilder = readerBuilder
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated public let readerBuilder: Instantiator<PlanLazyOptionalReader>
+		    @Instantiated public let leaf: PlanLazyOptionalLeaf
+		}
+
+		@Instantiable
+		public final class PlanLazyOptionalReader: Instantiable {
+		    public init(openerBuilder: Instantiator<PlanLazyOptionalOpener>, leaf: PlanLazyOptionalLeaf?) {
+		        self.openerBuilder = openerBuilder
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated public let openerBuilder: Instantiator<PlanLazyOptionalOpener>
+		    @Received(onlyIfAvailable: true) public let leaf: PlanLazyOptionalLeaf?
+		}
+
+		@Instantiable
+		public final class PlanLazyOptionalOpener: Instantiable {
+		    public init(hub: PlanLazyOptionalHub, leaf: LazilyInstantiated<PlanLazyOptionalLeaf>) {
+		        self.hub = hub
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated public let hub: PlanLazyOptionalHub
+		    @Instantiated public let leaf: LazilyInstantiated<PlanLazyOptionalLeaf>
+		}
+
+		@Instantiable
+		public final class PlanLazyOptionalLeaf: Instantiable {
+		    public init() {
+		        PlanLazyOptional.leavesBuilt += 1
+		    }
+		}
+
+		public enum PlanLazyOptional {
+		    nonisolated(unsafe) public static var leavesBuilt = 0
+
+		    /// The leaves built after the tree's root, after an opener reached through the root's hub, after an opener
+		    /// reached through the root's hub builder, and after a reader beneath that opener's hub; then whether that
+		    /// reader holds the opener's leaf.
+		    public static func leavesBuiltByTree() -> [Int] {
+		        leavesBuilt = 0
+		        return leavesBuilt(from: PlanLazyOptionalRoot())
+		    }
+
+		    /// The same steps from the mock's root.
+		    public static func leavesBuiltByMock() -> [Int] {
+		        leavesBuilt = 0
+		        return leavesBuilt(from: PlanLazyOptionalRoot.mock())
+		    }
+
+		    private static func leavesBuilt(from root: PlanLazyOptionalRoot) -> [Int] {
+		        var counts = [leavesBuilt]
+		        let openerThroughHub = root.hub.readerBuilder.instantiate().openerBuilder.instantiate()
+		        counts.append(leavesBuilt)
+		        let openerThroughHubBuilder = root.hubBuilder.instantiate().readerBuilder.instantiate().openerBuilder.instantiate()
+		        counts.append(leavesBuilt)
+		        let reader = openerThroughHubBuilder.hub.readerBuilder.instantiate()
+		        counts.append(leavesBuilt)
+		        counts.append(reader.leaf === openerThroughHubBuilder.leaf.instance ? 1 : 0)
+		        counts.append(leavesBuilt)
+		        _ = openerThroughHub
+		        return counts
+		    }
+		}
+
+		"""
+		let fileName = "PlanLazyOptional.swift"
+		let code = try #require(await Self.generatedCode(ofSource: source, fileName: fileName))
+		let graph = DifferentialValueGraph(
+			name: "lazy optional",
+			feature: DifferentialValuePath(fixtureFiles: [fileName: source], generatedFiles: ["SafeDI.swift": code]),
+			knownRight: DifferentialValuePath(fixtureFiles: [fileName: source], generatedFiles: ["SafeDI.swift": code]),
+			probes: [
+				DifferentialValueProbe("PlanLazyOptional.leavesBuiltByTree()"),
+				DifferentialValueProbe("PlanLazyOptional.leavesBuiltByMock()"),
+			],
+		)
+		let comparison = try #require(await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first)
+		let result = try comparison.result.get()
+		#expect(result.differences.map(\.description) == [])
+		// No opener builds a leaf, whichever builder reached it; the reader beneath the second builds the one leaf it shares
+		// with that opener. The tree and the mock build each leaf at the same step. Without the fix the tree reads 0, 1, 2,
+		// 2, 1, 2: each opener builds its leaf where it is built, and the mock reads as here.
+		#expect(result.featureDescription == """
+		probe PlanLazyOptional.leavesBuiltByTree()
+		Array<Int>
+		  0: Int 0
+		  1: Int 0
+		  2: Int 0
+		  3: Int 1
+		  4: Int 1
+		  5: Int 1
+		probe PlanLazyOptional.leavesBuiltByMock()
+		Array<Int>
+		  0: Int 0
+		  1: Int 0
+		  2: Int 0
+		  3: Int 1
+		  4: Int 1
+		  5: Int 1
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles and runs the generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsLazilyInstantiatedInstanceAtFirstRead_whenOnlyIfAvailableReceiverOnCycleIsCalledWithTheWrapperAndOneOtherCaller() async throws {
+		// One function builds `Hub` for two callers: the root, which holds a value of `leaf` in the first graph and nothing
+		// (`nil`) in the second, and `Opener`, which holds the lazy wrapper. The tree's function takes the wrapper (the
+		// optional one beside `nil`), with the text release 2.4.5 writes (the text cells
+		// `generate_passesWrapperAlongCycle_whenOnlyIfAvailableReceiveIsAnsweredByLazyWrapperAndByValueAlone` and
+		// `generate_passesOptionalWrapperAlongCycle_whenOnlyIfAvailableReceiveIsAnsweredByLazyWrapperAndByNilAlone` in
+		// `SafeDIToolLazyCycleOnlyIfAvailableWrapperTests`), and so does the mock's. Both build no leaf where `Opener` is
+		// built, and the leaf at the read beneath it.
+		var graphs = [DifferentialValueGraph]()
+		for (name, source) in [("TwoCallerValue", Self.twoCallerValueSource), ("TwoCallerNil", Self.twoCallerNilSource)] {
+			let fileName = "\(name).swift"
+			let code = try #require(await Self.generatedCode(ofSource: source, fileName: fileName))
+			graphs.append(DifferentialValueGraph(
+				name: name,
+				feature: DifferentialValuePath(fixtureFiles: [fileName: source], generatedFiles: ["SafeDI.swift": code]),
+				knownRight: DifferentialValuePath(fixtureFiles: [fileName: source], generatedFiles: ["SafeDI.swift": code]),
+				probes: [DifferentialValueProbe("\(name).leavesBuiltByTree()"), DifferentialValueProbe("\(name).leavesBuiltByMock()")],
+			))
+		}
+		let comparisons = try #require(await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete))
+		let results = try comparisons.map { try $0.result.get() }
+		#expect(results.flatMap(\.differences).map(\.description) == [])
+		// The root's leaf is the one leaf until the reader beneath the opener reads the opener's; no step before builds one,
+		// in the tree and the mock alike.
+		#expect(results.map(\.featureDescription) == [
+			"""
+			probe TwoCallerValue.leavesBuiltByTree()
+			Array<Int>
+			  0: Int 1
+			  1: Int 1
+			  2: Int 1
+			  3: Int 2
+			  4: Int 1
+			  5: Int 1
+			  6: Int 2
+			probe TwoCallerValue.leavesBuiltByMock()
+			Array<Int>
+			  0: Int 1
+			  1: Int 1
+			  2: Int 1
+			  3: Int 2
+			  4: Int 1
+			  5: Int 1
+			  6: Int 2
+
+			""",
+			"""
+			probe TwoCallerNil.leavesBuiltByTree()
+			Array<Int>
+			  0: Int 0
+			  1: Int 0
+			  2: Int 0
+			  3: Int 1
+			  4: Int 1
+			  5: Int 1
+			  6: Int 1
+			probe TwoCallerNil.leavesBuiltByMock()
+			Array<Int>
+			  0: Int 0
+			  1: Int 0
+			  2: Int 0
+			  3: Int 1
+			  4: Int 1
+			  5: Int 1
+			  6: Int 1
+
+			""",
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles and runs the generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsOnTheHeldValueWithoutBuildingAnother_whenCallerOfOnlyIfAvailableReceiverOnCycleHoldsAFinishedValue() async throws {
+		// `Provider` holds a finished leaf and calls the function `Opener` calls with its lazy wrapper, so it hands its leaf
+		// on wrapped (`LazilyInstantiated<Leaf> { leaf }`): the reader it builds holds the provider's leaf, and neither the
+		// reader nor the opener beneath it builds another.
+		let fileName = "PlanHeldValue.swift"
+		let code = try #require(await Self.generatedCode(ofSource: Self.heldValueSource, fileName: fileName))
+		let graph = DifferentialValueGraph(
+			name: "held value",
+			feature: DifferentialValuePath(fixtureFiles: [fileName: Self.heldValueSource], generatedFiles: ["SafeDI.swift": code]),
+			knownRight: DifferentialValuePath(fixtureFiles: [fileName: Self.heldValueSource], generatedFiles: ["SafeDI.swift": code]),
+			probes: [DifferentialValueProbe("PlanHeldValue.leavesBuiltByTree()"), DifferentialValueProbe("PlanHeldValue.leavesBuiltByMock()")],
+		)
+		let comparison = try #require(await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first)
+		let result = try comparison.result.get()
+		#expect(result.differences.map(\.description) == [])
+		// The provider builds the one leaf; the reader and the opener beneath it build none, and the reader holds that leaf,
+		// in the tree and the mock alike.
+		#expect(result.featureDescription == """
+		probe PlanHeldValue.leavesBuiltByTree()
+		Array<Int>
+		  0: Int 0
+		  1: Int 1
+		  2: Int 1
+		  3: Int 1
+		  4: Int 1
+		probe PlanHeldValue.leavesBuiltByMock()
+		Array<Int>
+		  0: Int 0
+		  1: Int 1
+		  2: Int 1
+		  3: Int 1
+		  4: Int 1
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
+	private static let heldValueSource = """
+	@Instantiable(isRoot: true, generateMock: true)
+	public final class PlanHeldValueRoot: Instantiable {
+	    public init(hub: PlanHeldValueHub, hubBuilder: Instantiator<PlanHeldValueHub>) {
+	        self.hub = hub
+	        self.hubBuilder = hubBuilder
+	    }
+
+	    @Instantiated public let hub: PlanHeldValueHub
+	    @Instantiated public let hubBuilder: Instantiator<PlanHeldValueHub>
+	}
+
+	@Instantiable
+	public final class PlanHeldValueHub: Instantiable {
+	    public init(readerBuilder: Instantiator<PlanHeldValueReader>, providerBuilder: Instantiator<PlanHeldValueProvider>) {
+	        self.readerBuilder = readerBuilder
+	        self.providerBuilder = providerBuilder
+	    }
+
+	    @Instantiated public let readerBuilder: Instantiator<PlanHeldValueReader>
+	    @Instantiated public let providerBuilder: Instantiator<PlanHeldValueProvider>
+	}
+
+	@Instantiable
+	public final class PlanHeldValueProvider: Instantiable {
+	    public init(readerBuilder: Instantiator<PlanHeldValueReader>, leaf: PlanHeldValueLeaf) {
+	        self.readerBuilder = readerBuilder
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated public let readerBuilder: Instantiator<PlanHeldValueReader>
+	    @Instantiated public let leaf: PlanHeldValueLeaf
+	}
+
+	@Instantiable
+	public final class PlanHeldValueReader: Instantiable {
+	    public init(openerBuilder: Instantiator<PlanHeldValueOpener>, leaf: PlanHeldValueLeaf?) {
+	        self.openerBuilder = openerBuilder
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated public let openerBuilder: Instantiator<PlanHeldValueOpener>
+	    @Received(onlyIfAvailable: true) public let leaf: PlanHeldValueLeaf?
+	}
+
+	@Instantiable
+	public final class PlanHeldValueOpener: Instantiable {
+	    public init(hub: PlanHeldValueHub, leaf: LazilyInstantiated<PlanHeldValueLeaf>) {
+	        self.hub = hub
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated public let hub: PlanHeldValueHub
+	    @Instantiated public let leaf: LazilyInstantiated<PlanHeldValueLeaf>
+	}
+
+	@Instantiable
+	public final class PlanHeldValueLeaf: Instantiable {
+	    public init() {
+	        PlanHeldValue.leavesBuilt += 1
+	    }
+	}
+
+	public enum PlanHeldValue {
+	    nonisolated(unsafe) public static var leavesBuilt = 0
+
+	    /// The leaves built after the tree's root, after a provider built through the root's hub, which holds its leaf, after a
+	    /// reader built through that provider, and after an opener beneath that reader; then whether the reader holds the
+	    /// provider's leaf.
+	    public static func leavesBuiltByTree() -> [Int] {
+	        leavesBuilt = 0
+	        return leavesBuilt(from: PlanHeldValueRoot())
+	    }
+
+	    /// The same steps from the mock's root.
+	    public static func leavesBuiltByMock() -> [Int] {
+	        leavesBuilt = 0
+	        return leavesBuilt(from: PlanHeldValueRoot.mock())
+	    }
+
+	    private static func leavesBuilt(from root: PlanHeldValueRoot) -> [Int] {
+	        var counts = [leavesBuilt]
+	        let provider = root.hub.providerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        let reader = provider.readerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        _ = reader.openerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        counts.append(reader.leaf === provider.leaf ? 1 : 0)
+	        return counts
+	    }
+	}
+	"""
+
+	private static let twoCallerValueSource = """
+	@Instantiable(isRoot: true, generateMock: true)
+	public final class TwoCallerValueRoot: Instantiable {
+	    public init(leaf: TwoCallerValueLeaf, hub: TwoCallerValueHub) {
+	        self.leaf = leaf
+	        self.hub = hub
+	    }
+
+	    @Instantiated public let leaf: TwoCallerValueLeaf
+	    @Instantiated public let hub: TwoCallerValueHub
+	}
+
+	@Instantiable
+	public final class TwoCallerValueHub: Instantiable {
+	    public init(readerBuilder: Instantiator<TwoCallerValueReader>) {
+	        self.readerBuilder = readerBuilder
+	    }
+
+	    @Instantiated public let readerBuilder: Instantiator<TwoCallerValueReader>
+	}
+
+	@Instantiable
+	public final class TwoCallerValueReader: Instantiable {
+	    public init(openerBuilder: Instantiator<TwoCallerValueOpener>, leaf: TwoCallerValueLeaf?) {
+	        self.openerBuilder = openerBuilder
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated public let openerBuilder: Instantiator<TwoCallerValueOpener>
+	    @Received(onlyIfAvailable: true) public let leaf: TwoCallerValueLeaf?
+	}
+
+	@Instantiable
+	public final class TwoCallerValueOpener: Instantiable {
+	    public init(hub: TwoCallerValueHub, leaf: LazilyInstantiated<TwoCallerValueLeaf>) {
+	        self.hub = hub
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated public let hub: TwoCallerValueHub
+	    @Instantiated public let leaf: LazilyInstantiated<TwoCallerValueLeaf>
+	}
+
+	@Instantiable
+	public final class TwoCallerValueLeaf: Instantiable {
+	    public init() {
+	        TwoCallerValue.leavesBuilt += 1
+	    }
+	}
+
+	public enum TwoCallerValue {
+	    nonisolated(unsafe) public static var leavesBuilt = 0
+
+	    /// The leaves built after the root, after the reader the root's hub builds, after an opener beneath it, and after
+	    /// the reader that opener's hub builds; then whether the first reader holds the root's leaf, and whether the second
+	    /// holds the opener's leaf, and the leaves built after that read.
+	    public static func leavesBuiltByTree() -> [Int] {
+	        leavesBuilt = 0
+	        return leavesBuilt(from: TwoCallerValueRoot())
+	    }
+
+	    /// The same steps from the mock's root.
+	    public static func leavesBuiltByMock() -> [Int] {
+	        leavesBuilt = 0
+	        return leavesBuilt(from: TwoCallerValueRoot.mock())
+	    }
+
+	    private static func leavesBuilt(from root: TwoCallerValueRoot) -> [Int] {
+	        var counts = [leavesBuilt]
+	        let reader = root.hub.readerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        let opener = reader.openerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        let openerReader = opener.hub.readerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        counts.append(reader.leaf === root.leaf ? 1 : 0)
+	        counts.append(openerReader.leaf === opener.leaf.instance ? 1 : 0)
+	        counts.append(leavesBuilt)
+	        return counts
+	    }
+	}
+	"""
+
+	private static let twoCallerNilSource = """
+	@Instantiable(isRoot: true, generateMock: true)
+	public final class TwoCallerNilRoot: Instantiable {
+	    public init(hub: TwoCallerNilHub) {
+	        self.hub = hub
+	    }
+
+	    @Instantiated public let hub: TwoCallerNilHub
+	}
+
+	@Instantiable
+	public final class TwoCallerNilHub: Instantiable {
+	    public init(readerBuilder: Instantiator<TwoCallerNilReader>) {
+	        self.readerBuilder = readerBuilder
+	    }
+
+	    @Instantiated public let readerBuilder: Instantiator<TwoCallerNilReader>
+	}
+
+	@Instantiable
+	public final class TwoCallerNilReader: Instantiable {
+	    public init(openerBuilder: Instantiator<TwoCallerNilOpener>, leaf: TwoCallerNilLeaf?) {
+	        self.openerBuilder = openerBuilder
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated public let openerBuilder: Instantiator<TwoCallerNilOpener>
+	    @Received(onlyIfAvailable: true) public let leaf: TwoCallerNilLeaf?
+	}
+
+	@Instantiable
+	public final class TwoCallerNilOpener: Instantiable {
+	    public init(hub: TwoCallerNilHub, leaf: LazilyInstantiated<TwoCallerNilLeaf>) {
+	        self.hub = hub
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated public let hub: TwoCallerNilHub
+	    @Instantiated public let leaf: LazilyInstantiated<TwoCallerNilLeaf>
+	}
+
+	@Instantiable
+	public final class TwoCallerNilLeaf: Instantiable {
+	    public init() {
+	        TwoCallerNil.leavesBuilt += 1
+	    }
+	}
+
+	public enum TwoCallerNil {
+	    nonisolated(unsafe) public static var leavesBuilt = 0
+
+	    /// The leaves built after the root, after the reader the root's hub builds, after an opener beneath it, and after
+	    /// the reader that opener's hub builds; then whether the first reader holds `nil`, and whether the second
+	    /// holds the opener's leaf, and the leaves built after that read.
+	    public static func leavesBuiltByTree() -> [Int] {
+	        leavesBuilt = 0
+	        return leavesBuilt(from: TwoCallerNilRoot())
+	    }
+
+	    /// The same steps from the mock's root.
+	    public static func leavesBuiltByMock() -> [Int] {
+	        leavesBuilt = 0
+	        return leavesBuilt(from: TwoCallerNilRoot.mock())
+	    }
+
+	    private static func leavesBuilt(from root: TwoCallerNilRoot) -> [Int] {
+	        var counts = [leavesBuilt]
+	        let reader = root.hub.readerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        let opener = reader.openerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        let openerReader = opener.hub.readerBuilder.instantiate()
+	        counts.append(leavesBuilt)
+	        counts.append(reader.leaf == nil ? 1 : 0)
+	        counts.append(openerReader.leaf === opener.leaf.instance ? 1 : 0)
+	        counts.append(leavesBuilt)
+	        return counts
+	    }
+	}
+	"""
+
+	/// What release 2.4.5's `SafeDITool generate` wrote for `twoCallerValueSource`, on 2026-12-13.
+	/// What release 2.4.5's `SafeDITool generate` wrote for `twoCallerNilSource`, on 2026-12-13.
 	/// The code `generate` writes for one fixture file, or `nil` where the tool rejects it.
 	private static func generatedCode(ofSource source: String, fileName: String) async -> String? {
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "lazy-value-\(fileName)-")

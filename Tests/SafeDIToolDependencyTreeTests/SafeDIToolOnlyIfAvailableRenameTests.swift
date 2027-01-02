@@ -407,12 +407,12 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let aliasAuth = Value()
-			        func __safeDI_reader() -> Reader {
-			            let aliasAuth: (any Proto)? = aliasAuth // Declared as Reader.aliasAuth
+			        func __safeDI_reader(aliasAuth_above: Value?) -> Reader {
+			            let aliasAuth: (any Proto)? = aliasAuth_above // Declared as Reader.aliasAuth
 			            return Reader(aliasAuth: aliasAuth)
 			        }
 			        func __safeDI_mid() -> Mid {
-			            let reader: Reader = __safeDI_reader()
+			            let reader: Reader = __safeDI_reader(aliasAuth_above: aliasAuth)
 			            return Mid(aliasAuth: nil, reader: reader)
 			        }
 			        let mid: Mid = __safeDI_mid()
@@ -811,7 +811,7 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 
 			extension Top {
 			    public convenience init() {
-			        func __safeDI_child(service: Service) -> Child {
+			        func __safeDI_child(service: Service?) -> Child {
 			            let sa: Service? = service // Declared as Child.sa
 			            let holder: Holder = __safeDI_holder(sa: sa)
 			            return Child(sa: sa, holder: holder)
@@ -1189,21 +1189,21 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let x = X()
-			        func __safeDI_aBuilder(x: X) -> A {
+			        func __safeDI_aBuilder(x: X?, x_above: X) -> A {
 			            let y: X? = x // Declared as A.y
-			            let leaf = Leaf(x: x)
+			            let leaf = Leaf(x: x_above)
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            return A(y: y, leaf: leaf, midBuilder: midBuilder)
 			        }
 			        func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
+			                __safeDI_aBuilder(x: x, x_above: x)
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: x)
+			            __safeDI_aBuilder(x: x, x_above: x)
 			        }
 			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			        self.init(x: x, aBuilder: aBuilder, midBuilder: midBuilder)
@@ -1273,7 +1273,7 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let x = X()
-			        func __safeDI_h(x: X) -> H {
+			        func __safeDI_h(x: X?) -> H {
 			            let aBuilder = Instantiator<A> {
 			                __safeDI_aBuilder(x: x)
 			            }
@@ -1585,6 +1585,88 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			probes: [DifferentialValueProbe("Root.mock()")],
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_bindsOnlyIfAvailableAliasFromCycleMembersOptionalParameter_whenAliasingTypeIsBuiltBeneathCycleMemberOffTheCycle() async throws {
+		// `Home` and `Menu` build each other through builders, so `Menu`'s function takes `editorBuilder`, which nothing in
+		// it requires, as an optional cycle parameter. `Picker`, built beneath `Menu` and off the cycle, renames it only if
+		// available: its function takes the label optionally too, and its rename reads that parameter, not `Home`'s
+		// non-optional declaration above the cycle.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true) public final class Root: Instantiable {
+				    @Instantiated let home: Home
+				    public init(home: Home) { self.home = home }
+				}
+				""",
+				"""
+				@Instantiable public final class Home: Instantiable {
+				    @Instantiated let menuBuilder: Instantiator<Menu>
+				    @Instantiated let editorBuilder: Instantiator<Editor>
+				    public init(menuBuilder: Instantiator<Menu>, editorBuilder: Instantiator<Editor>) { self.menuBuilder = menuBuilder; self.editorBuilder = editorBuilder }
+				}
+				""",
+				"""
+				@Instantiable public final class Menu: Instantiable {
+				    @Instantiated let homeBuilder: Instantiator<Home>
+				    @Instantiated let pickerBuilder: Instantiator<Picker>
+				    public init(homeBuilder: Instantiator<Home>, pickerBuilder: Instantiator<Picker>) { self.homeBuilder = homeBuilder; self.pickerBuilder = pickerBuilder }
+				}
+				""",
+				"""
+				@Instantiable public final class Picker: Instantiable {
+				    @Received(fulfilledByDependencyNamed: "editorBuilder", ofType: Instantiator<Editor>.self, onlyIfAvailable: true) let editorBuilderAlias: Instantiator<Editor>?
+				    public init(editorBuilderAlias: Instantiator<Editor>?) { self.editorBuilderAlias = editorBuilderAlias }
+				}
+				""",
+				"""
+				@Instantiable public final class Editor: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": """
+			// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+			// Any modifications made to this file will be overwritten on subsequent builds.
+			// Please refrain from editing this file directly.
+
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_home() -> Home {
+			            let editorBuilder = Instantiator<Editor>(__safeDI_editorBuilder)
+			            let menuBuilder = Instantiator<Menu> {
+			                __safeDI_menuBuilder(editorBuilder: editorBuilder)
+			            }
+			            return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
+			        }
+			        func __safeDI_menuBuilder(editorBuilder: Instantiator<Editor>?) -> Menu {
+			            let homeBuilder = Instantiator<Home>(__safeDI_home)
+			            let pickerBuilder = Instantiator<Picker> {
+			                __safeDI_pickerBuilder(editorBuilder: editorBuilder)
+			            }
+			            return Menu(homeBuilder: homeBuilder, pickerBuilder: pickerBuilder)
+			        }
+			        func __safeDI_editorBuilder() -> Editor {
+			            Editor()
+			        }
+			        func __safeDI_pickerBuilder(editorBuilder: Instantiator<Editor>?) -> Picker {
+			            let editorBuilderAlias: Instantiator<Editor>? = editorBuilder // Declared as Picker.editorBuilderAlias
+			            return Picker(editorBuilderAlias: editorBuilderAlias)
+			        }
+			        let home: Home = __safeDI_home()
+			        self.init(home: home)
+			    }
+			}
+			""",
+		])
 	}
 
 	// MARK: Private

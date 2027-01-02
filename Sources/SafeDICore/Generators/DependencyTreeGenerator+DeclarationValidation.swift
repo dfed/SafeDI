@@ -21,7 +21,7 @@
 extension DependencyTreeGenerator {
 	/// Validates that no `@Sendable` builder function would capture an `Instantiator`, `ErasedInstantiator`, or
 	/// `LazilyInstantiated` declared outside it, none of which is `Sendable`: reports `captures`, each root's folded from its
-	/// world (`WorldCaptureFold`), as one error.
+	/// world, as one error.
 	///
 	/// Each root reports each receive once, with the shortest chain its fold meets and the first in declaration order among
 	/// the shortest, whichever wrappers and capturing functions its other chains go through, since its paths grow with
@@ -36,53 +36,28 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Folding a root's
-	/// world for a `@Sendable` builder function's captures costs a pass over the world, so only such a module pays for it.
-	var namesNonSendableWrapperAndSendableBuilder: Bool {
-		let dependencies = typeDescriptionToFulfillingInstantiableMap.values.lazy.flatMap(\.dependencies)
-		return dependencies.contains(where: { !$0.property.propertyType.isConstant && !$0.property.propertyType.isSendable })
-			&& dependencies.contains(where: \.property.propertyType.isSendable)
-	}
-
 	/// Validates that no call of a seam's generated initializer in the trees rooted at `roots` drops a value the tree
 	/// holds: a value for a parameter the tier the call reaches omits, or no tier takes, which the receivers inside
-	/// the seam would be handed were the tree built inline. Reads what each root's world found where its tree was built, or
-	/// where its records found a seam call omitting a value the world holds
-	/// (`seamTierOmissionsFromWorld(of:rootScope:seamSignature:typeFacts:)`), before any code
-	/// is generated, and reports every finding of every root, in source order.
+	/// the seam would be handed were the tree built inline. Reports every finding of every root
+	/// (`valuesTiersOmit(in:signatures:)`), in source order.
 	func validateNoSeamTierOmitsProvidedValue(inTreesRootedAt roots: [RootScopeInfo]) throws {
 		// A module that calls no seam's tier omitting a parameter has nothing to judge. A run that knows of a seam knows
 		// its module.
 		guard !seams.isEmpty, let emittingModule else { return }
-		// A root laid out from its node records is judged where its records found a seam call dropping a value its world
-		// holds (`NodeRecordsLayout.seamCallOmitsProvidedValue`); what the world of any other such root finds is only
-		// compared, where a test builds a tree beside its records.
-		let omissions = roots.filter(\.isJudgedForSeamTierOmissions).flatMap { root in
-			providedValueOmissions(root.seamTierOmissions ?? [], callingType: root.typeDescription, isReadableFile: emittingModule.isReadableFile)
+		let omissions = roots.flatMap { root in
+			providedValueOmissions(root.seamTierOmissions, callingType: root.typeDescription, isReadableFile: emittingModule.isReadableFile)
 		}
 		if !omissions.isEmpty {
 			throw DependencyTreeGeneratorError.seamTierOmitsProvidedValue(omissions)
 		}
 	}
 
-	/// What the world of the root `instantiable` finds of the tier omissions of the tree built for it, in a run that checks
-	/// them (`validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`): one that knows of a seam. `nil` in any other run.
-	/// - Parameters:
-	///   - rootScope: The root's scope, which its world is built from.
-	///   - seamSignature: The signature of the seam whose own tree this is; `nil` for any other root.
-	///   - typeFacts: The module's set, whose world of the root this reads, building it unheld where no step before built it.
-	///     Only a root whose table holds a seam call omitting a parameter (`ScopeTable.holdsSeamCallOmittingParameter`, found
-	///     once per frozen map) reads a world, so a module whose calls omit none reads none for this check.
-	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
-		guard !seams.isEmpty, let emittingModule else { return nil }
-		guard rootScope.table.holdsSeamCallOmittingParameter else { return [] }
-		return TierOmissionsFromFacts.seamTierOmissions(
-			of: instantiable,
-			seamSignature: seamSignature,
-			world: typeFacts.build(rootedAt: rootScope, forMockGeneration: false, holds: false).world,
-			isReadableFile: emittingModule.isReadableFile,
-			isOwnFile: emittingModule.isOwnFile,
-		)
+	/// The values that the tiers called by the roots of `bodies` omit, by the root's position
+	/// (`TypeBodies.valuesTiersOmit(signatures:isReadableFile:isOwnFile:)`). None in a run that knows of no seam.
+	/// - Parameter signatures: The signature of the library type each root is, by the root's position; `nil` for any other root.
+	func valuesTiersOmit(in bodies: TypeBodies, signatures: [SeamSignature?]) -> [Int: [ScopeGenerator.SeamTierOmission]] {
+		guard !seams.isEmpty, let emittingModule else { return [:] }
+		return bodies.valuesTiersOmit(signatures: signatures, isReadableFile: emittingModule.isReadableFile, isOwnFile: emittingModule.isOwnFile)
 	}
 
 	/// The errors `omissions`, found in the tree of the root `callingType`, report.

@@ -24,6 +24,12 @@ on:
   # ("Check Generate Time on Linux", "Build the Base SafeDITool on Linux")
   # take the branch's merge base with main.
   workflow_dispatch:
+    inputs:
+      long_draws:
+        description: Have "Release Acceptance" judge every listed graph and the long forms of draws, which a pull request's run leaves out, as graph-fuzzer.yml's `release_acceptance` does. One run then gives both answers from one build of the commit.
+        type: boolean
+        required: false
+        default: false
 
 # Keyed on the pull request, not its branch's name: pull requests from two forks often share a branch name
 # (`main`, `patch-1`), and would cancel each other's runs.
@@ -334,7 +340,8 @@ jobs:
             Documentation/Manual.md \
             Documentation/QuickStart.md \
             Sources/SafeDI/SafeDI.docc/SafeDI.md \
-            Examples/ExampleTuistIntegration/README.md | sort)
+            Examples/ExampleTuistIntegration/README.md \
+            .github/last-stable-release.txt | sort)
           if [ "$changed" != "$expected" ]; then
             echo "::error::A stable release should change exactly these files:"
             echo "$expected"
@@ -342,6 +349,12 @@ jobs:
             echo "$changed"
             exit 1
           fi
+      - name: Verify the release that release acceptance compares with was updated
+        run: test "$(cat .github/last-stable-release.txt)" = 99.99.99
+      - name: Check the script that reads release acceptance's inputs
+        run: .github/scripts/release-acceptance-inputs.sh --self-test
+      - name: Check the script that combines release acceptance's reports
+        run: python3 .github/scripts/combine-release-acceptance-reports.py --self-test
       - name: Verify every install snippet was updated
         # Every Markdown line that states a SafeDI version in one of the
         # snippet shapes must now name the scratch version. A snippet in
@@ -510,7 +523,7 @@ jobs:
               'example-integrations': { names: ['Build Package, Tuist and Bazel Integrations on Xcode 26'], prefixes: [] },
               'graph-fuzzer': { names: ['Check Graph Fuzzer Corpus on Linux'], prefixes: ['Fuzz Dependency Graphs on Linux ('] },
               'linux-repeat': { names: ['Repeat Tests on Linux'], prefixes: ['Repeat Tests on Linux (pass '] },
-              'release-acceptance': { names: ['Release Acceptance / Check Release Acceptance on Linux'], prefixes: ['Release Acceptance / '], skipped: ['Release Acceptance / Build for Release Acceptance on Linux'] },
+              'release-acceptance': { names: ['Release Acceptance / Check Release Acceptance on Linux'], prefixes: ['Release Acceptance / '], skipped: ['Release Acceptance / Build the Last Stable Release for Release Acceptance on Linux', 'Release Acceptance / Build for Release Acceptance on Linux', 'Release Acceptance / Judge the Loop Mates Chain Draw Two Laps Deep on Linux'] },
               'linux-release-build': { names: ['Build Release SafeDITool on Linux'], prefixes: [] },
               'function-compile-time': { names: ['Check Function Compile Time on Linux'], prefixes: [] },
             }
@@ -630,6 +643,9 @@ jobs:
           restore-keys: |
             spm-debug-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
             spm-debug-${{ runner.os }}-xcode-26.0-
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Build DocC
         id: docc
         if: ${{ needs.stack-position.outputs.stacked-under == '' }}
@@ -846,6 +862,8 @@ jobs:
     # Platforms, DocC and Xcode Projects on Xcode 26" gives. Each example is a group of steps. A group's first
     # step runs whatever the groups before it did, and each later step of the Tuist and Bazel groups runs only
     # when the step before it passed, so a failure names its example and hides no other example.
+    # The Tuist example has two groups: one against the release it pins, and, after Bazel's, whose SafeDITool it
+    # runs, one against this commit.
     #
     # On macOS because the examples build with Xcode's toolchain and xcodebuild, Tuist generates an Xcode
     # workspace, and the Bazel build mirrors BCR's macOS presubmit.
@@ -950,6 +968,9 @@ jobs:
             ${{ runner.temp }}/xcodebuild-debug
             ${{ runner.temp }}/xcodebuild-release
           key: example-xcodebuild-derived-data-v1-macOS-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved', 'Examples/Example Package Integration/Package.resolved', 'Examples/Example Package Integration/Package.swift') }}
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh "$RUNNER_TEMP/native-debug" "$RUNNER_TEMP/native-release" "$RUNNER_TEMP/native-without-define" "$RUNNER_TEMP/xcodebuild-debug" "$RUNNER_TEMP/xcodebuild-release"
       - name: Report swift build Backends
         id: backends
         run: |
@@ -1161,7 +1182,15 @@ jobs:
         if: ${{ !cancelled() && steps.tuist-2.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pushd Examples/ExampleTuistIntegration && tuist generate --no-open && popd
+        # The script phase of each project must list the SafeDITool it runs as an input, or Xcode keeps the
+        # code an older SafeDITool generated after an update of SafeDI. The builds below pass without it.
+        run: |
+          pushd Examples/ExampleTuistIntegration
+          tuist generate --no-open
+          for project in ExampleTuistIntegration.xcodeproj Projects/Subproject/Subproject.xcodeproj; do
+            grep -q "SafeDITool-macos-arm64/bin/SafeDITool" "$project/project.pbxproj"
+          done
+          popd
       # The `Subproject` framework's project is in `Projects/Subproject`, a
       # subdirectory of the workspace, so the plugin's script must find
       # `SafeDITool` above its `$SRCROOT`, in the directory that holds
@@ -1351,6 +1380,143 @@ jobs:
             echo "::error::A line moved in Subproject ran SafeDI actions other than Subproject's own."
             exit 1
           fi
+      # Tuist Integration on this commit. The Tuist steps above build against the release that
+      # `Tuist/Package.swift` pins: its library, its macros and its SafeDITool. So they say nothing about this
+      # commit's, nor about `TuistPlugins/SafeDITuist`'s script with this commit's SafeDITool. This group builds
+      # a copy of the example that depends on this commit, and runs the SafeDITool the Bazel group
+      # built, so it stands after that group. It needs only Tuist itself from the group above.
+      #
+      # The first step is a no-op when the Bazel group built SafeDITool. It is here for a commit whose library
+      # does not compile: that stops the Bazel group, and this group must still reach its own build and fail
+      # there rather than be skipped.
+      - name: Build the SafeDITool for Tuist Integration on This Commit
+        id: tuist-commit-1
+        if: ${{ !cancelled() && steps.tuist-1.outcome == 'success' }}
+        uses: ./.github/actions/retry
+        with:
+          command: bazelisk build --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repository" //Sources/SafeDITool:SafeDITool
+      # The copy is made from the commit, not from the directory the steps above built in, so it holds no
+      # package, project or SafeDITool of theirs. It stands beside the original because `Tuist.swift` names
+      # the plugin by a relative path.
+      - name: Prepare Tuist Integration on This Commit
+        id: tuist-commit-2
+        if: ${{ !cancelled() && steps.tuist-commit-1.outcome == 'success' }}
+        env:
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          copy=Examples/ExampleTuistIntegrationOnThisCommit
+          mkdir "$copy"
+          git archive --format=tar HEAD:Examples/ExampleTuistIntegration | tar -x -C "$copy"
+          # By this repository's URL and a commit, as a project that adopts an unreleased commit names it. Not
+          # by path or a `file://` URL: Tuist 4.183.0 ended `tuist generate` with "Couldn't find target
+          # 'SafeDICore'" for either, on this package and on the published one alike.
+          #
+          # The commit is the one checked out when GitHub serves it. A pull request's run checks out a merge
+          # commit that GitHub keeps under `refs/pull` only while it is the newest, so a run whose merge commit
+          # is no longer served names the pull request's head instead and says so. The verify step compares
+          # what Tuist fetched with the commit named here.
+          repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          commit=$(git rev-parse HEAD)
+          served=$(git ls-remote "$repository" || { sleep 10; git ls-remote "$repository"; })
+          if ! grep -q "^$commit" <<< "$served"; then
+            if [ -n "$PULL_REQUEST_HEAD" ]; then
+              echo "::notice::GitHub no longer serves the checked out merge commit $commit; Tuist builds the pull request's head $PULL_REQUEST_HEAD."
+              commit="$PULL_REQUEST_HEAD"
+            elif ! { git init --quiet "$RUNNER_TEMP/tuist-on-this-commit-probe" && git -C "$RUNNER_TEMP/tuist-on-this-commit-probe" fetch --quiet --depth 1 "$repository" "$commit"; }; then
+              echo "::error::GitHub does not serve the checked out commit $commit, so Tuist cannot fetch it."
+              exit 1
+            fi
+          fi
+          echo "$commit" > "$RUNNER_TEMP/tuist-on-this-commit.sha"
+          dependency=".package(url: \"$repository\", revision: \"$commit\")"
+          sed -i '' -E "s|\.package\(url: \"https://github\.com/dfed/SafeDI\.git\", [^)]*\)|$dependency|" "$copy/Tuist/Package.swift"
+          grep -F "$dependency" "$copy/Tuist/Package.swift"
+          if grep -E '^[[:space:]]*\.package\(.*(exact:|from:|branch:)' "$copy/Tuist/Package.swift"; then
+            echo "::error::The copy's Tuist/Package.swift still depends on a published version."
+            exit 1
+          fi
+      - name: Tuist Install on This Commit
+        timeout-minutes: 15
+        id: tuist-commit-3
+        if: ${{ !cancelled() && steps.tuist-commit-2.outcome == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # In the retry wrapper and a subshell for the reasons "Tuist Install" gives.
+        uses: ./.github/actions/retry
+        with:
+          command: (cd Examples/ExampleTuistIntegrationOnThisCommit && tuist install)
+      # The plugin's script runs the SafeDITool at one fixed path for each architecture, where `tuist install`
+      # unpacks the published one, so this commit's goes to both paths. Each old file is removed first: macOS
+      # may kill a signed binary whose file was overwritten in place.
+      - name: Tuist Generate on This Commit
+        id: tuist-commit-4
+        if: ${{ !cancelled() && steps.tuist-commit-3.outcome == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for architecture in arm64 x86_64; do
+            directory="Examples/ExampleTuistIntegrationOnThisCommit/Tuist/.build/artifacts/safedi/SafeDIToolBinary/SafeDITool.artifactbundle/SafeDITool-macos-$architecture/bin"
+            mkdir -p "$directory"
+            rm -f "$directory/SafeDITool"
+            cp bazel-bin/Sources/SafeDITool/SafeDITool "$directory/SafeDITool"
+            chmod 755 "$directory/SafeDITool"
+          done
+          cd Examples/ExampleTuistIntegrationOnThisCommit
+          tuist generate --no-open
+      # Debug only: the steps above check what the release configuration changes, which is the conditions the
+      # plugin's script forwards.
+      - name: Build Tuist Integration on This Commit
+        id: tuist-commit-5
+        if: ${{ !cancelled() && steps.tuist-commit-4.outcome == 'success' }}
+        run: |
+          log="$RUNNER_TEMP/tuist-on-this-commit.log"
+          derived_data="$RUNNER_TEMP/tuist-on-this-commit"
+          status=0
+          pushd Examples/ExampleTuistIntegrationOnThisCommit
+          xcrun xcodebuild build -skipPackagePluginValidation -skipMacroValidation -workspace ExampleTuistIntegration.xcworkspace -scheme ExampleTuistIntegration -derivedDataPath "$derived_data" > "$log" 2>&1 || status=$?
+          popd
+          [ "$status" -eq 0 ] || { grep -E '(error|warning): ' "$log" | sort -u | head -n 50 || true; tail -n 100 "$log"; exit 1; }
+          grep -q "ConsoleEventLogger()" "$(find "$derived_data/Build/Intermediates.noindex" -path "*/Debug/ExampleTuistIntegration.build/DerivedSources/SafeDIGenerated.swift")"
+      # The script warns when the SafeDITool it runs is not among its phase's inputs, and the only ones among
+      # them are the two paths compared here. So with no warning in the log, and a line there for each target's
+      # generated file, both targets ran this commit's SafeDITool. Tuist fetches the package into
+      # `Tuist/.build/checkouts`, so the library is this commit's when the commit checked out there is the
+      # one "Prepare Tuist Integration on This Commit" named.
+      - name: Verify Tuist Integration ran the SafeDITool and built the library of this commit
+        id: tuist-commit-6
+        if: ${{ !cancelled() && steps.tuist-commit-5.outcome == 'success' }}
+        run: |
+          log="$RUNNER_TEMP/tuist-on-this-commit.log"
+          copy=Examples/ExampleTuistIntegrationOnThisCommit
+          for architecture in arm64 x86_64; do
+            tool="Tuist/.build/artifacts/safedi/SafeDIToolBinary/SafeDITool.artifactbundle/SafeDITool-macos-$architecture/bin/SafeDITool"
+            if ! cmp bazel-bin/Sources/SafeDITool/SafeDITool "$copy/$tool"; then
+              echo "::error::The SafeDITool at $tool is not the one built from this checkout."
+              exit 1
+            fi
+          done
+          for project in "$copy/ExampleTuistIntegration.xcodeproj" "$copy/Projects/Subproject/Subproject.xcodeproj"; do
+            inputs=$(grep -o '[^" ]*/SafeDITool-macos-[a-z0-9_]*/bin/SafeDITool' "$project/project.pbxproj" | sort -u)
+            echo "$project names as inputs:"
+            echo "$inputs"
+            grep -q "SafeDITool-macos-$(uname -m)/bin/SafeDITool" <<< "$inputs"
+          done
+          if grep -F 'inputs do not include the SafeDITool it runs' "$log"; then
+            echo "::error::A target ran a SafeDITool that is not among its script's inputs, so not the one built from this checkout."
+            exit 1
+          fi
+          for target in Subproject ExampleTuistIntegration; do
+            if ! grep -E "^SafeDI: generated .*/$target\.build/DerivedSources/SafeDIGenerated\.swift$" "$log"; then
+              echo "::error::Found no run of SafeDITool for $target in the build's log; the build or the line this step looks for is out of date."
+              exit 1
+            fi
+          done
+          commit=$(cat "$RUNNER_TEMP/tuist-on-this-commit.sha")
+          fetched=$(find "$copy/Tuist/.build/checkouts" -maxdepth 1 -iname "${GITHUB_REPOSITORY##*/}")
+          if [ -z "$fetched" ] || [ "$(git -C "$fetched" rev-parse --show-toplevel)" != "$(cd "$fetched" && pwd -P)" ] || [ "$(git -C "$fetched" rev-parse HEAD)" != "$commit" ]; then
+            echo "::error::The SafeDI that Tuist fetched is not commit $commit, so the example's library was not built from it."
+            exit 1
+          fi
       # For main's run after the merge, which skips this job when it finds the record ("Find Builds a Pull Request
       # Passed on This Tree"). Only when every step passed and every cache restored was an exact hit, so that a
       # run with a stale cache leaves main to run the job and save it. A one-line file: uploads of files this
@@ -1531,6 +1697,14 @@ jobs:
             spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-
             spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
             spm-release-v2-${{ runner.os }}-xcode-26.0-
+      # What the restored build holds of SafeDI's library and macros is an
+      # earlier commit's, and the build below replaces only the copies its
+      # command makes: the compile checks once read a module main had built
+      # days before (.github/scripts/remove-restored-library.sh says how). It
+      # costs the compile of those two targets and what depends on them, under
+      # a minute, and leaves swift-syntax and SafeDICore as restored.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -2344,22 +2518,28 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           .github/scripts/stamp-source-times.sh
-      # The compiler is hashed with the arguments, since a build is no start
-      # for another compiler's. Assigned first, so that a compiler that
-      # fails to report its version fails this step.
+      # The compiler and the container's image are hashed with the arguments,
+      # since a build is no start for another compiler's, and one from
+      # another image of the same compiler compiles swift-syntax again
+      # (.github/scripts/linux-image-identity.sh). Assigned first, so that a
+      # compiler that fails to report its version fails this step. Keep the
+      # hash in step with verify.yml's and graph-fuzzer.yml's, which restore
+      # this job's build when the Verify build they look for first is gone.
       - name: Hash Build Arguments
         id: build-arguments
         run: |
           compiler=$(swift --version 2>&1)
-          arguments=$(printf '%s\n%s' "$SWIFT_TEST_ARGUMENTS" "$compiler" | sha256sum | cut -c1-16)
+          image=$(.github/scripts/linux-image-identity.sh)
+          echo "Container image: $image"
+          arguments=$(printf '%s\n%s\n%s' "$SWIFT_TEST_ARGUMENTS" "$compiler" "$image" | sha256sum | cut -c1-16)
           test "${#arguments}" -eq 16
           echo "hash=$arguments" >> "$GITHUB_OUTPUT"
       # Same idea as the macOS test job: reuse dependency build products
       # between runs. Keyed on the container's Swift version, the compiler
-      # the `swift:6.2` tag names today, and the build's arguments, for the
-      # macOS job's reason, and on the commit, so that each push to main
-      # saves the build a later run starts from. Only a run on main
-      # saves ("Save Build Directory" below), for the macOS job's reason
+      # and the image the `swift:6.2` tag names today, and the build's
+      # arguments, for the macOS job's reason, and on the commit, so that
+      # each push to main saves the build a later run starts from. Only a run
+      # on main saves ("Save Build Directory" below), for the macOS job's reason
       # too: two pull requests each held a 546 MB copy of this build.
       - name: Restore Build Directory
         id: build-cache
@@ -2372,6 +2552,9 @@ jobs:
             spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
             spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
             spm-release-v2-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -2686,13 +2869,6 @@ jobs:
           test "$BUILD_RESULT" = success
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -3095,14 +3271,20 @@ jobs:
   # after another in one job they took 9.7 to 25.3 minutes and ended run
   # 43755152593. Coverage is not collected: the bundle is built for
   # coverage, so its profiles go to the runner's temporary directory.
-  # Checks that every graph of the base, seam and public mock corpora that
-  # SafeDI 2.3.0 accepts still compiles and builds the same values, on every pull request and push to main, so a
+  # Checks that every graph of the base, large base, seam and public mock
+  # corpora that the last stable release accepts still compiles and
+  # builds the same values, on every pull request and push to main, so a
   # break is attributed or fixed in the change that makes it rather than
   # found before a release candidate. release-acceptance.yml's jobs run in
   # this run from the bundle "Build Tests on Linux" built: one job that
-  # builds 2.3.0 (restored from a cache after its first run on main), the
+  # builds that release (restored from a cache after its first run on main), the
   # shards of each corpus and the job that combines their reports. No required check.
-  # graph-fuzzer.yml's `release_acceptance` input checks a branch by hand.
+  # graph-fuzzer.yml's `release_acceptance` input checks a branch by hand from
+  # any seed, and also runs the long draws (`long_draws`), which this call runs
+  # only in a run dispatched with that input: it then judges all that run
+  # judges from seed 0, and builds neither the commit nor the release again. This
+  # call also leaves the build of that release to "Build for Release
+  # Acceptance". The jobs it skips are listed under "skipped" in "Find the Records".
   # Chooses where the Xcode 26 tests are cut into jobs, which the comment
   # on "Build and Test on Xcode 26 (…)" explains: by what compiles when few
   # of the suite's compile checks have passed under this commit's identity,
@@ -3258,17 +3440,33 @@ jobs:
           fi
           echo "split=true" >> "$GITHUB_OUTPUT"
 
+  # The last stable release, built for "Release Acceptance" below from the
+  # start of the run. It needs nothing of this commit's build, and built after
+  # it, the comparisons waited half an hour more for it.
+  release-acceptance-older-release:
+    name: Build for Release Acceptance
+    needs: [changes, passed-on-this-tree, stack-position]
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && !(github.event_name == 'push' && needs.passed-on-this-tree.outputs.release-acceptance == 'true') && needs.changes.outputs.source != 'false' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-acceptance.yml
+    with:
+      part: older-release
+
   release-acceptance:
     name: Release Acceptance
     # On main it skips when a pull request's run passed every one of its jobs on the same tree ("Find Builds a
     # Pull Request Passed on This Tree").
-    needs: [changes, linux-build, passed-on-this-tree, stack-position]
+    needs: [changes, linux-build, passed-on-this-tree, release-acceptance-older-release, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && !(github.event_name == 'push' && needs.passed-on-this-tree.outputs.release-acceptance == 'true') && needs.changes.outputs.source != 'false' && needs.linux-build.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/release-acceptance.yml
     with:
       bundle: graph-fuzzer-test-bundle
+      part: comparison
+      # No event but a dispatch has inputs, so every other run passes false.
+      long_draws: ${{ inputs.long_draws || false }}
 
   # Compiles the hand-written calls of every generated declaration the
   # Manual documents (Scripts/release-checks/written-calls.sh) against the
@@ -3400,13 +3598,6 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -3556,6 +3747,20 @@ jobs:
       # 10 seconds on a 4-core Linux machine with a debug tool.
       - name: Check that generate skips only when nothing it reads changed
         run: Scripts/verify-generate-skip.sh "$SAFEDI_TOOL" "Examples/Example Package Integration/Sources" "$RUNNER_TEMP/generate-skip"
+      # `generate` runs on concurrency threads, whose stack is half a megabyte
+      # on Apple platforms and eight megabytes here, so a walk that recurses
+      # once per level of a graph passed every Linux check and crashed the
+      # tests on Xcode 26. This generates one graph for each way a graph can
+      # be deep, a thousand levels each, with every thread of the release
+      # tool held to half a megabyte; `SafeDIToolDeepGraphTests` does the same
+      # in the tests' build. About ten seconds on a 4-core Linux machine.
+      # Retried for the reason "Install curl for Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Generate Deep Graphs on a Half-Megabyte Stack with the Release SafeDITool
+        run: python3 -I Scripts/deep-graph-check.py "$SAFEDI_TOOL" "$RUNNER_TEMP/deep-graphs"
       # `--static-swift-stdlib` links Swift's runtime into the binary but not
       # glibc, so the newest glibc symbol version it binds is the oldest glibc
       # it runs on. Publish builds in Ubuntu 24.04 (`swift:6.4-noble`) so that
@@ -3622,6 +3827,14 @@ jobs:
         with:
           # Main's history, for the merge base.
           fetch-depth: 0
+      # Before a step installs a package. For the reason "Build Tests on
+      # Linux" gives.
+      - name: Identify the Container Image
+        id: image
+        run: |
+          image=$(.github/scripts/linux-image-identity.sh)
+          echo "Container image: $image"
+          echo "identity=$image" >> "$GITHUB_OUTPUT"
       # Retried for the reason "Install curl for Codecov" gives.
       - name: Install Python
         uses: ./.github/actions/retry
@@ -3657,8 +3870,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .build
-          key: generate-time-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          key: generate-time-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-${{ github.sha }}
           restore-keys: |
+            generate-time-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-
             generate-time-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
             generate-time-build-v1-${{ runner.os }}-swift-6.2-
       - name: Resolve Package Dependencies
@@ -3947,6 +4161,14 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before a step installs a package. For the reason "Build Tests on
+      # Linux" gives.
+      - name: Identify the Container Image
+        id: image
+        run: |
+          image=$(.github/scripts/linux-image-identity.sh)
+          echo "Container image: $image"
+          echo "identity=$image" >> "$GITHUB_OUTPUT"
       # Retried for the reason "Install curl for Codecov" gives.
       - name: Install Python
         uses: ./.github/actions/retry
@@ -3964,10 +4186,14 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .build
-          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-${{ github.sha }}
           restore-keys: |
+            compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-
             compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
             compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -3982,11 +4208,35 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .build
-          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.image.outputs.identity }}-${{ github.sha }}
       - name: Generate and Compile the Graphs
         run: |
           bin=$(swift build --traits sourceBuild --show-bin-path)
           python3 -I Scripts/compile-generated-mocks.py --summary "$GITHUB_STEP_SUMMARY" "$bin/SafeDITool" "$bin" "$RUNNER_TEMP/compile-generated-mocks"
+      # An app on Linux links what the library imports: with Foundation in it,
+      # no app that doesn't import Foundation itself linked Swift's library
+      # statically. This job builds the library anyway, and the packages it
+      # needs are fetched. The script's builds keep a directory of their own,
+      # since SwiftPM keeps one package's state in it: about two minutes.
+      - name: Link an App Without Foundation
+        if: ${{ !cancelled() }}
+        run: .github/scripts/check-links-without-foundation.sh "$RUNNER_TEMP/link-without-foundation"
+      # A package that builds SafeDITool from source runs a debug build of it
+      # in an Xcode build, on threads of half a megabyte, and a debug build's
+      # frames are several times a release build's. This job has the only
+      # debug build of the tool, so it reports the smallest stack on which
+      # that tool generates each deep graph of Scripts/deep-graph-check.py at
+      # a hundred levels. A measure, so it is reported and fails nothing
+      # ("Performance measures are reported" in .claude/rules/ci.md).
+      - name: Report the Debug SafeDITool's Stack Headroom on Deep Graphs
+        run: |
+          bin=$(swift build --traits sourceBuild --show-bin-path)
+          {
+            echo '### Stack the debug SafeDITool needs for deep graphs'
+            echo '```'
+            python3 -I Scripts/deep-graph-check.py "$bin/SafeDITool" "$RUNNER_TEMP/deep-graph-headroom" --headroom --depth 100
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Builds the SafeDITool of the pull request's base, which each fuzzer shard
   # below runs beside this commit's over the shard's graphs
@@ -4506,13 +4756,6 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -4743,6 +4986,11 @@ jobs:
       # tests did not run to their end.
       - name: Check the Value Comparison Outputs Script Against Its Fixtures
         run: .github/scripts/keep-value-outputs-used-in-run.sh --self-test "$RUNNER_TEMP/keep-value-outputs-self-test"
+      # .github/scripts/remove-restored-library.sh decides what of a restored
+      # build a job may not use, so it proves on fixtures that it leaves no
+      # copy of the library or macros and removes nothing else.
+      - name: Check the Restored Library Script Against Its Fixtures
+        run: .github/scripts/remove-restored-library.sh --self-test "$RUNNER_TEMP/remove-restored-library-self-test"
       # .github/scripts/join-value-outputs.sh joins the outputs the parts or
       # groups of a split test job used, so it proves on fixtures that an
       # output two groups hold is kept once and that one they disagree on is
@@ -4963,13 +5211,6 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       # For the reason "Build Tests on Linux" gives: without it, a restored
       # build directory rebuilds every target of this package, in each of
       # the seven groups.
@@ -4999,6 +5240,9 @@ jobs:
           restore-keys: |
             spm-debug-v2-${{ runner.os }}-swift-${{ steps.swift.outputs.version }}-${{ hashFiles('Package.resolved') }}-
             spm-debug-v2-${{ runner.os }}-swift-${{ steps.swift.outputs.version }}-
+      # For the reason "Build Tests on Xcode 26" gives.
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -5056,15 +5300,22 @@ jobs:
       # Over ten later runs the slowest group, fuzzer-seam-smoke in eight
       # of them, took 15.6 to 32.0 minutes (runs 45779105193 and
       # 45907962627; 30.1 in 45895711547 and 27.2 in 45766677692).
+      #
+      # `script` runs the tests on a pseudo-terminal, where `swift test`
+      # passes on each line as it comes. Into a pipe it writes blocks, and a
+      # run stopped at a hung test loses the last one, so that tests which
+      # passed look hung too. `-e` hands on the tests' exit status. A dumb
+      # terminal keeps cursor movements and colors out of the log.
       - name: Build and Test Framework
         shell: bash
         env:
+          TERM: dumb
           SELECTION: ${{ matrix.selection }}
           GROUP: ${{ matrix.group }}
         run: |
           set -o pipefail
-          # shellcheck disable=SC2086 # The selection is words to split.
-          swift test --traits sourceBuild $SELECTION 2>&1 | tee "$RUNNER_TEMP/latest-swift-test-output.txt"
+          # shellcheck disable=SC2016 # The shell `script` starts expands the selection, which is words to split.
+          script -qfec 'swift test --traits sourceBuild $SELECTION' /dev/null 2>&1 | tee "$RUNNER_TEMP/latest-swift-test-output.txt"
           # The tests the group ran: Swift Build makes one bundle per test
           # target and each reports its own count, so the counts are summed.
           mkdir -p latest-swift-test-count
@@ -5288,14 +5539,6 @@ jobs:
       - name: Check the Pre-Review Script Against Its Fixtures
         if: ${{ !cancelled() }}
         run: python3 -I .claude/skills/pre-review/pre-review.py --self-test
-      # Scripts/node-records-mock-approved-differences.py rewrites the mock
-      # differences approved between node records and the walk, so it proves
-      # on its fixtures that each rewrite makes its real pair equal and that a
-      # hand edit after it makes the pair differ again. It goes when the tree's
-      # deletion removes the walk it compares with.
-      - name: Check the Approved Mock Differences Script Against Its Fixtures
-        if: ${{ !cancelled() }}
-        run: TMPDIR="$RUNNER_TEMP" python3 -I Scripts/node-records-mock-approved-differences-self-test.py
       # This job has no container, so it does not run as the superuser, and
       # the script's read-only file case runs here.
       - name: Check the Edit Script Against Its Fixtures

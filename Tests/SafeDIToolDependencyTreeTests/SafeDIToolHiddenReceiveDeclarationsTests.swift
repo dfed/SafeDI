@@ -247,6 +247,143 @@ struct SafeDIToolHiddenReceiveDeclarationsTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHiddenError_whenARenameOnlyIfAvailableUnderItsOwnLabelIsBeneathADeclarationOfTheLabelWithAnotherType() async {
+		// `Home` declares `service: AnyService?` itself, a form its rename accepts, but what the rename reads is above `Home`.
+		let fixture = wrappedServiceFixtureTypes + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [wrappedServiceDeclaration, "@Instantiated let stepBuilder: Instantiator<Step>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let service: OtherService", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: [ownLabelRenameDeclaration]),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Home.swift"]):7:5: error: @Received property `service: AnyService` is hidden in chain: Root -> Instantiator<Step> -> Home. `Step` declares `service: OtherService` with the same label, so the types below `Step` receive `service: OtherService` instead. Give `service: OtherService` on `Step` a different label to fix.
+			\(fixtures["Step.swift"]):8:5: note: `service: OtherService` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHiddenError_whenOnlyTheLaterRoundsOfALoopBuildARenameUnderItsOwnLabelBeneathADeclarationOfTheLabelWithAnotherType() async {
+		// `Root` builds the first `Home` with its `service`. Each later one is beneath `Step`, which hides it.
+		let fixture = wrappedServiceFixtureTypes + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [wrappedServiceDeclaration, "@Instantiated let homeBuilder: Instantiator<Home>"]),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: [ownLabelRenameDeclaration, "@Instantiated let stepBuilder: Instantiator<Step>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let service: OtherService", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Home.swift"]):8:5: error: @Received property `service: AnyService` is hidden in chain: Root -> Instantiator<Home> -> Instantiator<Step> -> Home. `Step` declares `service: OtherService` with the same label, so the types below `Step` receive `service: OtherService` instead. Give `service: OtherService` on `Step` a different label to fix.
+			\(fixtures["Step.swift"]):8:5: note: `service: OtherService` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsOnTheServiceOfTheRootInEveryRound_whenTheValueThatHidARenameUnderItsOwnLabelHasAnotherLabel() async throws {
+		// The hidden error's advice, followed.
+		let fixture = wrappedServiceFixtureTypes + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [wrappedServiceDeclaration, "@Instantiated let homeBuilder: Instantiator<Home>"]),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: [ownLabelRenameDeclaration, "@Instantiated let stepBuilder: Instantiator<Step>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let nearby: OtherService", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let service = AnyService(RealService())
+			        func __safeDI_homeBuilder(service_above: AnyService?) -> Home {
+			            let service: AnyService? = service_above // Declared as Home.service
+			            let stepBuilder = Instantiator<Step> {
+			                __safeDI_stepBuilder(service: service)
+			            }
+			            return Home(service: service, stepBuilder: stepBuilder)
+			        }
+			        func __safeDI_stepBuilder(service: AnyService?) -> Step {
+			            let nearby = OtherService()
+			            let homeBuilder = Instantiator<Home> {
+			                __safeDI_homeBuilder(service_above: service)
+			            }
+			            return Step(nearby: nearby, homeBuilder: homeBuilder)
+			        }
+			        let homeBuilder = Instantiator<Home> {
+			            __safeDI_homeBuilder(service_above: service)
+			        }
+			        self.init(service: service, homeBuilder: homeBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNil_whenNothingAboveARenameUnderItsOwnLabelProvidesWhatItReadsThoughADeclarationHasTheLabel() async throws {
+		// `Step`'s `service: OtherService` hides nothing: no type above it has a `service` that `Home` could read.
+		let fixture = wrappedServiceFixtureTypes + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let homeBuilder: Instantiator<Home>"]),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: [ownLabelRenameDeclaration, "@Instantiated let stepBuilder: Instantiator<Step>"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let service: OtherService", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_homeBuilder(service_above: AnyService?) -> Home {
+			            let service: AnyService? = service_above // Declared as Home.service
+			            let stepBuilder = Instantiator<Step> {
+			                __safeDI_stepBuilder(service_above: service)
+			            }
+			            return Home(service: service, stepBuilder: stepBuilder)
+			        }
+			        func __safeDI_stepBuilder(service_above: AnyService?) -> Step {
+			            let service = OtherService()
+			            let homeBuilder = Instantiator<Home> {
+			                __safeDI_homeBuilder(service_above: service_above)
+			            }
+			            return Step(service: service, homeBuilder: homeBuilder)
+			        }
+			        let homeBuilder = Instantiator<Home> {
+			            __safeDI_homeBuilder(service_above: nil)
+			        }
+			        self.init(homeBuilder: homeBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHiddenErrorOnTheChainThatProvidesTheService_whenTheSameTreeIsAlsoBeneathARenameThatReadNothing() async {
+		// `Step`'s tree has nothing to report beneath `Empty`, whose own rename read nothing and is `nil`. Beneath `Full`, which
+		// forwards a `service` of the same type as that rename's property, `Step` hides a value.
+		let fixture = wrappedServiceFixtureTypes + [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let empty: Empty", "@Instantiated let fullBuilder: Instantiator<Full>"]),
+			seamFixtureType(named: "Empty", isFinalClass: true, declarations: [ownLabelRenameDeclaration, "@Instantiated let step: Step"]),
+			seamFixtureType(named: "Full", isFinalClass: true, declarations: ["@Forwarded let service: AnyService?", "@Instantiated let step: Step"]),
+			seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let service: OtherService", "@Instantiated let home: Home"]),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: [ownLabelRenameDeclaration]),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Home.swift"]):7:5: error: @Received property `service: AnyService` is hidden in chain: Root -> Instantiator<Full> -> Step -> Home. `Step` declares `service: OtherService` with the same label, so the types below `Step` receive `service: OtherService` instead. Give `service: OtherService` on `Step` a different label to fix.
+			\(fixtures["Step.swift"]):8:5: note: `service: OtherService` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

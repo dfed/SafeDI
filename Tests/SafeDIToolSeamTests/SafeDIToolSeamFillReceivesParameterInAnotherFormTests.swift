@@ -230,7 +230,7 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 	mutating func generate_throwsParametersShareLabel_whenFillReceivesOtherTypeUnderPassThroughsLabel() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Feature"]!["Home.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Home`: its tree receives `tag` as `tag: Tag?` on `Reader` and `tag: Label?` on `Impl`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["Feature"]!["Home.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Home`: its tree receives `tag` as `tag: Tag?` on `Reader` and `tag: Label?` on `Impl`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree, which then makes an instance of its own.
 			\(fixtures["Feature"]!["Reader.swift"]):7:5: note: `Reader` receives `tag: Tag?` here.
 			\(fixtures["App"]!["Impl.swift"]):9:5: note: `Impl` receives `tag: Label?` here.
 			"""
@@ -287,6 +287,8 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Home = Home
+
 			extension Home {
 			    public enum __safeDI_Home_3246A33D3BB184B5 {}
 			}
@@ -304,15 +306,12 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 			            Tag()
 			        }
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			        func __safeDI_serviceBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { values_tag, values_reader in Impl(tag: tag) })
+			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_3246A33D3BB184B5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_serviceBuilder_Home() -> Home.__safeDI_ServiceCarrier<any Service> {
-			                .init(service: { scope_tag, scope_reader in
-			                    let service: any Service = Impl(tag: tag)
-			                    return service
-			                })
-			            }
-			            return Home(__safeDI_tag: tag.instance, __safeDI_serviceBuilder: __safeDI_serviceBuilder_Home())
+			            return Home(__safeDI_tag: tag.instance, __safeDI_serviceBuilder: __safeDI_serviceBuilder())
 			        }
 			        let home: Home = __safeDI_home()
 			        self.init(tag: tag, home: home)

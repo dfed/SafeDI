@@ -35,19 +35,19 @@ extension MockLowering {
 		mockConditionalCompilation: String?,
 		sendableConfigurationTypeNames: Set<String>,
 		publicMockContext: PublicMockContext?,
+		tellingWhetherSet: MockConfigurationsTellingWhetherSet?,
 	) -> (rootedConfigurationCodes: [String?], configurationCode: String?, fulfillers: Set<FulfillerImports.Fulfiller>) {
 		// Only the records: the roots' code, the largest text of the module's mocks, is the caller's, which appends each root's
 		// own configuration to it in place rather than holding a merged copy beside it.
 		let recordsByRoot = roots.map(\.lowered.configurations)
 		// A configuration `@Sendable`-typed, as a type a `Sendable` wrapper builds anywhere in the module has, takes
-		// `@Sendable` closures (`configurationStruct(amongConfigurationsTypedSendable:)`); a public mock's, and a public mock's
+		// `@Sendable` closures (`configurationStruct(amongConfigurationsTypedSendable:tellingWhetherSet:)`); a public mock's, and a public mock's
 		// module-level one too (`publicConfigurationDeclarations`).
 		let rootedTypeNames = Set(roots.map(\.mockedType.asSource))
 		var seenTypeNames = Set<String>()
-		var rootedStructs = [String: String]()
-		var sharedExtensions = [(typeName: String, structCode: String)]()
+		var rootedRecords = [String: ConfigurationRecord]()
+		var sharedRecords = [(typeName: String, record: ConfigurationRecord)]()
 		let rootsInOrder = zip(roots, recordsByRoot).sorted { $0.0.mockedType < $1.0.mockedType }
-		let recordsInRootOrder = rootsInOrder.map(\.1)
 		let recordsReadingConfiguration = Self.recordsReadingConfiguration(of: recordsByRoot)
 		// The declarations the shared file's configurations build, with the mocked type of each root
 		// one comes from, as `generateMockCode`'s `recordFulfillers(configuredBy:inMockOf:)` records them.
@@ -58,48 +58,33 @@ extension MockLowering {
 		}
 		for (root, records) in rootsInOrder {
 			// A public mock's records describe its module-level configurations, which are lowered after these.
-			for record in records where record.publicConstruction == nil && record.beneathRepeatedAncestor == nil && seenTypeNames.insert(record.concreteType.asSource).inserted {
+			for record in records where record.publicConstruction == nil && seenTypeNames.insert(record.concreteType.asSource).inserted {
 				let typeName = record.concreteType.asSource
 				// The first record can be of a node that reads no overrides from the configuration, beneath a cycle edge,
 				// built the other way from the nodes that read them: the configuration describes those that read them.
 				let structRecord = recordsReadingConfiguration[record.concreteType].flatMap { recordReadingConfiguration in
 					recordReadingConfiguration.oneWayConstruction?.requirements == record.oneWayConstruction?.requirements ? nil : recordReadingConfiguration
 				} ?? record
-				let structCode = structRecord.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames)
 				if rootedTypeNames.contains(typeName) {
-					rootedStructs[typeName] = structCode
+					rootedRecords[typeName] = structRecord
 				} else {
-					sharedExtensions.append((typeName: typeName, structCode: structCode))
+					sharedRecords.append((typeName: typeName, record: structRecord))
 					recordFulfillers(of: structRecord, inMockOf: root)
 				}
 			}
 		}
-		// Then the configurations beneath repeated ancestors, a public mock's before an internal mock's, as
-		// `generateMockCode` takes them.
-		for isPublicMock in [true, false] {
-			for (rootIndex, record) in Self.configurationsBeneathRepeatedAncestors(of: recordsInRootOrder, isPublicMock: isPublicMock) where seenTypeNames.insert(record.concreteType.asSource).inserted {
-				let typeName = record.concreteType.asSource
-				if rootedTypeNames.contains(typeName) {
-					rootedStructs[typeName] = record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames)
-				} else {
-					sharedExtensions.append((typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames)))
-					// `generateMockCode` records the fulfillers of the node that reads the configuration,
-					// where its construction differs.
-					let structRecord = recordsReadingConfiguration[record.concreteType].flatMap { recordReadingConfiguration in
-						recordReadingConfiguration.oneWayConstruction?.requirements == record.oneWayConstruction?.requirements ? nil : recordReadingConfiguration
-					} ?? record
-					recordFulfillers(of: structRecord, inMockOf: rootsInOrder[rootIndex].0)
-				}
-			}
+		let sharedExtensions = sharedRecords.map { typeName, record in
+			(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames, tellingWhetherSet: tellingWhetherSet))
 		}
 		// Each root's own configuration, which follows its code in its file.
 		let rootedConfigurationCodes = roots.map { root in
-			rootedStructs[root.mockedType.asSource].map { structCode in
+			let typeName = root.mockedType.asSource
+			return rootedRecords[typeName].map { record in
 				Self.configurationCode(
-					extensions: [(typeName: root.mockedType.asSource, structCode: structCode)],
+					extensions: [(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames, tellingWhetherSet: tellingWhetherSet))],
 					publicDeclarations: [],
 					mockConditionalCompilation: mockConditionalCompilation,
-				).trimmingCharacters(in: .whitespacesAndNewlines)
+				)
 			}
 		}
 		// Each construction carries the mocked type of the root whose walk recorded it.
@@ -114,13 +99,13 @@ extension MockLowering {
 		}
 		var publicDeclarations = [String]()
 		if let publicMockContext {
-			let (declarations, publicFulfillers) = Self.publicConfigurationDeclarations(of: publicRecords, context: publicMockContext, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+			let (declarations, publicFulfillers) = Self.publicConfigurationDeclarations(of: publicRecords, context: publicMockContext, sendableConfigurationTypeNames: sendableConfigurationTypeNames, tellingWhetherSet: tellingWhetherSet)
 			publicDeclarations = declarations
 			fulfillers.formUnion(publicFulfillers)
 		}
 		let configurationCode = sharedExtensions.isEmpty && publicDeclarations.isEmpty && moduleDeclarations.isEmpty
 			? nil
-			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation)
+			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation) + "\n"
 		return (rootedConfigurationCodes: rootedConfigurationCodes, configurationCode: configurationCode, fulfillers: fulfillers)
 	}
 
@@ -146,90 +131,6 @@ extension MockLowering {
 		return firstRecords.compactMapValues { $0.builtWithoutMock ?? $0.builtByMock }
 	}
 
-	/// The records `recordsInRootOrder`, each root's records in roots' type order, generate a configuration from beneath
-	/// their repeated ancestors, for the mocks of one kind, in the order `generateMockCode` generates them
-	/// (`DependencyTreeGenerator.configurationsBeneathRepeatedAncestors`): each type a construction there reads the
-	/// configuration of, and each type whose configuration one of their configurations nests, transitively, unless a node of
-	/// the kind above every repeated ancestor configures the type; each from a node built with its initializer wherever one
-	/// is, else from one built with its hand-written mock.
-	private static func configurationsBeneathRepeatedAncestors(
-		of recordsInRootOrder: [[ConfigurationRecord]],
-		isPublicMock: Bool,
-	) -> [(rootIndex: Int, record: ConfigurationRecord)] {
-		struct Candidate {
-			let rootIndex: Int
-			let record: ConfigurationRecord
-		}
-		struct Construction: Hashable {
-			let concreteType: TypeDescription
-			let usesMockInitializer: Bool
-		}
-		var typesConfiguredAbove = Set<TypeDescription>()
-		for records in recordsInRootOrder {
-			for record in records where record.beneathRepeatedAncestor == nil && (record.publicConstruction != nil) == isPublicMock {
-				typesConfiguredAbove.insert(record.concreteType)
-			}
-		}
-		var candidates = [Candidate]()
-		var candidateConstructions = Set<Construction>()
-		func addCandidate(_ record: ConfigurationRecord, ofRootAt rootIndex: Int) -> Bool {
-			let isNew = !typesConfiguredAbove.contains(record.concreteType)
-				&& candidateConstructions.insert(Construction(concreteType: record.concreteType, usesMockInitializer: record.usesMockInitializer)).inserted
-			if isNew {
-				candidates.append(Candidate(rootIndex: rootIndex, record: record))
-			}
-			return isNew
-		}
-		for (rootIndex, records) in recordsInRootOrder.enumerated() {
-			for record in records {
-				guard let beneath = record.beneathRepeatedAncestor, beneath.isPublicMock == isPublicMock, beneath.readsConfiguration else { continue }
-				_ = addCandidate(record, ofRootAt: rootIndex)
-			}
-		}
-		var readTypes = [TypeDescription]()
-		for candidate in candidates where !readTypes.contains(candidate.record.concreteType) {
-			readTypes.append(candidate.record.concreteType)
-		}
-
-		var chosenCandidates = [TypeDescription: Candidate]()
-		var neededTypes = Set<TypeDescription>()
-		var foundCandidate: Bool
-		repeat {
-			chosenCandidates = [:]
-			for candidate in candidates {
-				let type = candidate.record.concreteType
-				if let chosen = chosenCandidates[type] {
-					if chosen.record.usesMockInitializer, !candidate.record.usesMockInitializer {
-						chosenCandidates[type] = candidate
-					}
-				} else {
-					chosenCandidates[type] = candidate
-				}
-			}
-			foundCandidate = false
-			neededTypes = Set(readTypes)
-			var typesToWalk = readTypes
-			while let type = typesToWalk.popLast() {
-				guard let chosen = chosenCandidates[type] else { continue }
-				// A nested configuration's node is always recorded.
-				for (child, recordIndex) in (chosen.record.beneathRepeatedAncestor?.nestedChildren ?? []).compactMap({ child in child.recordIndex.map { (child, $0) } }) where !typesConfiguredAbove.contains(child.concreteType) {
-					if addCandidate(recordsInRootOrder[chosen.rootIndex][recordIndex], ofRootAt: chosen.rootIndex) {
-						foundCandidate = true
-					}
-					if neededTypes.insert(child.concreteType).inserted {
-						typesToWalk.append(child.concreteType)
-					}
-				}
-			}
-		} while foundCandidate
-
-		var typesInOrder = [TypeDescription]()
-		for candidate in candidates where neededTypes.contains(candidate.record.concreteType) && !typesInOrder.contains(candidate.record.concreteType) {
-			typesInOrder.append(candidate.record.concreteType)
-		}
-		return typesInOrder.compactMap { chosenCandidates[$0].map { (rootIndex: $0.rootIndex, record: $0.record) } }
-	}
-
 	/// The code that declares each of `extensions`' structs in an extension of its type, then `publicDeclarations`, under the
 	/// mock condition.
 	private static func configurationCode(
@@ -239,85 +140,42 @@ extension MockLowering {
 	) -> String {
 		let body = (extensions.map { "extension \($0.typeName) {\n\($0.structCode)\n}" } + publicDeclarations).joined(separator: "\n\n")
 		return if let mockConditionalCompilation {
-			"#if \(mockConditionalCompilation)\n\(body)\n#endif\n"
+			"#if \(mockConditionalCompilation)\n\(body)\n#endif"
 		} else {
-			"\(body)\n"
+			body
 		}
-	}
-}
-
-extension MockLowering {
-	/// The member of a configuration that configures a node bound as `bindingName` that closes a cycle on a node of
-	/// `concreteType`: that type's configuration, as the emitter nests the configuration of a node that repeats one around it
-	/// (`ScopeGenerator.configurationField`).
-	static func cycleClosingOverridesField(boundAs bindingName: String, concreteType: TypeDescription) -> OverridesField {
-		OverridesField(
-			name: bindingName,
-			typeSource: "\(concreteType.asSource).\(ScopeGenerator.mockConfigurationStructName)",
-			defaultValue: ".init()",
-			sendability: .whenConfigurationIsTypedSendable(concreteType.asSource),
-		)
-	}
-
-	/// The configured types around a node's children, which the walk restores when it leaves them.
-	struct ConfiguredNodeEntry {
-		/// Whether the node records its configuration: its type repeats no configured node around it, and it is beneath no
-		/// node that does.
-		let recordsConfiguration: Bool
-		/// The node's type, which the walk inserted among the configured types around it, unless one there has it.
-		fileprivate let insertedType: String?
-		fileprivate let wasBeneathRepeatedConfiguredAncestor: Bool
-		/// The order in which the walk entered the node's children, among every configured node's of the root.
-		let walkOrder: Int
-	}
-
-	/// A configured node whose children the walk finished, as its parent reads it: its property, and the index of its
-	/// record among the root's, `nil` where it records none.
-	struct FinishedConfiguredChild {
-		let property: Property
-		let recordIndex: Int?
-	}
-}
-
-extension MockLowering.ConfigurationRecord {
-	/// What `DependencyTreeGenerator.configurationsBeneathRepeatedAncestors` reads of a node beneath a node whose type
-	/// repeats one around it (`ScopeGenerator.ConfigurationTypes.nodesBeneathRepeatedAncestors`).
-	struct BeneathRepeatedAncestor: Sendable, Equatable {
-		/// Whether code generated for the node reads its type's configuration: an internal mock's construction that reads a
-		/// configuration built afresh, or any node a public mock builds with a construction function.
-		let readsConfiguration: Bool
-		let isPublicMock: Bool
-		/// The children whose configurations the node's configuration nests
-		/// (`ScopeGenerator.childrenWithNestedConfigurations(of:cycleEdges:)`), in order.
-		let nestedChildren: [NestedChild]
-	}
-
-	/// A child whose configuration a configuration nests: its type, and the index of its record among the root's, `nil`
-	/// where it records none, as a node that closes a cycle or repeats a type around it.
-	struct NestedChild: Sendable, Equatable {
-		let concreteType: TypeDescription
-		let recordIndex: Int?
 	}
 }
 
 extension MockLowering.ConfigurationRecord {
 	/// The `SafeDIMockConfiguration` this record describes, nested in an extension of its type: a field per child, one per
 	/// default-valued parameter, then the builder that overrides how the type is built, each held in the configuration's storage.
+	///
+	/// A configuration that tells whether a test set it reads that from its fields, or, where a field can’t tell, holds
+	/// whether it is the one that stands for being left out (`MockConfigurationsTellingWhetherSet`).
 	// A configuration `@Sendable`-typed, `typeNames` naming the types whose configurations are.
-	func configurationStruct(amongConfigurationsTypedSendable typeNames: Set<String>) -> String {
+	func configurationStruct(amongConfigurationsTypedSendable typeNames: Set<String>, tellingWhetherSet: MockConfigurationsTellingWhetherSet?) -> String {
 		let requiresSendable = typeNames.contains(concreteType.asSource)
+		let tellsWhetherSet = tellingWhetherSet?.typeNames.contains(concreteType.asSource) == true
+		let isLeftOutApart = tellingWhetherSet?.typeNamesLeftOutApart.contains(concreteType.asSource) == true
 		let indent = ScopeGenerator.standardIndent
 		let innerIndent = "\(indent)\(ScopeGenerator.standardIndent)"
 		let parameterIndent = "\(innerIndent)\(ScopeGenerator.standardIndent)"
 		var parameters = [String]()
 		var fields = [ConfigurationStorage.Field]()
-		for childField in childFields {
+		// For each field, what says that no test set it, `nil` where the field can’t tell, and what it holds where the
+		// configuration is left out.
+		var unsetTests = [String?]()
+		var kindsCompared = Set<PlainLiteral.Kind>()
+		var omittedValues = [String]()
+		for (childField, source) in zip(childFields, childFieldSources) {
 			// A child's field in a configuration `@Sendable`-typed is `@Sendable`, proven `Sendable` (`configurationField`).
-			let (typeSource, defaultValue, isProvenSendable) = if requiresSendable, let sendableForm = childField.sendableForm {
+			let (typeSource, spelledDefaultValue, isProvenSendable) = if requiresSendable, let sendableForm = childField.sendableForm {
 				(sendableForm.typeSource, sendableForm.defaultValue, sendableForm.configuredTypeName.map(typeNames.contains) ?? true)
 			} else {
 				(childField.typeSource, childField.defaultValue, false)
 			}
+			let defaultValue = source.configuredTypeName.flatMap { tellingWhetherSet?.defaultValue(ofConfigurationOf: $0) } ?? spelledDefaultValue
 			parameters.append("\(parameterIndent)\(childField.name): \(typeSource) = \(defaultValue)")
 			fields.append(ConfigurationStorage.Field(
 				name: childField.name,
@@ -327,6 +185,8 @@ extension MockLowering.ConfigurationRecord {
 				documentation: nil,
 				isProvenSendable: isProvenSendable,
 			))
+			unsetTests.append(source.configuredTypeName != nil ? "\(childField.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)" : defaultValue == "nil" ? "\(childField.name) == nil" : nil)
+			omittedValues.append(defaultValue)
 		}
 		for defaultField in defaultFields {
 			let (parameter, field) = requiresSendable
@@ -334,6 +194,12 @@ extension MockLowering.ConfigurationRecord {
 				: defaultField.configurationParameter(indent: parameterIndent)
 			parameters.append(parameter)
 			fields.append(field)
+			let literal = defaultField.literalWhereUnset(requiresSendable: requiresSendable)
+			unsetTests.append(defaultField.isNilWhereUnset(requiresSendable: requiresSendable) ? "\(defaultField.label) == nil" : literal?.isDefaultTest(of: defaultField.label))
+			if let literal {
+				kindsCompared.insert(literal.kind)
+			}
+			omittedValues.append(defaultField.omittedValue(requiresSendable: requiresSendable))
 		}
 		let builderType = "(\(requiresSendable ? "@Sendable " : "")\(concreteBuilderClosureType))?"
 		parameters.append("\(parameterIndent)_ \(ReservedName.configurationBuilderPropertyName): \(builderType) = nil")
@@ -345,7 +211,9 @@ extension MockLowering.ConfigurationRecord {
 			documentation: Self.builderDocumentation,
 			isProvenSendable: requiresSendable,
 		))
-		let storage = ConfigurationStorage(fields: fields)
+		unsetTests.append("\(ReservedName.configurationBuilderPropertyName) == nil")
+		omittedValues.append("nil")
+		let storage = ConfigurationStorage(fields: fields, isLeftOutApart: isLeftOutApart)
 		// A configuration built in a `@Sendable` function whose every field is proven `Sendable` is `nonisolated` and
 		// `Sendable`, so a `@Sendable nonisolated` function can take it and read its members in a module whose
 		// declarations default to the main actor. A plain configuration keeps the module's isolation: its default
@@ -365,7 +233,17 @@ extension MockLowering.ConfigurationRecord {
 		lines.append(contentsOf: storage.initialization(to: fields.map(\.name), indent: parameterIndent))
 		lines.append("\(innerIndent)}")
 		lines.append("")
+		if isLeftOutApart {
+			lines.append(contentsOf: storage.leftOutDeclarations(holding: omittedValues, accessPrefix: "", indent: innerIndent))
+			lines.append("")
+		}
 		lines.append(contentsOf: storage.readers(indent: innerIndent))
+		if tellsWhetherSet {
+			let tests = unsetTests.compactMap(\.self)
+			let canCompare = tests.count == unsetTests.count
+			lines.append(contentsOf: storage.isUnsetDeclaration(tests: canCompare ? tests : [], indent: innerIndent))
+			lines.append(contentsOf: PlainLiteral.isDefaultDeclarations(comparing: canCompare ? kindsCompared : [], indent: innerIndent))
+		}
 		lines.append("")
 		lines.append(contentsOf: storage.declarations(indent: innerIndent))
 		lines.append("\(indent)}")
@@ -376,7 +254,35 @@ extension MockLowering.ConfigurationRecord {
 	private static let builderDocumentation = "Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used."
 }
 
+extension MockLowering.ConfigurationRecord.ChildFieldSource {
+	/// The type whose configuration the field is; `nil` for any other field.
+	var configuredTypeName: String? {
+		switch self {
+		case let .built(_, hasConfiguration, _, concreteType, _, _):
+			hasConfiguration ? concreteType.asSource : nil
+		case .spelled:
+			nil
+		}
+	}
+}
+
 extension MockLowering.DefaultField {
+	/// Whether an internal configuration holds `nil` for the field exactly where a test sets nothing.
+	func isNilWhereUnset(requiresSendable: Bool) -> Bool {
+		!requiresSendable && !isAutoclosure && valueTypeDescription.isOptional && defaultExpression == "nil"
+	}
+
+	/// The literal that an internal configuration holds for the field where no test sets it, which it compares the field with;
+	/// `nil` for any other default, and for a field held as a closure, which would run what the test wrote once more.
+	func literalWhereUnset(requiresSendable: Bool) -> PlainLiteral? {
+		requiresSendable || isAutoclosure ? nil : PlainLiteral(defaultExpression, for: valueTypeDescription)
+	}
+
+	/// What a configuration holds for the field where its initializer doesn’t take it.
+	func omittedValue(requiresSendable: Bool) -> String {
+		isAutoclosure || requiresSendable && !isClosureType ? "{ \(ScopeGenerator.autoclosureDefault(defaultExpression)) }" : defaultExpression
+	}
+
 	// A default-valued field of a configuration `@Sendable`-typed.
 	/// The field's parameter of a configuration `@Sendable`-typed, at `indent`, and the field its storage holds: a closure
 	/// `@Sendable` at its top, or, for any other value, a `@Sendable` closure that returns it, which the construction calls

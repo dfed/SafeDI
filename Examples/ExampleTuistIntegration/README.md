@@ -92,6 +92,8 @@ Bumping SafeDI: edit the version in `Tuist/Package.swift`, and the plugin's
 that invokes the tool comes from the plugin commit. Bump both together: a plugin
 older than `2.1.0` does not forward compilation conditions, so a newer
 `SafeDITool` would treat every bare `#if` condition as inactive.
+Then run `tuist install` and `tuist generate`: the binary is an input of the
+script phase, so the next build generates the code again.
 
 Conditional compilation: the script forwards the target's
 `SWIFT_ACTIVE_COMPILATION_CONDITIONS` and `OTHER_SWIFT_FLAGS` build

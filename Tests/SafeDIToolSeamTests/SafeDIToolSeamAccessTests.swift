@@ -400,6 +400,40 @@ struct SafeDIToolSeamAccessTests: ~Copyable {
 
 	// MARK: A seam of a module no module name or target graph names
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_saysDependencysSeamIsBuiltInline_whenSeamDeclaresNothingAndNoTargetGraphNamesItsModule() async throws {
+		// As below, but `Screen` declares nothing, so `Root` constructs it where it binds it, in no function of its own.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [seamFixtureType(named: "Screen", isSeam: true, declarations: [])]),
+				ModuleFixture(
+					name: "App",
+					packageName: "Shop",
+					swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"])],
+					dependencies: ["Feature"],
+				),
+			],
+			integration: .swiftPackagePlugin,
+			writesTargetGraph: false,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        let screen = Screen() // Built inline: SafeDI does not know which module declares `Screen`, so this tree cannot call the initializer SafeDI generates for it.
+			        self.init(screen: screen)
+			    }
+			}
+			""",
+		])
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsDependencysSeamInline_whenOwnFilesAreMockScopedWithoutTargetGraph(scansDuringGenerate: Bool) async throws {

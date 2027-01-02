@@ -48,6 +48,15 @@ enum BoundedConcurrency {
 	/// 8.4 s, 6.6 s and 5.6 s of wall time, at 275, 304 and 326 MB of peak memory.
 	static let mockRootWidth = 4
 
+	/// How many tasks write a module's roots and libraries at most. On a Mac mini with 18 cores, a module of 200, 400 and
+	/// 1,200 library types took 10%, 6% and 10% more CPU time with a task for each core than with 4, at no less wall time,
+	/// while writing one root after another took 5 to 9% more wall time.
+	static let rootWritingWidth = 4
+
+	/// How many of a module's bodies, its roots among them, there are for each task that writes its roots. Writing a small
+	/// library type costs about as much as starting a task for it, while a few roots over many types are worth a task each.
+	static let bodiesPerRootWritingTask = 16
+
 	/// What became of one job.
 	enum Outcome<Transformed: Sendable>: Sendable {
 		/// The job returned this value.

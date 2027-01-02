@@ -22,19 +22,14 @@
 // does not depend on the actor, which is deleted with the tree. Each name keeps its old spelling through these
 // aliases, which go with the actor.
 extension ScopeGenerator {
-	typealias BuilderCallArgument = SafeDICore.BuilderCallArgument
 	typealias BuiltDeclaration = SafeDICore.BuiltDeclaration
 	typealias CaseFields = SafeDICore.CaseFields
-	typealias CodeGeneration = SafeDICore.CodeGeneration
 	typealias ConstructedType = SafeDICore.ConstructedType
 	typealias CycleEdge = SafeDICore.CycleEdge
 	typealias DeclaringModulesSight = SafeDICore.DeclaringModulesSight
 	typealias DefaultParameter = SafeDICore.DefaultParameter
-	typealias FillCallerReads = SafeDICore.FillCallerReads
 	typealias FillDispatcher = SafeDICore.FillDispatcher
-	typealias FillFieldSelection = SafeDICore.FillFieldSelection
 	typealias FillPlace = SafeDICore.FillPlace
-	typealias FillStoodFor = SafeDICore.FillStoodFor
 	typealias FillStructBindings = SafeDICore.FillStructBindings
 	typealias FlatParameterMockDefault = SafeDICore.FlatParameterMockDefault
 	typealias ForwardedParameterDefault = SafeDICore.ForwardedParameterDefault
@@ -49,9 +44,7 @@ extension ScopeGenerator {
 	typealias NonSendableWrapperCapture = SafeDICore.NonSendableWrapperCapture
 	typealias OnlyIfAvailableOverride = SafeDICore.OnlyIfAvailableOverride
 	typealias PublicMockTierOmission = SafeDICore.PublicMockTierOmission
-	typealias Receives = SafeDICore.Receives
 	typealias SeamRoot = SafeDICore.SeamRoot
 	typealias SeamTierOmission = SafeDICore.SeamTierOmission
 	typealias SendableAutoclosureParameter = SafeDICore.SendableAutoclosureParameter
-	typealias UnfulfilledReceives = SafeDICore.UnfulfilledReceives
 }

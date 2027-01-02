@@ -41,14 +41,9 @@ struct RootInitializer: Hashable, Sendable {
 		self.argumentList = argumentList
 	}
 
-	/// The extension declaring the initializer, whose body writes `body` before it calls the root's own initializer. The
-	/// body holds the code of the root's whole tree, which the extension holds as it is.
-	func spelled(writing body: BuilderFunctionGraph) -> GeneratedCode {
+	/// The extension declaring the initializer, whose body writes `body` before it calls the root's own initializer.
+	func spelled(writing body: String) -> String {
 		let attributesPrefix = attributes.isEmpty ? "" : "\(attributes) "
-		return .sequence([
-			.text("extension \(extendedType.asSource) {\n    \(attributesPrefix)public \(isConvenience ? "convenience " : "")init() {\n"),
-			body.spelled,
-			.text("\n        self.init(\(argumentList))\n    }\n}"),
-		])
+		return "extension \(extendedType.asSource) {\n    \(attributesPrefix)public \(isConvenience ? "convenience " : "")init() {\n\(body)\n        self.init(\(argumentList))\n    }\n}"
 	}
 }

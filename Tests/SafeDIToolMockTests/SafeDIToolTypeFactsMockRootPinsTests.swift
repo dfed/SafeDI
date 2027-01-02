@@ -87,6 +87,11 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
+
+		#expect(pinsByDeclaration(in: report, of: ["Leaf as leaf: Leaf", "Child as child: Child"]) == [
+			"Leaf as leaf: Leaf": [#"["parameter", "none answered mock root", "none answered mock root", "keysVariant", "captured"]"#],
+			"Child as child: Child": [#"["parameter", "captured"]"#],
+		], "\(report.world)")
 	}
 
 	@Test
@@ -123,6 +128,10 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
+
+		#expect(pinsByDeclaration(in: report, of: ["Leaf as leaf: Leaf"]) == [
+			"Leaf as leaf: Leaf": [#"["parameter", "none answered nil", "none answered nil", "keysVariant"]"#],
+		], "\(report.world)")
 	}
 
 	@Test
@@ -312,22 +321,11 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mockRootPins_layOutTheRingFromNodeRecords_whenRequiredReceiveOnLazyCycleIsAboveTheReceiveOnlyOnTheSecondLap() async throws {
-		// The ring's `token: Token?` override is named apart from `B`'s `token: Instantiator<Token>` (`token_Token`). The pin
-		// keys no variant, so the ring's laps share the reader's variant. `B`'s call of `A` closes the ring on the member
-		// the root enters it at, whose one function every lap calls, so `B`'s required receive pins nothing beneath it:
-		// lap two's `Leaf` reads lap one's override, as the walk and production read the one declaration above both, and
-		// the node records lay the mock out. `SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests` compares lap two's values.
-		let fixture = Self.secondLapRingFixture
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(pinsByDeclaration(in: report, of: ["Leaf as leaf: Leaf", "B as b: B"]) == [
+			"Leaf as leaf: Leaf": [#"["parameter", "none answered mock root+nil", "none answered mock root+nil", "keysVariant"]"#],
+			"B as b: B": [#"["none answered mock root+nil", "none answered mock root+nil", "keysVariant", "parameter", "captured"]"#],
+		], "\(report.world)")
 	}
 
 	@Test
@@ -337,11 +335,8 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		// it to `nil`; `Source`, promoted above `Root`, builds `Leaf` reading the mock's `token`. The pin is at `Holder`'s
 		// call of `Source`, below the root, so that call passes `nil` and the root's passes the override.
 		let fixture = Self.pinBelowRootFixture
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -389,21 +384,22 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let token_Token: Token? = safeDIOverrides.token_Token
-		        func __safeDI_token() -> Token {
-		            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token = Instantiator<Token>(__safeDI_token)
-		        func __safeDI_source(token_Token: Token?, safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		        let token = Instantiator<Token> {
+		            __safeDI_token(safeDIBuilder: safeDIOverrides.token)
+		        }
+		        func __safeDI_source(token: Token?, safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Source(leaf: leaf) }
 		        }
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-		            let token_Token: Token? = nil
-		            let source: Source = __safeDI_source(token_Token: token_Token, safeDIOverrides: safeDIOverrides.source)
+		            let source: Source = __safeDI_source(token: nil, safeDIOverrides: safeDIOverrides.source)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, source) } else { Holder(token: token, source: source) }
 		        }
 		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
-		        let source: Source = __safeDI_source(token_Token: token_Token, safeDIOverrides: safeDIOverrides.source)
+		        let source: Source = __safeDI_source(token: token_Token, safeDIOverrides: safeDIOverrides.source)
 		        return Root(source: source, holder: holder)
 		    }
 		}
@@ -447,6 +443,10 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		"""
 		let report = try await mockReport(of: [root, leaf, token], skipCompileVerification: true)
+
+		#expect(pinsByDeclaration(in: report, of: ["Leaf as leaf: Leaf"]) == [
+			"Leaf as leaf: Leaf": [#"["parameter", "# + labels.map { _ in #""none answered nil", "none answered nil", "keysVariant""# }.joined(separator: ", ") + "]"],
+		], "\(report.world)")
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -521,26 +521,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Runs `body` with mock roots laid out from their worlds' node records, and returns what it returns with the report of
-	/// each root.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports.sorted { $0.root < $1.root })
-	}
-
 	private static let pinBelowRootFixture: [String: String] = [
 		"Root.swift": """
 		@Instantiable(generateMock: true)
@@ -574,59 +554,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		    }
 
 		    @Instantiated let leaf: Leaf
-		}
-		""",
-		"Leaf.swift": """
-		@Instantiable
-		public final class Leaf: Instantiable {
-		    public init(token: Token?) {
-		        self.token = token
-		    }
-
-		    @Received(onlyIfAvailable: true) let token: Token?
-		}
-		""",
-		"Token.swift": """
-		@Instantiable
-		public final class Token: Instantiable {
-		    public init() {}
-		}
-		""",
-	]
-
-	private static let secondLapRingFixture: [String: String] = [
-		"Root.swift": """
-		@Instantiable(generateMock: true)
-		public final class Root: Instantiable {
-		    public init(aBuilder: Instantiator<A>) {
-		        self.aBuilder = aBuilder
-		    }
-
-		    @Instantiated let aBuilder: Instantiator<A>
-		}
-		""",
-		"A.swift": """
-		@Instantiable
-		public final class A: Instantiable {
-		    public init(leaf: Leaf, b: B) {
-		        self.leaf = leaf
-		        self.b = b
-		    }
-
-		    @Instantiated let leaf: Leaf
-		    @Instantiated let b: B
-		}
-		""",
-		"B.swift": """
-		@Instantiable
-		public final class B: Instantiable {
-		    public init(token: Instantiator<Token>, aBuilder: Instantiator<A>) {
-		        self.token = token
-		        self.aBuilder = aBuilder
-		    }
-
-		    @Received let token: Instantiator<Token>
-		    @Instantiated let aBuilder: Instantiator<A>
 		}
 		""",
 		"Leaf.swift": """

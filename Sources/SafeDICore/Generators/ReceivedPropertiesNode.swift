@@ -39,7 +39,7 @@ protocol ReceivedPropertiesNode {
 	/// walk asks what a seam's fill receives (`ReceivedPropertiesCache.walksSeamCallFills`). The call hands a fill no memo a
 	/// route on a carried route hands it (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`),
 	/// which the tree decides from the call's dispatchers as it builds the fills, after this walk, and which the per-type
-	/// facts pass (`FillsOfCall.structBindings(receivedByFillTarget:)`): a fill that takes one binds the place's field here,
+	/// facts pass (`FillsOfCall.structBindingLabels(receivedByFillTarget:)`): a fill that takes one binds the place's field here,
 	/// which a seam's fill's `optionalLazilyInstantiatedLabels` alone reads.
 	func fills(walksSeamCallFills: Bool) -> [(scope: Self, fieldForms: Set<Property>)]
 }
@@ -60,9 +60,8 @@ extension Scope: ReceivedPropertiesNode {
 	func fills(walksSeamCallFills: Bool) -> [(scope: Scope, fieldForms: Set<Property>)] {
 		var fills = [(scope: Scope, fieldForms: Set<Property>)]()
 		if publicMockCall != nil || walksSeamCallFills && seamCall != nil {
-			let innerScopeReaders = calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
 			for case let .fill(hole, fillScope) in holeArguments {
-				fills.append((fillScope, ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: publicMockCall != nil, labelsSomeInnerRouteLacks: innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole) ?? []).hiddenFromCaller))
+				fills.append((fillScope, ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: publicMockCall != nil, labelsSomeInnerRouteLacks: calledBuilders?.innerScopeReaders.labelsSomeInnerRouteLacks(of: hole) ?? []).hiddenFromCaller))
 			}
 		}
 		return fills

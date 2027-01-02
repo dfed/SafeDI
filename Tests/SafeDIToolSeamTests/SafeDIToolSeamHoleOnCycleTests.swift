@@ -47,7 +47,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// Inline, the `A` that `B` forwarded `2` builds again hands `LiveApi` `count` 2; the fill would read `nil` again.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):11:5: error: `LiveApi` receives `count: Int?`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `count`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):11:5: error: `LiveApi` receives `count: Int?`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `count`, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `count` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):8:5: note: `B` declares `count: Int` here.
 			"""
 		}) {
@@ -68,7 +68,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// Inline, the `A` that `B` builds again hands `LiveApi` `B`'s `tag`; the fill would read `Root`'s at every level.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let tag: Tag` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `tag` of an earlier level of that cycle. Declare `@Received let tag: Tag` on `A`, so each `A` receives the `tag` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):8:5: note: `B` declares `tag: Tag` here.
 			"""
 		}) {
@@ -90,7 +90,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// it at every level, where inline the `A` that `B` builds again hands `LiveApi` `B`'s.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let tag: Tag` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `tag` of an earlier level of that cycle. Declare `@Received let tag: Tag` on `A`, so each `A` receives the `tag` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):8:5: note: `B` declares `tag: Tag` here.
 			"""
 		}) {
@@ -111,7 +111,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// `B`'s `a` closes on `Hub`'s `a`, a lazily instantiated `A`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B` declares between where `Hub` instantiates `a: LazilyInstantiated<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `count`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B` declares between where `Hub` instantiates `a: LazilyInstantiated<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `count`, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `count` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):8:5: note: `B` declares `count: Int` here.
 			"""
 		}) {
@@ -137,7 +137,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// `Shell`, a seam of `Feature` too, calls `Hub` and cannot fill its builder, which it passes up to `Root`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `count`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `count`, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `count` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):8:5: note: `B` declares `count: Int` here.
 			"""
 		}) {
@@ -167,7 +167,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, \(throughSecondCycle
 				? "which `U`’s builder function takes as a parameter between where `Shell` instantiates `wBuilder: Instantiator<W>` and where `U` instantiates it again, because a cycle inside `U`’s tree passes it (`P` declares `l: L`). Inline, the `W` built again receives the `l` that parameter is passed,"
-				: "which `P` declares between where `Shell` instantiates `wBuilder: Instantiator<W>` and where `P` instantiates it again. Inline, the `W` built again receives `P`’s `l`,") but SafeDI hands the builder for `Hub`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let l: L` on `Hub`, so each `W` passes its `Hub` the `l` of its own level, which the builder is then handed, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+				: "which `P` declares between where `Shell` instantiates `wBuilder: Instantiator<W>` and where `P` instantiates it again. Inline, the `W` built again receives `P`’s `l`,") but SafeDI can hand the builder for `Hub`’s `api: any Api` (`api` of `apiBuilder`) the `l` of an earlier level of that cycle. Declare `@Received let l: L` on `Hub`, so each `W` passes its `Hub` the `l` of its own level, which the builder is then handed, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["P.swift"]):8:5: note: `P` declares `l: L` here.
 			"""
 		}) {
@@ -191,7 +191,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// `Outer`, a seam too, calls `Shell` and passes the place on: the copy keeps what `Shell`'s cycle declares again.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `P` declares between where `Shell` instantiates `wBuilder: Instantiator<W>` and where `P` instantiates it again. Inline, the `W` built again receives `P`’s `l`, but SafeDI hands the builder for `Hub`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let l: L` on `Hub`, so each `W` passes its `Hub` the `l` of its own level, which the builder is then handed, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `P` declares between where `Shell` instantiates `wBuilder: Instantiator<W>` and where `P` instantiates it again. Inline, the `W` built again receives `P`’s `l`, but SafeDI can hand the builder for `Hub`’s `api: any Api` (`api` of `apiBuilder`) the `l` of an earlier level of that cycle. Declare `@Received let l: L` on `Hub`, so each `W` passes its `Hub` the `l` of its own level, which the builder is then handed, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["P.swift"]):8:5: note: `P` declares `l: L` here.
 			"""
 		}) {
@@ -393,7 +393,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// `count` `B`'s function was passed; the fill would read `nil`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again, because a cycle inside `B`’s tree passes it (`C` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again, because a cycle inside `B`’s tree passes it (`C` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `count` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["C.swift"]):8:5: note: `C` declares `count: Int` here.
 			"""
 		}) {
@@ -423,7 +423,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// `count` from `X`, inside the function `B`'s `aBuilder` closes on, so that function takes no `count`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again, because a cycle inside `B`’s tree passes it (`D` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again, because a cycle inside `B`’s tree passes it (`D` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `count` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["D.swift"]):8:5: note: `D` declares `count: Int` here.
 			"""
 		}) {
@@ -449,24 +449,12 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 	@Test(arguments: [3, 64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenLabelIsParameterOfCyclesNestedManyTimesBetween(depth: Int) async {
-		// As `…NestedTwiceBetween`, with `depth` cycles nested on the way down: `B1` builds `B2`, and so on, each `B` past the
-		// first builds the one before it again, and `D` forwards `count` and builds the last `B` again. The re-entries of the
+		// As `…NestedTwiceBetween`, with `depth` cycles nested on the way down (`nestedCycles(depth:)`). The re-entries of the
 		// outermost cycle read those of every cycle nested inside it, as deep as the chain, on no stack of calls.
-		var feature = [
-			"public protocol Api {}",
-			seamFixtureType(named: "A", declarations: ["@Instantiated public let api: any Api", "@Instantiated public let xBuilder: Instantiator<X>"]),
-			seamFixtureType(named: "X", declarations: ["@Forwarded public let count: Int", "@Instantiated public let b1Builder: Instantiator<B1>"]),
-		]
-		for index in 1...depth {
-			let next = index < depth ? "@Instantiated public let b\(index + 1)Builder: Instantiator<B\(index + 1)>" : "@Instantiated public let dBuilder: Instantiator<D>"
-			let again = index == 1 ? "@Instantiated public let aBuilder: Instantiator<A>" : "@Instantiated public let b\(index - 1)Builder: Instantiator<B\(index - 1)>"
-			feature.append(seamFixtureType(named: "B\(index)", declarations: ["@Received(onlyIfAvailable: true) public let count: Int?", next, again]))
-		}
-		feature.append(seamFixtureType(named: "D", declarations: ["@Forwarded public let count: Int", "@Instantiated public let b\(depth)Builder: Instantiator<B\(depth)>"]))
-		feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let aBuilder: Instantiator<A>"]))
+		let feature = Self.nestedCycles(depth: depth)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B1`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B1` instantiates it again, because a cycle inside `B1`’s tree passes it (`D` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B1`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B1` instantiates it again, because a cycle inside `B1`’s tree passes it (`D` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `count` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["D.swift"]):8:5: note: `D` declares `count: Int` here.
 			"""
 		}) {
@@ -479,28 +467,50 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenLabelIsParameterOfAHundredCyclesNestedBetweenOnAHalfMegabyteStack() async {
+		// Each `B`'s builder function takes `count` where the function of a `B` between it and the `D` that closes on it
+		// takes it, which reads the functions of the `B`s between that one and `D` in turn: asking each of them by a call of
+		// its own overflowed a thread of half a megabyte.
+		await withHalfMegabyteStack {
+			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+				"""
+				\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B1`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B1` instantiates it again, because a cycle inside `B1`’s tree passes it (`D` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI can hand the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the `count` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
+				\(fixtures["Feature"]!["D.swift"]):8:5: note: `D` declares `count: Int` here.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modules(feature: Self.nestedCycles(depth: 100), app: [Self.liveApi(["@Received(onlyIfAvailable: true) public let count: Int?"]), Self.root([])]),
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenTangleOfCyclesBuildsTypeAgainThroughFunctionThatTakesNoParameter() async {
+	mutating func generate_fillBuildsInlineValues_whenTangleOfCyclesBuildsTypeAgainThroughFunctionThatTakesNoParameter() async throws {
 		// The graph fuzzer's seed 605, reduced, by the ruling that a seam's tree hands a place the values inline does, never
 		// the caller's: `Hub` builds `T` and `C`, each of which builds the other, a tangle no type always encloses. Inline,
-		// the `T` that `C` builds again inside `Hub`'s `T` hands `LiveApi` `C`'s `mark`; nothing in `Feature` receives `mark`,
-		// so the function that builds `T` takes no parameter, and the fill, handed the chain of the first build, would read
-		// `Root`'s nothing.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `mark: Mark?`, which `C` declares between where `Hub` instantiates `tBuilder: Instantiator<T>` and where `C` instantiates it again. Inline, the `T` built again receives `C`’s `mark`, but SafeDI hands the builder for `T`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let mark: Mark?` on `T`, so each `T` receives the `mark` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["C.swift"]):8:5: note: `C` declares `mark: Mark` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					feature: Self.tangle(t: []),
-					app: [Self.liveApi(["@Received(onlyIfAvailable: true) public let mark: Mark?"]), Self.root([])],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+		// the `T` that `C` builds again inside `Hub`'s `T` hands `LiveApi` `C`'s `mark`, though nothing in `Feature` receives
+		// `mark`. SafeDI 2.4.6 refuses this app.
+		try await expectValuesEqualInlineBuild(
+			feature: Self.tangle(t: []),
+			fulfiller: Self.liveApi(["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+			root: Self.root([]),
+			probe: DifferentialValueProbe(
+				name: "T's api at each build",
+				expression: """
+				{ () -> [String] in
+				    let hub = Root().hub
+				    let t = hub.tBuilder.instantiate()
+				    let second = t.cBuilder.instantiate().tBuilder.instantiate()
+				    return [t.api, second.api, second.cBuilder.instantiate().tBuilder.instantiate().api, hub.cBuilder.instantiate().tBuilder.instantiate().api].map { "\\($0)" }
+				}()
+				""",
+			),
+		)
 	}
 
 	@Test
@@ -512,7 +522,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// fill would read `Hub`'s at every level.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `U`’s builder function takes as a parameter between where `Hub` instantiates `wBuilder: Instantiator<W>` and where `U` instantiates it again, because a cycle inside `U`’s tree passes it (`P` declares `l: L`). Inline, the `W` built again receives the `l` that parameter is passed, but SafeDI hands the builder for `V`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let l: L` on `W`, so each `W` receives the `l` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `U`’s builder function takes as a parameter between where `Hub` instantiates `wBuilder: Instantiator<W>` and where `U` instantiates it again, because a cycle inside `U`’s tree passes it (`P` declares `l: L`). Inline, the `W` built again receives the `l` that parameter is passed, but SafeDI can hand the builder for `V`’s `api: any Api` (`api` of `apiBuilder`) the `l` of an earlier level of that cycle. Declare `@Received let l: L` on `W`, so each `W` receives the `l` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["P.swift"]):8:5: note: `P` declares `l: L` here.
 			"""
 		}) {
@@ -536,7 +546,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		let tDeclares = ["@Instantiated public let uBuilder: Instantiator<U>", "@Instantiated public let pBuilder: Instantiator<P>"]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `U`’s builder function takes as a parameter between where `Hub` instantiates `wBuilder: Instantiator<W>` and where `U` instantiates it again, because a cycle inside `U`’s tree passes it (`P` declares `l: L`). Inline, the `W` built again receives the `l` that parameter is passed, but SafeDI hands the builder for `V`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let l: L` on `W`, so each `W` receives the `l` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `U`’s builder function takes as a parameter between where `Hub` instantiates `wBuilder: Instantiator<W>` and where `U` instantiates it again, because a cycle inside `U`’s tree passes it (`P` declares `l: L`). Inline, the `W` built again receives the `l` that parameter is passed, but SafeDI can hand the builder for `V`’s `api: any Api` (`api` of `apiBuilder`) the `l` of an earlier level of that cycle. Declare `@Received let l: L` on `W`, so each `W` receives the `l` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["P.swift"]):8:5: note: `P` declares `l: L` here.
 			"""
 		}) {
@@ -567,7 +577,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// `B`, reads `B`'s paths once and reports the later one's `l`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `C` declares between where `Hub` instantiates `wBuilder: Instantiator<W>` and where `C` instantiates it again. Inline, the `W` built again receives `C`’s `l`, but SafeDI hands the builder for `W`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let l: L` on `W`, so each `W` receives the `l` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `C` declares between where `Hub` instantiates `wBuilder: Instantiator<W>` and where `C` instantiates it again. Inline, the `W` built again receives `C`’s `l`, but SafeDI can hand the builder for `W`’s `api: any Api` (`api` of `apiBuilder`) the `l` of an earlier level of that cycle. Declare `@Received let l: L` on `W`, so each `W` receives the `l` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["C.swift"]):8:5: note: `C` declares `l: L` here.
 			"""
 		}) {
@@ -598,7 +608,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// the place nothing `W`'s function binds.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `U`’s builder function takes as a parameter between where `Hub` instantiates `wBuilder: SendableInstantiator<W>` and where `U` instantiates it again, because a cycle inside `U`’s tree passes it (`P` declares `l: L`). Inline, the `W` built again receives the `l` that parameter is passed, but SafeDI hands the builder for `V`’s `api: any Api` (`api` of `apiSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `l: L`, which `U`’s builder function takes as a parameter between where `Hub` instantiates `wBuilder: SendableInstantiator<W>` and where `U` instantiates it again, because a cycle inside `U`’s tree passes it (`P` declares `l: L`). Inline, the `W` built again receives the `l` that parameter is passed, but SafeDI can hand the builder for `V`’s `api: any Api` (`api` of `apiSendableBuilder`) the `l` of an earlier level of that cycle. Move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["P.swift"]):8:5: note: `P` declares `l: L` here.
 			"""
 		}) {
@@ -701,35 +711,36 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
-			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-			        @inline(never) func __safeDI_tBuilder(mark: Mark?, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
-			            let reader = MarkReader(mark: mark)
-			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+			        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
+			            let reader = MarkReader(mark: mark().instance)
+			            let up_cBuilder = up.cBuilder(mark().instance, reader)
 			            let cBuilder = Instantiator<C> {
-			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			                __safeDI_cBuilder(up: up_cBuilder)
 			            }
-			            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark, reader, cBuilder)
+			            let api: any Api = up.api(mark().instance, reader, cBuilder)
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
-			        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
+			        @inline(never) func __safeDI_cBuilder(up: __safeDI_ApiCarrier_C<any Api>) -> C {
 			            let mark = Mark()
-			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+			            let up_tBuilder = up.tBuilder(mark)
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark?> { mark } }, up: up_tBuilder)
 			            }
 			            return C(mark: mark, tBuilder: tBuilder)
 			        }
+			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
 			        let tBuilder = Instantiator<T> {
-			            __safeDI_tBuilder(mark: mark.instance, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			            __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder_tBuilder)
 			        }
 			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-			        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
 			        let cBuilder = Instantiator<C> {
-			            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			            __safeDI_cBuilder(up: __safeDI_apiBuilder_cBuilder)
 			        }
 			        self.init(tBuilder: tBuilder, cBuilder: cBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_FA5369582812EEA1 {}
@@ -742,25 +753,18 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
-			            .init(tBuilder: { values_mark in __safeDI_apiBuilder_Hub_T_Scope() }, cBuilder: { values_mark, values_tBuilder in __safeDI_apiBuilder_Hub_C_Scope() })
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api> {
+			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() })
 			        }
-			        func __safeDI_apiBuilder_Hub_T_Scope() -> Hub.__safeDI_ApiCarrier_T<any Api> {
-			            .init(
-			                cBuilder: { values_mark, values_reader in __safeDI_apiBuilder_Hub_C_Scope() },
-			                api: { scope_mark, scope_reader, scope_cBuilder in
-			                    let mark = scope_mark
-			                    let api: any Api = LiveApi(mark: mark)
-			                    return api
-			                }
-			            )
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<any Api> {
+			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 			        }
-			        func __safeDI_apiBuilder_Hub_C_Scope() -> Hub.__safeDI_ApiCarrier_C<any Api> {
-			            .init(tBuilder: { values_mark in __safeDI_apiBuilder_Hub_T_Scope() })
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<any Api> {
+			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 			        }
 			        func __safeDI_hub() -> Hub {
 			            _ = Hub.__safeDI_Hub_FA5369582812EEA1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Hub(__safeDI_mark: nil, __safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+			            return Hub(__safeDI_mark: nil, __safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let hub: Hub = __safeDI_hub()
 			        self.init(hub: hub)
@@ -833,47 +837,37 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let mark = LazilyInstantiated<Mark>(__safeDI_mark_)
-			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-			        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
-			            let reader = MarkReader(mark: mark.instance)
-			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+			        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
+			            let reader = MarkReader(mark: mark().instance)
+			            let up_cBuilder = up.cBuilder(mark().instance, reader)
 			            let cBuilder = Instantiator<C> {
-			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			                __safeDI_cBuilder(up: up_cBuilder)
 			            }
-			            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark.instance, reader, cBuilder)
+			            let api: any Api = up.api(mark().instance, reader, cBuilder)
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
-			        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
+			        @inline(never) func __safeDI_cBuilder(up: __safeDI_ApiCarrier_C<any Api>) -> C {
 			            let mark = Mark()
-			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+			            let up_tBuilder = up.tBuilder(mark)
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark> { mark } }, up: up_tBuilder)
 			            }
 			            return C(mark: mark, tBuilder: tBuilder)
 			        }
+			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
 			        let tBuilder = Instantiator<T> {
-			            __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			            __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder_tBuilder)
 			        }
 			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-			        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
 			        let cBuilder = Instantiator<C> {
-			            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			            __safeDI_cBuilder(up: __safeDI_apiBuilder_cBuilder)
 			        }
-			        let __safeDI_apiBuilder_t = __safeDI_apiBuilder.t(mark, tBuilder, cBuilder)
-			        @inline(never) func __safeDI_t() -> T {
-			            let reader = MarkReader(mark: mark.instance)
-			            let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder_t.cBuilder(mark.instance, reader)
-			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
-			            let cBuilder = Instantiator<C> {
-			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
-			            }
-			            let api: any Api = __safeDI_apiBuilder_t.api(mark.instance, reader, cBuilder)
-			            return T(reader: reader, cBuilder: cBuilder, api: api)
-			        }
-			        let t: T = __safeDI_t()
+			        let t: T = __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder.t(mark, tBuilder, cBuilder))
 			        self.init(tBuilder: tBuilder, cBuilder: cBuilder, t: t)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_5ADBAC71ED742FF9 {}
@@ -886,26 +880,19 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
-			            .init(tBuilder: { values_mark in __safeDI_apiBuilder_Hub_T_Scope() }, cBuilder: { values_mark, values_tBuilder in __safeDI_apiBuilder_Hub_C_Scope() }, t: { values_mark, values_tBuilder, values_cBuilder in __safeDI_apiBuilder_Hub_T_Scope() })
-			        }
-			        func __safeDI_apiBuilder_Hub_T_Scope() -> Hub.__safeDI_ApiCarrier_T<any Api> {
-			            .init(
-			                cBuilder: { values_mark, values_reader in __safeDI_apiBuilder_Hub_C_Scope() },
-			                api: { scope_mark, scope_reader, scope_cBuilder in
-			                    let mark = scope_mark
-			                    let api: any Api = LiveApi(mark: mark)
-			                    return api
-			                }
-			            )
-			        }
-			        func __safeDI_apiBuilder_Hub_C_Scope() -> Hub.__safeDI_ApiCarrier_C<any Api> {
-			            .init(tBuilder: { values_mark in __safeDI_apiBuilder_Hub_T_Scope() })
-			        }
 			        let mark = Mark()
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api> {
+			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() }, t: { values_mark, values_tBuilder, values_cBuilder in __safeDI_tBuilder() })
+			        }
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<any Api> {
+			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
+			        }
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<any Api> {
+			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
+			        }
 			        func __safeDI_hub() -> Hub {
 			            _ = Hub.__safeDI_Hub_5ADBAC71ED742FF9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Hub(__safeDI_mark: mark, __safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+			            return Hub(__safeDI_mark: mark, __safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let hub: Hub = __safeDI_hub()
 			        self.init(mark: mark, hub: hub)
@@ -980,47 +967,37 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			            Mark()
 			        }
 			        let mark = LazilyInstantiated<Mark>(__safeDI_mark)
-			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
-			        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, __safeDI_apiBuilder_tBuilder: __safeDI_ApiCarrier_T<any Api>) -> T {
-			            let reader = MarkReader(mark: mark.instance)
-			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (_: Mark) in __safeDI_apiBuilder_tBuilder }
+			        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
+			            let reader = MarkReader(mark: mark().instance)
+			            let up_cBuilder = up.cBuilder(mark().instance, reader)
 			            let cBuilder = Instantiator<C> {
-			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			                __safeDI_cBuilder(up: up_cBuilder)
 			            }
-			            let api: any Api = __safeDI_apiBuilder_tBuilder.api(mark.instance, reader, cBuilder)
+			            let api: any Api = up.api(mark().instance, reader, cBuilder)
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
-			        @inline(never) func __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: @escaping (Mark) -> __safeDI_ApiCarrier_T<any Api>) -> C {
+			        @inline(never) func __safeDI_cBuilder(up: __safeDI_ApiCarrier_C<any Api>) -> C {
 			            let mark = Mark()
-			            let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder_tBuilder_make(mark)
+			            let up_tBuilder = up.tBuilder(mark)
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark> { mark } }, up: up_tBuilder)
 			            }
 			            return C(mark: mark, tBuilder: tBuilder)
 			        }
+			        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
 			        let tBuilder = Instantiator<T> {
-			            __safeDI_tBuilder(mark: mark, __safeDI_apiBuilder_tBuilder: __safeDI_apiBuilder_tBuilder)
+			            __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder_tBuilder)
 			        }
 			        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
-			        let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
 			        let cBuilder = Instantiator<C> {
-			            __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
+			            __safeDI_cBuilder(up: __safeDI_apiBuilder_cBuilder)
 			        }
-			        let __safeDI_apiBuilder_t = __safeDI_apiBuilder.t(mark, tBuilder, cBuilder)
-			        @inline(never) func __safeDI_t() -> T {
-			            let reader = MarkReader(mark: mark.instance)
-			            let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder_t.cBuilder(mark.instance, reader)
-			            let __safeDI_apiBuilder_tBuilder_make: (Mark) -> __safeDI_ApiCarrier_T<any Api> = { (mark: Mark) in __safeDI_apiBuilder_cBuilder.tBuilder(mark) }
-			            let cBuilder = Instantiator<C> {
-			                __safeDI_cBuilder(__safeDI_apiBuilder_tBuilder_make: __safeDI_apiBuilder_tBuilder_make)
-			            }
-			            let api: any Api = __safeDI_apiBuilder_t.api(mark.instance, reader, cBuilder)
-			            return T(reader: reader, cBuilder: cBuilder, api: api)
-			        }
-			        let t: T = __safeDI_t()
+			        let t: T = __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder.t(mark, tBuilder, cBuilder))
 			        self.init(tBuilder: tBuilder, cBuilder: cBuilder, mark: mark, t: t)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_8FFA03E540887149 {}
@@ -1033,25 +1010,18 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
-			            .init(tBuilder: { values_mark in __safeDI_apiBuilder_Hub_T_Scope() }, cBuilder: { values_mark, values_tBuilder in __safeDI_apiBuilder_Hub_C_Scope() }, t: { values_mark, values_tBuilder, values_cBuilder in __safeDI_apiBuilder_Hub_T_Scope() })
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api> {
+			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() }, t: { values_mark, values_tBuilder, values_cBuilder in __safeDI_tBuilder() })
 			        }
-			        func __safeDI_apiBuilder_Hub_T_Scope() -> Hub.__safeDI_ApiCarrier_T<any Api> {
-			            .init(
-			                cBuilder: { values_mark, values_reader in __safeDI_apiBuilder_Hub_C_Scope() },
-			                api: { scope_mark, scope_reader, scope_cBuilder in
-			                    let mark = scope_mark
-			                    let api: any Api = LiveApi(mark: mark)
-			                    return api
-			                }
-			            )
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<any Api> {
+			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 			        }
-			        func __safeDI_apiBuilder_Hub_C_Scope() -> Hub.__safeDI_ApiCarrier_C<any Api> {
-			            .init(tBuilder: { values_mark in __safeDI_apiBuilder_Hub_T_Scope() })
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<any Api> {
+			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 			        }
 			        func __safeDI_hub() -> Hub {
 			            _ = Hub.__safeDI_Hub_8FFA03E540887149.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+			            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let hub: Hub = __safeDI_hub()
 			        self.init(hub: hub)
@@ -1249,23 +1219,30 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_a() -> A {
-			            let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable
+			        let __safeDI_apiSendableBuilder_a_Sendable = __safeDI_apiSendableBuilder.a_Sendable
+			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(up: __safeDI_ApiCarrier_B<any Api>) -> B {
+			            let a: A = __safeDI_a_()
+			            let api: any Api = up.api(a)
+			            return B(api: api, a: a)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_a_() -> A {
 			            let bBuilder = SendableInstantiator<B> {
-			                __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_apiSendableBuilder_a_Sendable)
+			                __safeDI_bBuilder(up: __safeDI_apiSendableBuilder_a_Sendable.bBuilder())
 			            }
 			            return A(bBuilder: bBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(__safeDI_apiSendableBuilder_a_Sendable: __safeDI_ApiSendableCarrier_A<any Api>) -> B {
-			            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder_a_Sendable.bBuilder()
-			            let a: A = __safeDI_a()
-			            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(a)
-			            return B(api: api, a: a)
+			        @inline(never) func __safeDI_a() -> A {
+			            let bBuilder = SendableInstantiator<B> {
+			                __safeDI_bBuilder(up: __safeDI_apiSendableBuilder_a_Sendable.bBuilder())
+			            }
+			            return A(bBuilder: bBuilder)
 			        }
 			        let a: A = __safeDI_a()
 			        self.init(a: a)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_2987642971A9E8B1 {}
@@ -1278,21 +1255,18 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
-			            .init(a_Sendable: __safeDI_apiSendableBuilder_Hub_A_Scope())
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<any Api> {
+			            .init(a_Sendable: __safeDI_a_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub_A_Scope() -> Hub.__safeDI_ApiSendableCarrier_A<any Api> {
-			            .init(bBuilder: { __safeDI_apiBuilder_Hub_B_Scope() })
+			        @Sendable nonisolated func __safeDI_a_Sendable() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier_A<any Api> {
+			            .init(bBuilder: { __safeDI_bBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.__safeDI_ApiCarrier_B<any Api> {
-			            .init(api: { scope_a in
-			                let api: any Api = LiveApi()
-			                return api
-			            })
+			        @Sendable nonisolated func __safeDI_bBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_B<any Api> {
+			            .init(api: { values_a in LiveApi() })
 			        }
 			        func __safeDI_hub() -> Hub {
 			            _ = Hub.__safeDI_Hub_2987642971A9E8B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Hub(__safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Hub())
+			            return Hub(__safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 			        }
 			        let hub: Hub = __safeDI_hub()
 			        self.init(hub: hub)
@@ -1302,7 +1276,314 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenBuilderCycleEnteredOnSecondPathReentersMemberTheFirstPathBuildsAgain() async throws {
+		// The value harness's area C-35, reduced. `Hub` builds `n0` and then `n1`, each of which enters the cycle `N0`, `N2`,
+		// `N1`, and `N0` holds the hole `api`. `N2`'s body is walked first beneath `n0`, where no `N0` builder is above it, so
+		// its `N1` builds `N0` again; beneath `n1`'s `n0Builder`, the same body's `N1` re-enters that builder, as the tree
+		// does, whose site is `[n1, n0Builder, api]`. Its place reads the payload of that site at every lap, as inline
+		// reads each lap's `v2`.
+		try await expectValuesEqualInlineBuild(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "V2", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "N2", isFinalClass: true, declarations: ["@Instantiated public let n1Builder: Instantiator<N1>", "@Instantiated public let v2: V2"]),
+				seamFixtureType(named: "N1", declarations: ["@Instantiated public let n0Builder: Instantiator<N0>"]),
+				seamFixtureType(named: "N0", declarations: ["@Instantiated public let n2: N2", "@Received(onlyIfAvailable: true) public let v2: V2?", "@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let n0: N0", "@Instantiated public let v2: LazilyInstantiated<V2>", "@Instantiated public let n1: N1"]),
+			],
+			fulfiller: Self.liveApi(["@Received(onlyIfAvailable: true) public let v2: V2?"]),
+			root: Self.root([]),
+			probe: DifferentialValueProbe(
+				name: "which v2 the api of each N0 holds",
+				expression: """
+				{ () -> [String] in
+				    let hub = Root().hub
+				    let fromN1 = hub.n1.n0Builder.instantiate()
+				    let lap = fromN1.n2.n1Builder.instantiate().n0Builder.instantiate()
+				    let lapFromN0 = hub.n0.n2.n1Builder.instantiate().n0Builder.instantiate()
+				    func v2(of n0: N0) -> V2? { (n0.api as! LiveApi).v2 }
+				    return ["\\(v2(of: hub.n0) === hub.v2.instance)", "\\(v2(of: fromN1) === hub.v2.instance)", "\\(v2(of: lap) === fromN1.n2.v2)", "\\(lap.v2 === fromN1.n2.v2)", "\\(v2(of: lapFromN0) === hub.n0.n2.v2)"]
+				}()
+				""",
+			),
+			expectedFeatureFile: (name: "Feature.swift", contents: """
+			extension Hub {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+			        public let n0: (LazilyInstantiated<V2>) -> __safeDI_ApiCarrier_N0<__safeDI_Built>
+			        public let n1: (LazilyInstantiated<V2>, N0) -> __safeDI_ApiCarrier_N1<__safeDI_Built>
+
+			        public init(n0: @escaping (LazilyInstantiated<V2>) -> __safeDI_ApiCarrier_N0<__safeDI_Built>, n1: @escaping (LazilyInstantiated<V2>, N0) -> __safeDI_ApiCarrier_N1<__safeDI_Built>) {
+			            self.n0 = n0
+			            self.n1 = n1
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_N0<__safeDI_Built> {
+			        public let n2: (V2?) -> __safeDI_ApiCarrier_N2<__safeDI_Built>
+			        public let api: (V2?, N2) -> __safeDI_Built
+
+			        public init(n2: @escaping (V2?) -> __safeDI_ApiCarrier_N2<__safeDI_Built>, api: @escaping (V2?, N2) -> __safeDI_Built) {
+			            self.n2 = n2
+			            self.api = api
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_N1<__safeDI_Built> {
+			        public let n0Builder: () -> __safeDI_ApiCarrier_N0<__safeDI_Built>
+
+			        public init(n0Builder: @escaping () -> __safeDI_ApiCarrier_N0<__safeDI_Built>) {
+			            self.n0Builder = n0Builder
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_N2<__safeDI_Built> {
+			        public let n1Builder: (V2) -> __safeDI_ApiCarrier_N1<__safeDI_Built>
+
+			        public init(n1Builder: @escaping (V2) -> __safeDI_ApiCarrier_N1<__safeDI_Built>) {
+			            self.n1Builder = n1Builder
+			        }
+			    }
+
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			        @inline(never) func __safeDI_v2() -> V2 {
+			            V2()
+			        }
+			        let v2 = LazilyInstantiated<V2>(__safeDI_v2)
+			        @inline(never) func __safeDI_n0(v2: @escaping () -> LazilyInstantiated<V2>, up: __safeDI_ApiCarrier_N0<any Api>) -> N0 {
+			            let n2: N2 = __safeDI_n2(up: up.n2(v2().instance))
+			            let api: any Api = up.api(v2().instance, n2)
+			            return N0(n2: n2, v2: v2().instance, api: api)
+			        }
+			        @inline(never) func __safeDI_n2(up: __safeDI_ApiCarrier_N2<any Api>) -> N2 {
+			            let v2 = V2()
+			            let up_n1Builder = up.n1Builder(v2)
+			            let n1Builder = Instantiator<N1> {
+			                __safeDI_n1Builder(v2: { LazilyInstantiated<V2> { v2 } }, up: up_n1Builder)
+			            }
+			            return N2(n1Builder: n1Builder, v2: v2)
+			        }
+			        @inline(never) func __safeDI_n1Builder(v2: @escaping () -> LazilyInstantiated<V2>, up: __safeDI_ApiCarrier_N1<any Api>) -> N1 {
+			            let n0Builder = Instantiator<N0> {
+			                __safeDI_n0(v2: v2, up: up.n0Builder())
+			            }
+			            return N1(n0Builder: n0Builder)
+			        }
+			        let n0: N0 = __safeDI_n0(v2: { v2 }, up: __safeDI_apiBuilder.n0(v2))
+			        let n1: N1 = __safeDI_n1Builder(v2: { v2 }, up: __safeDI_apiBuilder.n1(v2, n0))
+			        self.init(n0: n0, v2: v2, n1: n1)
+			    }
+			}
+
+			public typealias __safeDI_Feature_Hub = Hub
+
+			extension Hub {
+			    public enum __safeDI_Hub_A76FE6E9885C1973 {}
+			}
+			"""),
+			expectedValues: """
+			probe which v2 the api of each N0 holds
+			Array<String>
+			  0: String "true"
+			  1: String "true"
+			  2: String "true"
+			  3: String "true"
+			  4: String "true"
+
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_eachLapMakesItsOwnPayload_whenMemberOfBuilderCycleIsAlsoBuiltOutsideIt() async throws {
+		// The value harness's area C-45, reduced. `Hub` builds `n3` outside its cycle and `n1Builder`, whose `N0` enters the
+		// cycle `N0`, `N3`, `N0`. `N3`'s `api` is filled in `Mid` by `RemoteApi`, whose `session` `App` fills with a
+		// `LiveSession` that receives `v1` where available. One function builds `N3` for `Hub`'s `n3` and for each lap of the
+		// cycle, and every lap makes the level its `N3` reads from its own `v1`, the laps beneath `Hub`'s `n3` included.
+		let modules = Self.memberOfBuilderCycleBuiltOutsideItToo(isReversed: false)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
+		extension Hub {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let n1Builder: __safeDI_ApiCarrier_N1<__safeDI_Built>
+		        public let n3: (Instantiator<N1>) -> __safeDI_ApiCarrier_N3<__safeDI_Built>
+
+		        public init(n1Builder: __safeDI_ApiCarrier_N1<__safeDI_Built>, n3: @escaping (Instantiator<N1>) -> __safeDI_ApiCarrier_N3<__safeDI_Built>) {
+		            self.n1Builder = n1Builder
+		            self.n3 = n3
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_N1<__safeDI_Built> {
+		        public let n0Builder: __safeDI_ApiCarrier_N0<__safeDI_Built>
+
+		        public init(n0Builder: __safeDI_ApiCarrier_N0<__safeDI_Built>) {
+		            self.n0Builder = n0Builder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_N3<__safeDI_Built> {
+		        public let api: () -> __safeDI_Built
+		        public let n0Builder: (any Api) -> __safeDI_ApiCarrier_N0<__safeDI_Built>
+
+		        public init(api: @escaping () -> __safeDI_Built, n0Builder: @escaping (any Api) -> __safeDI_ApiCarrier_N0<__safeDI_Built>) {
+		            self.api = api
+		            self.n0Builder = n0Builder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier_N0<__safeDI_Built> {
+		        public let n3: (V1) -> __safeDI_ApiCarrier_N3<__safeDI_Built>
+
+		        public init(n3: @escaping (V1) -> __safeDI_ApiCarrier_N3<__safeDI_Built>) {
+		            self.n3 = n3
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		        @inline(never) func __safeDI_n0Builder(up: __safeDI_ApiCarrier_N0<any Api>) -> N0 {
+		            let v1 = V1()
+		            let n3: N3 = __safeDI_n3(up: up.n3(v1))
+		            return N0(v1: v1, n3: n3)
+		        }
+		        @inline(never) func __safeDI_n3(up: __safeDI_ApiCarrier_N3<any Api>) -> N3 {
+		            let api: any Api = up.api()
+		            let up_n0Builder = up.n0Builder(api)
+		            let n0Builder = Instantiator<N0> {
+		                __safeDI_n0Builder(up: up_n0Builder)
+		            }
+		            return N3(api: api, n0Builder: n0Builder)
+		        }
+		        @inline(never) func __safeDI_n1Builder(up: __safeDI_ApiCarrier_N1<any Api>) -> N1 {
+		            let n0Builder = Instantiator<N0> {
+		                __safeDI_n0Builder(up: up.n0Builder)
+		            }
+		            return N1(n0Builder: n0Builder)
+		        }
+		        let __safeDI_apiBuilder_n1Builder = __safeDI_apiBuilder.n1Builder
+		        let n1Builder = Instantiator<N1> {
+		            __safeDI_n1Builder(up: __safeDI_apiBuilder_n1Builder)
+		        }
+		        let n3: N3 = __safeDI_n3(up: __safeDI_apiBuilder.n3(n1Builder))
+		        self.init(n1Builder: n1Builder, n3: n3)
+		    }
+		}
+
+		public typealias __safeDI_Feature_Hub = Hub
+
+		extension Hub {
+		    public enum __safeDI_Hub_7261485EE4774CBF {}
+		}
+		""")
+		guard compileVerificationIsEnabled else { return }
+		try await expectEachN3HoldsTheV1OfItsN0(in: output, of: modules)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_eachLapMakesItsOwnPayload_whenMemberBuiltOutsideItsBuilderCycleTooIsDeclaredBeforeTheCycle() async throws {
+		// The graph above with each type's properties declared the other way round. `N3`'s level reads the `v1` that the level of
+		// the `N0` around it is handed, and hands it to the call of `App` that builds the session: a call left without it
+		// passes `nil`, and nothing but the values shows that.
+		guard compileVerificationIsEnabled else { return }
+		let modules = Self.memberOfBuilderCycleBuiltOutsideItToo(isReversed: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectEachN3HoldsTheV1OfItsN0(in: output, of: modules)
+	}
+
 	// MARK: Fixtures
+
+	/// `Hub`, which builds `N3` itself and beneath the `N0` of the cycle `N0`, `N3`, `N0`, `Shell`, which builds `Hub` in another
+	/// module and fills `N3`'s hole, and `App`, whose fill reads the `v1` of the `N0` around the `N3` it is built in: each type
+	/// declares its properties the other way round where `isReversed`.
+	private static func memberOfBuilderCycleBuiltOutsideItToo(isReversed: Bool) -> [ModuleFixture] {
+		func ordered(_ declarations: [String]) -> [String] {
+			isReversed ? declarations.reversed() : declarations
+		}
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				"public protocol Session {}",
+				seamFixtureType(named: "V1", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "N3", declarations: ordered(["@Instantiated public let api: any Api", "@Instantiated public let n0Builder: Instantiator<N0>"])),
+				seamFixtureType(named: "N1", declarations: ["@Instantiated public let n0Builder: Instantiator<N0>"]),
+				seamFixtureType(named: "N0", declarations: ordered(["@Instantiated public let v1: V1", "@Instantiated public let n3: N3"])),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ordered(["@Instantiated public let n1Builder: Instantiator<N1>", "@Instantiated public let n3: N3"])),
+			]),
+			ModuleFixture(name: "Mid", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "RemoteApi", declarations: ["@Instantiated public let session: any Session"], conformances: ", Api")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+				"import Feature\n\n" + seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated public let hub: Hub"]),
+			], dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\nimport Mid\n\n" + seamFixtureType(named: "LiveSession", declarations: ["@Received(onlyIfAvailable: true) public let v1: V1?"], conformances: ", Session")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Session.self])\n"),
+				"import Feature\nimport Mid\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let shell: Shell"]),
+			], dependencies: ["Feature", "Mid"]),
+		]
+	}
+
+	/// Expects the session of each `N3` that an `N0` builds to hold that `N0`'s `v1`, the `N0` beneath `Hub`'s own `N3` included,
+	/// and the session of `Hub`'s own `N3`, which no `N0` builds, to hold none.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectEachN3HoldsTheV1OfItsN0(in output: MultiModuleTestOutput, of modules: [ModuleFixture]) async throws {
+		let probe = DifferentialValueProbe(
+			name: "whether each N3's session holds the v1 its N0 holds",
+			expression: """
+			{ () -> [String] in
+			    let hub = Root().shell.hub
+			    func v1(of n3: N3) -> V1? { ((n3.api as! RemoteApi).session as! LiveSession).v1 }
+			    let lap = hub.n1Builder.instantiate().n0Builder.instantiate()
+			    let nextLap = lap.n3.n0Builder.instantiate()
+			    let lapOfOwn = hub.n3.n0Builder.instantiate()
+			    return ["\\(v1(of: lap.n3) === lap.v1)", "\\(v1(of: nextLap.n3) === nextLap.v1)", "\\(v1(of: hub.n3) == nil)", "\\(v1(of: lapOfOwn.n3) === lapOfOwn.v1)"]
+			}()
+			""",
+		)
+		let description = try await DifferentialValueOracle.describe(SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules), probes: [probe], filesToDelete: &filesToDelete)
+		#expect(description == """
+		probe whether each N3's session holds the v1 its N0 holds
+		Array<String>
+		  0: String "true"
+		  1: String "true"
+		  2: String "true"
+		  3: String "true"
+
+		""")
+	}
+
+	/// `Feature`'s types with `depth` cycles nested on the way down: `X` forwards `count` and builds `B1`, `B1` builds `B2`,
+	/// and so on, each `B` past the first builds the one before it again, `B1` builds `A` again, and `D` forwards `count`
+	/// and builds the last `B` again.
+	private static func nestedCycles(depth: Int) -> [String] {
+		var feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let api: any Api", "@Instantiated public let xBuilder: Instantiator<X>"]),
+			seamFixtureType(named: "X", declarations: ["@Forwarded public let count: Int", "@Instantiated public let b1Builder: Instantiator<B1>"]),
+		]
+		for index in 1...depth {
+			let next = index < depth ? "@Instantiated public let b\(index + 1)Builder: Instantiator<B\(index + 1)>" : "@Instantiated public let dBuilder: Instantiator<D>"
+			let again = index == 1 ? "@Instantiated public let aBuilder: Instantiator<A>" : "@Instantiated public let b\(index - 1)Builder: Instantiator<B\(index - 1)>"
+			feature.append(seamFixtureType(named: "B\(index)", declarations: ["@Received(onlyIfAvailable: true) public let count: Int?", next, again]))
+		}
+		feature.append(seamFixtureType(named: "D", declarations: ["@Forwarded public let count: Int", "@Instantiated public let b\(depth)Builder: Instantiator<B\(depth)>"]))
+		feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let aBuilder: Instantiator<A>"]))
+		return feature
+	}
 
 	/// `Api`, `A`, `B` and `Hub`:`B` declares `b`'s declarations before its `aBuilder`, and `Hub` declares `hub`'s before its
 	/// own.
@@ -1774,32 +2055,36 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let l = L()
-			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(l)
-			        @inline(never) func __safeDI_aBuilder(l: L) -> A {
-			            let __safeDI_apiBuilder_xBuilder = __safeDI_apiBuilder_aBuilder.xBuilder(l)
+			        @inline(never) func __safeDI_aBuilder(l: L, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let up_xBuilder = up.xBuilder(l)
 			            let xBuilder = Instantiator<X> {
-			                __safeDI_xBuilder(l: l, __safeDI_apiBuilder_xBuilder: __safeDI_apiBuilder_xBuilder)
+			                __safeDI_xBuilder(l: l, up: up_xBuilder, up_above: up)
 			            }
 			            return A(xBuilder: xBuilder)
 			        }
-			        @inline(never) func __safeDI_xBuilder(l: L, __safeDI_apiBuilder_xBuilder: __safeDI_ApiCarrier_X<any Api>) -> X {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            let api: any Api = __safeDI_apiBuilder_xBuilder.api(bBuilder)
+			        @inline(never) func __safeDI_xBuilder(l: L, up: __safeDI_ApiCarrier_X<any Api>, up_above: __safeDI_ApiCarrier_A<any Api>) -> X {
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(up: up_above)
+			            }
+			            let api: any Api = up.api(bBuilder)
 			            return X(l: l, api: api, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder() -> B {
+			        @inline(never) func __safeDI_bBuilder(up: __safeDI_ApiCarrier_A<any Api>) -> B {
 			            let l = L()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(l: l)
+			                __safeDI_aBuilder(l: l, up: up)
 			            }
 			            return B(l: l, aBuilder: aBuilder)
 			        }
+			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(l)
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(l: l)
+			            __safeDI_aBuilder(l: l, up: __safeDI_apiBuilder_aBuilder)
 			        }
 			        self.init(l: l, aBuilder: aBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_A81E82AF600D9E71 {}
@@ -1837,32 +2122,36 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let l = L()
-			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(l)
-			        @inline(never) func __safeDI_aBuilder(l: L) -> A {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            let __safeDI_apiBuilder_xBuilder = __safeDI_apiBuilder_aBuilder.xBuilder(l, bBuilder)
+			        @inline(never) func __safeDI_aBuilder(l: L, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(up: up)
+			            }
+			            let up_xBuilder = up.xBuilder(l, bBuilder)
 			            let xBuilder = Instantiator<X> {
-			                __safeDI_xBuilder(l: l, __safeDI_apiBuilder_xBuilder: __safeDI_apiBuilder_xBuilder)
+			                __safeDI_xBuilder(l: l, up: up_xBuilder)
 			            }
 			            return A(xBuilder: xBuilder, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder() -> B {
+			        @inline(never) func __safeDI_bBuilder(up: __safeDI_ApiCarrier_A<any Api>) -> B {
 			            let l = L()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(l: l)
+			                __safeDI_aBuilder(l: l, up: up)
 			            }
 			            return B(l: l, aBuilder: aBuilder)
 			        }
-			        @inline(never) func __safeDI_xBuilder(l: L, __safeDI_apiBuilder_xBuilder: __safeDI_ApiCarrier_X<any Api>) -> X {
-			            let api: any Api = __safeDI_apiBuilder_xBuilder.api()
+			        @inline(never) func __safeDI_xBuilder(l: L, up: __safeDI_ApiCarrier_X<any Api>) -> X {
+			            let api: any Api = up.api()
 			            return X(l: l, api: api)
 			        }
+			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(l)
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(l: l)
+			            __safeDI_aBuilder(l: l, up: __safeDI_apiBuilder_aBuilder)
 			        }
 			        self.init(l: l, aBuilder: aBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_B1DF1D25EC5280B1 {}

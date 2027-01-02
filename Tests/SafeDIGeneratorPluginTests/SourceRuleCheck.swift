@@ -50,6 +50,8 @@ enum SourceRule: String, CaseIterable {
 	/// `__safeDI_` in a literal: `ReservedName` spells the prefix of generated builder functions, so a name cannot be
 	/// generated without being reserved.
 	case builderFunctionNamePrefix
+	/// `sending` in a literal of the generators: `HolderOfValue` alone decides whether generated code gives a value away.
+	case sendingSpelled
 	/// A string literal of one backtick: the identifier-spelling extensions alone add and remove backticks, so a name
 	/// joined with other text keeps the spelling of a keyword or a raw identifier.
 	case backtick
@@ -81,7 +83,7 @@ enum SourceRule: String, CaseIterable {
 	/// it holds included. A file-by-file release build of SafeDI's tests with Swift 6.2 on Linux aborted in such a scope
 	/// inlined into an async function ("freed pointer was not the last allocation"): the scope's task-local push was
 	/// freed out of order with the async frame's allocations. The scope goes in a synchronous function that is never
-	/// inlined (`GenerationWork.unobserved(_:)`, `MockWorldsSharedGraph.standingInForTests(_:)`).
+	/// inlined (`GenerationWork.unobserved(_:)`).
 	case syncTaskLocalScopeInAsync
 	/// An `async let` in shipped code. Swift 6.2 miscompiles an `async let` in a frame where a task-local scope can open
 	/// while the child runs: a debug build of the tests running four modules' `generate` at once aborted when the task
@@ -89,19 +91,18 @@ enum SourceRule: String, CaseIterable {
 	/// module's mocks beside its trees. Work runs one after another, or in a task group; a site where no task-local scope
 	/// opens while the child runs is waived with why.
 	case asyncLet
-	/// A mock, an override, a configuration, a seam, a hole or a fill named in a type key file (`TypeKeyBody*.swift`) or
-	/// in `PlaceRecord.swift`, in an identifier or a literal: the type key lays out any body from its places' records
-	/// and knows no feature, so a feature that needs something of it records a fact in general terms on the place, and
-	/// the layout reads the fact.
-	case engineFeatureName
+	/// A collection call in the macros that traps on a position past the collection's end: `insert(_:at:)`,
+	/// `remove(at:)` or `index(_:offsetBy:)`. What a macro reads is what an adopter is typing, mistakes included, so a
+	/// position computed from it can lie past the end, and the trap shows in place of SafeDI's error. A position that is
+	/// the collection's own `startIndex` or `endIndex` is always inside an insertion's range. The rule sees neither a
+	/// subscript nor `removeFirst()`, `removeLast()` and the calls that take a range, and it reads only the macros: the
+	/// generator's positions index the arrays it built them from.
+	case uncheckedPosition
 	/// `String`, `Property` or `TypeDescription` named in a fold of the per-type facts (`OrderedGraph.swift`, `ReadsFromAbove.swift`, `SiblingOrder.swift`, `TypeFactsColumns.swift`, `TypeFactsDrawnFills.swift`, `TypeFactsVariants.swift`, `TypeFactsOutcomes.swift`): a fold
 	/// works on a world's 32-bit IDs and bit sets, and only building the graph, spelling code and wording a message
 	/// touch a model of the source so a fold keeps no reference-counted value in its loops. A reader fold that still reads
 	/// a declaration's `Property` is left out until the graph answers what it reads: `TypeFactsImports.swift`, which hands
-	/// each declaration's type to `FulfillerImports`, until the frozen table holds each declaration's fulfiller modules;
-	/// `TypeFactsReceivedValueSupplies.swift`, which reads a receive's label and an alias's properties, until its three
-	/// bridge rules (the bindings before an edge, whether an edge is in a loop, the call a lazy cycle closes on) move to
-	/// the graph, the last move deleting the tree walk.
+	/// each declaration's type to `FulfillerImports`, until the frozen table holds each declaration's fulfiller modules.
 	case typeFactsFoldModelName
 	/// A scan of a string's characters in a generator: `split`, `replacingOccurrences` or `components(separatedBy:)`
 	/// called on anything, or `contains` given a string literal. A generator's code runs per place or per node, and such
@@ -115,16 +116,14 @@ enum SourceRule: String, CaseIterable {
 	/// `level`, `child`, `callee`, `caller`, `member`, `home`, `root`, or a name ending `Declaration`, `Variant` or
 	/// `Parent`), what `??` gives in place of such a name or of a `min()` or `max()`, a subscript's index, or a value in
 	/// the initial value of a binding typed with `VariantID` or `DeclarationID`. A world of several roots seeds a variant
-	/// per root, so the records read the root as their source gives it (`NodeRecordVariantFacts.rootVariant` and
-	/// `rootDeclaration`), and a count or an index compared with `0` names no declaration or variant.
+	/// per root, so the records read the root as their source gives it (`rootVariant` and `rootDeclaration`), and a count or an index compared with `0` names no declaration or variant.
 	case nodeRecordsRootLiteral
 	/// A construction from one root of facts, records or a world, outside `TypeFactsModuleSet.swift`: `TypeFactsGraph`'s
 	/// `init(root:)`, `init(roots:)` or `init(topOf:)`, `TypeFactsWalk(root:)`, `NodeRecords(world:)` or
-	/// `NodeRecords(cleanWorld:)`, `TypeFactsImports(root:)`, `TypeFactsSendableConfigurations(root:)`,
-	/// `TypeFactsReceivedValueSupplies(root:)`, a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
-	/// `MockWorldsSharedGraph(`, `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
-	/// facts are one set the driver builds and freezes once (`TypeFactsModuleSet`), which every reader reads through a
-	/// root's view, so a reader that builds its own world from a root pays for that root's tree again. The files still
+	/// `NodeRecords(cleanWorld:)`, `TypeFactsSendableConfigurations(root:)`,
+	/// a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
+	/// `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
+	/// facts are one set the driver builds once (`TypeFactsModuleSet`), so a reader that builds its own world from a root pays for that root's tree again. The files still
 	/// holding such sites are listed in `SourceRuleCheck.pendingRootedSites`, each with its count, what its sites grow
 	/// with, and the lane that moves them onto the set; a listed file is held to its count, which only falls.
 	case typeFactsRootedInitializer
@@ -143,6 +142,13 @@ enum SourceRule: String, CaseIterable {
 	/// diagnostic points or how many tasks run at once. The rule sees the primitive reads, not a new caller of a function that
 	/// wraps one, so a change that calls such a wrapper after assembly reads its waiver's reason first.
 	case outsideRead
+	/// A parameter's type spelled without the names its function declares `@escaping`, in a generator:
+	/// `asFunctionParameter` read without `(amongTypesDeclaredEscaping:)`, or given no names (`[]`). SafeDI cannot see that a
+	/// name is a typealias of a function type, so a site that forgets the names writes `onTap: OnTap` where its body hands the
+	/// value to a parameter spelled `@escaping OnTap`, which does not compile. Every generated parameter of a property is
+	/// spelled by that one function; a site is waived where the type is an initializer's argument, which spells `@escaping`
+	/// itself, a function type SafeDI makes, or no parameter of generated code.
+	case parameterWithoutEscapingNames
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -157,6 +163,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/")
 		case .builderFunctionNamePrefix:
 			path.hasPrefix("Sources/") && path != "Sources/SafeDICore/Models/ReservedName.swift"
+		case .sendingSpelled:
+			path.hasPrefix("Sources/SafeDICore/Generators/") && path != "Sources/SafeDICore/Generators/HolderOfValue.swift"
 		case .backtick:
 			path.hasPrefix("Sources/") && path != "Sources/SafeDICore/Extensions/IdentifierSpellingExtensions.swift"
 		case .apostrophe:
@@ -167,8 +175,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		case .taskLocalFunction, .syncTaskLocalScopeInAsync:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
-		case .engineFeatureName:
-			path.hasPrefix("Sources/SafeDICore/Generators/Emission/TypeKeyBody") || path == "Sources/SafeDICore/Generators/Emission/PlaceRecord.swift"
+		case .uncheckedPosition:
+			path.hasPrefix("Sources/SafeDIMacros/")
 		case .typeFactsFoldModelName:
 			[
 				"Sources/SafeDICore/Generators/TypeFacts/OrderedGraph.swift",
@@ -179,7 +187,7 @@ enum SourceRule: String, CaseIterable {
 				"Sources/SafeDICore/Generators/TypeFacts/TypeFactsOutcomes.swift",
 				"Sources/SafeDICore/Generators/TypeFacts/TypeFactsVariants.swift",
 			].contains(path)
-		case .stringScan:
+		case .stringScan, .parameterWithoutEscapingNames:
 			path.hasPrefix("Sources/SafeDICore/Generators/")
 		case .nodeRecordsRootLiteral:
 			path.hasPrefix("Sources/SafeDICore/Generators/NodeRecords/")
@@ -238,7 +246,7 @@ enum SourceRuleCheck {
 				violations.append((
 					line: line,
 					rule: .typeFactsRootedInitializer,
-					message: "a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet.Builder.build(rootedAt:forMockGeneration:walk:holds:)`)",
+					message: "a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet`)",
 				))
 			}
 		}
@@ -276,28 +284,19 @@ enum SourceRuleCheck {
 	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
 	static let pendingRootedSites: [String: PendingRootedSites] = [
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 7, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 2, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 5, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts; a seam-world root its records refuse builds its world once more, to report its erased-instantiator and fill findings before the refusal", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 2, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
-		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 2, growsWith: "passes over a group of seams, seams of the module, and roots of a drawn graph", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
-		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 4, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 8, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
-		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing.swift": PendingRootedSites(count: 1, growsWith: "modules with shared mock worlds", lane: "scaling"),
-		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsForms.swift": PendingRootedSites(count: 1, growsWith: "public mocks with a place of their own, each walked once to number what it shares with the others", lane: "SafeDI 2.4.8, with the generated functions that mocks share"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
-		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReceivedValueSupplies.swift": PendingRootedSites(count: 2, growsWith: "seam roots", lane: "facts core"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift": PendingRootedSites(count: 1, growsWith: "roots a report observer asks of", lane: "facts core"),
 	]
 
 	/// What a rooted site spells (`SourceRule.typeFactsRootedInitializer`), the patterns `rooted-sites.sh` counts.
 	private static let rootedSiteSpellings = [
 		"TypeFactsGraph(root:", "TypeFactsGraph(roots:", "TypeFactsGraph(topOf:", "TypeFactsWalk(root:",
-		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsImports(root:", "TypeFactsSendableConfigurations(root:",
-		"TypeFactsReceivedValueSupplies(root:", "(ofWorldRoot:", "(worldRoot:", "MockWorldsSharedGraph(",
+		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsSendableConfigurations(root:",
+		"(ofWorldRoot:", "(worldRoot:",
 		"freezing(rootScope:", "scopesOfWorld",
 	]
 
@@ -428,6 +427,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if node.declName.baseName.text == "unsafelyUnwrapped" {
 			record(.forceUnwrap, at: node.declName.baseName, "`unsafelyUnwrapped` traps on `nil` in a debug build and reads an undefined value in a release build")
 		}
+		if node.declName.baseName.text == "asFunctionParameter", node.parent?.as(FunctionCallExprSyntax.self)?.calledExpression.id != node.id {
+			record(.parameterWithoutEscapingNames, at: node.declName.baseName, Self.parameterWithoutEscapingNamesMessage)
+		}
 		if node.declName.baseName.text == "now", node.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "Date" {
 			record(.outsideRead, at: node.declName.baseName, Self.outsideReadMessage(naming: "Date.now"))
 		}
@@ -447,6 +449,12 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		{
 			let memberName = memberAccess.declName.baseName
 			record(.stringScan, at: memberName, "`\(memberName.text)` reads every character of its text, and a generator’s code runs per place or per node: go over UTF-8 bytes (`GeneratedCodeText`), or waive a site that runs a bounded number of times with why")
+		}
+		if let memberAccess = node.calledExpression.as(MemberAccessExprSyntax.self),
+		   Self.trapsPastTheEnd(memberAccess.declName.baseName.text, arguments: node.arguments)
+		{
+			let memberName = memberAccess.declName.baseName
+			record(.uncheckedPosition, at: memberName, "`\(memberName.text)` traps on a position past the end, and a macro reads code with mistakes in it: append in order instead, or waive the site with what keeps the position inside")
 		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text {
 			if calledName == "Date", node.arguments.isEmpty {
@@ -476,6 +484,20 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 			record(.taskGroupTupleElement, at: elementType, "a task group whose element is a tuple miscompiles in release builds of Swift 6.3 and 6.4: return a struct")
 		}
 		return .visitChildren
+	}
+
+	/// Whether a call of the member `name` with `arguments` traps when the position it is given lies past the end of the
+	/// collection it is called on.
+	private static func trapsPastTheEnd(_ name: String, arguments: LabeledExprListSyntax) -> Bool {
+		switch (name, arguments.last?.label?.text) {
+		case ("insert", "at"):
+			// `startIndex` and `endIndex` are positions anything can be inserted at.
+			!["startIndex", "endIndex"].contains(arguments.last?.expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text)
+		case ("remove", "at"), ("index", "offsetBy"):
+			true
+		default:
+			false
+		}
 	}
 
 	/// Whether `call` is awaited: an `await` holds it within its statement, or begins the unfolded sequence that holds it
@@ -527,6 +549,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	private static func scansUTF8Bytes(_ memberAccess: MemberAccessExprSyntax) -> Bool {
 		memberAccess.base?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "utf8"
 	}
+
+	/// What a parameter spelled without the names of its function is reported with.
+	private static let parameterWithoutEscapingNamesMessage = "a generated parameter whose type is a name of a function type is spelled `@escaping`, which only `asFunctionParameter(amongTypesDeclaredEscaping:)` knows: pass it the names of the function that declares the parameter (`ConstructionScope.typesDeclaredEscaping`), or waive a site whose type an initializer’s argument spells, or that declares no parameter, with why"
 
 	/// The members that scan every character of a string whatever their arguments.
 	private static let stringScanFunctionNames: Set<String> = ["split", "replacingOccurrences", "components"]
@@ -609,6 +634,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	}
 
 	override func visit(_ node: LabeledExprSyntax) -> SyntaxVisitorContinueKind {
+		if node.label?.text == "amongTypesDeclaredEscaping", node.expression.as(ArrayExprSyntax.self)?.elements.isEmpty == true {
+			record(.parameterWithoutEscapingNames, at: node.expression, Self.parameterWithoutEscapingNamesMessage)
+		}
 		if let label = node.label,
 		   let message = Self.duplicateKeyTrappingLabels[label.text],
 		   node.parent?.parent?.is(FunctionCallExprSyntax.self) == true
@@ -632,16 +660,6 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	}
 
 	override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind {
-		let text: String? = if case let .identifier(text) = token.tokenKind {
-			text
-		} else if case let .stringSegment(text) = token.tokenKind {
-			text
-		} else {
-			nil
-		}
-		if let text, let word = Self.featureWords(in: text).first {
-			record(.engineFeatureName, at: token, "the type key and its records name no feature, and `\(text)` names `\(word)`: record the fact in general terms on the place, and read that")
-		}
 		if case let .identifier(text) = token.tokenKind, Self.modelNames.contains(text) {
 			record(.typeFactsFoldModelName, at: token, "a fold of the per-type facts works on IDs and bit sets, and names no `\(text)`: intern the value where the graph is built, and read its ID")
 		}
@@ -651,6 +669,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	override func visit(_ node: StringSegmentSyntax) -> SyntaxVisitorContinueKind {
 		if node.content.text.contains(Self.builderFunctionNamePrefix) {
 			record(.builderFunctionNamePrefix, at: node.content, Self.builderFunctionNamePrefixMessage)
+		}
+		if node.content.text.split(whereSeparator: { !$0.isLetter }).contains("sending") {
+			record(.sendingSpelled, at: node.content, "only `HolderOfValue` spells `sending`, by whether generated code holds the value alone")
 		}
 		if Self.containsStraightApostrophe(node) {
 			record(.apostrophe, at: node.content, "the text SafeDI emits spells an apostrophe ’, never '")
@@ -811,27 +832,6 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 
 	/// The model types a fold of the per-type facts must not name (`typeFactsFoldModelName`).
 	private static let modelNames: Set = ["String", "Property", "TypeDescription"]
-
-	/// The words that name a feature the type key must not know, each in the forms an identifier spells it.
-	private static let featureWords: Set = ["mock", "mocks", "mocked", "override", "overrides", "overridden", "configuration", "configurations", "seam", "seams", "hole", "holes", "fill", "fills", "filled"]
-
-	/// The feature words `text` spells, in order: a word is a run of letters that a capital letter begins or follows,
-	/// as in `seamRoot` and `SafeDIOverrides`, so `fulfillingProperty` spells none.
-	private static func featureWords(in text: String) -> [String] {
-		var words = [String]()
-		var word = ""
-		for character in text + " " {
-			if character.isLetter, !character.isUppercase {
-				word.append(character)
-			} else {
-				if featureWords.contains(word.lowercased()) {
-					words.append(word.lowercased())
-				}
-				word = character.isLetter ? String(character) : ""
-			}
-		}
-		return words
-	}
 
 	/// The traps `text` spells, in the order they first appear: a name in `trappingFunctionNames`, or `unsafelyUnwrapped`, as
 	/// a whole word, neither preceded nor followed by a letter, a digit or `_`; or `try` or `as` as a whole word followed by

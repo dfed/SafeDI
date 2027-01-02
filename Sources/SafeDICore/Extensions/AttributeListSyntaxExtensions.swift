@@ -21,6 +21,54 @@
 import SwiftSyntax
 
 extension AttributeListSyntax {
+	/// The attributes that say where a declaration can be used, `@available` and `@_spi`, as they are spelled, or `nil` where
+	/// one stands inside an `#if` block. What declares another name for the type repeats them.
+	var spellingOfAttributesLimitingUse: [String]? {
+		var spellings = [String]()
+		for element in self {
+			switch element {
+			case let .attribute(attribute):
+				if let name = attribute.attributeName.as(IdentifierTypeSyntax.self)?.name.text, ["available", "_spi"].contains(name) {
+					spellings.append(attribute.trimmedDescription)
+				}
+			case .ifConfigDecl:
+				return nil
+			}
+		}
+		return spellings
+	}
+
+	/// Whether one of the attributes is `@MainActor`, spelled alone or with its module’s name. An attribute inside an `#if`
+	/// clause is not read.
+	var namesMainActor: Bool {
+		contains {
+			switch $0 {
+			case let .attribute(attribute):
+				attribute.attributeName.as(IdentifierTypeSyntax.self)?.name.text == "MainActor"
+					|| attribute.attributeName.as(MemberTypeSyntax.self).map { member in
+						member.name.text == "MainActor"
+							&& ["Swift", "_Concurrency"].contains(member.baseType.as(IdentifierTypeSyntax.self)?.name.text)
+					} == true
+			case .ifConfigDecl:
+				false
+			}
+		}
+	}
+
+	/// Whether one of the attributes may be a global actor SafeDI doesn’t know: one without arguments besides `@Instantiable`,
+	/// `@MainActor` and `@preconcurrency`, or any inside an `#if` clause.
+	var mayNameAnotherGlobalActor: Bool {
+		contains {
+			switch $0 {
+			case let .attribute(attribute):
+				$0.instantiableMacro == nil && attribute.arguments == nil && attribute.attributeName.trimmedDescription != "preconcurrency"
+					&& !AttributeListSyntax([$0]).namesMainActor
+			case .ifConfigDecl:
+				true
+			}
+		}
+	}
+
 	public var instantiableMacro: AttributeSyntax? {
 		guard let attribute = first(where: { element in
 			element.instantiableMacro != nil

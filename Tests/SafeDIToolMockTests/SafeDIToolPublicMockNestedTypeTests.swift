@@ -101,10 +101,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(theme: safeDIOverrides.child.theme, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(theme: safeDIOverrides.theme, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -239,10 +239,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(theme: safeDIOverrides.child.theme, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(theme: safeDIOverrides.theme, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -366,10 +366,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(theme: safeDIOverrides.child.theme, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(theme: safeDIOverrides.theme, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -518,10 +518,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> AnyChild {
-			            return AnyChild(Child.__safeDI_init(theme: safeDIOverrides.child.theme, safeDIBuilder: safeDIOverrides.child.safeDIBuilder))
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(theme: safeDIOverrides.theme, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: AnyChild = __safeDI_child()
+			        let child = AnyChild(__safeDI_child(safeDIOverrides: safeDIOverrides.child))
 			        return Root(child: child)
 			    }
 			}
@@ -654,10 +654,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(style: safeDIOverrides.child.style, accent: safeDIOverrides.child.accent, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(style: safeDIOverrides.style, accent: safeDIOverrides.accent, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -799,10 +799,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_gadget() -> Gadget {
-			            return Gadget.__safeDI_init(mode: safeDIOverrides.gadget.mode, safeDIBuilder: safeDIOverrides.gadget.safeDIBuilder)
+			        func __safeDI_gadget(safeDIOverrides: __safeDI_Gadget_MockConfiguration) -> Gadget {
+			            Gadget.__safeDI_init(mode: safeDIOverrides.mode, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let gadget: Gadget = __safeDI_gadget()
+			        let gadget: Gadget = __safeDI_gadget(safeDIOverrides: safeDIOverrides.gadget)
 			        return Root(gadget: gadget)
 			    }
 			}
@@ -932,10 +932,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(onTap: safeDIOverrides.child.onTap, onFinish: safeDIOverrides.child.onFinish, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(onTap: safeDIOverrides.onTap, onFinish: safeDIOverrides.onFinish, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -1093,10 +1093,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Outer.Child {
-			            return Outer.Child.__safeDI_init(theme: safeDIOverrides.child.theme, mode: safeDIOverrides.child.mode, palette: safeDIOverrides.child.palette, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Outer_Child_MockConfiguration) -> Outer.Child {
+			            Outer.Child.__safeDI_init(theme: safeDIOverrides.theme, mode: safeDIOverrides.mode, palette: safeDIOverrides.palette, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Outer.Child = __safeDI_child()
+			        let child: Outer.Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -1651,14 +1651,14 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_badge() -> Badge {
-			            return Badge.__safeDI_mock(tint: safeDIOverrides.badge.tint, safeDIBuilder: safeDIOverrides.badge.safeDIBuilder)
+			        func __safeDI_badge(safeDIOverrides: __safeDI_Badge_MockConfiguration) -> Badge {
+			            Badge.__safeDI_mock(tint: safeDIOverrides.tint, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let badge: Badge = __safeDI_badge()
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(onSelect: safeDIOverrides.child.onSelect, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        let badge: Badge = __safeDI_badge(safeDIOverrides: safeDIOverrides.badge)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(onSelect: safeDIOverrides.onSelect, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(badge: badge, child: child)
 			    }
 			}
@@ -1850,10 +1850,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(box: safeDIOverrides.child.box, themes: safeDIOverrides.child.themes, themesByName: safeDIOverrides.child.themesByName, kind: safeDIOverrides.child.kind, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(box: safeDIOverrides.box, themes: safeDIOverrides.themes, themesByName: safeDIOverrides.themesByName, kind: safeDIOverrides.kind, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -2004,12 +2004,13 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let __safeDI_childBuilder__childBuilder_theme = safeDIOverrides.childBuilder.theme
-			        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder
-			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
-			            Child.__safeDI_init(theme: __safeDI_childBuilder__childBuilder_theme(), safeDIBuilder: __safeDI_childBuilder__safeDIBuilder)
+			        @Sendable nonisolated func __safeDI_childBuilder(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(theme: safeDIOverrides.theme(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+			        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+			        let childBuilder = SendableInstantiator<Child> {
+			            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
+			        }
 			        return Root(childBuilder: childBuilder)
 			    }
 			}
@@ -2153,10 +2154,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(theme: safeDIOverrides.child.theme, mode: safeDIOverrides.child.mode, count: safeDIOverrides.child.count, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(theme: safeDIOverrides.theme, mode: safeDIOverrides.mode, count: safeDIOverrides.count, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -2297,10 +2298,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Other {
-			        func __safeDI_child() -> Child {
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(safeDIOverrides.child.theme) } else { Child(theme: safeDIOverrides.child.theme) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.theme) } else { Child(theme: safeDIOverrides.theme) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Other(child: child)
 			    }
 			}
@@ -2344,10 +2345,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(theme: safeDIOverrides.child.theme, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(theme: safeDIOverrides.theme, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -2516,10 +2517,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            return Child.__safeDI_init(theme: safeDIOverrides.child.theme, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+		        func __safeDI_child(safeDIOverrides: __safeDI_App_Child_MockConfiguration) -> Child {
+		            Child.__safeDI_init(theme: safeDIOverrides.theme, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -2577,10 +2578,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        func __safeDI_child() -> Child {
-				            return Child.__safeDI_init(theme: safeDIOverrides.child.theme, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+				        func __safeDI_child(safeDIOverrides: __safeDI_App_Child_MockConfiguration) -> Child {
+				            Child.__safeDI_init(theme: safeDIOverrides.theme, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let child: Child = __safeDI_child()
+				        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 				        return Root(child: child)
 				    }
 				}
@@ -2679,10 +2680,10 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        func __safeDI_child() -> Child {
-				            return Child.__safeDI_init(theme: safeDIOverrides.child.theme, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+				        func __safeDI_child(safeDIOverrides: __safeDI_App_Child_MockConfiguration) -> Child {
+				            Child.__safeDI_init(theme: safeDIOverrides.theme, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let child: Child = __safeDI_child()
+				        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 				        return Root(child: child)
 				    }
 				}

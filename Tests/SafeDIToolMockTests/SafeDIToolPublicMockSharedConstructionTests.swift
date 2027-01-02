@@ -119,10 +119,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        func __safeDI_clock() -> Clock {
-			            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+			        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+			            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let clock: Clock = __safeDI_clock()
+			        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 			        return A(clock: clock)
 			    }
 			}
@@ -169,10 +169,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> B {
-			        func __safeDI_systemClock() -> SystemClock {
-			            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+			        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+			            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let systemClock: SystemClock = __safeDI_systemClock()
+			        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 			        return B(systemClock: systemClock)
 			    }
 			}
@@ -300,10 +300,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> A {
-				        func __safeDI_clock() -> Clock {
-				            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+				        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+				            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let clock: Clock = __safeDI_clock()
+				        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 				        return A(clock: clock)
 				    }
 				}
@@ -350,10 +350,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> B {
-				        func __safeDI_systemClock() -> SystemClock {
-				            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+				        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+				            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let systemClock: SystemClock = __safeDI_systemClock()
+				        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 				        return B(systemClock: systemClock)
 				    }
 				}
@@ -497,10 +497,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        func __safeDI_systemClock() -> SystemClock {
-			            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+			        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+			            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let systemClock: SystemClock = __safeDI_systemClock()
+			        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 			        return A(systemClock: systemClock)
 			    }
 			}
@@ -547,10 +547,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> B {
-			        func __safeDI_clock() -> Clock {
-			            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+			        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+			            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let clock: Clock = __safeDI_clock()
+			        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 			        return B(clock: clock)
 			    }
 			}
@@ -678,10 +678,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> A {
-				        func __safeDI_systemClock() -> SystemClock {
-				            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+				        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+				            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let systemClock: SystemClock = __safeDI_systemClock()
+				        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 				        return A(systemClock: systemClock)
 				    }
 				}
@@ -728,10 +728,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> B {
-				        func __safeDI_clock() -> Clock {
-				            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+				        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+				            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let clock: Clock = __safeDI_clock()
+				        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 				        return B(clock: clock)
 				    }
 				}
@@ -894,14 +894,14 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Both {
-			        func __safeDI_clock() -> Clock {
-			            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+			        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+			            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let clock: Clock = __safeDI_clock()
-			        func __safeDI_systemClock() -> SystemClock {
-			            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+			        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
+			        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+			            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let systemClock: SystemClock = __safeDI_systemClock()
+			        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 			        return Both(clock: clock, systemClock: systemClock)
 			    }
 			}
@@ -1035,14 +1035,14 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Both {
-				        func __safeDI_clock() -> Clock {
-				            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+				        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+				            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let clock: Clock = __safeDI_clock()
-				        func __safeDI_systemClock() -> SystemClock {
-				            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+				        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
+				        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+				            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let systemClock: SystemClock = __safeDI_systemClock()
+				        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 				        return Both(clock: clock, systemClock: systemClock)
 				    }
 				}
@@ -1189,10 +1189,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        func __safeDI_clock() -> Clock {
-			            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+			        func __safeDI_clock(safeDIOverrides: __safeDI_Feature_SystemClock_MockConfiguration) -> Clock {
+			            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let clock: Clock = __safeDI_clock()
+			        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 			        return A(clock: clock)
 			    }
 			}
@@ -1239,10 +1239,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> B {
-			        func __safeDI_systemClock() -> SystemClock {
-			            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+			        func __safeDI_systemClock(safeDIOverrides: __safeDI_Feature_SystemClock_MockConfiguration) -> SystemClock {
+			            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let systemClock: SystemClock = __safeDI_systemClock()
+			        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 			        return B(systemClock: systemClock)
 			    }
 			}
@@ -1353,10 +1353,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> A {
-				        func __safeDI_clock() -> Clock {
-				            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+				        func __safeDI_clock(safeDIOverrides: __safeDI_Feature_SystemClock_MockConfiguration) -> Clock {
+				            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let clock: Clock = __safeDI_clock()
+				        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 				        return A(clock: clock)
 				    }
 				}
@@ -1403,10 +1403,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> B {
-				        func __safeDI_systemClock() -> SystemClock {
-				            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+				        func __safeDI_systemClock(safeDIOverrides: __safeDI_Feature_SystemClock_MockConfiguration) -> SystemClock {
+				            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let systemClock: SystemClock = __safeDI_systemClock()
+				        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 				        return B(systemClock: systemClock)
 				    }
 				}
@@ -1581,10 +1581,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        func __safeDI_clock() -> Clock {
-			            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+			        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+			            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let clock: Clock = __safeDI_clock()
+			        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 			        return A(clock: clock)
 			    }
 			}
@@ -1631,10 +1631,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> B {
-			        func __safeDI_systemClock() -> SystemClock {
-			            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+			        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+			            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let systemClock: SystemClock = __safeDI_systemClock()
+			        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 			        return B(systemClock: systemClock)
 			    }
 			}
@@ -1762,10 +1762,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> A {
-				        func __safeDI_clock() -> Clock {
-				            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+				        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+				            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let clock: Clock = __safeDI_clock()
+				        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 				        return A(clock: clock)
 				    }
 				}
@@ -1812,10 +1812,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> B {
-				        func __safeDI_systemClock() -> SystemClock {
-				            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+				        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+				            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let systemClock: SystemClock = __safeDI_systemClock()
+				        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 				        return B(systemClock: systemClock)
 				    }
 				}
@@ -1971,10 +1971,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureRoot {
-			        func __safeDI_service() -> ServiceProtocol {
-			            return ConcreteService.__safeDI_mock(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+			        func __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ServiceProtocol {
+			            ConcreteService.__safeDI_mock(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let service: ServiceProtocol = __safeDI_service()
+			        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return FeatureRoot(service: service)
 			    }
 			}
@@ -2072,10 +2072,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OtherErased {
-			        func __safeDI_service() -> AnyService {
-			            return AnyService(ConcreteService.__safeDI_init(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder))
+			        func __safeDI_service(safeDIOverrides: __safeDI_Other_ConcreteService_MockConfiguration) -> ConcreteService {
+			            ConcreteService.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let service: AnyService = __safeDI_service()
+			        let service = AnyService(__safeDI_service(safeDIOverrides: safeDIOverrides.service))
 			        return OtherErased(service: service)
 			    }
 			}
@@ -2122,10 +2122,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OtherLeaf {
-			        func __safeDI_service() -> ServiceProtocol {
-			            return ConcreteService.__safeDI_mock(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+			        func __safeDI_service(safeDIOverrides: __safeDI_Other_ConcreteService_MockConfiguration) -> ServiceProtocol {
+			            ConcreteService.__safeDI_mock(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let service: ServiceProtocol = __safeDI_service()
+			        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return OtherLeaf(service: service)
 			    }
 			}
@@ -2226,10 +2226,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> FeatureRoot {
-				        func __safeDI_service() -> ServiceProtocol {
-				            return ConcreteService.__safeDI_mock(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+				        func __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ServiceProtocol {
+				            ConcreteService.__safeDI_mock(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let service: ServiceProtocol = __safeDI_service()
+				        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        return FeatureRoot(service: service)
 				    }
 				}
@@ -2334,10 +2334,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> OtherErased {
-				        func __safeDI_service() -> AnyService {
-				            return AnyService(ConcreteService.__safeDI_init(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder))
+				        func __safeDI_service(safeDIOverrides: __safeDI_Other_ConcreteService_MockConfiguration) -> ConcreteService {
+				            ConcreteService.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let service: AnyService = __safeDI_service()
+				        let service = AnyService(__safeDI_service(safeDIOverrides: safeDIOverrides.service))
 				        return OtherErased(service: service)
 				    }
 				}
@@ -2384,10 +2384,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> OtherLeaf {
-				        func __safeDI_service() -> ServiceProtocol {
-				            return ConcreteService.__safeDI_mock(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+				        func __safeDI_service(safeDIOverrides: __safeDI_Other_ConcreteService_MockConfiguration) -> ServiceProtocol {
+				            ConcreteService.__safeDI_mock(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let service: ServiceProtocol = __safeDI_service()
+				        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        return OtherLeaf(service: service)
 				    }
 				}
@@ -2523,10 +2523,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OtherErased {
-			        func __safeDI_service() -> AnyService {
-			            return AnyService(ConcreteService.__safeDI_init(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder))
+			        func __safeDI_service(safeDIOverrides: __safeDI_Other_ConcreteService_MockConfiguration) -> ConcreteService {
+			            ConcreteService.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let service: AnyService = __safeDI_service()
+			        let service = AnyService(__safeDI_service(safeDIOverrides: safeDIOverrides.service))
 			        return OtherErased(service: service)
 			    }
 			}
@@ -2573,10 +2573,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OtherLeaf {
-			        func __safeDI_service() -> ServiceProtocol {
-			            return ConcreteService.__safeDI_mock(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+			        func __safeDI_service(safeDIOverrides: __safeDI_Other_ConcreteService_MockConfiguration) -> ServiceProtocol {
+			            ConcreteService.__safeDI_mock(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let service: ServiceProtocol = __safeDI_service()
+			        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return OtherLeaf(service: service)
 			    }
 			}
@@ -2680,10 +2680,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> OtherErased {
-				        func __safeDI_service() -> AnyService {
-				            return AnyService(ConcreteService.__safeDI_init(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder))
+				        func __safeDI_service(safeDIOverrides: __safeDI_Other_ConcreteService_MockConfiguration) -> ConcreteService {
+				            ConcreteService.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let service: AnyService = __safeDI_service()
+				        let service = AnyService(__safeDI_service(safeDIOverrides: safeDIOverrides.service))
 				        return OtherErased(service: service)
 				    }
 				}
@@ -2730,10 +2730,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> OtherLeaf {
-				        func __safeDI_service() -> ServiceProtocol {
-				            return ConcreteService.__safeDI_mock(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+				        func __safeDI_service(safeDIOverrides: __safeDI_Other_ConcreteService_MockConfiguration) -> ServiceProtocol {
+				            ConcreteService.__safeDI_mock(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let service: ServiceProtocol = __safeDI_service()
+				        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        return OtherLeaf(service: service)
 				    }
 				}
@@ -2901,11 +2901,11 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
-			            let service: ServiceProtocol = __safeDI_service()
+			            let service: ServiceProtocol = __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration())
 			            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        func __safeDI_service() -> ServiceProtocol {
-			            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+			        func __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ServiceProtocol {
+			            ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
 			        }
 			        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
 			            let tickerBuilder = Instantiator<Ticker> {
@@ -3054,11 +3054,11 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
 				        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
-				            let service: ServiceProtocol = __safeDI_service()
+				            let service: ServiceProtocol = __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration())
 				            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        func __safeDI_service() -> ServiceProtocol {
-				            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+				        func __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ServiceProtocol {
+				            ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
 				        }
 				        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
 				            let tickerBuilder = Instantiator<Ticker> {
@@ -3268,11 +3268,11 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
-			            let service: ServiceProtocol = __safeDI_service()
+			            let service: ServiceProtocol = __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration())
 			            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        func __safeDI_service() -> ServiceProtocol {
-			            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+			        func __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ServiceProtocol {
+			            ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
 			        }
 			        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
 			            let tickerBuilder = Instantiator<Ticker> {
@@ -3430,11 +3430,11 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
 				        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
-				            let service: ServiceProtocol = __safeDI_service()
+				            let service: ServiceProtocol = __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration())
 				            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        func __safeDI_service() -> ServiceProtocol {
-				            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+				        func __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ServiceProtocol {
+				            ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
 				        }
 				        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
 				            let tickerBuilder = Instantiator<Ticker> {
@@ -3653,11 +3653,11 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
-			            let service: ServiceProtocol = __safeDI_service()
+			            let service: ServiceProtocol = __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration())
 			            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        func __safeDI_service() -> ServiceProtocol {
-			            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+			        func __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ServiceProtocol {
+			            ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
 			        }
 			        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
 			            let tickerBuilder = Instantiator<Ticker> {
@@ -3814,11 +3814,11 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
 				        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
-				            let service: ServiceProtocol = __safeDI_service()
+				            let service: ServiceProtocol = __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration())
 				            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        func __safeDI_service() -> ServiceProtocol {
-				            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+				        func __safeDI_service(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ServiceProtocol {
+				            ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
 				        }
 				        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
 				            let tickerBuilder = Instantiator<Ticker> {
@@ -4054,10 +4054,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        func __safeDI_clock() -> Clock {
-			            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+			        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+			            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let clock: Clock = __safeDI_clock()
+			        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 			        return A(clock: clock)
 			    }
 			}
@@ -4104,10 +4104,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> B {
-			        func __safeDI_systemClock() -> SystemClock {
-			            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+			        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+			            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let systemClock: SystemClock = __safeDI_systemClock()
+			        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 			        return B(systemClock: systemClock)
 			    }
 			}
@@ -4235,10 +4235,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> A {
-				        func __safeDI_clock() -> Clock {
-				            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+				        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+				            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let clock: Clock = __safeDI_clock()
+				        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 				        return A(clock: clock)
 				    }
 				}
@@ -4285,10 +4285,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> B {
-				        func __safeDI_systemClock() -> SystemClock {
-				            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+				        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+				            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let systemClock: SystemClock = __safeDI_systemClock()
+				        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 				        return B(systemClock: systemClock)
 				    }
 				}
@@ -4472,10 +4472,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        func __safeDI_clock() -> Clock {
-			            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+			        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+			            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let clock: Clock = __safeDI_clock()
+			        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 			        return A(clock: clock)
 			    }
 			}
@@ -4522,10 +4522,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> B {
-			        func __safeDI_systemClock() -> SystemClock {
-			            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+			        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+			            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let systemClock: SystemClock = __safeDI_systemClock()
+			        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 			        return B(systemClock: systemClock)
 			    }
 			}
@@ -4653,10 +4653,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> A {
-				        func __safeDI_clock() -> Clock {
-				            return SystemClock.__safeDI_mock(zone: safeDIOverrides.clock.zone, safeDIBuilder: safeDIOverrides.clock.safeDIBuilder)
+				        func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+				            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let clock: Clock = __safeDI_clock()
+				        let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
 				        return A(clock: clock)
 				    }
 				}
@@ -4703,10 +4703,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> B {
-				        func __safeDI_systemClock() -> SystemClock {
-				            return SystemClock.__safeDI_init(zone: safeDIOverrides.systemClock.zone, safeDIBuilder: safeDIOverrides.systemClock.safeDIBuilder)
+				        func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+				            SystemClock.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let systemClock: SystemClock = __safeDI_systemClock()
+				        let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
 				        return B(systemClock: systemClock)
 				    }
 				}
@@ -4908,17 +4908,17 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder = safeDIOverrides.clockBoxBuilder.clock.safeDIBuilder
-			        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone = safeDIOverrides.clockBoxBuilder.clock.zone
-			        let __safeDI_clockBoxBuilder__safeDIBuilder = safeDIOverrides.clockBoxBuilder.safeDIBuilder
-			        @Sendable nonisolated func __safeDI_clock() -> Clock {
-			            return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
+			        @Sendable nonisolated func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+			            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_clockBoxBuilder() -> ClockBox {
-			            let clock: Clock = __safeDI_clock()
-			            return ClockBox.__safeDI_init(clock: clock, safeDIBuilder: __safeDI_clockBoxBuilder__safeDIBuilder)
+			        @Sendable nonisolated func __safeDI_clockBoxBuilder(safeDIOverrides: __safeDI_Other_ClockBox_MockConfiguration) -> ClockBox {
+			            let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
+			            return ClockBox.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let clockBoxBuilder = SendableInstantiator<ClockBox>(__safeDI_clockBoxBuilder)
+			        let __safeDI_clockBoxBuilder__overrides = safeDIOverrides.clockBoxBuilder
+			        let clockBoxBuilder = SendableInstantiator<ClockBox> {
+			            __safeDI_clockBoxBuilder(safeDIOverrides: __safeDI_clockBoxBuilder__overrides)
+			        }
 			        return A(clockBoxBuilder: clockBoxBuilder)
 			    }
 			}
@@ -4965,17 +4965,17 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> B {
-			        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.systemClock.safeDIBuilder
-			        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone = safeDIOverrides.systemClockBoxBuilder.systemClock.zone
-			        let __safeDI_systemClockBoxBuilder__safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.safeDIBuilder
-			        @Sendable nonisolated func __safeDI_systemClock() -> SystemClock {
-			            return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
+			        @Sendable nonisolated func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+			            SystemClock.__safeDI_init(zone: safeDIOverrides.zone(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_systemClockBoxBuilder() -> SystemClockBox {
-			            let systemClock: SystemClock = __safeDI_systemClock()
-			            return SystemClockBox.__safeDI_init(systemClock: systemClock, safeDIBuilder: __safeDI_systemClockBoxBuilder__safeDIBuilder)
+			        @Sendable nonisolated func __safeDI_systemClockBoxBuilder(safeDIOverrides: __safeDI_Other_SystemClockBox_MockConfiguration) -> SystemClockBox {
+			            let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
+			            return SystemClockBox.__safeDI_init(systemClock: systemClock, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let systemClockBoxBuilder = SendableInstantiator<SystemClockBox>(__safeDI_systemClockBoxBuilder)
+			        let __safeDI_systemClockBoxBuilder__overrides = safeDIOverrides.systemClockBoxBuilder
+			        let systemClockBoxBuilder = SendableInstantiator<SystemClockBox> {
+			            __safeDI_systemClockBoxBuilder(safeDIOverrides: __safeDI_systemClockBoxBuilder__overrides)
+			        }
 			        return B(systemClockBoxBuilder: systemClockBoxBuilder)
 			    }
 			}
@@ -5179,17 +5179,17 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> A {
-				        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder = safeDIOverrides.clockBoxBuilder.clock.safeDIBuilder
-				        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone = safeDIOverrides.clockBoxBuilder.clock.zone
-				        let __safeDI_clockBoxBuilder__safeDIBuilder = safeDIOverrides.clockBoxBuilder.safeDIBuilder
-				        @Sendable nonisolated func __safeDI_clock() -> Clock {
-				            return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
+				        @Sendable nonisolated func __safeDI_clock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> Clock {
+				            SystemClock.__safeDI_mock(zone: safeDIOverrides.zone(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        @Sendable nonisolated func __safeDI_clockBoxBuilder() -> ClockBox {
-				            let clock: Clock = __safeDI_clock()
-				            return ClockBox.__safeDI_init(clock: clock, safeDIBuilder: __safeDI_clockBoxBuilder__safeDIBuilder)
+				        @Sendable nonisolated func __safeDI_clockBoxBuilder(safeDIOverrides: __safeDI_Other_ClockBox_MockConfiguration) -> ClockBox {
+				            let clock: Clock = __safeDI_clock(safeDIOverrides: safeDIOverrides.clock)
+				            return ClockBox.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let clockBoxBuilder = SendableInstantiator<ClockBox>(__safeDI_clockBoxBuilder)
+				        let __safeDI_clockBoxBuilder__overrides = safeDIOverrides.clockBoxBuilder
+				        let clockBoxBuilder = SendableInstantiator<ClockBox> {
+				            __safeDI_clockBoxBuilder(safeDIOverrides: __safeDI_clockBoxBuilder__overrides)
+				        }
 				        return A(clockBoxBuilder: clockBoxBuilder)
 				    }
 				}
@@ -5236,17 +5236,17 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> B {
-				        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.systemClock.safeDIBuilder
-				        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone = safeDIOverrides.systemClockBoxBuilder.systemClock.zone
-				        let __safeDI_systemClockBoxBuilder__safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.safeDIBuilder
-				        @Sendable nonisolated func __safeDI_systemClock() -> SystemClock {
-				            return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
+				        @Sendable nonisolated func __safeDI_systemClock(safeDIOverrides: __safeDI_Other_SystemClock_MockConfiguration) -> SystemClock {
+				            SystemClock.__safeDI_init(zone: safeDIOverrides.zone(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        @Sendable nonisolated func __safeDI_systemClockBoxBuilder() -> SystemClockBox {
-				            let systemClock: SystemClock = __safeDI_systemClock()
-				            return SystemClockBox.__safeDI_init(systemClock: systemClock, safeDIBuilder: __safeDI_systemClockBoxBuilder__safeDIBuilder)
+				        @Sendable nonisolated func __safeDI_systemClockBoxBuilder(safeDIOverrides: __safeDI_Other_SystemClockBox_MockConfiguration) -> SystemClockBox {
+				            let systemClock: SystemClock = __safeDI_systemClock(safeDIOverrides: safeDIOverrides.systemClock)
+				            return SystemClockBox.__safeDI_init(systemClock: systemClock, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let systemClockBoxBuilder = SendableInstantiator<SystemClockBox>(__safeDI_systemClockBoxBuilder)
+				        let __safeDI_systemClockBoxBuilder__overrides = safeDIOverrides.systemClockBoxBuilder
+				        let systemClockBoxBuilder = SendableInstantiator<SystemClockBox> {
+				            __safeDI_systemClockBoxBuilder(safeDIOverrides: __safeDI_systemClockBoxBuilder__overrides)
+				        }
 				        return B(systemClockBoxBuilder: systemClockBoxBuilder)
 				    }
 				}
@@ -5529,10 +5529,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    @DatabaseActor public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        func __safeDI_ledger() -> Ledger {
-			            return Ledger.__safeDI_init(zone: safeDIOverrides.ledger.zone, safeDIBuilder: safeDIOverrides.ledger.safeDIBuilder)
+			        func __safeDI_ledger(safeDIOverrides: __safeDI_Store_Ledger_MockConfiguration) -> Ledger {
+			            Ledger.__safeDI_init(zone: safeDIOverrides.zone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let ledger: Ledger = __safeDI_ledger()
+			        let ledger: Ledger = __safeDI_ledger(safeDIOverrides: safeDIOverrides.ledger)
 			        return Book(ledger: ledger)
 			    }
 			}
@@ -5665,10 +5665,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    @DatabaseActor public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Store {
-			        func __safeDI_cache() -> Cache {
-			            return Cache.__safeDI_init(limit: safeDIOverrides.cache.limit, safeDIBuilder: safeDIOverrides.cache.safeDIBuilder)
+			        func __safeDI_cache(safeDIOverrides: __safeDI_Store_Cache_MockConfiguration) -> Cache {
+			            Cache.__safeDI_init(limit: safeDIOverrides.limit, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let cache: Cache = __safeDI_cache()
+			        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
 			        return Store(cache: cache)
 			    }
 			}
@@ -5796,10 +5796,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    @MainActor public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Store {
-			        func __safeDI_cache() -> Cache {
-			            return Cache.__safeDI_init(limit: safeDIOverrides.cache.limit, safeDIBuilder: safeDIOverrides.cache.safeDIBuilder)
+			        func __safeDI_cache(safeDIOverrides: __safeDI_Store_Cache_MockConfiguration) -> Cache {
+			            Cache.__safeDI_init(limit: safeDIOverrides.limit, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let cache: Cache = __safeDI_cache()
+			        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
 			        return Store(cache: cache)
 			    }
 			}
@@ -5931,10 +5931,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Store {
-			        func __safeDI_cache() -> Cache {
-			            return Cache.__safeDI_init(limit: safeDIOverrides.cache.limit, safeDIBuilder: safeDIOverrides.cache.safeDIBuilder)
+			        func __safeDI_cache(safeDIOverrides: __safeDI_Store_Cache_MockConfiguration) -> Cache {
+			            Cache.__safeDI_init(limit: safeDIOverrides.limit, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let cache: Cache = __safeDI_cache()
+			        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
 			        return Store(cache: cache)
 			    }
 			}
@@ -6052,11 +6052,11 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Holder {
 		        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Other_Ticker_MockConfiguration) -> Ticker {
-		            let api: Api = __safeDI_api()
+		            let api: Api = __safeDI_api(safeDIOverrides: __safeDI_Other_Service_MockConfiguration())
 		            return Ticker.__safeDI_init(api: api, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_api() -> Api {
-		            return Service.__safeDI_mock(name: nil, tone: Service.__safeDI_mockDefault_tone(), mood: Service.__safeDI_mockDefault_mood(), safeDIBuilder: nil)
+		        func __safeDI_api(safeDIOverrides: __safeDI_Other_Service_MockConfiguration) -> Api {
+		            Service.__safeDI_mock(name: nil, tone: Service.__safeDI_mockDefault_tone(), mood: Service.__safeDI_mockDefault_mood(), safeDIBuilder: nil)
 		        }
 		        func __safeDI_service(safeDIOverrides: __safeDI_Other_Service_MockConfiguration) -> Service {
 		            let tickerBuilder = Instantiator<Ticker> {

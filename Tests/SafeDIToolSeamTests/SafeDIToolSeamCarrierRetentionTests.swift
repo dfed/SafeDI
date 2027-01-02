@@ -201,6 +201,440 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: BuilderBesidePlace.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func retention_builderKeepsNothingOfItsSiblingPlace_whenBuiltTypeForwardsTheValueItself(holder: BuilderBesidePlace, reversed: Bool) async throws {
+		let modules = holder.modules(reversed: reversed)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		try await CarrierCells.expectValuesAndRetentionEqualInlineBuild(
+			output,
+			modules: modules,
+			samples: [DifferentialValueSample(type: "Row.ForwardedProperties", expression: "Token()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// What holds a builder of `Row`, which forwards a `token` of its own, beside a place whose fill reads the caller’s.
+	enum BuilderBesidePlace: CaseIterable {
+		case libraryType
+		/// The library type holds the builder as a `SendableInstantiator`.
+		case libraryTypeSendably
+		case typeBeneathLibraryType
+		/// A type that fills a place of a library type in another module, so that its level is a struct of builders.
+		case fillWithPlace
+
+		func modules(reversed: Bool) -> [ModuleFixture] {
+			func type(_ name: String, isSeam: Bool = false, conformances: String = "", _ declarations: String...) -> String {
+				seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: conformances)
+			}
+			let row = type("Row", "@Forwarded public let token: Token", "@Instantiated public let gadget: any Gadget")
+			let rowBuilder = "@Instantiated public let rowBuilder: Instantiator<Row>"
+			let gadget = "@Instantiated public let gadget: any Gadget"
+			let token = "@Instantiated public let token: Token"
+			let app = [CarrierCells.fulfillingImpl(named: "LiveGadget", fulfilling: "Gadget", reading: ["@Received public let token: Token"])]
+			switch self {
+			case .libraryType:
+				return CarrierCells.modules(
+					seam: ["public protocol Gadget {}", type("Token"), row, type("Home", isSeam: true, rowBuilder, gadget)],
+					app: app + [seamFixtureType(named: "Root", isRoot: true, declarations: [token, "@Instantiated public let home: Home"])],
+				)
+			case .libraryTypeSendably:
+				let sendable = ", Sendable"
+				return CarrierCells.modules(
+					seam: [
+						"public protocol Gadget: Sendable {}",
+						type("Token", conformances: sendable),
+						type("Row", conformances: sendable, "@Forwarded public let token: Token", gadget),
+						type("Home", isSeam: true, "@Instantiated public let rowBuilder: SendableInstantiator<Row>", gadget),
+					],
+					app: app + [seamFixtureType(named: "Root", isRoot: true, declarations: [token, "@Instantiated public let home: Home"])],
+				)
+			case .typeBeneathLibraryType:
+				return CarrierCells.modules(
+					seam: ["public protocol Gadget {}", type("Token"), row, type("Pane", rowBuilder, gadget), type("Screen", token, "@Instantiated public let pane: Pane"), type("Home", isSeam: true, "@Instantiated public let screen: Screen")],
+					app: app + [CarrierCellRoot.structRoot.declaration(building: "home: Home")],
+				)
+			case .fillWithPlace:
+				return [
+					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: ["public protocol Widget {}", type("Token"), type("Inner", isSeam: true, token, #"@Instantiated(fulfilledByType: "DefaultWidget") public let widget: any Widget"#)]),
+					ModuleFixture(name: "Seam", packageName: "pkg", swiftFileContent: ["public protocol Gadget {}", row, type("DefaultWidget", conformances: ", Widget", rowBuilder, gadget), type("Home", isSeam: true, "@Instantiated public let inner: Inner")].map { "import Core\n\n\($0)" }, dependencies: ["Core"]),
+					ModuleFixture(name: "App", packageName: "pkg", swiftFileContent: (app + [CarrierCellRoot.structRoot.declaration(building: "home: Home")]).map { "import Core\nimport Seam\n\n\($0)" }, dependencies: ["Core", "Seam"]),
+				]
+			}
+		}
+	}
+
+	/// Each user keeps the builder that its page opens the next one with. That builder is handed the level of the next page as a
+	/// function of the next user, a member of the level around it, whose other member holds the user of the page itself.
+	@Test(arguments: PageOpeningItself.all, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_releasesTheUserOfEachPage_whenItKeepsTheBuilderOfTheNextPage(page: PageOpeningItself, reversed: Bool) async throws {
+		for swiftLanguageMode in ["5", "6"] {
+			var app = page.app
+			app.swiftLanguageMode = swiftLanguageMode
+			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The builder of the next page is handed what calls the member `next` of the page’s level, which is bound before the builder,
+	/// so that the builder doesn’t hold the level, whose other member holds the user of the page itself.
+	@Test
+	mutating func generate_bindsTheMemberThatTheBuilderOfTheNextPageCalls_whenPageOpensItself() async throws {
+		let app = PageOpeningItself(next: "Instantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>").app
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Pages"]?.generatedFiles == ["Pages.swift": generatedFileHeader + """
+		extension Page {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>: Sendable {
+		        public let badge: @Sendable () -> SendableErasedInstantiator<(), __safeDI_Built>.Builder
+		        public let next_Sendable: @Sendable (User) -> __safeDI_Pages_Page.__safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>
+
+		        public init(badge: @escaping @Sendable () -> SendableErasedInstantiator<(), __safeDI_Built>.Builder, next_Sendable: @escaping @Sendable (User) -> __safeDI_Pages_Page.__safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>) {
+		            self.badge = badge
+		            self.next_Sendable = next_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_user user: User, __safeDI_pin_BadgeSendableBuilder: __safeDI_Pin_BadgeSendableCarrier<any Badge>) {
+		        @inline(never) func __safeDI_next(user: User, up: @escaping @Sendable (User) -> __safeDI_Pin_BadgeSendableCarrier<any Badge>) -> Page {
+		            _ = Page.__safeDI_Page_4E0793C1EB824278.self
+		            return Page(__safeDI_user: user, __safeDI_pin_BadgeSendableBuilder: up(user))
+		        }
+		        let __safeDI_pin_BadgeSendableBuilder_next_Sendable = __safeDI_pin_BadgeSendableBuilder.next_Sendable
+		        let next = Instantiator<Page> {
+		            __safeDI_next(user: $0, up: __safeDI_pin_BadgeSendableBuilder_next_Sendable)
+		        }
+		        let badge = SendableErasedInstantiator<(), any Badge>(__safeDI_pin_BadgeSendableBuilder.badge())
+		        self.init(user: user, badge: badge, next: next)
+		    }
+		}
+
+		public typealias __safeDI_Pages_Page = Page
+
+		extension Page {
+		    public enum __safeDI_Page_4E0793C1EB824278 {}
+		}
+
+		extension Sheet {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Pin_BadgeCarrier<__safeDI_Built> {
+		        public let badge: () -> __safeDI_Built
+
+		        public init(badge: @escaping () -> __safeDI_Built) {
+		            self.badge = badge
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_pin_BadgeBuilder: __safeDI_Pin_BadgeCarrier<any Badge>) {
+		        let badge: any Badge = __safeDI_pin_BadgeBuilder.badge()
+		        self.init(badge: badge)
+		    }
+		}
+
+		public typealias __safeDI_Pages_Sheet = Sheet
+
+		extension Sheet {
+		    public enum __safeDI_Sheet_8A8F93C3F36AA1BC {}
+		}
+		"""])
+	}
+
+	/// As above, where a place takes the page’s values in a struct: the function that the builder of the next page hands on makes
+	/// that struct of what the page is forwarded, and calls the member that is bound before the builder.
+	@Test
+	mutating func generate_bindsTheMemberThatTakesTheNextPagesValuesInStruct_whenFillOfNestedPlaceIsBuiltByPageToo() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Core", packageName: "Min", swiftFileContent: ["""
+				import SafeDI
+
+				public protocol Content: Sendable {}
+
+				public final class User {
+					public init() {}
+				}
+
+				@Instantiable(generateDependencyTree: true)
+				public final class Frame: Instantiable {
+					public init(content: ErasedInstantiator<(), any Content>) { self.content = content }
+					@Instantiated(fulfilledByType: "Sheet") public let content: ErasedInstantiator<(), any Content>
+				}
+				"""]),
+				ModuleFixture(name: "Home", packageName: "Min", swiftFileContent: ["""
+				import Core
+				import SafeDI
+
+				public protocol Badge: Sendable {}
+
+				@Instantiable(generateDependencyTree: true)
+				public struct Page: Instantiable {
+					public init(sheet: Instantiator<Sheet>, next: SendableInstantiator<Page>, user: User, frame: Frame) { self.sheet = sheet; self.next = next; self.user = user; self.frame = frame }
+					@Instantiated public let sheet: Instantiator<Sheet>
+					@Instantiated public let next: SendableInstantiator<Page>
+					@Forwarded public let user: User
+					@Instantiated public let frame: Frame
+				}
+
+				@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
+				public actor Sheet: Instantiable, Content {
+					public init(badge: any Badge) { self.badge = badge }
+					@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+				}
+				"""], dependencies: ["Core"]),
+				ModuleFixture(name: "App", packageName: "Min", swiftFileContent: ["""
+				import Core
+				import Home
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+				public final class Pin: Instantiable, Badge {
+					public init() {}
+				}
+
+				@Instantiable(isRoot: true)
+				public final class Main: Instantiable {
+					public init(page: SendableInstantiator<Page>) { self.page = page }
+					@Instantiated public let page: SendableInstantiator<Page>
+				}
+				"""], dependencies: ["Core", "Home"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["Home"]?.generatedFiles == ["Home.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Page {
+		    // SafeDI counts `User` as `public`: no module it reads declares it narrower. If `User` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    nonisolated public enum SafeDIScope_Pin_Badge {
+		        nonisolated public struct sheet_Values {
+		            public let user: User
+		        }
+
+		        nonisolated public struct frame_sheet_ContentBuilder_Values {
+		            public let user: User
+		            public let sheet: Instantiator<Sheet>
+		            public let next: SendableInstantiator<Page>
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let sheet: (sheet_Values) -> sending __safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>
+		            public let frame_sheet_ContentBuilder: (frame_sheet_ContentBuilder_Values) -> __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<__safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>>
+
+		            public init(sheet: @escaping (sheet_Values) -> sending __safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>, frame_sheet_ContentBuilder: @escaping (frame_sheet_ContentBuilder_Values) -> __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<__safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>>) {
+		                self.sheet = sheet
+		                self.frame_sheet_ContentBuilder = frame_sheet_ContentBuilder
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableScope_Pin_Badge {
+		        nonisolated public struct next_Values: Sendable {}
+
+		        nonisolated public struct next_Sendable_Values {
+		            public let user: User
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let next: @Sendable (next_Values) -> __safeDI_Home_Page.SafeDIScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>
+		            public let next_Sendable: @Sendable (next_Sendable_Values) -> __safeDI_Home_Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>
+
+		            public init(next: @escaping @Sendable (next_Values) -> __safeDI_Home_Page.SafeDIScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>, next_Sendable: @escaping @Sendable (next_Sendable_Values) -> __safeDI_Home_Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>) {
+		                self.next = next
+		                self.next_Sendable = next_Sendable
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_user user: User, __safeDI_pin_BadgeBuilder: SafeDIScope_Pin_Badge.__safeDI_Builder<any Badge>, __safeDI_pin_BadgeSendableBuilder: SafeDISendableScope_Pin_Badge.__safeDI_Builder<any Badge>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending __safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<any Badge>) -> Sheet {
+		            _ = Sheet.__safeDI_Sheet_8A8F93C3F36AA1BC.self
+		            return Sheet(__safeDI_pin_BadgeBuilder: up())
+		        }
+		        let __safeDI_pin_BadgeBuilder_sheet = __safeDI_pin_BadgeBuilder.sheet(SafeDIScope_Pin_Badge.sheet_Values(user: user))
+		        let sheet = Instantiator<Sheet> {
+		            __safeDI_sheet(up: { __safeDI_shared { __safeDI_pin_BadgeBuilder_sheet } })
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_next(user: User, up: SafeDIScope_Pin_Badge.__safeDI_Builder<any Badge>, up_above: @escaping @Sendable (User) -> SafeDISendableScope_Pin_Badge.__safeDI_Builder<any Badge>) -> Page {
+		            _ = Page.__safeDI_Page_B7DDE9637BE59CD6.self
+		            return Page(__safeDI_user: user, __safeDI_pin_BadgeBuilder: up, __safeDI_pin_BadgeSendableBuilder: up_above(user))
+		        }
+		        let __safeDI_pin_BadgeSendableBuilder_next = __safeDI_pin_BadgeSendableBuilder.next
+		        let __safeDI_pin_BadgeSendableBuilder_next_Sendable = __safeDI_pin_BadgeSendableBuilder.next_Sendable
+		        let next = SendableInstantiator<Page> {
+		            __safeDI_next(user: $0, up: __safeDI_pin_BadgeSendableBuilder_next(SafeDISendableScope_Pin_Badge.next_Values()), up_above: { __safeDI_pin_BadgeSendableBuilder_next_Sendable(SafeDISendableScope_Pin_Badge.next_Sendable_Values(user: $0)) })
+		        }
+		        @inline(never) func __safeDI_sheet_ContentBuilder(up: __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<__safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<any Badge>>) -> __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<any Content> {
+		            .init(content: { { [up_builder = up.content()] _ in __safeDI_sheet(up: { up_builder(()) }) } })
+		        }
+		        @inline(never) func __safeDI_frame(up: __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<__safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<any Badge>>) -> Frame {
+		            _ = Frame.__safeDI_Frame_D8F509B78210FB04.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Frame(__safeDI_sheet_ContentBuilder: __safeDI_sheet_ContentBuilder(up: up))
+		        }
+		        let frame: Frame = __safeDI_frame(up: __safeDI_pin_BadgeBuilder.frame_sheet_ContentBuilder(SafeDIScope_Pin_Badge.frame_sheet_ContentBuilder_Values(user: user, sheet: sheet, next: next)))
+		        self.init(sheet: sheet, next: next, user: user, frame: frame)
+		    }
+		}
+
+		public typealias __safeDI_Home_Page = Page
+
+		extension Page {
+		    public enum __safeDI_Page_B7DDE9637BE59CD6 {}
+		}
+
+		extension Sheet {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Pin_BadgeCarrier<__safeDI_Built> {
+		        public let badge: () -> __safeDI_Built
+
+		        public init(badge: @escaping () -> __safeDI_Built) {
+		            self.badge = badge
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_pin_BadgeBuilder: __safeDI_Pin_BadgeCarrier<any Badge>) {
+		        let badge: any Badge = __safeDI_pin_BadgeBuilder.badge()
+		        self.init(badge: badge)
+		    }
+		}
+
+		public typealias __safeDI_Home_Sheet = Sheet
+
+		extension Sheet {
+		    public enum __safeDI_Sheet_8A8F93C3F36AA1BC {}
+		}
+		"""])
+	}
+
+	/// How a library’s page, which is forwarded a user, opens the next one, and what it holds beside that builder.
+	struct PageOpeningItself: CustomTestStringConvertible {
+		/// The builder of the next page.
+		let next: String
+		/// The property whose place is filled by a `Pin` that reads the user.
+		let place: String
+		/// Whether the page declares a second place, held in no wrapper, which puts a level that isn’t `Sendable` beside the other.
+		var hasPlainPlace = false
+		/// Whether a second page stands between a page and the next of its kind.
+		var isInTurnWithAnotherPage = false
+		/// Whether each page is an `actor`. A library in the Swift 6 language mode reads the level that it gives one before the builder.
+		var isActor = false
+
+		var testDescription: String {
+			"\(isActor ? "actor, " : "")\(next) beside \(place)\(hasPlainPlace ? " and a plain place" : "")\(isInTurnWithAnotherPage ? ", in turn with another page" : "")"
+		}
+
+		static let all = [
+			PageOpeningItself(next: "Instantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>"),
+			PageOpeningItself(next: "SendableInstantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>"),
+			PageOpeningItself(next: "Instantiator<Page>", place: "SendableLazilyInstantiated<any Badge>"),
+			PageOpeningItself(next: "Instantiator<Page>", place: "SendableInstantiator<Sheet>"),
+			PageOpeningItself(next: "Instantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>", hasPlainPlace: true),
+			PageOpeningItself(next: "Instantiator<Detail>", place: "SendableErasedInstantiator<(), any Badge>", isInTurnWithAnotherPage: true),
+			PageOpeningItself(next: "Instantiator<Page>", place: "Instantiator<Sheet>"),
+			PageOpeningItself(next: "SendableInstantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>", isActor: true),
+			PageOpeningItself(next: "SendableInstantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>", hasPlainPlace: true, isActor: true),
+			PageOpeningItself(next: "SendableInstantiator<Detail>", place: "SendableErasedInstantiator<(), any Badge>", hasPlainPlace: true, isInTurnWithAnotherPage: true, isActor: true),
+		]
+
+		var app: LibraryOwnTreeApp {
+			let holdsBadge = place.contains("Badge")
+			let access = isActor ? "nonisolated public" : "public"
+			func page(named name: String, opening next: String) -> String {
+				"""
+				@Instantiable(generateDependencyTree: true)
+				\(isActor ? "public actor \(name): Instantiable" : "public final class \(name): Instantiable, @unchecked Sendable") {
+					public init(user: User, badge: \(place), \(hasPlainPlace ? "plainBadge: any Badge, " : "")next: \(next)) {
+						self.user = user
+						self.badge = badge
+						\(hasPlainPlace ? "self.plainBadge = plainBadge" : "")
+						self.next = next
+						user.kept = { next.instantiate(User()) }
+					}
+					@Forwarded \(access) let user: User
+					@Instantiated\(holdsBadge ? "(fulfilledByType: \"Pin\")" : "") \(access) let badge: \(place)
+					\(hasPlainPlace ? "@Instantiated(fulfilledByType: \"Pin\") \(access) let plainBadge: any Badge" : "")
+					@Instantiated \(access) let next: \(next)
+				}
+				"""
+			}
+			return LibraryOwnTreeApp(
+				name: "page-opens-itself",
+				text: """
+				// module: Pages package: Shop
+				public protocol Badge: Sendable {}
+				public final class User: @unchecked Sendable {
+					public init() {}
+					public var kept: (() -> Any)?
+				}
+				@Instantiable(generateDependencyTree: true)
+				public final class Sheet: Instantiable {
+					public init(badge: any Badge) { self.badge = badge }
+					@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+				}
+				\(page(named: "Page", opening: next))
+				\(isInTurnWithAnotherPage ? page(named: "Detail", opening: isActor ? "SendableInstantiator<Page>" : "Instantiator<Page>") : "")
+				// module: App package: Shop
+				import Pages
+				@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+				public final class Pin: Instantiable, Badge {
+					public init(user: User) { self.user = user }
+					@Received public let user: User
+				}
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+					public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+					@Instantiated public let pageBuilder: Instantiator<Page>
+				}
+				""",
+				openAsWrittenUntil: nil,
+				openReversedUntil: nil,
+				rejection: nil,
+				reversedRejection: nil,
+				openedValues: """
+				{
+					let pageBuilder = Root().pageBuilder
+					return (0..<3).map { _ in
+						weak var userOfPage: User?
+						weak var userOfNextPage: User?
+						let readsItsOwnUser = {
+							let page = pageBuilder.instantiate(User())
+							let user = User()
+							let next = page.next.instantiate(user)
+							userOfPage = page.user
+							userOfNextPage = user
+							return \(Self.badge(of: "next", place: place)).user === user
+						}()
+						return [readsItsOwnUser, userOfPage == nil, userOfNextPage == nil]
+					}
+				}()
+				""",
+			)
+		}
+
+		/// The `Pin` in the place of `page`.
+		private static func badge(of page: String, place: String) -> String {
+			let opened = place.contains("Lazily") ? "\(page).badge.instance" : "\(page).badge.instantiate()"
+			return "(\(place.contains("Sheet") ? "\(opened).badge" : opened) as! Pin)"
+		}
+	}
+
 	// MARK: Fixtures
 
 	private static let screenSamples = [DifferentialValueSample(type: "Screen.ForwardedProperties", expression: "7")]

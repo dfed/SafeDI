@@ -361,6 +361,14 @@ public struct Dependency: Codable, Hashable, Sendable {
 	static let sendableErasedInstantiatorType = "SendableErasedInstantiator"
 	static let lazilyInstantiatedType = "LazilyInstantiated"
 	static let sendableLazilyInstantiatedType = "SendableLazilyInstantiated"
+	/// The first versions that have `SendableLazilyInstantiated`.
+	static let sendableLazilyInstantiatedVersions = "macOS 15, iOS 18, tvOS 18, watchOS 11 or visionOS 2"
+	/// What generated code creates a value in that a type declares as a `LazilyInstantiated` and a `Sendable` builder reads too
+	/// (`RootReads.itemsSharingCreation`). No type may declare a property of it.
+	static let sharedLazyValueType = ReservedName.builderFunctionNamePrefix + "SharedLazyValue"
+	/// The property of `LazilyInstantiated` that reads what the wrapper carries of that type, and the label of the initializer
+	/// that takes it.
+	static let sharedLazyValueLabel = ReservedName.builderFunctionNamePrefix + "sharedValue"
 	/// The name of SafeDI's own module, which may qualify the names of its macros and wrappers.
 	static let safeDIModuleName = "SafeDI"
 
@@ -397,6 +405,13 @@ extension Dependency {
 		}
 	}
 
+	/// Whether the dependency renames a property to its own label: it reads `service: AnyService` from above and declares
+	/// `service: AnyService?`. Its type declares nothing else of that label, so the property it reads is never one its own
+	/// type creates, whichever forms the read accepts.
+	var isRenameUnderItsOwnLabel: Bool {
+		source.fulfillingProperty?.label == property.label
+	}
+
 	/// The dependency’s property, followed by `lazilyInstantiatedInstanceProperty` when there is one.
 	var receivableProperties: [Property] {
 		if let lazilyInstantiatedInstanceProperty {
@@ -410,7 +425,7 @@ extension Dependency {
 extension Dependency.Source {
 	/// Whether the dependency is `@Received` under its declared label and type. An aliased dependency is not: the
 	/// generated code binds it from its fulfilling property. Cycle validation counts a required alias as receiving
-	/// that property; see `DependencyTreeGenerator.closingReceive(of:in:)`.
+	/// that property; see `DependencyTreeGenerator.closesByReceiving(of:in:)`.
 	var isReceived: Bool {
 		switch self {
 		case .received:
@@ -438,5 +453,15 @@ extension Dependency {
 	/// argument is stored nowhere, so no `.safedi` file or cache carries it.
 	public var isInstantiatedOnlyIfAvailable: Bool {
 		source.isInstantiated && property.typeDescription.isOptional
+	}
+
+	/// Whether the dependency, which is `@Instantiated`, has a `fulfilledByType`. Only what a type of a fill builds is asked
+	/// (`TypeBodies.ReadersInFills.placesLost(in:)`).
+	var namesFulfillingType: Bool {
+		if case .instantiated(.some, _) = source {
+			true
+		} else {
+			false
+		}
 	}
 }

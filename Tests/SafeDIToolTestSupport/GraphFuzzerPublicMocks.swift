@@ -615,8 +615,8 @@ enum GraphFuzzerPublicMockOutputFeature: String, CaseIterable, Comparable {
 	case consumerInline
 	/// A `SafeDIMockConfiguration` struct nested in a configured type, as today's mocks generate.
 	case configurationStruct
-	/// A consumer's call of a `.public` type's mock wrapped in its eraser, `AnyT<i>(T<i>.mock(`, and an inline
-	/// construction wrapped in it.
+	/// A consumer's call of a `.public` type's mock wrapped in its eraser, `AnyT<i>(T<i>.mock(` or `AnyT<i>(` around the
+	/// function that calls it, and an inline construction wrapped in it.
 	case consumerErasedCall
 	case consumerErasedInline
 	/// A public mock taking a builder for a hole, `<label>Builder: @escaping (…SafeDIMockScope_…`, and a `@Sendable` one,
@@ -762,10 +762,7 @@ struct GraphFuzzerPublicMockDraw {
 	/// - Parameters:
 	///   - omitsSecondHolePlace: Whether the draw leaves out `secondHolePlace`, drawing the rest as with it.
 	///   - builderSurfaceEdit: The edit the hole draw makes to `T6`'s hole after every roll, for the builder surface's checks.
-	///   - omitsDrawsOlderReleasesReject: Whether the draw leaves out `drawOptionalPlacePublicMock`, whose
-	///     `@Instantiated(onlyIfAvailable: true)` 2.3.0 rejects, for release acceptance; it draws from a stream of its own,
-	///     so the rest is drawn as with it.
-	init(seed: UInt64, omitsSecondHolePlace: Bool = false, builderSurfaceEdit: GraphFuzzerBuilderSurfaceEdit? = nil, omitsDrawsOlderReleasesReject: Bool = false) {
+	init(seed: UInt64, omitsSecondHolePlace: Bool = false, builderSurfaceEdit: GraphFuzzerBuilderSurfaceEdit? = nil) {
 		self.omitsSecondHolePlace = omitsSecondHolePlace
 		self.builderSurfaceEdit = builderSurfaceEdit
 		prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
@@ -847,10 +844,8 @@ struct GraphFuzzerPublicMockDraw {
 		drawWrapperReadByValuePublicMock(random: &wrapperReadByValueRandom)
 		var valueFormsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockValueFormsRandomSeedMask)
 		drawValueFormsBesidePublicMockCall(random: &valueFormsRandom)
-		if !omitsDrawsOlderReleasesReject {
-			var optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockOptionalPlaceRandomSeedMask)
-			drawOptionalPlacePublicMock(random: &optionalPlaceRandom)
-		}
+		var optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockOptionalPlaceRandomSeedMask)
+		drawOptionalPlacePublicMock(random: &optionalPlaceRandom)
 		var outerFulfillerRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockOuterFulfillerRandomSeedMask)
 		drawFulfillerOnlyCallingModuleCanBuild(random: &outerFulfillerRandom)
 		var twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockTwinRandomSeedMask)
@@ -864,6 +859,15 @@ struct GraphFuzzerPublicMockDraw {
 		if Self.drawsCallerValueFormsOfSharedCall {
 			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
 			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
+		}
+		// Drawn after every other draw, from a stream of its own, so that no other graph changes.
+		var sendableErasedBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSendableErasedBuilderRandomSeedMask)
+		drawSendableErasedBuildersOfPublicMock(random: &sendableErasedBuilderRandom)
+		var overrideOrderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockOverrideOrderRandomSeedMask)
+		drawOverridesOfPublicMockAcrossSiblingsAndCycles(random: &overrideOrderRandom)
+		if Self.drawsFillReadingCallersLoopMember {
+			var loopFillRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockLoopFillRandomSeedMask)
+			drawFillReadingCallersLoopMember(random: &loopFillRandom)
 		}
 	}
 
@@ -1053,6 +1057,8 @@ struct GraphFuzzerPublicMockDraw {
 	/// Draws a holder of a call of a public mock that one mocked consumer builds inside a `@Sendable` function and another by
 	/// value (`drawSendableHolderOfPublicMockCall`): a roll added after the rest of the draw was pinned.
 	static let publicMockSendableHolderRandomSeedMask: UInt64 = 0x7075626D6B73686C
+	static let publicMockSendableErasedBuilderRandomSeedMask: UInt64 = 0x5365457261734275
+	static let publicMockOverrideOrderRandomSeedMask: UInt64 = 0x4F7665724F726472
 	/// Draws only one configured type two sibling `@Sendable` functions of a public mock build
 	/// (`drawSharedTypeOfTwoSendableFunctions`): a roll added after the rest of the draw was pinned.
 	static let publicMockSharedAcrossSendableFunctionsRandomSeedMask: UInt64 = 0x7075626D6B737366
@@ -1062,6 +1068,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
 	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
 	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
+	/// Draws only a call of a public mock whose fill reads a loop of builders the caller is built in
+	/// (`drawFillReadingCallersLoopMember`), where `drawsFillReadingCallersLoopMember` is on.
+	static let publicMockLoopFillRandomSeedMask: UInt64 = 0x7075626D6B6C666C
+	/// Whether the draw adds `drawFillReadingCallersLoopMember`'s types. The corpus draws none, so that its pins stand;
+	/// `SafeDIToolGraphFuzzerFillReadingLoopMemberTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsFillReadingCallersLoopMember = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2584,6 +2596,142 @@ struct GraphFuzzerPublicMockDraw {
 	/// module-level configuration and `KeywordLocal`'s internal configuration each declare a keyword member, which Swift
 	/// rejects written bare for `Type` and `Protocol`. Never `self`, which the fixture's initializer would take as the name of
 	/// a parameter that hides the instance it assigns to. Every roll is made before any is read.
+	/// A read-review dimension, drawn only while `GraphFuzzerGenerator.drawsReadReviewFinds` is set (off in every corpus),
+	/// in a graph whose types are all `Sendable`: `ErasedHome`, a `.public` type of the declaring module with an
+	/// `internal` initializer, builds `ErasedPanel` through `SendableErasedInstantiator`s fulfilled by it, erased to
+	/// the concrete existential `AnyErasedPanel`, to `any ErasedPanelProtocol`, or both, and in a third of graphs
+	/// through a `SendableInstantiator<ErasedPanel>` beside them, so that one type is built as itself and in its erased
+	/// forms. `ErasedPanel` builds `ErasedPart`, which half the time builds `ErasedPanel` again through an erased
+	/// `Sendable` builder, closing a cycle. `ErasedApp`, a mocked consumer, builds `ErasedHome`, so that its mock calls
+	/// the public mock, and 40 times in 100 builds `ErasedPanel` through its own erased builder too. Every roll is made
+	/// before any is read.
+	private mutating func drawSendableErasedBuildersOfPublicMock(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(50)
+		let formRoll = random.integer(in: 0...2)
+		let buildsPlainBeside = random.percentChance(33)
+		let closesCycle = random.percentChance(50)
+		let consumerBuildsPanel = random.percentChance(40)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard GraphFuzzerGenerator.drawsReadReviewFinds, drawsShape, isSendableGraph, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = ["@unchecked Sendable"]
+		let protocolName = name("ErasedPanelProtocol")
+		let erasedName = name("AnyErasedPanel")
+		var panel = InstantiableClass(name: name("ErasedPanel"), conformances: conformances + [protocolName])
+		var part = InstantiableClass(name: name("ErasedPart"), conformances: conformances)
+		let concreteAttribute = "@Instantiated(fulfilledByType: \"\(panel.name)\", erasedToConcreteExistential: true)"
+		let protocolAttribute = "@Instantiated(fulfilledByType: \"\(panel.name)\")"
+		let concreteBuilder = Property(attribute: concreteAttribute, label: "anyErasedPanelBuilder", type: "SendableErasedInstantiator<(), \(erasedName)>")
+		let protocolBuilder = Property(attribute: protocolAttribute, label: "erasedPanelProtocolBuilder", type: "SendableErasedInstantiator<(), any \(protocolName)>")
+		panel.properties = [Property(attribute: "@Instantiated", label: "erasedPart", type: part.name)]
+		if closesCycle {
+			part.properties = [formRoll == 1 ? protocolBuilder : concreteBuilder]
+		}
+		var home = InstantiableClass(name: name("ErasedHome"), conformances: conformances)
+		home.mockGeneration = ".public"
+		// An `internal` initializer, which no consumer module can call, so that a consumer's mock calls the public mock.
+		home.initializerAccess = .internal
+		switch formRoll {
+		case 0:
+			home.properties = [concreteBuilder]
+		case 1:
+			home.properties = [protocolBuilder]
+		default:
+			home.properties = [concreteBuilder, protocolBuilder]
+		}
+		if buildsPlainBeside {
+			home.properties.append(Property(attribute: "@Instantiated", label: "erasedPanelBuilder", type: "SendableInstantiator<\(panel.name)>"))
+		}
+		var app = InstantiableClass(name: name("ErasedApp"), conformances: conformances)
+		app.mockGeneration = "true"
+		app.properties = [Property(attribute: "@Instantiated", label: "erasedHome", type: home.name)]
+		if consumerBuildsPanel {
+			app.properties.append(concreteBuilder)
+		}
+		let erasure: (Rendering) -> String = { rendering in
+			[
+				"\(rendering.modifier(.public))protocol \(protocolName): Sendable {}",
+				"",
+				"\(rendering.modifier(.public))struct \(erasedName): \(protocolName) {",
+				"\t\(rendering.modifier(.public))init(_ value: any \(protocolName)) {",
+				"\t\tself.value = value",
+				"\t}",
+				"",
+				"\t\(rendering.modifier(.public))let value: any \(protocolName)",
+				"}",
+			].joined(separator: "\n")
+		}
+		files.append(File(module: .seamModule, declarations: [Self.renderer(of: home), Self.renderer(of: panel), Self.renderer(of: part), erasure]))
+		files.append(File(module: consumerModule, declarations: [Self.renderer(of: app)]))
+	}
+
+	/// A read-review dimension, drawn only while `GraphFuzzerGenerator.drawsReadReviewFinds` is set (off in every corpus):
+	/// one of four public mock roots, `OrderHome` (`generateMock: .public`, in the declaring module), whose overrides a
+	/// read review found ignored or spelled through `nil` on the line, all clean in 2.4.6.
+	/// - Siblings: `OrderHome` builds `OrderFirst` and `OrderSecond`, in either order; one instantiates `orderShared`
+	///   (an `OrderShared`, a `LazilyInstantiated` of it, or an `Instantiator` of it) and the other receives it.
+	/// - Builder chain: `OrderHome` builds `OrderFirst` through a builder (`SendableInstantiator` in a `Sendable` graph)
+	///   and `OrderMiddle`, in either order; `OrderFirst` builds `OrderMiddle` again through an `Instantiator`, and
+	///   `OrderMiddle` instantiates `orderShared`.
+	/// - Lazy cycle: `OrderHome` builds `OrderMiddle` lazily and `OrderFirst`, in either order; `OrderFirst` receives
+	///   `orderMiddleBuilder: Instantiator<OrderMiddle>`, which only the mock's caller passes, and `OrderMiddle` builds
+	///   `OrderHome` again through an `Instantiator`.
+	/// Every roll is made before any is read.
+	private mutating func drawOverridesOfPublicMockAcrossSiblingsAndCycles(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(50)
+		let shapeRoll = random.integer(in: 0...2)
+		let formRoll = random.integer(in: 0...2)
+		let swapsOrder = random.percentChance(50)
+		let instantiatorIsLater = random.percentChance(30)
+		guard GraphFuzzerGenerator.drawsReadReviewFinds, drawsShape, !hasDifferingMockCondition else { return }
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		var home = InstantiableClass(name: name("OrderHome"), conformances: conformances)
+		home.mockGeneration = ".public"
+		var first = InstantiableClass(name: name("OrderFirst"), conformances: conformances)
+		var middle = InstantiableClass(name: name("OrderMiddle"), conformances: conformances)
+		let shared = InstantiableClass(name: name("OrderShared"), conformances: conformances)
+		var declared = [home]
+		func ordered(_ properties: [Property]) -> [Property] {
+			swapsOrder ? properties.reversed() : properties
+		}
+		switch shapeRoll {
+		case 0:
+			var second = InstantiableClass(name: name("OrderSecond"), conformances: conformances)
+			let sharedType = switch formRoll {
+			case 0: shared.name
+			case 1: "LazilyInstantiated<\(shared.name)>"
+			default: "Instantiator<\(shared.name)>"
+			}
+			let label = formRoll == 0 ? "orderShared" : formRoll == 1 ? "orderSharedLazy" : "orderSharedBuilder"
+			// The find's order is the instantiating sibling declared first; a third of graphs declare it later.
+			first.properties = [Property(attribute: instantiatorIsLater ? "@Received" : "@Instantiated", label: label, type: sharedType)]
+			second.properties = [Property(attribute: instantiatorIsLater ? "@Instantiated" : "@Received", label: label, type: sharedType)]
+			home.properties = ordered([
+				Property(attribute: "@Instantiated", label: "orderFirst", type: first.name),
+				Property(attribute: "@Instantiated", label: "orderSecond", type: second.name),
+			])
+			declared = [home, first, second, shared]
+		case 1:
+			middle.properties = [Property(attribute: "@Instantiated", label: "orderShared", type: shared.name)]
+			first.properties = [Property(attribute: "@Instantiated", label: "orderMiddleBuilder", type: "Instantiator<\(middle.name)>")]
+			home.properties = ordered([
+				Property(attribute: "@Instantiated", label: "orderFirstBuilder", type: "\(isSendableGraph ? "SendableInstantiator" : "Instantiator")<\(first.name)>"),
+				Property(attribute: "@Instantiated", label: "orderMiddle", type: middle.name),
+			])
+			declared = [home, first, middle, shared]
+		default:
+			middle.properties = [Property(attribute: "@Instantiated", label: "orderHomeBuilder", type: "Instantiator<\(home.name)>")]
+			first.properties = [Property(attribute: "@Received", label: "orderMiddleBuilder", type: "Instantiator<\(middle.name)>")]
+			home.properties = ordered([
+				Property(attribute: "@Instantiated", label: "orderMiddleLazy", type: "LazilyInstantiated<\(middle.name)>"),
+				Property(attribute: "@Instantiated", label: "orderFirst", type: first.name),
+			])
+			declared = [home, first, middle]
+		}
+		files.append(File(module: .seamModule, declarations: declared.map { Self.renderer(of: $0) }))
+	}
+
 	private mutating func drawKeywordLabeledPublicMock(random: inout GraphFuzzerRandomNumberGenerator) {
 		let drawsShape = random.percentChance(30)
 		let buildsLocal = random.percentChance(40)
@@ -3485,6 +3633,59 @@ struct GraphFuzzerPublicMockDraw {
 		files.append(File(module: consumerModules[consumerModuleRoll % consumerModules.count], declarations: [Self.renderer(of: app)]))
 	}
 
+	/// A call of a public mock whose fill reads a loop of builders its caller is built in, in two graphs in five:
+	/// `LoopFillCall`, a `.public` type of the declaring module with an `internal` initializer, holds a place of
+	/// `LoopFillApi`, which `LoopFillLive`, in a consumer module, fills. `LoopFillLive` builds `LoopFillHelper` through an
+	/// `Instantiator`, one draw in three beneath `LoopFillMiddle`, which receives `loopFillLive` too; `LoopFillHelper`
+	/// builds `LoopFillCall` and receives `loopFillLive`, required or, one draw in three, only if available, so that the
+	/// fill's tree reads it of the call's caller. `LoopFillRoot`, a mocked consumer, builds `loopFillLive` and
+	/// `loopFillCall`, in either order: a loop of one builder, an `Instantiator`, or in half the `Sendable` graphs a
+	/// `SendableInstantiator`, whose member makes itself again at the top of its function, which the fill reads, in a
+	/// function hoisted beneath the member where the wrapper is `Sendable`. Every roll is made before any is read.
+	private mutating func drawFillReadingCallersLoopMember(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(40)
+		let isSendableWrapper = random.percentChance(50)
+		let routesThroughMiddle = random.integer(in: 0...2) == 0
+		let receivesOnlyIfAvailable = random.integer(in: 0...2) == 0
+		let buildsCallFirst = random.percentChance(50)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let apiName = name("LoopFillApi")
+		var call = InstantiableClass(name: name("LoopFillCall"), conformances: conformances)
+		call.mockGeneration = ".public"
+		// An `internal` initializer, which no consumer module can call, so that the consumer's mock calls the public mock.
+		call.initializerAccess = .internal
+		call.properties = [Property(attribute: "@Instantiated", label: "loopFillApi", type: "any \(apiName)")]
+		var live = InstantiableClass(name: name("LoopFillLive"), conformances: [apiName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [\(apiName).self]"]
+		let wrapperType = isSendableWrapper && isSendableGraph ? "SendableInstantiator<\(live.name)>" : "Instantiator<\(live.name)>"
+		let liveProperty = Property(attribute: "@Instantiated", label: "loopFillLive", type: wrapperType)
+		let receivedLive = receivesOnlyIfAvailable
+			? Property(attribute: "@Received(onlyIfAvailable: true)", label: "loopFillLive", type: GraphFuzzerSpelling.optionalForm(of: wrapperType))
+			: Property(attribute: "@Received", label: "loopFillLive", type: wrapperType)
+		var helper = InstantiableClass(name: name("LoopFillHelper"), conformances: conformances)
+		helper.properties = [Property(attribute: "@Instantiated", label: "loopFillCall", type: call.name), receivedLive]
+		var consumerDeclarations: [(Rendering) -> String]
+		if routesThroughMiddle {
+			var middle = InstantiableClass(name: name("LoopFillMiddle"), conformances: conformances)
+			middle.properties = [Property(attribute: "@Instantiated", label: "loopFillHelper", type: helper.name), Property(attribute: "@Received", label: "loopFillLive", type: wrapperType)]
+			live.properties = [Property(attribute: "@Instantiated", label: "loopFillMiddleBuilder", type: "Instantiator<\(middle.name)>")]
+			consumerDeclarations = [Self.renderer(of: live), Self.renderer(of: middle), Self.renderer(of: helper)]
+		} else {
+			live.properties = [Property(attribute: "@Instantiated", label: "loopFillHelperBuilder", type: "Instantiator<\(helper.name)>")]
+			consumerDeclarations = [Self.renderer(of: live), Self.renderer(of: helper)]
+		}
+		var root = InstantiableClass(name: name("LoopFillRoot"), conformances: conformances)
+		root.mockGeneration = "true"
+		let callProperty = Property(attribute: "@Instantiated", label: "loopFillCall", type: call.name)
+		root.properties = buildsCallFirst ? [callProperty, liveProperty] : [liveProperty, callProperty]
+		consumerDeclarations.append(Self.renderer(of: root))
+		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: call)]))
+		files.append(File(module: consumerModules[consumerModuleRoll % consumerModules.count], declarations: consumerDeclarations))
+	}
+
 	/// A ring of types that pass to one another the answer to whether a value is handed, read by a call of a public mock, in
 	/// three graphs in ten, its length drawn as the growth rows draw a chain: `RingScreen`, a mocked consumer, `true` or, one
 	/// draw in three, `.public`, builds `RingLink1`, by value or through an instantiator, and declares `ringSession` three
@@ -3995,8 +4196,8 @@ extension GraphFuzzerToolRuns {
 	/// `CarrierShelf` module-level configuration where `CarrierShelf` declares the holder, takes the holder and its siblings
 	/// in another order than their declaration: the order the internal mock takes them in, whatever order the public mock
 	/// builds them in (the contract's rule 7); or, where `CarrierLocal`'s internal mock configures `CarrierShelf` too, whose
-	/// internal `SafeDIMockConfiguration` does. `nil` for any other graph. With `ScopeGenerator.inlineOrdered(_:property:)` returning
-	/// its nodes in build order, the holder last, seeds 17, 22, 24, 57, 89, 186 and 246 fail.
+	/// internal `SafeDIMockConfiguration` does. `nil` for any other graph. With the
+	/// children made in build order, the holder last, seeds 17, 22, 24, 57, 89, 186 and 246 fail.
 	var publicMockOverridesOrderFailure: GraphFuzzerFailure? {
 		guard knownRightOutcome != nil, case let .accepted(generatedFiles, _) = firstOutcome else { return nil }
 		let prefix = fixture.typeNamePrefix
@@ -4044,7 +4245,7 @@ extension GraphFuzzerToolRuns {
 		guard knownRightOutcome != nil, case let .accepted(generatedFiles, _) = firstOutcome else { return nil }
 		let findings = GraphFuzzerOracle.declarationsWiderThanNamedTypes(
 			in: generatedFiles,
-			typeAccess: GraphFuzzerGenerator.narrowerTypeAccess(forSeed: fixture.seed, features: [.generateMockPublic]),
+			typeAccess: GraphFuzzerGenerator.narrowerTypeAccess(of: fixture),
 		)
 		guard !findings.isEmpty else { return nil }
 		return GraphFuzzerFailure(seed: fixture.seed, kind: .publicMockDeclarationWiderThanNamedType, details: "\(findings.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)")
@@ -4075,7 +4276,7 @@ extension GraphFuzzerOracle {
 	/// hole declares again (`declarationBoundOnCycleReentry`), as a tree that fills a seam's reports it: inline, the
 	/// fill reads the nearest level's value, so only a graph that draws that read may report it
 	/// (`GraphFuzzerPublicMockDrawFeature.holeLoopDeclaresContextAgain`).
-	static let publicMockStaleValueErrorMarker = "the same values at every level of that cycle"
+	static let publicMockStaleValueErrorMarker = "of an earlier level of that cycle"
 
 	/// The labels of the first initializer of a struct in `contents`, a generated file, in the order it takes them: the
 	/// struct whose declaration line ends with `opening`, or, where `structOpening` is given, the first struct after it, and
@@ -4142,8 +4343,8 @@ extension GraphFuzzerOracle {
 	///   value is released, as for a graph with a hole.
 	static func publicMockValueGraph(of runs: GraphFuzzerToolRuns, judgesRetention: Bool = false) -> DifferentialValueGraph? {
 		guard case let .accepted(featureFiles, _) = runs.firstOutcome, case let .accepted(knownRightFiles, _) = runs.knownRightOutcome else { return nil }
-		let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: [.generateMockPublic], storingEveryParameter: true)
-		let knownRightFixture = GraphFuzzerGenerator.knownRightPublicMockFixture(forSeed: runs.fixture.seed, storingEveryParameter: true)
+		let storingFixture = GraphFuzzerGenerator.storingFixture(of: runs.fixture)
+		let knownRightFixture = GraphFuzzerGenerator.knownRightPublicMockFixture(of: runs.fixture, storingEveryParameter: true)
 		return DifferentialValueGraph(
 			name: "seed \(runs.fixture.seed)",
 			feature: DifferentialValuePath(fixture: storingFixture, generatedFiles: featureFiles),
@@ -4236,11 +4437,14 @@ extension GraphFuzzerOracle {
 			let boundNames = Set((try? NSRegularExpression(pattern: #"\blet ([A-Za-z_][A-Za-z0-9_]*) ="#)).map { expression in
 				expression.matches(in: contents, range: NSRange(contents.startIndex..., in: contents)).compactMap { Range($0.range(at: 1), in: contents).map { String(contents[$0]) } }
 			} ?? [])
-			let unpassedParameters = mockParametersDefaultingToNil(in: contents).subtracting(boundNames)
+			let unpassedParameters = mockParametersDefaultingToNil(in: contents).subtracting(boundNames).union(overridesDefaultingToNil(in: contents))
 			for leaf in leaves {
 				let mockFunctionNames = ["mock", "__safeDI_mock"]
+				// The eraser wraps the call itself, or that of the function the mock declares for the label, or for
+				// the builder that holds the leaf (`anyT0Builder`), which makes it.
 				let erasedLabel = leaf.eraser.flatMap { eraser in
-					mockFunctionNames.contains { contents.contains("\(eraser.typeName)(\(leaf.typeName).\($0)(") } ? eraser.label : nil
+					let wrappedCalls = mockFunctionNames.map { "\(leaf.typeName).\($0)(" } + ["__safeDI_\(eraser.label)(", "__safeDI_\(eraser.label)Builder("]
+					return wrappedCalls.contains { contents.contains("\(eraser.typeName)(\($0)") } ? eraser.label : nil
 				}
 				// `T6` held under its second label is built in a builder function of its own, whose calls are that leaf's.
 				let secondLabelBodies = leaf.label == "t6" ? functionBodies(named: "__safeDI_t6Second", in: contents) : (bodies: [], remainder: contents)
@@ -4322,6 +4526,20 @@ extension GraphFuzzerOracle {
 		return names
 	}
 
+	/// The names under which a mock in `contents` binds a value of its `SafeDIOverrides` that defaults to `nil`, which the
+	/// parameterless probe leaves `nil`: `let shelf: Shelf? = safeDIOverrides.shelf`, with `shelf: Shelf? = nil` in the
+	/// overrides' initializer.
+	private static func overridesDefaultingToNil(in contents: String) -> Set<String> {
+		let lines = contents.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+		return Set(lines.compactMap { line in
+			guard let name = captures(of: #"let ([A-Za-z_][A-Za-z0-9_]*): .+ = safeDIOverrides\.([A-Za-z_][A-Za-z0-9_]*)"#, in: line),
+			      name[0] == name[1],
+			      lines.contains(where: { $0.hasPrefix("\(name[0]): ") && ($0.hasSuffix(" = nil") || $0.hasSuffix(" = nil,")) })
+			else { return nil }
+			return name[0]
+		})
+	}
+
 	/// The components of a described path (`<1> Screen > t0 > analytics`).
 	private static func components(of path: String) -> [String] {
 		path.components(separatedBy: " > ")
@@ -4365,8 +4583,11 @@ extension GraphFuzzerOracle {
 	/// receives only if available.
 	private static func isInstancePerLeafCall(_ difference: DifferentialValueDifference, calls: [PublicMockLeafCall], callerLabels: Set<String>, onlyIfAvailableLabels: Set<String>) -> Bool {
 		guard let label = difference.path.last, !callerLabels.contains(label) else { return false }
+		// A leaf held through a builder, `<label>Builder`, is built by the call the builder's every opening makes.
 		func leafLabels(on path: [String]) -> [String] {
-			path.dropLast().filter { component in calls.contains { $0.leafLabel == component } }
+			path.dropLast().compactMap { component in
+				calls.first { component == $0.leafLabel || component == "\($0.leafLabel)Builder" }?.leafLabel
+			}
 		}
 		func noCallPasses(_ leafLabels: [String]) -> Bool {
 			leafLabels.allSatisfy { leafLabel in calls.filter { $0.leafLabel == leafLabel }.allSatisfy { !$0.passedLabels.contains(label) } }
@@ -5184,7 +5405,16 @@ extension GraphFuzzerPublicMockDraw {
 			var extendedType: String?
 			/// The declaration of the function only generated code calls whose parameter lines follow.
 			var pendingGeneratedOnlyMockFunction: (isolated: Bool, type: String)?
+			/// What follows `__safeDI_` in the name of the function a consumer's lines stand in, the leaves each such function
+			/// builds with a public mock's call or inline, and the leaves whose eraser wraps what each such function returns.
+			var functionName = ""
+			var leavesCalledByFunction = [String: Set<Int>]()
+			var leavesBuiltInlineByFunction = [String: Set<Int>]()
+			var leavesErasedByFunction = [String: Set<Int>]()
 			for line in lines {
+				if isConsumerFile, let declaration = line.range(of: "func __safeDI_") {
+					functionName = String(line[declaration.upperBound...].prefix { $0 != "(" })
+				}
 				if line.hasPrefix("extension "), line.hasSuffix(" {") {
 					extendedType = String(line.dropFirst("extension ".count).dropLast(2))
 				}
@@ -5273,8 +5503,12 @@ extension GraphFuzzerPublicMockDraw {
 				}
 				for leafIndex in leafIndices {
 					let leafName = "\(prefix)T\(leafIndex)"
+					for erasedCall in line.components(separatedBy: "\(prefix)AnyT\(leafIndex)(__safeDI_").dropFirst() {
+						leavesErasedByFunction[String(erasedCall.prefix { $0 != "(" }), default: []].insert(leafIndex)
+					}
 					if line.contains("\(leafName).mock(") || line.contains("\(leafName).__safeDI_mock(") {
 						features.insert(.consumerCall)
+						leavesCalledByFunction[functionName, default: []].insert(leafIndex)
 						if line.contains("\(leafName).__safeDI_mock(") {
 							leavesConsumersCall.insert(leafName)
 						}
@@ -5286,6 +5520,7 @@ extension GraphFuzzerPublicMockDraw {
 						}
 					} else if line.contains("\(leafName)(") || line.contains("\(leafName).customMock(") {
 						features.insert(.consumerInline)
+						leavesBuiltInlineByFunction[functionName, default: []].insert(leafIndex)
 						if line.contains("\(prefix)AnyT\(leafIndex)(\(leafName)(") || line.contains("\(prefix)AnyT\(leafIndex)(\(leafName).customMock(") {
 							features.insert(.consumerErasedInline)
 						}
@@ -5293,6 +5528,14 @@ extension GraphFuzzerPublicMockDraw {
 				}
 				if line.contains("(@Sendable () -> \(prefix)T") {
 					features.insert(.consumerSendableFactory)
+				}
+			}
+			for (name, leaves) in leavesErasedByFunction {
+				if !leaves.isDisjoint(with: leavesCalledByFunction[name, default: []]) {
+					features.insert(.consumerErasedCall)
+				}
+				if !leaves.isDisjoint(with: leavesBuiltInlineByFunction[name, default: []]) {
+					features.insert(.consumerErasedInline)
 				}
 			}
 		}

@@ -51,6 +51,11 @@ struct ConstructionScope: Sendable {
 		table.interner
 	}
 
+	/// The names every function that builds this scope spells `@escaping` (`ScopeRecord.typesDeclaredEscaping`).
+	var typesDeclaredEscaping: Set<TypeDescription> {
+		record.typesDeclaredEscaping
+	}
+
 	var builtInlineSeamComment: String? {
 		record.builtInlineSeamComment
 	}
@@ -79,6 +84,11 @@ struct ConstructionScope: Sendable {
 	/// See `ScopeRecord.labelsSomeInnerRouteLacksBySite`.
 	var labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>] {
 		record.labelsSomeInnerRouteLacksBySite
+	}
+
+	/// See `ScopeRecord.labelsNotHandedToFillBySite`.
+	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded] {
+		record.labelsNotHandedToFillBySite
 	}
 
 	/// See `ScopeRecord.publicMockCallFillStructBindingIDs`.
@@ -110,17 +120,8 @@ struct ConstructionScope: Sendable {
 		record.sortedDeclaredPropertyForms
 	}
 
-	var declaredLazilyInstantiatedInstanceProperties: Set<Property> {
-		record.declaredLazilyInstantiatedInstanceProperties
-	}
-
 	var forwardedLazilyInstantiatedInstanceProperties: [Property] {
 		record.forwardedLazilyInstantiatedInstanceProperties
-	}
-
-	/// `ScopeRecord.createdBinding(of:)`.
-	func createdBinding(of property: Property) -> Property? {
-		record.createdBinding(of: property)
 	}
 
 	/// `Scope.PropertyToGenerate`, with the scope built read from the table.
@@ -136,16 +137,22 @@ struct ConstructionScope: Sendable {
 		)
 	}
 
+	/// Every property that the scope generates. A caller that needs one of them asks for that one
+	/// (`propertyToGenerate(at:)`), since this makes them all.
 	var propertiesToGenerate: [PropertyToGenerate] {
-		record.propertiesToGenerate.map { propertyToGenerate in
-			switch propertyToGenerate {
-			case let .instantiated(property, id, erasedToConcreteExistential, propertyID):
-				.instantiated(property, ConstructionScope(table: table, record: table[id]), erasedToConcreteExistential: erasedToConcreteExistential, id: propertyID)
-			case let .hole(property, erasedToConcreteExistential):
-				.hole(property, erasedToConcreteExistential: erasedToConcreteExistential)
-			case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
-				.aliased(property, fulfilledBy: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable, declarationReference: declarationReference)
-			}
+		GenerationWork.record(record.propertiesToGenerate.count, by: .listingPropertiesOfScopes)
+		return record.propertiesToGenerate.indices.map(propertyToGenerate)
+	}
+
+	/// The property of `propertiesToGenerate` at `index`.
+	func propertyToGenerate(at index: Int) -> PropertyToGenerate {
+		switch record.propertiesToGenerate[index] {
+		case let .instantiated(property, id, erasedToConcreteExistential, propertyID):
+			.instantiated(property, ConstructionScope(table: table, record: table[id]), erasedToConcreteExistential: erasedToConcreteExistential, id: propertyID)
+		case let .hole(property, erasedToConcreteExistential):
+			.hole(property, erasedToConcreteExistential: erasedToConcreteExistential)
+		case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
+			.aliased(property, fulfilledBy: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable, declarationReference: declarationReference)
 		}
 	}
 
@@ -175,16 +182,34 @@ struct ConstructionScope: Sendable {
 		}
 	}
 
-	/// Whether a call of this scope fills a hole (`HoleArgument.fill`), read from the record without making the fill's scope.
-	var fillsAHole: Bool {
-		record.holeArguments.contains { argument in
+	/// The places that the scope’s call fills, in the order of `holeArguments`.
+	var holesFilled: [SeamSignature.Hole] {
+		record.holeArguments.compactMap { argument in
 			switch argument {
-			case .fill:
-				true
-			case .passUp:
-				false
+			case let .fill(hole, _, _): hole
+			case .passUp: nil
 			}
 		}
+	}
+
+	/// Of each fill of `holeArguments`, in order, whether the called library type builds the place in a `@Sendable` function, or the
+	/// place holds a `Sendable` builder itself.
+	var fillsBuiltInSendableFunctions: [Bool] {
+		record.holeArguments.compactMap { argument in
+			switch argument {
+			case let .fill(hole, _, _):
+				hole.isSendable || hole.property.propertyType.isSendable
+			case .passUp:
+				nil
+			}
+		}
+	}
+
+	/// The hole of the fill `position` fills before the last of `holeArguments`, read without going over the others.
+	/// `nil` where there are not as many fills.
+	func hole(ofFillBeforeLast position: Int) -> SeamSignature.Hole? {
+		GenerationWork.record(1, by: .findingFillsAroundPlaces)
+		return record.fillIndices.dropLast(position).last.map(hole(ofArgumentAt:))
 	}
 
 	let table: ScopeTable

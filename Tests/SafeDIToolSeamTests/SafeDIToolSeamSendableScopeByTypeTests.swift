@@ -118,26 +118,25 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_widgetBuilder_shell = __safeDI_widgetBuilder.shell
-			        let __safeDI_widgetSendableBuilder_shell_Sendable = __safeDI_widgetSendableBuilder.shell_Sendable
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String) -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder_shell_Sendable.panelBuilder()
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
 			            let part = Part()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget(name, part)
+			            let widget: any Widget = up.widget(name, part)
 			            return Panel(name: name, part: part, widget: widget)
 			        }
-			        @inline(never) func __safeDI_shell() -> Shell {
+			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetCarrier_Shell<any Widget>, up_above: __safeDI_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
 			            let part = Part()
 			            let panelBuilder = SendableInstantiator<Panel> {
-			                __safeDI_panelBuilder(name: $0)
+			                __safeDI_panelBuilder(name: $0, up: up_above.panelBuilder())
 			            }
-			            let widget: any Widget = __safeDI_widgetBuilder_shell.widget(part, panelBuilder)
+			            let widget: any Widget = up.widget(part, panelBuilder)
 			            return Shell(part: part, panelBuilder: panelBuilder, widget: widget)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_widgetBuilder.shell, up_above: __safeDI_widgetSendableBuilder.shell_Sendable)
 			        self.init(shell: shell)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_1054A2F0CEAA6AB2 {}
@@ -150,33 +149,24 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
-			            .init(shell_Sendable: __safeDI_widgetSendableBuilder_Host_Shell_Scope())
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier<any Widget> {
+			            .init(shell: __safeDI_shell())
 			        }
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host_Shell_Scope() -> Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
-			            .init(panelBuilder: { __safeDI_widgetBuilder_Host_Panel_Scope() })
+			        func __safeDI_shell() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Shell<any Widget> {
+			            .init(widget: { values_part, values_panelBuilder in DefaultWidget(part: values_part, name: nil) })
 			        }
-			        @Sendable nonisolated func __safeDI_widgetBuilder_Host_Panel_Scope() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
-			            .init(widget: { scope_name, scope_part in
-			                let name = scope_name
-			                let part = scope_part
-			                let widget: any Widget = DefaultWidget(part: part, name: name)
-			                return widget
-			            })
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			            .init(shell_Sendable: __safeDI_shell_Sendable())
+			        }
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			            .init(panelBuilder: { __safeDI_panelBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			            .init(widget: { values_name, values_part in DefaultWidget(part: values_part, name: values_name) })
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_1054A2F0CEAA6AB2.self // \(Self.moduleInfoComment)
-			            func __safeDI_widgetBuilder_Host() -> Host.__safeDI_WidgetCarrier<any Widget> {
-			                .init(shell: __safeDI_widgetBuilder_Host_Shell_Scope())
-			            }
-			            func __safeDI_widgetBuilder_Host_Shell_Scope() -> Host.__safeDI_WidgetCarrier_Shell<any Widget> {
-			                .init(widget: { scope_part, scope_panelBuilder in
-			                    let part = scope_part
-			                    let widget: any Widget = DefaultWidget(part: part, name: nil)
-			                    return widget
-			                })
-			            }
-			            return Host(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Host(), __safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder_Host())
+			            return Host(__safeDI_widgetBuilder: __safeDI_widgetBuilder(), __safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -228,15 +218,16 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_DefaultWidget_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_defaultWidget_WidgetSendableBuilder_shell_Sendable = __safeDI_defaultWidget_WidgetSendableBuilder.shell_Sendable
-			        @inline(never) func __safeDI_shell() -> Shell {
-			            let widgetBuilder = SendableErasedInstantiator<Int, any Widget>(__safeDI_defaultWidget_WidgetSendableBuilder_shell_Sendable.widgetBuilder())
+			        @inline(never) func __safeDI_shell(up: __safeDI_DefaultWidget_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
+			            let widgetBuilder = SendableErasedInstantiator<Int, any Widget>(up.widgetBuilder())
 			            return Shell(widgetBuilder: widgetBuilder)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_defaultWidget_WidgetSendableBuilder.shell_Sendable)
 			        self.init(shell: shell)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_00A8B34CF50EF9A9 {}
@@ -249,21 +240,18 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder_Host_Shell_Scope_widgetBuilder() -> SendableErasedInstantiator<Int, any Widget>.Builder {
-			            @Sendable nonisolated func __safeDI_widgetBuilder(id: Int) -> DefaultWidget {
-			                DefaultWidget(id: id)
-			            }
-			            return { forwarded in __safeDI_widgetBuilder(id: forwarded) }
+			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_DefaultWidget_WidgetSendableCarrier<any Widget> {
+			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder_Host() -> Host.__safeDI_DefaultWidget_WidgetSendableCarrier<any Widget> {
-			            .init(shell_Sendable: __safeDI_defaultWidget_WidgetSendableBuilder_Host_Shell_Scope())
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_DefaultWidget_WidgetSendableCarrier_Shell<any Widget> {
+			            .init(widgetBuilder: { { __safeDI_widgetBuilder(id: $0) } })
 			        }
-			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder_Host_Shell_Scope() -> Host.__safeDI_DefaultWidget_WidgetSendableCarrier_Shell<any Widget> {
-			            .init(widgetBuilder: { __safeDI_defaultWidget_WidgetSendableBuilder_Host_Shell_Scope_widgetBuilder() })
+			        @Sendable nonisolated func __safeDI_widgetBuilder(id: Int) -> DefaultWidget {
+			            DefaultWidget(id: id)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_00A8B34CF50EF9A9.self // \(Self.moduleInfoComment)
-			            return Host(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_defaultWidget_WidgetSendableBuilder_Host())
+			            return Host(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_defaultWidget_WidgetSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -344,31 +332,30 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_widgetBuilder_shell = __safeDI_widgetBuilder.shell
-			        let __safeDI_widgetSendableBuilder_shell_Sendable = __safeDI_widgetSendableBuilder.shell_Sendable
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String) -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder_shell_Sendable.panelBuilder()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget(name)
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
 			        }
-			        @inline(never) func __safeDI_plainPanelBuilder(name: String, __safeDI_widgetBuilder_plainPanelBuilder: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
-			            let widget: any Widget = __safeDI_widgetBuilder_plainPanelBuilder.widget(name)
+			        @inline(never) func __safeDI_plainPanelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
 			        }
-			        @inline(never) func __safeDI_shell() -> Shell {
+			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetSendableCarrier_Shell<any Widget>, up_above: __safeDI_WidgetCarrier_Shell<any Widget>) -> Shell {
 			            let panelBuilder = SendableInstantiator<Panel> {
-			                __safeDI_panelBuilder(name: $0)
+			                __safeDI_panelBuilder(name: $0, up: up.panelBuilder())
 			            }
-			            let __safeDI_widgetBuilder_plainPanelBuilder = __safeDI_widgetBuilder_shell.plainPanelBuilder(panelBuilder)
+			            let up_above_plainPanelBuilder = up_above.plainPanelBuilder(panelBuilder)
 			            let plainPanelBuilder = Instantiator<Panel> {
-			                __safeDI_plainPanelBuilder(name: $0, __safeDI_widgetBuilder_plainPanelBuilder: __safeDI_widgetBuilder_plainPanelBuilder)
+			                __safeDI_plainPanelBuilder(name: $0, up: up_above_plainPanelBuilder)
 			            }
 			            return Shell(panelBuilder: panelBuilder, plainPanelBuilder: plainPanelBuilder)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_widgetSendableBuilder.shell_Sendable, up_above: __safeDI_widgetBuilder.shell)
 			        self.init(shell: shell)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_8DD5BD7AB71038C2 {}
@@ -381,28 +368,27 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder_Host() -> Host.__safeDI_WidgetCarrier<any Widget> {
-			            .init(shell: __safeDI_widgetBuilder_Host_Shell_Scope())
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier<any Widget> {
+			            .init(shell: __safeDI_shell())
 			        }
-			        func __safeDI_widgetBuilder_Host_Shell_Scope() -> Host.__safeDI_WidgetCarrier_Shell<any Widget> {
-			            .init(plainPanelBuilder: { values_panelBuilder in __safeDI_widgetBuilder_Host_Panel_Scope() })
+			        func __safeDI_shell() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Shell<any Widget> {
+			            .init(plainPanelBuilder: { values_panelBuilder in __safeDI_plainPanelBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_widgetBuilder_Host_Panel_Scope() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
-			            .init(widget: { scope_name in
-			                let name = scope_name
-			                let widget: any Widget = DefaultWidget(name: name)
-			                return widget
-			            })
+			        func __safeDI_plainPanelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			            .init(widget: { values_name in DefaultWidget(name: values_name) })
 			        }
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
-			            .init(shell_Sendable: __safeDI_widgetSendableBuilder_Host_Shell_Scope())
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host_Shell_Scope() -> Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
-			            .init(panelBuilder: { __safeDI_widgetBuilder_Host_Panel_Scope() })
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			            .init(panelBuilder: { __safeDI_panelBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			            .init(widget: { values_name in DefaultWidget(name: values_name) })
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_8DD5BD7AB71038C2.self // \(Self.moduleInfoComment)
-			            return Host(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Host(), __safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder_Host())
+			            return Host(__safeDI_widgetBuilder: __safeDI_widgetBuilder(), __safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -455,17 +441,18 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_theme theme: Theme, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String) -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder.panelBuilder()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget(name)
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
 			        }
 			        let panelBuilder = SendableInstantiator<Panel> {
-			            __safeDI_panelBuilder(name: $0)
+			            __safeDI_panelBuilder(name: $0, up: __safeDI_widgetSendableBuilder.panelBuilder())
 			        }
 			        self.init(theme: theme, panelBuilder: panelBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_A72EE49399699E0E {}
@@ -479,21 +466,147 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let theme = Theme()
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			            .init(panelBuilder: { __safeDI_panelBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			            .init(widget: { values_name in DefaultWidget(theme: theme) })
+			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_A72EE49399699E0E.self // \(Self.moduleInfoComment)
-			            @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
-			                .init(panelBuilder: { __safeDI_widgetBuilder_Host_Panel_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_widgetBuilder_Host_Panel_Scope() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
-			                .init(widget: { scope_name in
-			                    let widget: any Widget = DefaultWidget(theme: theme)
-			                    return widget
-			                })
-			            }
-			            return Host(__safeDI_theme: theme, __safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder_Host())
+			            return Host(__safeDI_theme: theme, __safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(theme: theme, host: host)
+			    }
+			}
+			""",
+		)
+	}
+
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsSendableRouteTheSeamsForwardedValue_whenPlainRouteCarriesItToTheSameFill(receivesOnlyIfAvailable: Bool) async throws {
+		// `Panel` is built behind `Shell`'s `panelBuilder: SendableInstantiator<Panel>` and behind `Host`'s own
+		// `plainPanelBuilder: Instantiator<Panel>`, and `DefaultWidget` reads `Host`'s forwarded `name`. The plain route carries
+		// `name` in its carrier's values; the `@Sendable` route carries no values, so its level functions take the value the
+		// call forwards to `Host`, and the fill reads it as inline does, never `nil`.
+		let nameType = receivesOnlyIfAvailable ? "String?" : "String"
+		try await expectSeam(
+			feature: [
+				"public protocol Widget {}",
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated public let widget: any Widget"]),
+				seamFixtureType(named: "Shell", declarations: ["@Instantiated public let panelBuilder: SendableInstantiator<Panel>"]),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Forwarded public let name: String", "@Instantiated public let shell: Shell", "@Instantiated public let plainPanelBuilder: Instantiator<Panel>"]),
+			],
+			fulfillers: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: [receivesOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let name: String?" : "@Received public let name: String"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hostBuilder: Instantiator<Host>"]),
+			probes: [
+				DifferentialValueProbe(#"Root().hostBuilder.instantiate("host").shell.panelBuilder.instantiate()"#),
+				DifferentialValueProbe(#"Root().hostBuilder.instantiate("host").plainPanelBuilder.instantiate()"#),
+			],
+			expectedFeature: """
+			extension Host {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
+			        public let plainPanelBuilder: (String, Shell) -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>
+
+			        public init(plainPanelBuilder: @escaping (String, Shell) -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>) {
+			            self.plainPanelBuilder = plainPanelBuilder
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_WidgetCarrier_Panel<__safeDI_Built> {
+			        public let widget: () -> __safeDI_Built
+
+			        public init(widget: @escaping () -> __safeDI_Built) {
+			            self.widget = widget
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_WidgetSendableCarrier<__safeDI_Built>: Sendable {
+			        public let shell_Sendable: __safeDI_WidgetSendableCarrier_Shell<__safeDI_Built>
+
+			        public init(shell_Sendable: __safeDI_WidgetSendableCarrier_Shell<__safeDI_Built>) {
+			            self.shell_Sendable = shell_Sendable
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_WidgetSendableCarrier_Shell<__safeDI_Built>: Sendable {
+			        public let panelBuilder: @Sendable () -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>
+
+			        public init(panelBuilder: @escaping @Sendable () -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>) {
+			            self.panelBuilder = panelBuilder
+			        }
+			    }
+
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_name name: String, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget()
+			            return Panel(widget: widget)
+			        }
+			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
+			            let panelBuilder = SendableInstantiator<Panel> {
+			                __safeDI_panelBuilder(up: up.panelBuilder())
+			            }
+			            return Shell(panelBuilder: panelBuilder)
+			        }
+			        let shell: Shell = __safeDI_shell(up: __safeDI_widgetSendableBuilder.shell_Sendable)
+			        @inline(never) func __safeDI_plainPanelBuilder(up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget()
+			            return Panel(widget: widget)
+			        }
+			        let __safeDI_widgetBuilder_plainPanelBuilder = __safeDI_widgetBuilder.plainPanelBuilder(name, shell)
+			        let plainPanelBuilder = Instantiator<Panel> {
+			            __safeDI_plainPanelBuilder(up: __safeDI_widgetBuilder_plainPanelBuilder)
+			        }
+			        self.init(name: name, shell: shell, plainPanelBuilder: plainPanelBuilder)
+			    }
+			}
+
+			public typealias __safeDI_Feature_Host = Host
+
+			extension Host {
+			    public enum __safeDI_Host_A6F266D0F926A922 {}
+			}
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier<any Widget> {
+			            .init(plainPanelBuilder: { values_name, values_shell in __safeDI_plainPanelBuilder(name: values_name) })
+			        }
+			        func __safeDI_plainPanelBuilder(name: \(nameType)) -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			            .init(widget: { DefaultWidget(name: name) })
+			        }
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder(name: \(nameType)) -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			            .init(shell_Sendable: __safeDI_shell_Sendable(name: name))
+			        }
+			        @Sendable nonisolated func __safeDI_shell_Sendable(name: \(nameType)) -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			            .init(panelBuilder: { __safeDI_panelBuilder(name: name) })
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder(name: \(nameType)) -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			            .init(widget: { DefaultWidget(name: name) })
+			        }
+			        func __safeDI_hostBuilder(name: String) -> Host {
+			            _ = Host.__safeDI_Host_A6F266D0F926A922.self // \(Self.moduleInfoComment)
+			            return Host(__safeDI_name: name, __safeDI_widgetBuilder: __safeDI_widgetBuilder(), __safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder(name: name))
+			        }
+			        let hostBuilder = Instantiator<Host> {
+			            __safeDI_hostBuilder(name: $0)
+			        }
+			        self.init(hostBuilder: hostBuilder)
 			    }
 			}
 			""",
@@ -565,35 +678,30 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_widgetSendableBuilder_shell_Sendable = __safeDI_widgetSendableBuilder.shell_Sendable
-			        @inline(never) func __safeDI_screen(__safeDI_widgetSendableBuilder_screen_Sendable_: __safeDI_WidgetSendableCarrier_Screen<any Widget>) -> Screen {
+			        @inline(never) func __safeDI_screen(up: __safeDI_WidgetSendableCarrier_Screen<any Widget>) -> Screen {
 			            let panelBuilder = SendableInstantiator<Panel> {
-			                __safeDI_panelBuilder(name: $0, __safeDI_widgetSendableBuilder_screen_Sendable_: __safeDI_widgetSendableBuilder_screen_Sendable_)
+			                __safeDI_panelBuilder(name: $0, up: up.panelBuilder())
 			            }
 			            return Screen(panelBuilder: panelBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, __safeDI_widgetSendableBuilder_screen_Sendable_: __safeDI_WidgetSendableCarrier_Screen<any Widget>) -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder_screen_Sendable_.panelBuilder()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget(name)
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_screen_Sendable(name: String) -> Panel {
-			            let __safeDI_widgetSendableBuilder_screen_Sendable = __safeDI_widgetSendableBuilder_shell_Sendable.screen_Sendable()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_screen_Sendable.widget(name)
-			            return Panel(name: name, widget: widget)
-			        }
-			        @inline(never) func __safeDI_shell() -> Shell {
-			            let __safeDI_widgetSendableBuilder_screen_Sendable_ = __safeDI_widgetSendableBuilder_shell_Sendable.screen_Sendable_
-			            let screen: Screen = __safeDI_screen(__safeDI_widgetSendableBuilder_screen_Sendable_: __safeDI_widgetSendableBuilder_screen_Sendable_)
+			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
+			            let screen: Screen = __safeDI_screen(up: up.screen_Sendable_)
+			            let up_screen_Sendable = up.screen_Sendable
 			            let screen_Sendable = SendableInstantiator<Panel> {
-			                __safeDI_screen_Sendable(name: $0)
+			                __safeDI_panelBuilder(name: $0, up: up_screen_Sendable())
 			            }
 			            return Shell(screen: screen, screen_Sendable: screen_Sendable)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_widgetSendableBuilder.shell_Sendable)
 			        self.init(shell: shell)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_46E182016EE13C1D {}
@@ -606,25 +714,21 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
-			            .init(shell_Sendable: __safeDI_widgetSendableBuilder_Host_Shell_Scope())
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host_Shell_Scope() -> Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
-			            .init(screen_Sendable_: __safeDI_widgetSendableBuilder_Host_Screen_Scope(), screen_Sendable: { __safeDI_widgetBuilder_Host_Panel_Scope() })
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			            .init(screen_Sendable_: __safeDI_screen_Sendable_(), screen_Sendable: { __safeDI_panelBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder_Host_Screen_Scope() -> Host.__safeDI_WidgetSendableCarrier_Screen<any Widget> {
-			            .init(panelBuilder: { __safeDI_widgetBuilder_Host_Panel_Scope() })
+			        @Sendable nonisolated func __safeDI_screen_Sendable_() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Screen<any Widget> {
+			            .init(panelBuilder: { __safeDI_panelBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_widgetBuilder_Host_Panel_Scope() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
-			            .init(widget: { scope_name in
-			                let name = scope_name
-			                let widget: any Widget = DefaultWidget(name: name)
-			                return widget
-			            })
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			            .init(widget: { values_name in DefaultWidget(name: values_name) })
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_46E182016EE13C1D.self // \(Self.moduleInfoComment)
-			            return Host(__safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder_Host())
+			            return Host(__safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -641,7 +745,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// a place is handed only what that function binds.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultWidget.swift"]):9:5: error: `DefaultWidget` receives `part: Part`, which `Shell` declares outside the `@Sendable` function that builds `panelBuilder: SendableInstantiator<Panel>`, and SafeDI hands the builder for `Panel`’s `widget: any Widget` (`widget` of `widgetSendableBuilder`) only what that function binds. Declare `@Forwarded let part: Part` on `Panel`, so that function binds it, or declare an @Instantiable type that fulfills `Widget` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultWidget.swift"]):9:5: error: `DefaultWidget` receives `part: Part`, which `Shell` declares outside the `@Sendable` function that builds `panelBuilder: SendableInstantiator<Panel>`, and SafeDI hands the builder for `Panel`’s `widget: any Widget` (`widget` of `widgetSendableBuilder`) only what that function binds. Declare `@Forwarded let part: Part` on `Panel`, so that function binds it, or move `DefaultWidget` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Shell.swift"]):8:5: note: `Shell` declares `part: Part` here.
 			"""
 		}) {
@@ -673,7 +777,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// another value, so the read is an error, whose remedy drops the alias rather than receiving `service` again.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `service: Service`, which `Home` receives as the caller’s `appService` outside the `@Sendable` function that builds `screenBuilder: SendableInstantiator<Screen>`, and SafeDI hands the builder for `Screen`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Received let service: Service` on `Home` without `fulfilledByDependencyNamed: "appService"`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `service: Service`, which `Home` receives as the caller’s `appService` outside the `@Sendable` function that builds `screenBuilder: SendableInstantiator<Screen>`, and SafeDI hands the builder for `Screen`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Received let service: Service` on `Home` without `fulfilledByDependencyNamed: "appService"`, so the builder’s caller reads its own, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Home.swift"]):8:5: note: `Home` receives `service: Service` here.
 			"""
 		}) {
@@ -705,7 +809,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// the alias on `Mid` and has `service` instantiated outside `Home`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `service: Service`, which `Mid` receives as `appService` outside the `@Sendable` function that builds `screenBuilder: SendableInstantiator<Screen>`, and SafeDI hands the builder for `Screen`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Received let service: Service` on `Mid` without `fulfilledByDependencyNamed: "appService"`, and instantiate `service` outside `Home`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `service: Service`, which `Mid` receives as `appService` outside the `@Sendable` function that builds `screenBuilder: SendableInstantiator<Screen>`, and SafeDI hands the builder for `Screen`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Received let service: Service` on `Mid` without `fulfilledByDependencyNamed: "appService"`, and instantiate `service` outside `Home`, so the builder’s caller reads its own, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Mid.swift"]):8:5: note: `Mid` receives `service: Service` here.
 			"""
 		}) {
@@ -767,20 +871,22 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    public init(__safeDI_service: @autoclosure @escaping () -> Service, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let service = LazilyInstantiated<Service>(__safeDI_service)
 			        let appService = Service()
-			        let __safeDI_apiSendableBuilder_mid_Sendable = __safeDI_apiSendableBuilder.mid_Sendable
-			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-			            let __safeDI_apiSendableBuilder_screenBuilder = __safeDI_apiSendableBuilder_mid_Sendable.screenBuilder()
-			            let api: any Api = __safeDI_apiSendableBuilder_screenBuilder.api()
+			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
+			            let api: any Api = up.api()
 			            return Screen(api: api)
 			        }
-			        @inline(never) func __safeDI_mid() -> Mid {
-			            let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+			        @inline(never) func __safeDI_mid(up: __safeDI_ApiSendableCarrier_Mid<any Api>) -> Mid {
+			            let screenBuilder = SendableInstantiator<Screen> {
+			                __safeDI_screenBuilder(up: up.screenBuilder())
+			            }
 			            return Mid(service: service.instance, screenBuilder: screenBuilder)
 			        }
-			        let mid: Mid = __safeDI_mid()
+			        let mid: Mid = __safeDI_mid(up: __safeDI_apiSendableBuilder.mid_Sendable)
 			        self.init(appService: appService, mid: mid)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Home = Home
 
 			extension Home {
 			    public enum __safeDI_Home_D5E84A21E646C521 {}
@@ -794,21 +900,18 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let service = Service()
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Home.__safeDI_ApiSendableCarrier<any Api> {
+			            .init(mid_Sendable: __safeDI_mid_Sendable())
+			        }
+			        @Sendable nonisolated func __safeDI_mid_Sendable() -> __safeDI_Feature_Home.__safeDI_ApiSendableCarrier_Mid<any Api> {
+			            .init(screenBuilder: { __safeDI_screenBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_screenBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen<any Api> {
+			            .init(api: { LiveApi(service: service) })
+			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_D5E84A21E646C521.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-			                .init(mid_Sendable: __safeDI_apiSendableBuilder_Home_Mid_Scope())
-			            }
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_Home_Mid_Scope() -> Home.__safeDI_ApiSendableCarrier_Mid<any Api> {
-			                .init(screenBuilder: { __safeDI_apiBuilder_Home_Screen_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-			                .init(api: {
-			                    let api: any Api = LiveApi(service: service)
-			                    return api
-			                })
-			            }
-			            return Home(__safeDI_service: service, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+			            return Home(__safeDI_service: service, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 			        }
 			        let home: Home = __safeDI_home()
 			        self.init(service: service, home: home)
@@ -825,7 +928,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// `Detail`: inline it reads `Tab`'s, which the place is not handed, so it is an error rather than a silent `nil`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultWidget.swift"]):9:5: error: `DefaultWidget` receives `tabName: String?`, which `Tab` forwards outside the `@Sendable` function that builds `detailBuilder: SendableInstantiator<Detail>`, and SafeDI hands the builder for `Detail`’s `widget: any Widget` (`widget` of `widgetSendableBuilder`) only what that function binds. Declare `@Forwarded let tabName: String` on `Detail` too, so that function binds it, or declare an @Instantiable type that fulfills `Widget` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultWidget.swift"]):9:5: error: `DefaultWidget` receives `tabName: String?`, which `Tab` forwards outside the `@Sendable` function that builds `detailBuilder: SendableInstantiator<Detail>`, and SafeDI hands the builder for `Detail`’s `widget: any Widget` (`widget` of `widgetSendableBuilder`) only what that function binds. Declare `@Forwarded let tabName: String` on `Detail` too, so that function binds it, or move `DefaultWidget` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Tab.swift"]):8:5: note: `Tab` declares `tabName: String` here.
 			"""
 		}) {
@@ -856,7 +959,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// outside the function, and only forwarding `tag` into `C` binds it there.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag?`, which `A`’s builder function takes as a parameter outside the `@Sendable` function that builds `cBuilder: SendableInstantiator<C>`, because a cycle inside `A`’s tree passes it (`B` forwards `tag: Tag`), and SafeDI hands the builder for `C`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let tag: Tag` on `C` too, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag?`, which `A`’s builder function takes as a parameter outside the `@Sendable` function that builds `cBuilder: SendableInstantiator<C>`, because a cycle inside `A`’s tree passes it (`B` forwards `tag: Tag`), and SafeDI hands the builder for `C`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let tag: Tag` on `C` too, so that function binds it, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):8:5: note: `B` forwards `tag: Tag` here.
 			"""
 		}) {
@@ -882,7 +985,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// `AStep`'s, and the parameter of `A`'s function is traced to the one first in source order: `AStep`'s, instantiated.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag?`, which `A`’s builder function takes as a parameter outside the `@Sendable` function that builds `cBuilder: SendableInstantiator<C>`, because a cycle inside `A`’s tree passes it (`AStep` declares `tag: Tag`), and SafeDI hands the builder for `C`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let tag: Tag` on `C` too, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag?`, which `A`’s builder function takes as a parameter outside the `@Sendable` function that builds `cBuilder: SendableInstantiator<C>`, because a cycle inside `A`’s tree passes it (`AStep` declares `tag: Tag`), and SafeDI hands the builder for `C`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let tag: Tag` on `C` too, so that function binds it, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["AStep.swift"]):8:5: note: `AStep` declares `tag: Tag` here.
 			"""
 		}) {
@@ -907,7 +1010,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// `B`'s declaration, forwarded.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag?`, which `A`’s builder function takes as a parameter outside the `@Sendable` function that builds `cBuilder: SendableInstantiator<C>`, because a cycle inside `A`’s tree passes it (`B` forwards `tag: Tag`), and SafeDI hands the builder for `C`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let tag: Tag` on `C` too, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `tag: Tag?`, which `A`’s builder function takes as a parameter outside the `@Sendable` function that builds `cBuilder: SendableInstantiator<C>`, because a cycle inside `A`’s tree passes it (`B` forwards `tag: Tag`), and SafeDI hands the builder for `C`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let tag: Tag` on `C` too, so that function binds it, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):9:5: note: `B` forwards `tag: Tag` here.
 			"""
 		}) {
@@ -972,33 +1075,34 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			        let __safeDI_apiSendableBuilder_aBuilder_Sendable = __safeDI_apiSendableBuilder.aBuilder_Sendable
-			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>) -> A {
-			            let reader = TagReader(tag: tag.instance)
+			        @inline(never) func __safeDI_aBuilder(tag: @escaping () -> LazilyInstantiated<Tag>) -> A {
+			            let reader = TagReader(tag: tag().instance)
 			            let bBuilder = Instantiator<B> {
 			                __safeDI_bBuilder(tag: $0)
 			            }
 			            let cBuilder = SendableInstantiator<C> {
-			                __safeDI_cBuilder(tag: $0)
+			                __safeDI_cBuilder(tag: $0, up: __safeDI_apiSendableBuilder_aBuilder_Sendable.cBuilder())
 			            }
 			            return A(reader: reader, cBuilder: cBuilder, bBuilder: bBuilder)
 			        }
 			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag })
+			                __safeDI_aBuilder(tag: { LazilyInstantiated<Tag> { tag } })
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_cBuilder(tag: Tag) -> C {
-			            let __safeDI_apiSendableBuilder_cBuilder = __safeDI_apiSendableBuilder_aBuilder_Sendable.cBuilder()
-			            let api: any Api = __safeDI_apiSendableBuilder_cBuilder.api(tag)
+			        @inline(never) @Sendable nonisolated func __safeDI_cBuilder(tag: Tag, up: __safeDI_ApiCarrier_C<any Api>) -> C {
+			            let api: any Api = up.api(tag)
 			            return C(tag: tag, api: api)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: tag)
+			            __safeDI_aBuilder(tag: { tag })
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_A09E0102113C11C1 {}
@@ -1011,23 +1115,19 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
-			            .init(aBuilder_Sendable: __safeDI_apiSendableBuilder_Hub_A_Scope())
-			        }
-			        @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub_A_Scope() -> Hub.__safeDI_ApiSendableCarrier_A<any Api> {
-			            .init(cBuilder: { __safeDI_apiBuilder_Hub_C_Scope() })
-			        }
-			        @Sendable nonisolated func __safeDI_apiBuilder_Hub_C_Scope() -> Hub.__safeDI_ApiCarrier_C<any Api> {
-			            .init(api: { scope_tag in
-			                let tag = scope_tag
-			                let api: any Api = LiveApi(tag: tag)
-			                return api
-			            })
-			        }
 			        let tag = Tag()
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<any Api> {
+			            .init(aBuilder_Sendable: __safeDI_aBuilder_Sendable())
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder_Sendable() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier_A<any Api> {
+			            .init(cBuilder: { __safeDI_cBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<any Api> {
+			            .init(api: { values_tag in LiveApi(tag: values_tag) })
+			        }
 			        func __safeDI_hub() -> Hub {
 			            _ = Hub.__safeDI_Hub_A09E0102113C11C1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Hub())
+			            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 			        }
 			        let hub: Hub = __safeDI_hub()
 			        self.init(tag: tag, hub: hub)
@@ -1044,7 +1144,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// nothing, so no forwarded property can carry `tag` into it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultWidget.swift"]):11:5: error: `DefaultWidget` receives `tag: Tag?`, which `A`’s builder function takes as a parameter outside the `@Sendable` function that builds `widgetBuilder: SendableErasedInstantiator<Int, any Widget>`, because a cycle inside `A`’s tree passes it (`B` forwards `tag: Tag`), and SafeDI hands the builder for `A`’s `widgetBuilder: SendableErasedInstantiator<Int, any Widget>` (`widgetBuilder` of `defaultWidget_WidgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `DefaultWidget` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultWidget.swift"]):11:5: error: `DefaultWidget` receives `tag: Tag?`, which `A`’s builder function takes as a parameter outside the `@Sendable` function that builds `widgetBuilder: SendableErasedInstantiator<Int, any Widget>`, because a cycle inside `A`’s tree passes it (`B` forwards `tag: Tag`), and SafeDI hands the builder for `A`’s `widgetBuilder: SendableErasedInstantiator<Int, any Widget>` (`widgetBuilder` of `defaultWidget_WidgetSendableBuilder`) only what that function binds. Move `DefaultWidget` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):8:5: note: `B` forwards `tag: Tag` here.
 			"""
 		}) {
@@ -1069,36 +1169,40 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsValueBoundOutsideSendableFunction_whenSendableInstantiatorTangleBuildsTypeAgainBeneathTypeThatDeclaresValue() async {
+	mutating func generate_handsFillTheValueOfItsOwnRound_whenSendableInstantiatorTangleBuildsTypeAgainBeneathTypeThatDeclaresValue(reversed: Bool) async throws {
 		// The tangle of the graph fuzzer's seed 605 through a `SendableInstantiator`: the `T` that `C` builds again reads
-		// `C`'s `mark` inline, which `C` declares outside the `@Sendable` function that builds that `T`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `mark: Mark?`, which `C` declares outside the `@Sendable` function that builds `tBuilder: SendableInstantiator<T>`, and SafeDI hands the builder for `T`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let mark: Mark` on `T`, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["C.swift"]):8:5: note: `C` declares `mark: Mark` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: SafeDIToolSeamBuilderParameterTests.modules(
-					feature: [
-						"public protocol Api {}",
-						seamFixtureType(named: "Mark", declarations: []),
-						seamFixtureType(named: "MarkReader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
-						seamFixtureType(named: "T", declarations: ["@Instantiated public let reader: MarkReader", "@Instantiated public let cBuilder: Instantiator<C>", "@Instantiated public let api: any Api"]),
-						seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: SendableInstantiator<T>"]),
-						seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tBuilder: SendableInstantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"]),
-					],
-					app: [
-						SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
-						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"]),
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+		// `C`'s `mark`, which the `@Sendable` function that builds that `T` captures, so `Mark` is `Sendable`.
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.type
+		let app = LibraryOwnTreeApp(
+			name: "sendable-tangle",
+			text: """
+			// module: Feature package: shop
+			public protocol Api {}
+			\(type("Mark", false, false, nil, nil, []))
+			\(type("MarkReader", false, false, nil, nil, ["@Received(onlyIfAvailable: true) let mark: Mark?"]))
+			\(type("T", false, false, nil, nil, ["@Instantiated let reader: MarkReader", "@Instantiated let cBuilder: Instantiator<C>", "@Instantiated let api: any Api"]))
+			\(type("C", false, false, nil, nil, ["@Instantiated let mark: Mark", "@Instantiated let tBuilder: SendableInstantiator<T>"]))
+			\(type("Hub", true, false, nil, nil, ["@Instantiated let tBuilder: SendableInstantiator<T>", "@Instantiated let cBuilder: Instantiator<C>"]))
+			// module: App package: shop
+			import Feature
+			\(type("LiveApi", false, false, "Api", "Api", ["@Received(onlyIfAvailable: true) let mark: Mark?"]))
+			\(type("Root", false, true, nil, nil, ["@Instantiated let hub: Hub"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1109,7 +1213,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// receive it, so `Root`'s fill reads its own, which inline is the same value.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` builds where it calls `Hub`, but `Mid` passes the builder for `A`’s `api: any Api` (`api` of `apiSendableBuilder`) on from its own caller, which cannot hand it `Mid`’s values. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mid` fills the builder itself.
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` builds where it calls `Hub`, but `Mid` passes the builder for `A`’s `api: any Api` (`api` of `apiSendableBuilder`) on from its own caller, which cannot hand it `Mid`’s values. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builder’s caller reads its own, or move `LiveApi` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Mid` fills the builder itself.
 			\(fixtures["Middle"]!["Mid.swift"]):10:5: note: `Mid` declares `tag: Tag` here.
 			"""
 		}) {
@@ -1128,7 +1232,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// both builders up: one error names both calls and both places, whatever order the files are in.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` builds where it calls `Hub` and `Hub2`, but `Mid` passes the builders for `A`’s `api: any Api` (`api` of `apiSendableBuilder`) in `Hub`’s tree and `B`’s `api: any Api` (`api` of `apiSendableBuilder`) in `Hub2`’s tree on from its own caller, which cannot hand them `Mid`’s values. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mid` fills the builders itself.
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` builds where it calls `Hub` and `Hub2`, but `Mid` passes the builders for `A`’s `api: any Api` (`api` of `apiSendableBuilder`) in `Hub`’s tree and `B`’s `api: any Api` (`api` of `apiSendableBuilder`) in `Hub2`’s tree on from its own caller, which cannot hand them `Mid`’s values. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builders’ caller reads its own, or move `LiveApi` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Mid` fills the builders itself.
 			\(fixtures["Middle"]!["Mid.swift"]):11:5: note: `Mid` declares `tag: Tag` here.
 			"""
 		}) {
@@ -1163,7 +1267,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveService.swift"]):10:5: error: `LiveService` receives `logger: Logger`, which `Mid` builds where it calls `Hub`, but `Mid` passes the builder for `Owner`’s `service: SendableLazilyInstantiated<any Service>` (`service` of `serviceSendableBuilder`) on from its own caller, which cannot hand it `Mid`’s values. Instantiate `logger` outside `Mid` and declare `@Received let logger: Logger` on `Mid`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Service` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mid` fills the builder itself.
+			\(fixtures["App"]!["LiveService.swift"]):10:5: error: `LiveService` receives `logger: Logger`, which `Mid` builds where it calls `Hub`, but `Mid` passes the builder for `Owner`’s `service: SendableLazilyInstantiated<any Service>` (`service` of `serviceSendableBuilder`) on from its own caller, which cannot hand it `Mid`’s values. Instantiate `logger` outside `Mid` and declare `@Received let logger: Logger` on `Mid`, so the builder’s caller reads its own, or move `LiveService` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Mid` fills the builder itself.
 			\(fixtures["Middle"]!["Mid.swift"]):10:5: note: `Mid` declares `logger: Logger` here.
 			"""
 		}) {
@@ -1189,11 +1293,11 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		let reversesFileNames = fileNames == "reversedFileNames"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let boundByPassingUpSeam = """
-			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` builds where it calls `Hub`, but `Mid` passes the builder for `A`’s `api: any Api` (`api` of `apiSendableBuilder`) on from its own caller, which cannot hand it `Mid`’s values. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mid` fills the builder itself.
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` builds where it calls `Hub`, but `Mid` passes the builder for `A`’s `api: any Api` (`api` of `apiSendableBuilder`) on from its own caller, which cannot hand it `Mid`’s values. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builder’s caller reads its own, or move `LiveApi` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Mid` fills the builder itself.
 			\(fixtures["Middle"]!["Mid.swift"]):11:5: note: `Mid` declares `tag: Tag` here.
 			"""
 			let boundOutsideSendableFunction = """
-			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` declares outside the `@Sendable` function that builds `dBuilder: SendableInstantiator<D>`, and SafeDI hands the builder for `D`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` declares outside the `@Sendable` function that builds `dBuilder: SendableInstantiator<D>`, and SafeDI hands the builder for `D`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builder’s caller reads its own, or move `LiveApi` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["Mid.swift"]):11:5: note: `Mid` declares `tag: Tag` here.
 			"""
 			return reversesFileNames ? boundOutsideSendableFunction + "\n" + boundByPassingUpSeam : boundByPassingUpSeam + "\n" + boundOutsideSendableFunction
@@ -1212,7 +1316,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// As above, with `Hub` holding `B` and `Hub2` holding `A`: the error names the places by the seams that hold them.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` builds where it calls `Hub2` and `Hub`, but `Mid` passes the builders for `A`’s `api: any Api` (`api` of `apiSendableBuilder`) in `Hub2`’s tree and `B`’s `api: any Api` (`api` of `apiSendableBuilder`) in `Hub`’s tree on from its own caller, which cannot hand them `Mid`’s values. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mid` fills the builders itself.
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: Tag?`, which `Mid` builds where it calls `Hub2` and `Hub`, but `Mid` passes the builders for `A`’s `api: any Api` (`api` of `apiSendableBuilder`) in `Hub2`’s tree and `B`’s `api: any Api` (`api` of `apiSendableBuilder`) in `Hub`’s tree on from its own caller, which cannot hand them `Mid`’s values. Instantiate `tag` outside `Mid` and declare `@Received let tag: Tag` on `Mid`, so the builders’ caller reads its own, or move `LiveApi` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Mid` fills the builders itself.
 			\(fixtures["Middle"]!["Mid.swift"]):11:5: note: `Mid` declares `tag: Tag` here.
 			"""
 		}) {
@@ -1239,9 +1343,9 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		extension Mid {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiSendableCarrier<__safeDI_Built>: Sendable {
-		        public let hub_Sendable: Hub.__safeDI_ApiSendableCarrier<__safeDI_Built>
+		        public let hub_Sendable: __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<__safeDI_Built>
 
-		        public init(hub_Sendable: Hub.__safeDI_ApiSendableCarrier<__safeDI_Built>) {
+		        public init(hub_Sendable: __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<__safeDI_Built>) {
 		            self.hub_Sendable = hub_Sendable
 		        }
 		    }
@@ -1249,14 +1353,16 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_tag tag: Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) func __safeDI_hub() -> Hub {
+		        @inline(never) func __safeDI_hub(up: __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<any Api>) -> Hub {
 		            _ = Hub.__safeDI_Hub_4CD39108CC4EA7E7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder.hub_Sendable)
+		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: up)
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        let hub: Hub = __safeDI_hub(up: __safeDI_apiSendableBuilder.hub_Sendable)
 		        self.init(tag: tag, hub: hub)
 		    }
 		}
+
+		public typealias __safeDI_Middle_Mid = Mid
 
 		extension Mid {
 		    public enum __safeDI_Mid_BE96EBDB32B38C91 {}
@@ -1273,21 +1379,18 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let tag = Tag()
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Middle_Mid.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(hub_Sendable: __safeDI_hub_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_hub_Sendable() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(aBuilder: { __safeDI_aBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_aBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: { LiveApi(tag: tag) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_BE96EBDB32B38C91.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Mid() -> Mid.__safeDI_ApiSendableCarrier<any Api> {
-		                .init(hub_Sendable: __safeDI_apiSendableBuilder_Hub())
-		            }
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
-		                .init(aBuilder: { __safeDI_apiBuilder_Hub_A_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Hub_A_Scope() -> Hub.__safeDI_ApiCarrier_A<any Api> {
-		                .init(api: {
-		                    let api: any Api = LiveApi(tag: tag)
-		                    return api
-		                })
-		            }
-		            return Mid(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Mid())
+		            return Mid(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(tag: tag, mid: mid)
@@ -1312,7 +1415,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// property can carry `title` into it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultWidget.swift"]):11:5: error: `DefaultWidget` receives `title: String?`, which `Shell` forwards outside the `@Sendable` function that builds `widgetBuilder: SendableErasedInstantiator<Int, any Widget>`, and SafeDI hands the builder for `Shell`’s `widgetBuilder: SendableErasedInstantiator<Int, any Widget>` (`widgetBuilder` of `defaultWidget_WidgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `DefaultWidget` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultWidget.swift"]):11:5: error: `DefaultWidget` receives `title: String?`, which `Shell` forwards outside the `@Sendable` function that builds `widgetBuilder: SendableErasedInstantiator<Int, any Widget>`, and SafeDI hands the builder for `Shell`’s `widgetBuilder: SendableErasedInstantiator<Int, any Widget>` (`widgetBuilder` of `defaultWidget_WidgetSendableBuilder`) only what that function binds. Move `DefaultWidget` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Shell.swift"]):8:5: note: `Shell` declares `title: String` here.
 			"""
 		}) {
@@ -1331,7 +1434,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// `Host` receives it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultWidget.swift"]):11:5: error: `DefaultWidget` receives `part: Part`, which `Shell` declares outside the `@Sendable` function that builds `widgetBuilder: SendableErasedInstantiator<Int, any Widget>`, and SafeDI hands the builder for `Shell`’s `widgetBuilder: SendableErasedInstantiator<Int, any Widget>` (`widgetBuilder` of `defaultWidget_WidgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `DefaultWidget` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultWidget.swift"]):11:5: error: `DefaultWidget` receives `part: Part`, which `Shell` declares outside the `@Sendable` function that builds `widgetBuilder: SendableErasedInstantiator<Int, any Widget>`, and SafeDI hands the builder for `Shell`’s `widgetBuilder: SendableErasedInstantiator<Int, any Widget>` (`widgetBuilder` of `defaultWidget_WidgetSendableBuilder`) only what that function binds. Move `DefaultWidget` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Shell.swift"]):8:5: note: `Shell` declares `part: Part` here.
 			"""
 		}) {
@@ -1350,7 +1453,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		// function binds, so `A`'s `name` is outside it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `name: String?`, which `A` forwards outside the `@Sendable` function that builds `bBuilder: SendableInstantiator<B>`, and SafeDI hands the builder for `B`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let name: String` on `B` too, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `name: String?`, which `A` forwards outside the `@Sendable` function that builds `bBuilder: SendableInstantiator<B>`, and SafeDI hands the builder for `B`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let name: String` on `B` too, so that function binds it, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["A.swift"]):8:5: note: `A` declares `name: String` here.
 			"""
 		}) {
@@ -1415,15 +1518,16 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_DefaultWidget_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_defaultWidget_WidgetSendableBuilder_shell_Sendable = __safeDI_defaultWidget_WidgetSendableBuilder.shell_Sendable
-			        @inline(never) func __safeDI_shell() -> Shell {
-			            let widgetBuilder = SendableErasedInstantiator<Shell_Scope, any Widget>(__safeDI_defaultWidget_WidgetSendableBuilder_shell_Sendable.widgetBuilder())
+			        @inline(never) func __safeDI_shell(up: __safeDI_DefaultWidget_WidgetSendableCarrier_Shell_Scope_<any Widget>) -> Shell {
+			            let widgetBuilder = SendableErasedInstantiator<Shell_Scope, any Widget>(up.widgetBuilder())
 			            return Shell(widgetBuilder: widgetBuilder)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_defaultWidget_WidgetSendableBuilder.shell_Sendable)
 			        self.init(shell: shell)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_F60E1113BFAC8782 {}
@@ -1436,21 +1540,18 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder_Host_Shell_Scope__widgetBuilder() -> SendableErasedInstantiator<Shell_Scope, any Widget>.Builder {
-			            @Sendable nonisolated func __safeDI_widgetBuilder(scope: Shell_Scope) -> DefaultWidget {
-			                DefaultWidget(scope: scope)
-			            }
-			            return { forwarded in __safeDI_widgetBuilder(scope: forwarded) }
+			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_DefaultWidget_WidgetSendableCarrier<any Widget> {
+			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder_Host() -> Host.__safeDI_DefaultWidget_WidgetSendableCarrier<any Widget> {
-			            .init(shell_Sendable: __safeDI_defaultWidget_WidgetSendableBuilder_Host_Shell_Scope_())
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_DefaultWidget_WidgetSendableCarrier_Shell_Scope_<any Widget> {
+			            .init(widgetBuilder: { { __safeDI_widgetBuilder(scope: $0) } })
 			        }
-			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder_Host_Shell_Scope_() -> Host.__safeDI_DefaultWidget_WidgetSendableCarrier_Shell_Scope_<any Widget> {
-			            .init(widgetBuilder: { __safeDI_defaultWidget_WidgetSendableBuilder_Host_Shell_Scope__widgetBuilder() })
+			        @Sendable nonisolated func __safeDI_widgetBuilder(scope: Shell_Scope) -> DefaultWidget {
+			            DefaultWidget(scope: scope)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_F60E1113BFAC8782.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Host(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_defaultWidget_WidgetSendableBuilder_Host())
+			            return Host(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_defaultWidget_WidgetSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)

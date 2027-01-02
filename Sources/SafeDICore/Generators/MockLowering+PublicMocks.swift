@@ -47,7 +47,7 @@ extension ScopeGenerator {
 			hasOverrides: false,
 			typesDeclaredEscaping: [],
 			// A mock root that builds nothing has no receivers.
-			receiverModulesByLabel: [:],
+			receiverModulesByLabel: ReceiverModules([:]),
 			context: publicMockContext,
 		)
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -99,6 +99,13 @@ extension ScopeGenerator {
 		// A public mock takes each property received only if available as a parameter, so only the tree's nodes make a
 		// `SafeDIOverrides`.
 		let hasOverrides = surface.buildsPropertyNode
+		// What a caller passes comes after some overrides, but what a test passes to `mock()` itself comes before them.
+		let membersByPassedParameter = Dictionary(
+			surface.publicOverridesMembers.compactMap { member in
+				member.propertyBeforePassedValue.flatMap { plan.promotedParameterNames[$0] }.map { ($0, member.name) }
+			},
+			uniquingKeysWith: { first, _ in first },
+		)
 		var lines = ["extension \(typeName) {"]
 		if !plan.providerDeclarations.isEmpty {
 			// The providers of the type's own optional-typed defaults, which the parameters default to.
@@ -126,8 +133,10 @@ extension ScopeGenerator {
 		if hasOverrides {
 			lines.append(MockLowering.publicOverridesStruct(
 				members: surface.publicOverridesMembers,
+				leavingOut: plan.parameters.compactMap { membersByPassedParameter[$0.name] },
 				mockedTypeModuleName: instantiable.moduleName,
 				context: publicMockContext,
+				tellingWhetherSet: context.typeBodies.configurations.tellingWhetherSet,
 				indent: indent,
 			))
 			lines.append("")
@@ -146,6 +155,7 @@ extension ScopeGenerator {
 			returnType: MockLowering.rootReturnType(of: instantiable),
 			attributesPrefix: mockAttributesPrefix,
 			narrowestBody: body,
+			membersByPassedParameter: membersByPassedParameter,
 			unreadTypeComment: publicMockContext.unreadTypeComment,
 		))
 		lines.append("}")
@@ -162,14 +172,14 @@ extension ScopeGenerator {
 
 	/// The same, for a root whose builders are `builders`, whose tree's types' receivers are in `receiverModulesByLabel`'s
 	/// modules, and whose calls fill `filledFamilies`: a root left unbuilt has no builder and no call, and reads its receivers
-	/// from its world (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
+	/// from its world (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:at:context:)`).
 	static func publicMockPlan(
 		of instantiable: Instantiable,
 		signature: MockLowering.RootSignature,
 		promotedNodes: [(property: Property, name: String)],
 		builders: DependencyTreeGenerator.ShapedBuilders?,
-		receiverModulesByLabel: [String: Set<String?>],
-		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
+		receiverModulesByLabel: ReceiverModules,
+		filledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)?,
 		hasOverrides: Bool,
 		context: MockContext,
 		publicMockContext: PublicMockContext,
@@ -236,27 +246,13 @@ extension ScopeGenerator {
 
 extension PublicMockPlan {
 	/// The builder the mock takes optional for the places of each family its calls fill, under its internal name, which the
-	/// records of those calls try before their fills (`MockRootNames.filledCallBuilder(of:)`), as the walk's calls read it
-	/// (`optionalBuilderNames`).
+	/// records of those calls try before their fills.
 	var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 		var builders = [MockFilledCallBuilder.Family: MockFilledCallBuilder]()
-		for (family, internalName) in optionalBuilderNames {
-			builders[MockFilledCallBuilder.Family(holeType: family.holeType, isSendable: family.isSendable)] = MockFilledCallBuilder(name: internalName, isOptional: true)
+		for parameter in parameters {
+			guard let family = parameter.optionalBuilderFamily, let internalName = parameter.internalName else { continue }
+			builders[MockFilledCallBuilder.Family(holeType: family.holeType, isSendable: family.isSendable)] = MockFilledCallBuilder(name: internalName, isOptional: true, parameterType: parameter.type)
 		}
 		return builders
 	}
-
-	/// The internal name of each builder the mock takes optional, by family.
-	var optionalBuilderNames: [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: String] {
-		var names = [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: String]()
-		for parameter in parameters {
-			guard let family = parameter.optionalBuilderFamily, let internalName = parameter.internalName else { continue }
-			names[family] = internalName
-		}
-		return names
-	}
 }
-
-extension ScopeGenerator {}
-
-extension MockLowering {}

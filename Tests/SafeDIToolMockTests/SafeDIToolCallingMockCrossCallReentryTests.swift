@@ -143,11 +143,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -199,28 +201,25 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service() -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { _ in __safeDI_serviceBuilder_Page_service() })
-		            }
-		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Page_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page()) }
+		        func __safeDI_serviceBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service() -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            return DefaultService(book: book)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
+		        }
+		        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(page: page)
 		    }
 		}
@@ -234,7 +233,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 	mutating func generate_reentersEnclosingCallsRootLevelFromEachCall_whenFillHoldsTwoCallsOfTypeHoldingInstantiatorOfEnclosingCalledType() async throws {
 		// As above, but `DefaultService` builds two `Book`s, `book` and `otherBook`, so two calls inside the fill re-enter the
 		// call of `Page` that encloses them. What that call holds beneath it is made once, for `book`, and read again for
-		// `otherBook` (`PublicMockFilledCallsMemo`); each call re-enters the root level function, as each of the production
+		// `otherBook`; each call re-enters the root level function, as each of the production
 		// twin’s calls of `Book`’s seam re-enters its call of `Page`’s.
 		let graph = Self.graph(caller: .internal, builder: "Instantiator", deferredPlace: false, fillBuildsAnotherBook: true)
 		let modules = graph.modules(.mock)
@@ -282,35 +281,26 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service() -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    func __safeDI_otherBook() -> Book {
-		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                    }
-		                    let otherBook: Book = __safeDI_otherBook()
-		                    return DefaultService(book: book, otherBook: otherBook)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { _ in __safeDI_serviceBuilder_Page_service() })
-		            }
-		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Page_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page()) }
+		        func __safeDI_serviceBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service() -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            let otherBook: Book = __safeDI_book()
+		            return DefaultService(book: book, otherBook: otherBook)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
+		        }
+		        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(page: page)
 		    }
 		}
@@ -416,11 +406,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -480,28 +472,25 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service() -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { _ in __safeDI_serviceBuilder_Page_service() })
-		            }
-		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder({ if let __safeDI_serviceBuilder { __safeDI_serviceBuilder() } else { __safeDI_serviceBuilder_Page_service() } }) } else { Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page()) }
+		        func __safeDI_serviceBuilder_() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service() -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            return DefaultService(book: book)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3())
+		        }
+		        func __safeDI_serviceBuilder_3() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_serviceBuilder_() })
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_serviceBuilder { __safeDI_serviceBuilder() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_()) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(page: page)
 		    }
 		}
@@ -611,11 +600,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -667,28 +658,25 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service() -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { _ in __safeDI_serviceBuilder_Page_service() })
-		            }
-		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Page_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page()) }
+		        func __safeDI_serviceBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service() -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            return DefaultService(book: book)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
+		        }
+		        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(page: page)
 		    }
 		}
@@ -794,11 +782,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceSendableBuilder __safeDI_serviceSendableBuilder: Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = SendableInstantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -851,28 +841,36 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceSendableBuilder: (@Sendable () -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_page() -> Page {
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service() -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book() -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(serviceSendableBuilder: serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { _ in __safeDI_serviceBuilder_Page_service() })
-		            }
-		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Page_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page()) }
+		        func __safeDI_serviceBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service() -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            return DefaultService(book: book)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_B9084D3C3DCDE1EE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceSendableBuilder: serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder())
+		        }
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service_() })
+		        }
+		        @Sendable nonisolated func __safeDI_service_() -> DefaultService {
+		            let book: Book = __safeDI_book_()
+		            return DefaultService(book: book)
+		        }
+		        @Sendable nonisolated func __safeDI_book_() -> Book {
+		            _ = Book.__safeDI_Book_mock_B9084D3C3DCDE1EE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceSendableBuilder: serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder())
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(page: page)
 		    }
 		}
@@ -979,11 +977,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        defaultService_ServiceBuilder __safeDI_defaultService_ServiceBuilder: Book.SafeDIMockScope_DefaultService_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_D15A253F853DBCB8.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(defaultService_ServiceBuilder: __safeDI_defaultService_ServiceBuilder.pageBuilder(SafeDIMockScope_DefaultService_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_DefaultService_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_D15A253F853DBCB8.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(defaultService_ServiceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_defaultService_ServiceBuilder.pageBuilder(SafeDIMockScope_DefaultService_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1035,27 +1035,25 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        defaultService_ServiceBuilder: ErasedInstantiator<Int, any Service>.Builder? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_page() -> Page {
-		            func __safeDI_defaultService_ServiceBuilder_Page_serviceBuilder() -> ErasedInstantiator<Int, any Service>.Builder {
-		                func __safeDI_serviceBuilder(id: Int) -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_defaultService_ServiceBuilder_Book() -> Book.SafeDIMockScope_DefaultService_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_defaultService_ServiceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(defaultService_ServiceBuilder: defaultService_ServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultService_ServiceBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(id: id, book: book)
-		                }
-		                return { forwarded in __safeDI_serviceBuilder(id: forwarded) }
-		            }
-		            func __safeDI_defaultService_ServiceBuilder_Page() -> Page.SafeDIMockScope_DefaultService_Service.__safeDI_Builder<any Service> {
-		                .init(serviceBuilder: { _ in __safeDI_defaultService_ServiceBuilder_Page_serviceBuilder() })
-		            }
-		            _ = Page.__safeDI_Page_mock_D15A253F853DBCB8.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder(defaultService_ServiceBuilder ?? __safeDI_defaultService_ServiceBuilder_Page_serviceBuilder()) } else { Page.__safeDI_mock(defaultService_ServiceBuilder: defaultService_ServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultService_ServiceBuilder_Page()) }
+		        func __safeDI_defaultService_ServiceBuilder() -> Page.SafeDIMockScope_DefaultService_Service.__safeDI_Builder<any Service> {
+		            .init(serviceBuilder: { _ in { __safeDI_serviceBuilder(id: $0) } })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_serviceBuilder(id: Int) -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            return DefaultService(id: id, book: book)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_12A9084ABFC242B9.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(defaultService_ServiceBuilder: defaultService_ServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultService_ServiceBuilder_())
+		        }
+		        func __safeDI_defaultService_ServiceBuilder_() -> Book.SafeDIMockScope_DefaultService_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_defaultService_ServiceBuilder() })
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Service>.Builder) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_D15A253F853DBCB8.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return if let safeDIBuilder { safeDIBuilder(defaultService_ServiceBuilder ?? { __safeDI_serviceBuilder(id: $0) }) } else { Page.__safeDI_mock(defaultService_ServiceBuilder: defaultService_ServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultService_ServiceBuilder()) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(page: page)
 		    }
 		}
@@ -1163,11 +1161,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1193,25 +1193,31 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            token: (() -> Token)? = nil
+		            token: (() -> Token)? = nil,
+		            page: ((@escaping () -> any Service) -> Page)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                token: token
+		                token: token,
+		                page: page
 		            )
 		        }
 
 		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var page: ((@escaping () -> any Service) -> Page)? { __safeDI_storage.page }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                token: (() -> Token)?
+		                token: (() -> Token)?,
+		                page: ((@escaping () -> any Service) -> Page)?
 		            ) {
 		                self.token = token
+		                self.page = page
 		            }
 
 		            let token: (() -> Token)?
+		            let page: ((@escaping () -> any Service) -> Page)?
 		        }
 		    }
 
@@ -1220,28 +1226,25 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, token: Token) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page(token: token) })
-		                        }
-		                        return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(token: token, book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Page(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, token: token) })
-		            }
-		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(token: token))
+		        func __safeDI_serviceBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service() -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            return DefaultService(token: token, book: book)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
+		        }
+		        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(token: token, page: page)
 		    }
 		}
@@ -1350,11 +1353,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1380,25 +1385,31 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    \(spelling.overrides)struct SafeDIOverrides {
 		        \(spelling.member)init(
-		            token: (() -> Token)? = nil
+		            token: (() -> Token)? = nil,
+		            page: ((@escaping () -> any Service) -> Page)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                token: token
+		                token: token,
+		                page: page
 		            )
 		        }
 
 		        \(spelling.member)var token: (() -> Token)? { __safeDI_storage.token }
+		        \(spelling.member)var page: ((@escaping () -> any Service) -> Page)? { __safeDI_storage.page }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                token: (() -> Token)?
+		                token: (() -> Token)?,
+		                page: ((@escaping () -> any Service) -> Page)?
 		            ) {
 		                self.token = token
+		                self.page = page
 		            }
 
 		            let token: (() -> Token)?
+		            let page: ((@escaping () -> any Service) -> Page)?
 		        }
 		    }
 
@@ -1407,33 +1418,30 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		\(spelling.generatedOnlyMock)        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, token: Token) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_middle() -> Middle {
-		                        let token = Token()
-		                        func __safeDI_book() -> Book {
-		                            func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                                .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page(token: token) })
-		                            }
-		                            return Book.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                        }
-		                        let book: Book = __safeDI_book()
-		                        return Middle(token: token, book: book)
-		                    }
-		                    let middle: Middle = __safeDI_middle()
-		                    return DefaultService(token: token, middle: middle)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Page(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, token: token) })
-		            }
-		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return Page.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(token: token))
+		        func \(spelling.fill)(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service(token: token) })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service(token: Token) -> DefaultService {
+		            let middle: Middle = __safeDI_middle()
+		            return DefaultService(token: token, middle: middle)
+		        }
+		        func __safeDI_middle() -> Middle {
+		            let token = Token()
+		            let book: Book = __safeDI_book(token: token)
+		            return Middle(token: token, book: book)
+		        }
+		        func __safeDI_book(token: Token) -> Book {
+		            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fillBeneath)(token: token))
+		        }
+		        func \(spelling.fillBeneath)(token: Token) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in \(spelling.fill)(token: token) })
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return if let safeDIBuilder { safeDIBuilder({ if let \(spelling.builder) { \(spelling.builder)() } else { __safeDI_service(token: token) } }) } else { Page.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fill)(token: token)) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(token: token, page: page)
 		    }
 		}
@@ -1541,11 +1549,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1591,11 +1601,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Shelf.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Shelf {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Shelf(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1654,36 +1666,33 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		\(spelling.generatedOnlyMock)        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        func __safeDI_shelf() -> Shelf {
-		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, token: Token) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_middle() -> Middle {
-		                        let token = Token()
-		                        func __safeDI_book() -> Book {
-		                            func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                                .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page(token: token) })
-		                            }
-		                            return Book.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                        }
-		                        let book: Book = __safeDI_book()
-		                        return Middle(token: token, book: book)
-		                    }
-		                    let middle: Middle = __safeDI_middle()
-		                    return DefaultService(token: token, middle: middle)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Shelf(token: Token) -> Shelf.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page(token: token) })
-		            }
-		            func __safeDI_serviceBuilder_Page(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, token: token) })
-		            }
-		            _ = Shelf.__safeDI_Shelf_mock_0AA2046DBF99EF48.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Shelf", declaringModule: "Mid"))
-		            return Shelf.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Shelf(token: token), safeDIOverrides: safeDIOverrides.shelf)
+		        func \(spelling.fill)() -> Shelf.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder(token: token) })
 		        }
-		        let shelf: Shelf = __safeDI_shelf()
+		        func __safeDI_pageBuilder(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service(token: token) })
+		        }
+		        func __safeDI_service(token: Token) -> DefaultService {
+		            let middle: Middle = __safeDI_middle()
+		            return DefaultService(token: token, middle: middle)
+		        }
+		        func __safeDI_middle() -> Middle {
+		            let token = Token()
+		            let book: Book = __safeDI_book(token: token)
+		            return Middle(token: token, book: book)
+		        }
+		        func __safeDI_book(token: Token) -> Book {
+		            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fillBeneath)(token: token))
+		        }
+		        func \(spelling.fillBeneath)(token: Token) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder(token: token) })
+		        }
+		        func __safeDI_shelf(safeDIOverrides: Shelf.SafeDIOverrides) -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_mock_0AA2046DBF99EF48.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Shelf", declaringModule: "Mid"))
+		            return Shelf.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fill)(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let shelf: Shelf = __safeDI_shelf(safeDIOverrides: safeDIOverrides.shelf)
 		        return Screen(token: token, shelf: shelf)
 		    }
 		}
@@ -1791,11 +1800,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1841,11 +1852,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Shelf.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Shelf {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Shelf(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1904,33 +1917,32 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		\(spelling.generatedOnlyMock)        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        func __safeDI_shelf() -> Shelf {
-		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, token: Token) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_middle() -> Middle {
-		                        let token = Token()
-		                        func __safeDI_pageBuilder() -> Page {
-		                            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder_Page(token: token))
-		                        }
-		                        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-		                        return Middle(token: token, pageBuilder: pageBuilder)
-		                    }
-		                    let middle: Middle = __safeDI_middle()
-		                    return DefaultService(token: token, middle: middle)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Shelf(token: Token) -> Shelf.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page(token: token) })
-		            }
-		            func __safeDI_serviceBuilder_Page(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, token: token) })
-		            }
-		            _ = Shelf.__safeDI_Shelf_mock_0AA2046DBF99EF48.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Shelf", declaringModule: "Mid"))
-		            return Shelf.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Shelf(token: token), safeDIOverrides: safeDIOverrides.shelf)
+		        func \(spelling.fill)() -> Shelf.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder(token: token) })
 		        }
-		        let shelf: Shelf = __safeDI_shelf()
+		        func __safeDI_pageBuilder(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service(token: token) })
+		        }
+		        func __safeDI_service(token: Token) -> DefaultService {
+		            let middle: Middle = __safeDI_middle()
+		            return DefaultService(token: token, middle: middle)
+		        }
+		        func __safeDI_middle() -> Middle {
+		            let token = Token()
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_pageBuilder_(token: token)
+		            }
+		            return Middle(token: token, pageBuilder: pageBuilder)
+		        }
+		        func __safeDI_pageBuilder_(token: Token) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_pageBuilder(token: token))
+		        }
+		        func __safeDI_shelf(safeDIOverrides: Shelf.SafeDIOverrides) -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_mock_0AA2046DBF99EF48.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Shelf", declaringModule: "Mid"))
+		            return Shelf.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fill)(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let shelf: Shelf = __safeDI_shelf(safeDIOverrides: safeDIOverrides.shelf)
 		        return Screen(token: token, shelf: shelf)
 		    }
 		}
@@ -2075,17 +2087,18 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        let __safeDI_serviceBuilder_binderBuilder = __safeDI_serviceBuilder.binderBuilder(SafeDIMockScope_Service.binderBuilder_Values())
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder_binderBuilder.pageBuilder(SafeDIMockScope_Service.Binder_Scope.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        func __safeDI_binderBuilder(safeDIOverrides: __safeDI_Mid_Binder_MockConfiguration) -> Binder {
-		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        func __safeDI_binderBuilder(up: SafeDIMockScope_Service.Binder_Scope.__safeDI_Builder<any Service>, safeDIOverrides: __safeDI_Mid_Binder_MockConfiguration) -> Binder {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_pageBuilder(up: up.pageBuilder(SafeDIMockScope_Service.Binder_Scope.pageBuilder_Values()))
+		            }
 		            return Binder.__safeDI_init(pageBuilder: pageBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let binderBuilder = Instantiator<Binder> {
-		            __safeDI_binderBuilder(safeDIOverrides: safeDIOverrides.binderBuilder)
+		            __safeDI_binderBuilder(up: __safeDI_serviceBuilder.binderBuilder(SafeDIMockScope_Service.binderBuilder_Values()), safeDIOverrides: safeDIOverrides.binderBuilder)
 		        }
 		        return Book(binderBuilder: binderBuilder)
 		    }
@@ -2173,60 +2186,34 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		\(spelling.generatedOnlyMock)        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service() -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(binderBuilder: { _ in __safeDI_serviceBuilder_Book_Binder_Scope() })
-		                        }
-		                        func __safeDI_serviceBuilder_Book_Binder_Scope() -> Book.SafeDIMockScope_Service.Binder_Scope.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { _ in __safeDI_serviceBuilder_Page_service() })
-		            }
-		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder({ if let \(spelling.builder) { \(spelling.builder)() } else { __safeDI_serviceBuilder_Page_service() } }) } else { Page.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page()) }
+		\(spelling.generatedOnlyMock)        func \(spelling.fill)() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service() -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            return DefaultService(book: book)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_5584FA8657679280.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fillBeneath)())
+		        }
+		        func \(spelling.fillBeneath)() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(binderBuilder: { _ in __safeDI_binderBuilder() })
+		        }
+		        func __safeDI_binderBuilder() -> Book.SafeDIMockScope_Service.Binder_Scope.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in \(spelling.fill)() })
+		        }
+		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return if let safeDIBuilder { safeDIBuilder({ if let \(spelling.builder) { \(spelling.builder)() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fill)()) }
+		        }
+		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Screen(page: page)
 		    }
 		}
 		\(spelling.guardExtension)#endif
 		"""])
 		try await expectCompilesAndBuildsInlineValues(of: graph, output: output, modules: modules, probes: [Self.pageBinderBuildsProbe])
-	}
-
-	@Test(arguments: ["LazilyInstantiated<Token>", "Token"])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesCallOfMockRoot_whenFillReadingCallersValueReachesCalledTypeAgain(token: String) async throws {
-		// The graph below: the fill of `Page`’s place reads the caller’s `token` and reaches `Page` again through `Book`. As a
-		// wrapper, the gates pass the place up whole before any fill is built
-		// (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`), and the call’s node in the mock
-		// world holds no fill, so node records claim it as a call that fills none; by value, the call fills the place, and the
-		// records of its fills make it, as
-		// `generate_reentersEnclosingCallsRootLevelWithNearestValue_whenTypeBetweenFillAndCallDeclaresCallersValueAgain` expects.
-		let graph = Self.graph(caller: .internal, builder: "Instantiator", deferredPlace: false, fillReadsCallersToken: true, token: token, typeBetweenDeclaresToken: true)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var refusalsOfMockRoots = [String]()
-		for await report in stream where report.isMockRoot {
-			refusalsOfMockRoots += report.everyRefusal
-		}
-
-		#expect(!refusalsOfMockRoots.contains("publicMockCallFills"), "\(refusalsOfMockRoots)")
 	}
 
 	@Test(arguments: GraphFuzzerCallingMockCell.Caller.allCases)
@@ -2239,7 +2226,6 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		let graph = Self.graph(caller: caller, builder: "Instantiator", deferredPlace: false, fillReadsCallersToken: true, token: "LazilyInstantiated<Token>", typeBetweenDeclaresToken: true)
 		let modules = graph.modules(.mock)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		let spelling = Self.appSpelling(of: caller)
 
 		#expect(output.modules["Core"]?.generatedFiles == ["Core.swift": generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -2329,11 +2315,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -2394,16 +2382,17 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let __safeDI_serviceBuilder = serviceBuilder
-			        func __safeDI_token() -> Token {
-			            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+			        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+			            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 			        }
-			        let token = LazilyInstantiated<Token>(__safeDI_token)
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        func __safeDI_page() -> Page {
-			            let serviceBuilder: () -> any Service = __safeDI_serviceBuilder
-			            return if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder(serviceBuilder) } else { Page.__safeDI_mock(serviceBuilder: .init(__safeDI_noScope: serviceBuilder)) }
+			        let token = LazilyInstantiated<Token> {
+			            __safeDI_token(safeDIBuilder: safeDIOverrides.token)
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return if let safeDIBuilder { safeDIBuilder(__safeDI_serviceBuilder) } else { Page.__safeDI_mock(serviceBuilder: .init(__safeDI_noScope: __safeDI_serviceBuilder)) }
+			        }
+			        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 			        return Screen(token: token, page: page)
 			    }
 			}
@@ -2477,12 +2466,17 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: Screen.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_token() -> Token {
-			            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+			        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+			            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 			        }
-			        let token = LazilyInstantiated<Token>(__safeDI_token)
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        let page = Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.page(SafeDIMockScope_Service.page_Values()))
+			        let token = LazilyInstantiated<Token> {
+			            __safeDI_token(safeDIBuilder: safeDIOverrides.token)
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_serviceBuilder.page(SafeDIMockScope_Service.page_Values()))
 			        return Screen(token: token, page: page)
 			    }
 			}
@@ -2521,11 +2515,11 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		}
 		let boundOnPath = declaringType == calledType
 			? "which `\(calledType)` builds where it calls `Page`"
-			: "which `\(declaringType)` builds on the path where `\(calledType)` calls `Page`"
+			: "which `\(declaringType)` builds above `\(calledType)`’s call of `Page`"
 		let handed = declaringType == calledType ? "`\(calledType)`’s values" : "that value"
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):\(appLine):5: error: `DefaultService` receives `token: Token`, \(boundOnPath), but `\(calledType)` passes the builder for `Page`’s `service: any Service` (`service` of `serviceBuilder`) on from its own caller, which cannot hand it \(handed). Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Service` in module `\(calledTypeModule)` or a module it lists among its SafeDI dependencies, so `\(calledType)` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):\(appLine):5: error: `DefaultService` receives `token: Token`, \(boundOnPath), but `\(calledType)` passes the builder for `Page`’s `service: any Service` (`service` of `serviceBuilder`) on from its own caller, which cannot hand it \(handed). Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builder, or move `DefaultService` to module `\(calledTypeModule)` or a module that `\(calledTypeModule)` lists among its SafeDI dependencies, so `\(calledType)` fills the builder itself.
 			\(fixtures[declaringModule]!["\(declaringModule)Types.swift"]):\(declarationLine):5: note: `\(declaringType)` declares `token: Token` here.
 			"""
 		}
@@ -2613,7 +2607,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        token: Token? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Page {
-		        let token = if let token { token } else if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        let token = if let token { token } else { if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() } }
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(token: token))
 		        return Page(token: token, service: service)
 		    }
@@ -2695,11 +2689,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()), token: token, safeDIOverrides: safeDIOverrides.pageBuilder)
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>, safeDIOverrides: Page.SafeDIOverrides) -> Page {
+		            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up, token: token, safeDIOverrides: safeDIOverrides)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()), safeDIOverrides: safeDIOverrides.pageBuilder)
+		        }
 		        return Book(token: token, pageBuilder: pageBuilder)
 		    }
 		}
@@ -2758,29 +2754,25 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		\(spelling.generatedOnlyMock)        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values) -> any Service {
-		                let token = scope.token
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-		                        }
-		                        return Book.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(token: token, book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope) })
-		            }
-		            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return Page.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(), token: token, safeDIOverrides: safeDIOverrides.page)
+		        func \(spelling.fill)() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { values in __safeDI_service(token: values.token) })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service(token: Token) -> DefaultService {
+		            let book: Book = __safeDI_book()
+		            return DefaultService(token: token, book: book)
+		        }
+		        func __safeDI_book() -> Book {
+		            _ = Book.__safeDI_Book_mock_6DCCA60482490FFF.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fillBeneath)())
+		        }
+		        func \(spelling.fillBeneath)() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { _ in \(spelling.fill)() })
+		        }
+		        func __safeDI_page(safeDIOverrides: Page.SafeDIOverrides) -> Page {
+		            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: \(spelling.builder).map { .init(__safeDI_noScope: $0) } ?? \(spelling.fill)(), token: token, safeDIOverrides: safeDIOverrides)
+		        }
+		        let page: Page = __safeDI_page(safeDIOverrides: safeDIOverrides.page)
 		        return Screen(token: token, page: page)
 		    }
 		}
@@ -2798,18 +2790,19 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		// `Book`, which declares a `token` of its own on the way to its builder of `Page`. The call of `Book` re-enters the
 		// level function of the enclosing call of `Page`, which hands the re-entered fill, and the fill of `Chapter`’s call
 		// inside it, only what the caller’s scope holds, while inline the `DefaultStore` that `Book`’s builder builds again reads
-		// `Book`’s: the mock reports the twin’s error, where it built another value than inline before.
-		let diagnostics = { (fixtures: [String: FixturePaths]) in
+		// `Book`’s: the mock reports the twin’s error, where it built another value than inline before. Only the twin’s world names
+		// the type that fills `Page`’s place.
+		func diagnostics(_ fixtures: [String: FixturePaths], moving fill: String) -> String {
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):21:5: error: `DefaultStore` receives `token: Token`, which `Book` builds where it calls `Page`, but `Book` passes the builder for `Page`’s `service: any Service` (`service` of `serviceBuilder`) on from its own caller, which cannot hand it `Book`’s values. Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Service` in module `Mid` or a module it lists among its SafeDI dependencies, so `Book` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):21:5: error: `DefaultStore` receives `token: Token`, which `Book` builds where it calls `Page`, but `Book` passes the builder for `Page`’s `service: any Service` (`service` of `serviceBuilder`) on from its own caller, which cannot hand it `Book`’s values. Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builder, or move \(fill) to module `Mid` or a module that `Mid` lists among its SafeDI dependencies, so `Book` fills the builder itself.
 			\(fixtures["Mid"]!["MidTypes.swift"]):7:5: note: `Book` declares `token: Token` here.
 			"""
 		}
 		let graph = Self.nestedCallGraph(caller: caller, pageReceivesToken: false)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: diagnostics) {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { diagnostics($0, moving: "the type that fulfills `Service`, and the types it instantiates,") }) {
 			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: diagnostics) {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { diagnostics($0, moving: "`DefaultService` and the types it instantiates") }) {
 			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.twin), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
@@ -2928,7 +2921,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        token: Token? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Page {
-		        let token = if let token { token } else if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        let token = if let token { token } else { if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() } }
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(token: token))
 		        return Page(token: token, service: service)
 		    }
@@ -3010,11 +3003,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()), token: token, safeDIOverrides: safeDIOverrides.pageBuilder)
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>, safeDIOverrides: Page.SafeDIOverrides) -> Page {
+		            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(serviceBuilder: up, token: token, safeDIOverrides: safeDIOverrides)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()), safeDIOverrides: safeDIOverrides.pageBuilder)
+		        }
 		        return Book(token: token, pageBuilder: pageBuilder)
 		    }
 		}
@@ -3076,44 +3071,36 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-			        func __safeDI_page() -> Page {
-			            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values) -> any Service {
-			                let token = scope.token
-			                func __safeDI_service() -> DefaultService {
-			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, token: Token) -> any Store {
-			                            func __safeDI_store() -> DefaultStore {
-			                                func __safeDI_book() -> Book {
-			                                    func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                                        .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-			                                    }
-			                                    return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-			                                }
-			                                let book: Book = __safeDI_book()
-			                                return DefaultStore(token: token, book: book)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        func __safeDI_storeBuilder_Chapter(token: Token) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
-			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, token: token) })
-			                        }
-			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
-			                        return Chapter.__safeDI_mock(storeBuilder: storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(token: token))
-			                    }
-			                    let chapter: Chapter = __safeDI_chapter()
-			                    return DefaultService(chapter: chapter)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope) })
-			            }
-			            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(), token: token, safeDIOverrides: safeDIOverrides.page)
+			        func __safeDI_serviceBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(token: values.token) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(token: Token) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter(token: token)
+			            return DefaultService(chapter: chapter)
+			        }
+			        func __safeDI_chapter(token: Token) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
+			            return Chapter.__safeDI_mock(storeBuilder: storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder(token: token))
+			        }
+			        func __safeDI_storeBuilder(token: Token) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { _ in __safeDI_store(token: token) })
+			        }
+			        func __safeDI_store(token: Token) -> DefaultStore {
+			            let book: Book = __safeDI_book()
+			            return DefaultStore(token: token, book: book)
+			        }
+			        func __safeDI_book() -> Book {
+			            _ = Book.__safeDI_Book_mock_6DCCA60482490FFF.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
+			        }
+			        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
+			        }
+			        func __safeDI_page(safeDIOverrides: Page.SafeDIOverrides) -> Page {
+			            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(), token: token, safeDIOverrides: safeDIOverrides)
+			        }
+			        let page: Page = __safeDI_page(safeDIOverrides: safeDIOverrides.page)
 			        return Screen(token: token, page: page)
 			    }
 			}
@@ -3179,44 +3166,36 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-			        func __safeDI_page() -> Page {
-			            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values) -> any Service {
-			                let token = scope.token
-			                func __safeDI_service() -> DefaultService {
-			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, token: Token) -> any Store {
-			                            func __safeDI_store() -> DefaultStore {
-			                                func __safeDI_book() -> Book {
-			                                    func __safeDI_serviceBuilder_Book() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                                        .init(pageBuilder: { _ in __safeDI_serviceBuilder_Page() })
-			                                    }
-			                                    return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book())
-			                                }
-			                                let book: Book = __safeDI_book()
-			                                return DefaultStore(token: token, book: book)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        func __safeDI_storeBuilder_Chapter(token: Token) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
-			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, token: token) })
-			                        }
-			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
-			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(token: token))
-			                    }
-			                    let chapter: Chapter = __safeDI_chapter()
-			                    return DefaultService(chapter: chapter)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            func __safeDI_serviceBuilder_Page() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope) })
-			            }
-			            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(), token: token, safeDIOverrides: safeDIOverrides.page)
+			        func __safeDI_serviceBuilder_() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(token: values.token) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(token: Token) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter(token: token)
+			            return DefaultService(chapter: chapter)
+			        }
+			        func __safeDI_chapter(token: Token) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
+			            return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_(token: token))
+			        }
+			        func __safeDI_storeBuilder_(token: Token) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { _ in __safeDI_store(token: token) })
+			        }
+			        func __safeDI_store(token: Token) -> DefaultStore {
+			            let book: Book = __safeDI_book()
+			            return DefaultStore(token: token, book: book)
+			        }
+			        func __safeDI_book() -> Book {
+			            _ = Book.__safeDI_Book_mock_6DCCA60482490FFF.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3())
+			        }
+			        func __safeDI_serviceBuilder_3() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { _ in __safeDI_serviceBuilder_() })
+			        }
+			        func __safeDI_page(safeDIOverrides: Page.SafeDIOverrides) -> Page {
+			            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(), token: token, safeDIOverrides: safeDIOverrides)
+			        }
+			        let page: Page = __safeDI_page(safeDIOverrides: safeDIOverrides.page)
 			        return Screen(token: token, page: page)
 			    }
 			}
@@ -3399,13 +3378,12 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: F.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> F {
-			        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values())
-			        func __safeDI_a(safeDIOverrides: __safeDI_Feat_A_MockConfiguration) -> A {
+			        func __safeDI_a(up: SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feat_A_MockConfiguration) -> A {
 			            let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
-			            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values(log: log))
+			            let api: any Api = up.api(SafeDIMockScope_Api.A_Scope.api_Values(log: log))
 			            return A.__safeDI_init(api: api, log: log, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+			        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values()), safeDIOverrides: safeDIOverrides.a)
 			        return F(a: a)
 			    }
 			}
@@ -3506,18 +3484,14 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
-			        func __safeDI_f() -> F {
-			            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { scope in
-			                    let log = scope.log
-			                    let api: any Api = Live(log: log)
-			                    return api
-			                })
-			            }
-			            _ = F.__safeDI_F_mock_1D31C9B170A3800B.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
-			            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F(), safeDIOverrides: safeDIOverrides.f)
+			        func __safeDI_apiBuilder() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(log: values.log) })
 			        }
-			        let f: F = __safeDI_f()
+			        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+			            _ = F.__safeDI_F_mock_1D31C9B170A3800B.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
+			            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 			        return Root(log: log, f: f)
 			    }
 			}
@@ -3570,21 +3544,17 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
-			        func __safeDI_f() -> F {
-			            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(a: { _ in __safeDI_apiBuilder_F_A_Scope() })
-			            }
-			            func __safeDI_apiBuilder_F_A_Scope() -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { scope in
-			                    let log = scope.log
-			                    let api: any Api = Live(log: log)
-			                    return api
-			                })
-			            }
-			            _ = F.__safeDI_F_mock_015C3EAC9CDA7248.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
-			            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F(), safeDIOverrides: safeDIOverrides.f)
+			        func __safeDI_apiBuilder() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(a: { _ in __safeDI_a() })
 			        }
-			        let f: F = __safeDI_f()
+			        func __safeDI_a() -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(log: values.log) })
+			        }
+			        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+			            _ = F.__safeDI_F_mock_015C3EAC9CDA7248.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
+			            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 			        return Root(log: log, f: f)
 			    }
 			}
@@ -3645,18 +3615,14 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
-			        func __safeDI_f() -> F {
-			            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(api: { scope in
-			                    let log = scope.log
-			                    let api: any Api = Live(log: log)
-			                    return api
-			                })
-			            }
-			            _ = F.__safeDI_F_mock_1D31C9B170A3800B.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
-			            return F.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F(), safeDIOverrides: safeDIOverrides.f)
+			        func __safeDI_apiBuilder_() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(log: values.log) })
 			        }
-			        let f: F = __safeDI_f()
+			        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+			            _ = F.__safeDI_F_mock_1D31C9B170A3800B.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
+			            return F.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 			        return Root(log: log, f: f)
 			    }
 			}
@@ -3721,21 +3687,17 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
-			        func __safeDI_f() -> F {
-			            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(a: { _ in __safeDI_apiBuilder_F_A_Scope() })
-			            }
-			            func __safeDI_apiBuilder_F_A_Scope() -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { scope in
-			                    let log = scope.log
-			                    let api: any Api = Live(log: log)
-			                    return api
-			                })
-			            }
-			            _ = F.__safeDI_F_mock_015C3EAC9CDA7248.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
-			            return F.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F(), safeDIOverrides: safeDIOverrides.f)
+			        func __safeDI_apiBuilder_() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(a: { _ in __safeDI_a() })
 			        }
-			        let f: F = __safeDI_f()
+			        func __safeDI_a() -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { values in Live(log: values.log) })
+			        }
+			        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+			            _ = F.__safeDI_F_mock_015C3EAC9CDA7248.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
+			            return F.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 			        return Root(log: log, f: f)
 			    }
 			}
@@ -3758,7 +3720,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		// reports the twin’s error, never handing the fill the caller’s `log`.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):7:5: error: `Live` receives `log: Log`, which `F`’s dependency tree builds after `api`, since `Log` requires `other`, which carries another builder, so SafeDI does not hand it to the builder for `F`’s `api: any Api` (`api` of `apiBuilder`). Declare `log` before `api` in `F`, or declare an @Instantiable type that fulfills `Api` in module `Feat` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):7:5: error: `Live` receives `log: Log`, which `F`’s dependency tree builds after `api`, since `Log` requires `other`, which carries another builder, so SafeDI does not hand it to the builder for `F`’s `api: any Api` (`api` of `apiBuilder`). Declare `log` before `api` in `F`, or move `Live` to module `Feat` or a module that `Feat` lists among its SafeDI dependencies.
 			\(fixtures["Feat"]!["FeatTypes.swift"]):18:5: note: `F` declares `log: Log` here.
 			"""
 		}
@@ -3811,11 +3773,11 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 	}
 
 	/// `appSpelling(of:)` for a `Screen` whose calls fill places of `any Service`, so its mock takes the optional
-	/// `serviceBuilder`, and the name the body reads it by (`builder`).
-	private static func appSpellingTakingServiceBuilder(of caller: GraphFuzzerCallingMockCell.Caller) -> (overrides: String, member: String, guardExtension: String, generatedOnlyMock: String, builder: String) {
+	/// `serviceBuilder`, the name the body reads it by (`builder`), and the names of the functions that make the builders for the call of `mock()`’s own tree (`fill`) and for `Book`’s call beneath the fill (`fillBeneath`).
+	private static func appSpellingTakingServiceBuilder(of caller: GraphFuzzerCallingMockCell.Caller) -> (overrides: String, member: String, guardExtension: String, generatedOnlyMock: String, builder: String, fill: String, fillBeneath: String) {
 		switch caller {
 		case .internal, .listed:
-			("", "", "", "", "serviceBuilder")
+			("", "", "", "", "serviceBuilder", "__safeDI_serviceBuilder", "__safeDI_serviceBuilder_")
 		case .public:
 			(
 				"nonisolated public ",
@@ -3823,6 +3785,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 				"\nextension Screen {\n    public enum __safeDI_Screen_mock_E1553F902C7FFA09 {}\n}\n",
 				"        Screen.__safeDI_mock(serviceBuilder: serviceBuilder, safeDIOverrides: safeDIOverrides)\n    }\n\n    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.\n    public static func __safeDI_mock(\n        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,\n        safeDIOverrides: SafeDIOverrides = .init()\n    ) -> Screen {\n",
 				"__safeDI_serviceBuilder",
+				"__safeDI_serviceBuilder_",
+				"__safeDI_serviceBuilder_3",
 			)
 		}
 	}
@@ -3869,7 +3833,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 	private static let screenProbe = DifferentialValueProbe(name: "Screen", expression: "App.Screen.mock()", knownRightExpression: "App.Screen()")
 
 	/// What a deferred place’s cell compares: `Screen` and what its `page`’s place builds for `id` 7, in one tuple, since
-	/// the comparator calls no `ErasedInstantiator`.
+	/// the comparator numbers identities per probe.
 	private static let deferredPlaceProbe = DifferentialValueProbe(
 		name: "(Screen, Screen.page.serviceBuilder.instantiate(7))",
 		expression: GraphFuzzerCallingMockDraw.callerAndFill(of: "App.Screen.mock()", place: "page.serviceBuilder"),

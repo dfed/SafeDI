@@ -12,9 +12,8 @@ work into a function of its own marked `@inline(never)`, which `.claude/rules/ge
 
 A line whose name starts with `stack ` holds a synchronous function's stack frame instead: the bytes its prologue
 moves the stack pointer by, in the release build. Mock lowering runs on the tasks of a task group, whose threads have
-smaller stacks than the main thread's: a clean world held by value, 16 KB, gave
-`nodeRecordsMockStatements(of:world:levelNames:…)` a frame that, with the calls beneath it, overflowed such a stack
-(SIGBUS on a 150-root mock module). The remedy is the same: hold the large value by reference, or move the work that
+smaller stacks than the main thread's: a value of 16 KB held in a function's frame gave it one that, with the calls
+beneath it, overflowed such a stack (SIGBUS on a 150-root mock module). The remedy is the same: hold the large value by reference, or move the work that
 copies it into a function of its own.
 
 A line whose name starts with `budget ` holds a path of synchronous functions, separated by ` > `, each named as a

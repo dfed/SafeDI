@@ -114,10 +114,18 @@ actor ModuleReferenceResolver {
 		return ResolvedModuleReferences(entriesByModuleName: ownEntries)
 	}
 
+	/// Forgets every entry and path read so far, and reads files whole from here on: for a run whose projections fall
+	/// short (`ModuleProjectionInsufficiency`). What it learned from the heads of the listed files stays.
+	func readFilesWhole() {
+		readsProjections = false
+		ownEntries = [:]
+		openedPaths = []
+	}
+
 	// MARK: Private
 
 	private let transitiveModuleInfoListPath: String?
-	private let readsProjections: Bool
+	private var readsProjections: Bool
 	private var ownEntries = [String: ResolvedModuleReferences.OwnEntry]()
 	private var cachedTransitiveHeadsByModuleName: [String: [(path: String, ownEntryChecksum: UInt64?)]]?
 

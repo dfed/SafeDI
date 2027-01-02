@@ -395,8 +395,8 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 		// B2.14: D1, an alias's fulfilling type that no recorded member mentions is `internal`.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its generated `public` initializer, which `Screen`’s `public` access requires, cannot take `session: [3 of Int]`, which `Consumer` receives through its alias `auth` (`fulfilledByDependencyNamed: "session"`), and cannot pass `nil` for it, since it is required. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and no initializer, `instantiate(…)` or mock method SafeDI records mentions it (`Consumer`’s initializer mentions only `any Auth`). Declare `@Received let session: [3 of Int]` on `Screen`, so that its initializer, which the compiler checks, states how visible `[3 of Int]` is (the compiler may then require `Screen`’s initializer, and so `Screen`, to be narrower); mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; declare `Screen` `internal`; receive `auth` with `onlyIfAvailable: true` and an optional type; or declare the dependency tree on an `internal` type that instantiates `Screen`.
-			\(fixtures["Consumer.swift"]):7:5: note: `Consumer` receives `session: [3 of Int]` here.
+			\(fixtures["Screen.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Screen`: its generated `public` initializer, which `Screen`’s `public` access requires, cannot take `session: [[3 of Int]]`, which `Consumer` receives through its alias `auth` (`fulfilledByDependencyNamed: "session"`), and cannot pass `nil` for it, since it is required. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and no initializer, `instantiate(…)` or mock method SafeDI records mentions it (`Consumer`’s initializer mentions only `any Auth`). Declare `@Received let session: [[3 of Int]]` on `Screen`, so that its initializer, which the compiler checks, states how visible `[3 of Int]` is (the compiler may then require `Screen`’s initializer, and so `Screen`, to be narrower); mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; declare `Screen` `internal`; receive `auth` with `onlyIfAvailable: true` and an optional type; or declare the dependency tree on an `internal` type that instantiates `Screen`.
+			\(fixtures["Consumer.swift"]):7:5: note: `Consumer` receives `session: [[3 of Int]]` here.
 			"""
 		}) {
 			try await executeSafeDIToolTest(
@@ -410,7 +410,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 					        self.auth = auth
 					    }
 
-					    @Received(fulfilledByDependencyNamed: "session", ofType: [3 of Int].self) let auth: any Auth
+					    @Received(fulfilledByDependencyNamed: "session", ofType: [[3 of Int]].self) let auth: any Auth
 					}
 					""",
 				],
@@ -418,6 +418,51 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesAliasesFulfillingTypeOnPublicTier_whenSeamReceivesItAsTheUnprovenTypesErrorSays() async throws {
+		// The error of the test above, followed: `Screen` receives `session` with the whole type the alias reads.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let consumer: Consumer", "@Received let session: [[3 of Int]]"]),
+				"public protocol Auth {}",
+				"""
+				@Instantiable
+				public struct Consumer: Instantiable {
+				    public init(auth: any Auth) {
+				        self.auth = auth
+				    }
+
+				    @Received(fulfilledByDependencyNamed: "session", ofType: [[3 of Int]].self) let auth: any Auth
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			skipCompileVerification: true,
+		)
+		#expect(output.dependencyTreeFiles == [
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_session session: [[3 of Int]]) {
+			        @inline(never) func __safeDI_consumer() -> Consumer {
+			            let auth: any Auth = session // Declared as Consumer.auth
+			            return Consumer(auth: auth)
+			        }
+			        let consumer: Consumer = __safeDI_consumer()
+			        self.init(consumer: consumer, session: session)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_32979E75FC401CBB {}
+			}
+			""",
+		])
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -1892,14 +1937,14 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 	/// `Feature`'s public seam `Service`, whose `Badge` receives `theme` only if available at `badgeInitializerAccess`,
 	/// and `App`'s `Shell`, in package `appPackage`, which forwards `theme` and instantiates `Service`. `theme` is the
-	/// `package` `Theme` `Feature` declares, which only a module of its package can name, or, when
-	/// `hasUnreadableSpelling`, `[3 of Int]`, which SafeDI proves only by the mentions, so a module in another package
+	/// `package` `Theme` `Feature` declares, which only a module of its package can name, or
+	/// `unreadableSpelling`, such as `[3 of Int]`, which SafeDI proves only by the mentions, so a module in another package
 	/// can name it while SafeDI proves it `package`.
-	private static func providedValueModules(appPackage: String, badgeInitializerAccess: String = "package ", hasUnreadableSpelling: Bool = false, featureFiles: [String] = []) -> [ModuleFixture] {
-		let themeType = hasUnreadableSpelling ? unreadableThemeType : "Theme"
+	private static func providedValueModules(appPackage: String, badgeInitializerAccess: String = "package ", unreadableSpelling: String? = nil, featureFiles: [String] = []) -> [ModuleFixture] {
+		let themeType = unreadableSpelling ?? "Theme"
 		// A type that forwards the `package` `Theme` is no wider, nor is an initializer that takes an `Instantiator` of it.
-		let appAccess = hasUnreadableSpelling ? "public" : "package"
-		var featureSwiftFiles = hasUnreadableSpelling ? [] : ["package struct Theme {\n    package init() {}\n}"]
+		let appAccess = unreadableSpelling != nil ? "public" : "package"
+		var featureSwiftFiles = unreadableSpelling != nil ? [] : ["package struct Theme {\n    package init() {}\n}"]
 		featureSwiftFiles.append("""
 		@Instantiable
 		public struct Badge: Instantiable {
@@ -1962,7 +2007,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			\(Self.path(of: "Badge.swift", in: "Feature", fixtures, integration)):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.providedValueModules(appPackage: "Other", hasUnreadableSpelling: true), integration: integration, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.unreadableThemeType), integration: integration, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -1978,7 +2023,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			\(Self.path(of: "Badge.swift", in: "Feature", fixtures, integration)):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.providedValueModules(appPackage: "Shop", badgeInitializerAccess: "", hasUnreadableSpelling: true), integration: integration, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.providedValueModules(appPackage: "Shop", badgeInitializerAccess: "", unreadableSpelling: Self.unreadableThemeType), integration: integration, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -1996,7 +2041,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
-					Self.providedValueModules(appPackage: "Other", hasUnreadableSpelling: true)[0],
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.unreadableThemeType)[0],
 					ModuleFixture(
 						name: "Base",
 						packageName: "Other",
@@ -2019,10 +2064,82 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorWhereSeamRefersToProvider_whenProviderInSeamsOwnTreeIsInFileThatCannotBeRead() async {
-		// As above, with `Root` a seam: its own tree is judged as a production root's is. A provider in a file the run cannot
-		// read is reported where the module refers to what leads to the call, which the seam's place graph reads from each
-		// route to it (`SeamTierOmissionsFromPlaces`).
+	mutating func generate_throwsErrorWhereModuleRefersToEachProvider_whenTwoUnreadableProvidersLeadToOneCall() async {
+		// `Holder` and `Cabinet`, whose files are gone, both provide `theme` to the `Service` that `Panel` calls: each
+		// provider is reported at the dependency of `Root` that leads to the call through that provider, never through the other.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Root.swift"]):12:5: error: `Holder` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
+			\(fixtures["App"]!["Root.swift"]):13:5: error: `Cabinet` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.unreadableThemeType)[0],
+					ModuleFixture(
+						name: "Base",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Feature\n\n" + seamFixtureType(named: "Panel", declarations: ["@Instantiated let service: Service"]),
+							seamFixtureType(named: "Holder", declarations: ["@Forwarded let theme: \(Self.unreadableThemeType)", "@Instantiated let panel: Panel"]),
+							seamFixtureType(named: "Cabinet", declarations: ["@Forwarded let theme: \(Self.unreadableThemeType)", "@Instantiated let panel: Panel"]),
+						],
+						dependencies: ["Feature"],
+						deletesSwiftFilesAfterRunning: true,
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: ["import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>", "@Instantiated let cabinetBuilder: Instantiator<Cabinet>"])],
+						dependencies: ["Feature", "Base"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtRename_whenCallerInAnotherPackageRenamesValueToTheOneThePublicTierOmits() async {
+		// `Shell` forwards the value as `color` and hands it on as `theme`, so the rename is what provides `theme`.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Shell.swift"]):12:5: error: `Shell` provides `theme: [[3 of Int]]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [[3 of Int]]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.arrayOfUnreadableType)[0],
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Feature\n\n" + seamFixtureType(named: "Shell", declarations: [
+								"@Forwarded let color: \(Self.arrayOfUnreadableType)",
+								"@Received(fulfilledByDependencyNamed: \"color\", ofType: \(Self.arrayOfUnreadableType).self) let theme: \(Self.arrayOfUnreadableType)",
+								"@Instantiated let service: Service",
+							]),
+							seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shellBuilder: Instantiator<Shell>"]),
+						],
+						dependencies: ["Feature"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWhereModuleRefersToProvider_whenAnotherTypeStandsBetweenUnreadableProviderAndCall() async {
+		// The way up from the call passes `Middle`, which declares no `theme`, before it reaches the provider `Holder`; both
+		// are in files the run cannot read, so the error stands where `App` refers to `Holder`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["Root.swift"]):11:5: error: `Holder` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
@@ -2031,7 +2148,205 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
-					Self.providedValueModules(appPackage: "Other", hasUnreadableSpelling: true)[0],
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.unreadableThemeType)[0],
+					ModuleFixture(
+						name: "Base",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Feature\n\n" + seamFixtureType(named: "Middle", declarations: ["@Instantiated let service: Service"]),
+							"import Feature\n\n" + seamFixtureType(named: "Holder", declarations: ["@Forwarded let theme: \(Self.unreadableThemeType)", "@Instantiated let middle: Middle"]),
+						],
+						dependencies: ["Feature"],
+						deletesSwiftFilesAfterRunning: true,
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>"]),
+						],
+						dependencies: ["Feature", "Base"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWhereModuleRefersToProvidersCaller_whenThatCallersFileCannotBeReadEither(reversed: Bool) async {
+		func declarations(_ first: String, _ second: String) -> [String] {
+			reversed ? [second, first] : [first, second]
+		}
+		// `App` never refers to `Holder` itself: `Porch`, whose file is gone too, opens it. The error stands where `App` refers
+		// to `Porch`, the nearest type of `App` above the call.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Root.swift"]):\(reversed ? 13 : 12):5: error: `Holder` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.unreadableThemeType)[0],
+					ModuleFixture(
+						name: "Base",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Feature\n\n" + seamFixtureType(named: "Holder", declarations: declarations("@Forwarded let theme: \(Self.unreadableThemeType)", "@Instantiated let service: Service")),
+							"import Feature\n\n" + seamFixtureType(named: "Porch", declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>"]),
+						],
+						dependencies: ["Feature"],
+						deletesSwiftFilesAfterRunning: true,
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Pin", isFinalClass: true, declarations: []),
+							"import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: declarations("@Instantiated let porch: Porch", "@Instantiated let pin: Pin")),
+						],
+						dependencies: ["Feature", "Base"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtModulesOwnType_whenItStandsBetweenUnreadableProviderAndCall(reversed: Bool) async {
+		func declarations(_ first: String, _ second: String) -> [String] {
+			reversed ? [second, first] : [first, second]
+		}
+		// `Holder`’s module leaves its panel to `App`, whose `Panel` calls `Service`. That is the nearest place of `App` that leads
+		// to the call, so the error stands there and not where `Root` refers to `Holder`.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Panel.swift"]):\(reversed ? 13 : 12):5: error: `Holder` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.unreadableThemeType)[0],
+					ModuleFixture(
+						name: "Base",
+						packageName: "Other",
+						swiftFileContent: [
+							"public protocol Paneling {}",
+							"import Feature\n\n" + seamFixtureType(named: "Holder", declarations: declarations("@Forwarded let theme: \(Self.unreadableThemeType)", "@Instantiated let panel: any Paneling")),
+						],
+						dependencies: ["Feature"],
+						deletesSwiftFilesAfterRunning: true,
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Panel", declarations: declarations("@Instantiated let service: Service", "@Instantiated let pin: Pin"), conformances: ", Paneling").replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Paneling.self])\n"),
+							"import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Pin", isFinalClass: true, declarations: []),
+							"import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: declarations("@Instantiated let holderBuilder: Instantiator<Holder>", "@Instantiated let pin: Pin")),
+						],
+						dependencies: ["Feature", "Base"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtEachProvider_whenTypeBesideUnreadableProviderDeclaresTheSameLabel() async {
+		// `Holder`, in a file the run cannot read, and `Other` each provide their own `theme` to the call of `Service`. Looking
+		// for where `App` refers to `Holder` ends at `Other`, whose own `theme` the call beneath it reads.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Other.swift"]):11:5: error: `Other` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
+			\(fixtures["App"]!["Root.swift"]):12:5: error: `Holder` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.unreadableThemeType)[0],
+					ModuleFixture(
+						name: "Base",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Feature\n\n" + seamFixtureType(named: "Holder", declarations: ["@Forwarded let theme: \(Self.unreadableThemeType)", "@Instantiated let service: Service"]),
+						],
+						dependencies: ["Feature"],
+						deletesSwiftFilesAfterRunning: true,
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Other", declarations: ["@Forwarded let theme: \(Self.unreadableThemeType)", "@Instantiated let service: Service"]),
+							"import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>", "@Instantiated let otherBuilder: Instantiator<Other>"]),
+						],
+						dependencies: ["Feature", "Base"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtRename_whenCallerBindsOmittedValueByRenamingAnother() async {
+		// `Shell` holds `style` and renames it to `theme`, the label the call of `Service` leaves out: the rename is what
+		// provides the value, so the error stands there.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Shell.swift"]):13:5: error: `Shell` provides `theme: [[3 of Int]]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [[3 of Int]]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.arrayOfUnreadableType)[0],
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: [
+							"import Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Shell", declarations: ["@Forwarded let style: \(Self.arrayOfUnreadableType)", "@Received(fulfilledByDependencyNamed: \"style\", ofType: \(Self.arrayOfUnreadableType).self) let theme: \(Self.arrayOfUnreadableType)", "@Instantiated let service: Service"]),
+							"import Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shellBuilder: Instantiator<Shell>"]),
+						],
+						dependencies: ["Feature"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWhereSeamRefersToProvider_whenProviderInSeamsOwnTreeIsInFileThatCannotBeRead() async {
+		// As above, with `Root` a seam: its own tree is judged as a production root's is. A provider in a file the run cannot
+		// read is reported where the module refers to what leads to the call, found on each way there
+		// (`TypeBodies.valuesTiersOmit`).
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Root.swift"]):11:5: error: `Holder` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.providedValueModules(appPackage: "Other", unreadableSpelling: Self.unreadableThemeType)[0],
 					ModuleFixture(
 						name: "Base",
 						packageName: "Other",
@@ -2090,12 +2405,12 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(theme: Theme?) -> Service {
+			            _ = Service.__safeDI_Service_5CF188DE6A83E906.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
+			            return Service(__safeDI_theme: theme)
+			        }
 			        func __safeDI_shellBuilder(theme: Theme) -> Shell {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_5CF188DE6A83E906.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
-			                return Service(__safeDI_theme: theme)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(theme: theme)
 			            return Shell(theme: theme, service: service)
 			        }
 			        let shellBuilder = Instantiator<Shell> {
@@ -2171,6 +2486,10 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 	/// while SafeDI proves it narrower. A fixture that compiles cannot spell it, which needs a newer Swift and platform than
 	/// SafeDI supports, so only fixtures whose run is an error use it.
 	private static let unreadableThemeType = "[3 of Int]"
+
+	/// A type that holds one SafeDI cannot read, for a rename: `@Received`’s macro rejects an `ofType` that is unreadable as a
+	/// whole and accepts this.
+	private static let arrayOfUnreadableType = "[\(unreadableThemeType)]"
 
 	@Test(arguments: MultiModuleIntegration.allCases, [OwnReceiveProvider.forwardedByCaller, .instantiatedBeforeSeam, .instantiatedAfterSeam])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2252,12 +2571,12 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(theme: Hub.Theme?) -> Service {
+			            _ = Service.__safeDI_Service_9D6698F9EB89E77B.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
+			            return Service(__safeDI_theme: theme)
+			        }
 			        func __safeDI_shellBuilder(theme: Hub.Theme) -> Shell {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_9D6698F9EB89E77B.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
-			                return Service(__safeDI_theme: theme)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(theme: theme)
 			            return Shell(theme: theme, service: service)
 			        }
 			        let shellBuilder = Instantiator<Shell> {
@@ -2745,6 +3064,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Base)
 			import Base
+			import struct Base.Session
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -2755,13 +3075,13 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_shell(session: Session?, theme: Theme?) -> Shell {
+			            _ = Shell.__safeDI_Shell_4376E198933DD11D.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Shell(__safeDI_session: session, __safeDI_theme: theme)
+			        }
 			        func __safeDI_holderBuilder(theme: Theme) -> Holder {
 			            let session = Session()
-			            func __safeDI_shell() -> Shell {
-			                _ = Shell.__safeDI_Shell_4376E198933DD11D.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                return Shell(__safeDI_session: session, __safeDI_theme: theme)
-			            }
-			            let shell: Shell = __safeDI_shell()
+			            let shell: Shell = __safeDI_shell(session: session, theme: theme)
 			            return Holder(theme: theme, session: session, shell: shell)
 			        }
 			        let holderBuilder = Instantiator<Holder> {
@@ -3278,12 +3598,12 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(token: Token) -> Service {
+			            _ = Service.__safeDI_Service_F2F345803C710CE2.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
+			            return Service(__safeDI_token: token)
+			        }
 			        func __safeDI_shellBuilder(token: Token) -> Shell {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_F2F345803C710CE2.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-			                return Service(__safeDI_token: token)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(token: token)
 			            return Shell(token: token, service: service)
 			        }
 			        let shellBuilder = Instantiator<Shell> {
@@ -3370,12 +3690,12 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(token: Token) -> Service {
+			            _ = Service.__safeDI_Service_F2F345803C710CE2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Service(__safeDI_token: token)
+			        }
 			        func __safeDI_shellBuilder(token: Token) -> Shell {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_F2F345803C710CE2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                return Service(__safeDI_token: token)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(token: token)
 			            return Shell(token: token, service: service)
 			        }
 			        let shellBuilder = Instantiator<Shell> {
@@ -3663,6 +3983,8 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			    }
 			}
 
+			package typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 			extension FeedScreen {
 			    public enum __safeDI_FeedScreen_85043BBDC9C9C9BD {}
 			}
@@ -3679,17 +4001,13 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_feedServiceBuilder_FeedScreen() -> FeedScreen.__safeDI_FeedServiceCarrier<FeedService> {
-			            .init(service: { scope in
-			                let shared = scope.shared
-			                let service: FeedService = AppFeedService(shared: shared)
-			                return service
-			            })
-			        }
 			        let shared = SharedThing()
+			        func __safeDI_feedServiceBuilder() -> __safeDI_FeedModule_FeedScreen.__safeDI_FeedServiceCarrier<FeedService> {
+			            .init(service: { values in AppFeedService(shared: values.shared) })
+			        }
 			        func __safeDI_feed() -> FeedScreen {
 			            _ = FeedScreen.__safeDI_FeedScreen_85043BBDC9C9C9BD.self\(integration.seamCallComment(type: "FeedScreen", declaringModule: "FeedModule"))
-			            return FeedScreen(__safeDI_shared: shared, __safeDI_feedServiceBuilder: __safeDI_feedServiceBuilder_FeedScreen())
+			            return FeedScreen(__safeDI_shared: shared, __safeDI_feedServiceBuilder: __safeDI_feedServiceBuilder())
 			        }
 			        let feed: FeedScreen = __safeDI_feed()
 			        self.init(shared: shared, feed: feed)

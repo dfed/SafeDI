@@ -125,11 +125,16 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 
 	// MARK: Changes against a clean run
 
-	/// A change to the project's files, and whether the run after it may skip.
+	/// A change to the project's files or to those of the modules it depends on, and whether the run after it may skip.
 	struct Mutation: CustomTestStringConvertible, Sendable {
 		let name: String
 		let skips: Bool
+		/// The project's module, which a project with dependencies names.
+		var moduleName: String?
+		var filesBefore = SafeDIToolGenerateSkipTests.files
 		let files: [String: String]
+		var dependenciesBefore = [(moduleName: String, files: [String: String])]()
+		var dependencies = [(moduleName: String, files: [String: String])]()
 
 		var testDescription: String {
 			name
@@ -170,16 +175,34 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 			#SafeDIConfiguration(additionalImportedModules: ["Foundation"])
 			""",
 		]) { $1 }),
+		// The project's own files, and the paths and modules of every file, stay as they were: only what the dependency's
+		// file declares changes.
+		Mutation(
+			name: "a dependency’s type given another dependency",
+			skips: false,
+			moduleName: "App",
+			filesBefore: Self.filesBuildingServiceOfLibrary,
+			files: Self.filesBuildingServiceOfLibrary,
+			dependenciesBefore: [(moduleName: "Library", files: ["Service.swift": Self.libraryServiceSource(members: "public init() {}")])],
+			dependencies: [(moduleName: "Library", files: ["Service.swift": Self.libraryServiceSource(members: """
+			public init(logger: Logger) {
+					self.logger = logger
+				}
+
+				@Instantiated let logger: Logger
+			""")])],
+		),
 	]
 
 	@Test(arguments: mutations)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesWhatCleanRunWrites_whenFilesChangeAfterRecordedRun(mutation: Mutation) async throws {
-		let project = try makeProject(files: Self.files)
+		let project = try makeProject(files: mutation.filesBefore, moduleName: mutation.moduleName, dependencies: mutation.dependenciesBefore)
 		_ = try await project.scanAndGenerate()
+		try project.write(dependencies: mutation.dependencies)
 		try project.write(files: mutation.files)
 		let output = try await project.scanAndGenerate()
-		let clean = try makeProject(files: mutation.files)
+		let clean = try makeProject(files: mutation.files, moduleName: mutation.moduleName, dependencies: mutation.dependencies)
 		_ = try await clean.scanAndGenerate()
 
 		#expect(output.skippedGeneration == mutation.skips)
@@ -494,6 +517,39 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 		"Plain.swift": "struct Plain {\n\tlet value = 1\n}\n",
 	]
 
+	/// A root that builds a type of the module `Library`.
+	private static let filesBuildingServiceOfLibrary: [String: String] = [
+		"Root.swift": """
+		import Library
+		import SafeDI
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(service: Service) {
+				self.service = service
+			}
+
+			@Instantiated let service: Service
+		}
+		""",
+	]
+
+	private static func libraryServiceSource(members: String) -> String {
+		"""
+		import SafeDI
+
+		@Instantiable
+		public final class Service: Instantiable {
+			\(members)
+		}
+
+		@Instantiable
+		public final class Logger: Instantiable {
+			public init() {}
+		}
+		"""
+	}
+
 	private static let filesWithWarning: [String: String] = [
 		"Root.swift": """
 		import SafeDI
@@ -589,13 +645,7 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 		filesToDelete.append(project.directory)
 		try FileManager.default.createDirectory(at: project.sourceDirectory, withIntermediateDirectories: true)
 		try FileManager.default.createDirectory(at: project.outputDirectory, withIntermediateDirectories: true)
-		for dependency in dependencies {
-			let directory = project.dependencyDirectory(of: dependency.moduleName)
-			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-			for (name, content) in dependency.files {
-				try content.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
-			}
-		}
+		try project.write(dependencies: dependencies)
 		try project.write(files: files)
 		return project
 	}
@@ -632,6 +682,17 @@ struct SkipProject: Sendable {
 
 	var recordPath: String {
 		GenerateSkip.recordPath(forManifestPath: manifestFile.path)
+	}
+
+	/// Writes the files of the modules the project depends on, over those already there.
+	func write(dependencies: [(moduleName: String, files: [String: String])]) throws {
+		for dependency in dependencies {
+			let directory = dependencyDirectory(of: dependency.moduleName)
+			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+			for (name, content) in dependency.files {
+				try content.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+			}
+		}
 	}
 
 	/// Makes the project's sources exactly `files`, removing any other, and writes the CSV naming them, and the target

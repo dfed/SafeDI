@@ -42,10 +42,6 @@ struct NonSendableWrapperCapture: Hashable, Sendable {
 	/// The seam whose builder for `sendableBuilder` a `@Sendable` fill fills, when that fill is what
 	/// captures the wrapper, or `nil` when a builder function does.
 	let capturingFillSeamType: TypeDescription?
-	/// Whether that fill is `@Sendable` only for where it is passed on: inside a `@Sendable` function that does
-	/// not enclose it, or to a seam that takes it `@Sendable`. No `@Sendable` function of `capturingFillSeamType`'s tree
-	/// holds the site then.
-	let capturingFillIsPassedOn: Bool
 	/// The wrapper property the builder function would capture.
 	let wrapperProperty: Property
 	/// The type that declares `wrapperProperty`, or `nil` when a mock root's tree receives it
@@ -54,14 +50,33 @@ struct NonSendableWrapperCapture: Hashable, Sendable {
 	let wrapperDeclaringType: TypeDescription?
 	/// Where `wrapperProperty` is declared, when a type in the tree declares it.
 	let wrapperDeclarationLocation: Dependency.DeclarationLocation?
+	/// Whether the type that declares `wrapperProperty` forwards it, so that the code that builds the type creates it.
+	let isWrapperForwarded: Bool
+	/// Whether the receiver would share the wrapper with every thread if the type instantiated it: the wrapper enters a loop
+	/// before a `@Sendable` function captures it (`RootReads.itemsSharingCreation`).
+	let sharesInstantiatedWrapper: Bool
 	/// The other declarations of the wrapper's label that the receive reads first on some path above it, which no capture
-	/// reports where the function that captures the wrapper is laid out once for every path (`WorldCaptureFold`): the
+	/// reports where the function that captures the wrapper is laid out once for every path: the
 	/// receive's type must match them too, so the error's remedy names them.
+	/// Where the root is laid out from the module's bodies of types (`RootCaptures`), only the first
+	/// `namedOtherWrapperDeclarationCount` in source order.
 	var otherWrapperDeclarations = [OtherWrapperDeclaration]()
+	/// Whether the receive reads more declarations than `otherWrapperDeclarations` holds.
+	var hasMoreOtherWrapperDeclarations = false
+
+	/// How many declarations of the wrapper's label the error's remedy names, in source order, before it says that there are
+	/// others.
+	static let namedOtherWrapperDeclarationCount = 5
 
 	/// A declaration of the wrapper's label that the receive also reads (`otherWrapperDeclarations`).
 	struct OtherWrapperDeclaration: Hashable, Sendable {
 		let declaringType: TypeDescription
 		let declarationLocation: Dependency.DeclarationLocation?
+
+		/// Orders declarations by location, and by type name where neither precedes the other.
+		static func precedesInSourceOrder(_ lhs: Self, _ rhs: Self) -> Bool {
+			Dependency.DeclarationLocation.precedesInSourceOrder(lhs.declarationLocation, rhs.declarationLocation)
+				|| (!Dependency.DeclarationLocation.precedesInSourceOrder(rhs.declarationLocation, lhs.declarationLocation) && lhs.declaringType.asSource < rhs.declaringType.asSource)
+		}
 	}
 }

@@ -97,6 +97,18 @@ public enum FulfillerImports {
 			self.moduleName = moduleName
 			self.outermostTypeName = outermostTypeName.spelledWithoutBackticks
 			isMadeVisibleByImportOfItsType = true
+			importKind = nil
+		}
+
+		/// The type named `typeName`, which a file of generated code imports by itself, beside an import of the whole module
+		/// named `moduleName`, as a function in the file takes a value of it (`RootCode.typesToImport(reading:)`).
+		/// Swift then takes the name for that type where another module that the file imports has a type of the name too, which
+		/// SafeDI can’t see in a module it doesn’t read, as `Notification` in Foundation or `Settings` in SwiftUI.
+		init(importingByItself typeName: String, ofModuleNamed moduleName: String, kind: String) {
+			self.moduleName = moduleName.spelledWithoutBackticks
+			outermostTypeName = typeName.spelledWithoutBackticks
+			isMadeVisibleByImportOfItsType = true
+			importKind = kind
 		}
 
 		/// The declaration whose hand-written mock a mock calls, when a declaration in another module than the one that
@@ -109,6 +121,7 @@ public enum FulfillerImports {
 			self.moduleName = moduleName
 			self.outermostTypeName = outermostTypeName.spelledWithoutBackticks
 			isMadeVisibleByImportOfItsType = false
+			importKind = nil
 		}
 
 		/// What generated code that builds `instantiable` for a property of the type `propertyType` needs imported: the
@@ -135,11 +148,9 @@ public enum FulfillerImports {
 		/// that declares the type, and not for one that writes a mock of it, whose method such an import does not bring in.
 		fileprivate let isMadeVisibleByImportOfItsType: Bool
 
-		/// The fulfiller as one line, `<module> for <type>`, then ` (its mock)` where the module writes the type's mock: what
-		/// a test's report of a mock root's imports prints, and the order a fold over fulfillers interns them in.
-		var line: String {
-			"\(moduleName) for \(outermostTypeName)\(isMadeVisibleByImportOfItsType ? "" : " (its mock)")"
-		}
+		/// The word the type is imported by itself with (`import class Module.Type`), or `nil` where the file needs the
+		/// module alone.
+		fileprivate let importKind: String?
 
 		/// Whether `importStatement` makes the type visible: it imports the whole module, or, through any module, since one
 		/// can re-export the type, that outermost type. A read file's import can spell the module in backticks.
@@ -156,7 +167,7 @@ public enum FulfillerImports {
 	/// one named `emittingModuleName`, which alone can need the module's own files read.
 	static func fulfillers(among fulfillers: Set<Fulfiller>, notMadeVisibleBy importStatements: [ImportStatement], emittingModuleName: String?) -> [Fulfiller] {
 		fulfillers.filter { fulfiller in
-			fulfiller.moduleName != emittingModuleName && !importStatements.contains(where: fulfiller.isMadeVisible(by:))
+			fulfiller.importKind == nil && fulfiller.moduleName != emittingModuleName && !importStatements.contains(where: fulfiller.isMadeVisible(by:))
 		}
 	}
 
@@ -169,5 +180,17 @@ public enum FulfillerImports {
 		return moduleNames.map { moduleName in
 			ImportStatement(attribute: ownFiles.implementationOnlyModuleNames.contains(moduleName) ? ImportStatement.implementationOnlyAttribute : "", moduleName: moduleName)
 		}
+	}
+
+	/// The imports by themselves of those among `fulfillers` whose type a file imports so, by the name of the module without
+	/// backticks, each in the order of the types’ names.
+	static func typeImports(for fulfillers: Set<Fulfiller>) -> [String: [ImportStatement]] {
+		var typeImports = [String: [ImportStatement]]()
+		for fulfiller in fulfillers {
+			if let importKind = fulfiller.importKind {
+				typeImports[fulfiller.moduleName, default: []].append(ImportStatement(kind: importKind, moduleName: fulfiller.moduleName.spelledAsIdentifier, type: fulfiller.outermostTypeName.spelledAsIdentifier))
+			}
+		}
+		return typeImports.mapValues { $0.sorted { $0.type < $1.type } }
 	}
 }

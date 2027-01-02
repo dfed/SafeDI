@@ -1456,6 +1456,92 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func remedyRuns_forwardTheInstanceAndLeaveNoErrorAtTheReceive_whenASendableBuilderFunctionCapturesAForwardedLazyWrapper() async throws {
+		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class S1_Root0: Instantiable {
+				public init(hostBuilder: Instantiator<S1_Host>) {
+					self.hostBuilder = hostBuilder
+				}
+
+				@Instantiated let hostBuilder: Instantiator<S1_Host>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_Host: Instantiable {
+				public init(t2: LazilyInstantiated<S1_T2>, t1Builder: SendableInstantiator<S1_T1>) {
+					self.t2 = t2
+					self.t1Builder = t1Builder
+				}
+
+				@Forwarded let t2: LazilyInstantiated<S1_T2>
+				@Instantiated let t1Builder: SendableInstantiator<S1_T1>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_T1: Instantiable {
+				public init(t2: S1_T2) {
+					self.t2 = t2
+				}
+
+				@Received let t2: S1_T2
+			}
+			""",
+			Self.leaf("S1_T2"),
+		])
+
+		let runs = try await Self.remedyRuns(of: fixture)
+
+		#expect(runs.map(\.remedy.kind) == [.declareAsSendableWrapper])
+		#expect(runs.first?.remedy.fixture.swiftFileContent.dropLast() == [
+			"""
+			@Instantiable(isRoot: true)
+			public final class S1_Root0: Instantiable {
+				public init(hostBuilder: Instantiator<S1_Host>) {
+					self.hostBuilder = hostBuilder
+				}
+
+				@Instantiated let hostBuilder: Instantiator<S1_Host>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_Host: Instantiable {
+				public init(t2: S1_T2, t1Builder: SendableInstantiator<S1_T1>) {
+					self.t2 = t2
+					self.t1Builder = t1Builder
+				}
+
+				@Forwarded let t2: S1_T2
+				@Instantiated let t1Builder: SendableInstantiator<S1_T1>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_T1: Instantiable {
+				public init(t2: S1_T2) {
+					self.t2 = t2
+				}
+
+				@Received let t2: S1_T2
+			}
+			""",
+		])
+		#expect(runs.map(\.errorsAtSite) == [[]])
+		#expect(runs.map {
+			if case .accepted = $0.outcome {
+				true
+			} else {
+				false
+			}
+		} == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func remedyRuns_declareOnlyTheLazyPropertyAsTheSendableWrapperAndLeaveNoErrorAtTheReceive_whenASendableBuilderFunctionCapturesItsInstance() async throws {
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
 			"""
@@ -2043,6 +2129,66 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 		}
 	}
 
+	/// Seed 1509 of the seam corpus, made minimal.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func remedyRuns_leaveNoErrorAtTheReceive_whenTheLoopBeneathTheSeamDeclaresTheLazyValueAgain() async throws {
+		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class S1_Root0: Instantiable {
+				public init(home: S1_Home) {
+					self.home = home
+				}
+
+				@Instantiated let home: S1_Home
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class S1_Home: Instantiable {
+				public init(tag: LazilyInstantiated<S1_Tag>, screenBuilder: SendableInstantiator<S1_Screen>) {
+					self.tag = tag
+					self.screenBuilder = screenBuilder
+				}
+
+				@Instantiated let tag: LazilyInstantiated<S1_Tag>
+				@Instantiated let screenBuilder: SendableInstantiator<S1_Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_Screen: Instantiable {
+				public init(tag: LazilyInstantiated<S1_Tag>, stepBuilder: Instantiator<S1_Step>) {
+					self.tag = tag
+					self.stepBuilder = stepBuilder
+				}
+
+				@Received let tag: LazilyInstantiated<S1_Tag>
+				@Instantiated let stepBuilder: Instantiator<S1_Step>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_Step: Instantiable {
+				public init(tag: LazilyInstantiated<S1_Tag>, screenBuilder: Instantiator<S1_Screen>) {
+					self.tag = tag
+					self.screenBuilder = screenBuilder
+				}
+
+				@Instantiated let tag: LazilyInstantiated<S1_Tag>
+				@Instantiated let screenBuilder: Instantiator<S1_Screen>
+			}
+			""",
+			Self.leaf("S1_Tag"),
+		])
+
+		let runs = try await Self.remedyRuns(of: fixture)
+
+		#expect(runs.map(\.remedy.kind) == [.declareAsSendableWrapper])
+		#expect(runs.map(\.errorsAtSite) == [[]])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func remedyRuns_leaveNoErrorAtTheReceive_whenTheSuggestedOnlyIfAvailableReceiveIsInsideASendableBuilder() async throws {
@@ -2434,9 +2580,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func remedyRuns_receiveTheValueOnlyIfAvailableOnTheSeamAndTheFillAndLeaveNoErrorAtTheReceive_whenTheFillsCallOfTheSeamIsBeneathADeclarationOfIt() async throws {
+		// `S1_Impl`, which `S1_Host`'s module fills `S1_Seam`'s place with, holds a place `S1_Host` passes up, and builds
+		// `S1_Seam` again beneath `S1_Middle`'s `logger`. The place's fill, in the root's module, cannot be handed that one.
+		// `S1_Middle` declares the builder first, so the call comes before its `logger` is there to hand over.
+		// The root's name has the module list every module beneath it (`modulesListingEveryModuleBeneath`).
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
 			"""
-			// module: FuzzFeature
+			// module: FuzzSession
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Seam: Instantiable {
@@ -2450,7 +2600,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			public protocol S1_Service {}
 			""",
 			"""
-			// module: FuzzFeature
+			// module: FuzzSession
 
 			@Instantiable
 			public final class S1_Owner: Instantiable {
@@ -2461,13 +2611,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let service: any S1_Service
 			}
 			""",
-			Self.leaf("S1_Logger", module: "FuzzFeature"),
+			Self.leaf("S1_Logger", module: "FuzzSession"),
 			"""
-			// module: FuzzApp
-			import FuzzFeature
+			// module: FuzzFeature
+			import FuzzSession
 
-			@Instantiable(isRoot: true)
-			public final class S1_Root0: Instantiable {
+			@Instantiable(generateDependencyTree: true)
+			public final class S1_Host: Instantiable {
 				public init(logger: S1_Logger, seam: S1_Seam) {
 					self.logger = logger
 					self.seam = seam
@@ -2476,47 +2626,76 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let logger: S1_Logger
 				@Instantiated let seam: S1_Seam
 			}
+
+			public protocol S1_Gadget {}
 			""",
 			"""
 			// module: FuzzApp, fills a hole
 			import FuzzFeature
+			import FuzzSession
 
-			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
-			public final class S1_Impl: Instantiable, S1_Service {
-				public init(logger: S1_Logger, middle: S1_Middle) {
+			@Instantiable(fulfillingAdditionalTypes: [S1_Gadget.self])
+			public final class S1_GadgetImpl: Instantiable, S1_Gadget {
+				public init(logger: S1_Logger) {
 					self.logger = logger
-					self.middle = middle
 				}
 
 				@Received let logger: S1_Logger
+			}
+			""",
+			"""
+			// module: FuzzFeature
+			import FuzzSession
+
+			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
+			public final class S1_Impl: Instantiable, S1_Service {
+				public init(gadget: any S1_Gadget, middle: S1_Middle) {
+					self.gadget = gadget
+					self.middle = middle
+				}
+
+				@Instantiated let gadget: any S1_Gadget
 				@Instantiated let middle: S1_Middle
 			}
 			""",
 			"""
-			// module: FuzzApp, fills a hole
-			import FuzzFeature
+			// module: FuzzFeature
+			import FuzzSession
 
 			@Instantiable
 			public final class S1_Middle: Instantiable {
-				public init(logger: S1_Logger, seamBuilder: Instantiator<S1_Seam>) {
-					self.logger = logger
+				public init(seamBuilder: Instantiator<S1_Seam>, logger: S1_Logger) {
 					self.seamBuilder = seamBuilder
+					self.logger = logger
 				}
 
-				@Instantiated let logger: S1_Logger
 				@Instantiated let seamBuilder: Instantiator<S1_Seam>
+				@Instantiated let logger: S1_Logger
+			}
+			""",
+			"""
+			// module: FuzzApp
+			import FuzzFeature
+
+			@Instantiable(isRoot: true)
+			public final class S1_ReenteredRoot: Instantiable {
+				public init(host: S1_Host) {
+					self.host = host
+				}
+
+				@Instantiated let host: S1_Host
 			}
 			""",
 		])
 
 		let runs = try await Self.remedyRuns(of: fixture)
 
-		// The error's first remedy, a required receive with the label declared on every route to the seam, states a
+		// The error's first remedy, a required receive with the label declared above every place the seam stands, states a
 		// condition the oracle does not meet, so only the second is applied.
 		#expect(runs.map(\.remedy.kind) == [.receiveOnlyIfAvailableOnSeamAndReader])
 		#expect(runs.first.map { [$0.remedy.fixture.swiftFileContent[0], $0.remedy.fixture.swiftFileContent[4]] } == [
 			"""
-			// module: FuzzFeature
+			// module: FuzzSession
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Seam: Instantiable {
@@ -2534,16 +2713,15 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			"""
 			// module: FuzzApp, fills a hole
 			import FuzzFeature
+			import FuzzSession
 
-			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
-			public final class S1_Impl: Instantiable, S1_Service {
-				public init(logger: S1_Logger?, middle: S1_Middle) {
+			@Instantiable(fulfillingAdditionalTypes: [S1_Gadget.self])
+			public final class S1_GadgetImpl: Instantiable, S1_Gadget {
+				public init(logger: S1_Logger?) {
 					self.logger = logger
-					self.middle = middle
 				}
 
 				@Received(onlyIfAvailable: true) let logger: S1_Logger?
-				@Instantiated let middle: S1_Middle
 			}
 			""",
 		])
@@ -3029,7 +3207,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func remedyRuns_receiveTheValueOnTheTypeTheCycleBuildsAgainAndLeaveNoErrorAtTheReceive_whenOnlyTheDeclarationTheCycleRepeatsDeclaresTheLabel() async throws {
+	func remedyRuns_receiveTheValueOnTheTypeTheCycleBuildsAgainAndLeaveNoErrorAtTheReceive_whenOnlyTheLibraryDeclaresTheLabel() async throws {
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: Self.cycleRedeclarationGraph(rootDeclaresCache: false))
 
 		let runs = try await Self.remedyRuns(of: fixture)
@@ -3718,9 +3896,10 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 		return files
 	}
 
-	/// A seam of `FuzzFeature`, `S1_Home`, whose `S1_Screen` declares `cache: S1_Cache` and builds `S1_Step`, the owner of a
-	/// place of `S1_Service`, which builds `S1_Screen` again: a cycle that declares `cache` again at every level, while the
-	/// fill, `S1_Impl` in `FuzzApp`, reads `cache` from a scope that holds the same values at every level. The root declares
+	/// A seam of `FuzzFeature`, `S1_Home`, which declares `cache: S1_Cache` and builds `S1_Step`, the owner of a place of
+	/// `S1_Service`. That builds `S1_Screen`, which declares `cache` too and builds `S1_Step` again: a cycle that declares
+	/// `cache` again at every level. The cycle is entered at `S1_Step` alone, so `S1_Screen` opens no level for its `cache`, and
+	/// the fill, `S1_Impl` in `FuzzApp`, would read it from a scope that holds the same values at every level. The root declares
 	/// `cache` too where `rootDeclaresCache` is `true`.
 	private static func cycleRedeclarationGraph(rootDeclaresCache: Bool) -> [String] {
 		let rootProperties = rootDeclaresCache ? [(label: "cache", type: "S1_Cache"), (label: "home", type: "S1_Home")] : [(label: "home", type: "S1_Home")]
@@ -3730,11 +3909,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Home: Instantiable {
-				public init(screen: S1_Screen) {
-					self.screen = screen
+				public init(cache: S1_Cache, step: S1_Step) {
+					self.cache = cache
+					self.step = step
 				}
 
-				@Instantiated let screen: S1_Screen
+				@Instantiated let cache: S1_Cache
+				@Instantiated let step: S1_Step
 			}
 
 			public protocol S1_Service {}
@@ -3744,13 +3925,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 			@Instantiable
 			public final class S1_Screen: Instantiable {
-				public init(cache: S1_Cache, stepBuilder: Instantiator<S1_Step>) {
+				public init(cache: S1_Cache, step: S1_Step) {
 					self.cache = cache
-					self.stepBuilder = stepBuilder
+					self.step = step
 				}
 
 				@Instantiated let cache: S1_Cache
-				@Instantiated let stepBuilder: Instantiator<S1_Step>
+				@Instantiated let step: S1_Step
 			}
 			""",
 			"""

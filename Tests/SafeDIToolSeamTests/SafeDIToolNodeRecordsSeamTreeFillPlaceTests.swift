@@ -26,7 +26,7 @@ import Testing
 
 /// A seam's own tree that calls another module's seam and fills its place with a type whose tree builds a place of the
 /// calling seam: the fill is handed the struct of its own level, which each level function on the call's carried route takes
-/// as `up` (`FillDispatcher.carriedInnerScopes`, `SeamHoles.innerScope(at:innerKey:)`), and the fill's tree builds the place
+/// as `up`, and the fill's tree builds the place
 /// from it, inside the call's function. Its records lay it out, and build the values the tree builds.
 struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 	// MARK: Initialization
@@ -51,7 +51,7 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutFillHoldingPlaceFromNodeRecords_whenSeamsOwnTreeCallsSeamItFills(place: String, gizmoForwards: Bool, panelBuildsRow: Bool) async throws {
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 					"public protocol Service {}",
@@ -69,8 +69,6 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
 				].map { "import App\nimport Feature\n\n" + $0 }, dependencies: ["App", "Feature"]),
 			],
-			root: "Screen",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
@@ -80,10 +78,9 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutFillHoldingPlaceFromNodeRecords_whenSeamsOwnTreeReachesCallOnTwoPaths(rightBindsToken: Bool) async throws {
 		// `Screen`'s tree builds `Panel`, which calls `Feature`'s `Panel` seam, beneath both `Left` and `Right`, so the call is
-		// one node reached on two paths. Its fill's place is named by the call's node, never by the path
-		// (`SeamBuilderFamilies.innerScopeNames`), so one record serves both paths; where only `Right` binds `token`, the
+		// one node reached on two paths, and one record serves both; where only `Right` binds `token`, the
 		// two paths' levels differ beneath the call.
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 					"public protocol Service {}",
@@ -102,8 +99,6 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
 				].map { "import App\nimport Feature\n\n" + $0 }, dependencies: ["App", "Feature"]),
 			],
-			root: "Screen",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
@@ -114,7 +109,7 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 	mutating func generate_handsFillCallingSeamsParameter_whenSeamsOwnTreeCallsSeamWhoseFillReadsIt() async throws {
 		// `Screen` takes `token`, which only the fill of `Panel`'s place reads: the call hands the fill the declaration
 		// `Screen`'s initializer binds, the memo of a deferred parameter, so the fill reads its instance, as the tree does.
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 					"public protocol Service {}",
@@ -129,8 +124,6 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
 				].map { "import App\nimport Feature\n\n" + $0 }, dependencies: ["App", "Feature"]),
 			],
-			root: "Screen",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
@@ -141,7 +134,7 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 	mutating func generate_handsFillCallingSeamsParameter_whenSeamsOwnTreeCallsSeamWhoseFillReadsItOnlyIfAvailable(rootInstantiatesToken: Bool) async throws {
 		// `Screen` takes `token` only if available, which only the fill of `Panel`'s place reads: the call hands the fill the
 		// declaration `Screen`'s initializer binds, whether its caller passes a value or `nil`, as the tree does.
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 					"public protocol Service {}",
@@ -156,8 +149,6 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: (rootInstantiatesToken ? ["@Instantiated let token: Token"] : []) + ["@Instantiated let screen: Screen"]),
 				].map { "import App\nimport Feature\n\n" + $0 }, dependencies: ["App", "Feature"]),
 			],
-			root: "Screen",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
@@ -169,7 +160,7 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 		// `Mid` calls `Outer`, which passes up the hole `service` of `Panel`, the seam it calls, and fills it with
 		// `DefaultService`, whose place `thing` `Mid` passes up: the place's site path holds `Panel` before the hole's property,
 		// as the tree's path of a site inside the fill does, so its records build it from its builder, not from `nil`.
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
 					"public protocol Service {}",
@@ -186,8 +177,6 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let mid: Mid"]),
 				].map { "import Feature\nimport Session\n\n" + $0 }, dependencies: ["Feature", "Session"]),
 			],
-			root: "Mid",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().mid.outer.panel.service")],
 			filesToDelete: &filesToDelete,
 		)
@@ -198,7 +187,7 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 	mutating func generate_passesUpBuilderCallFillsNoPlaceOf_whenCallFillsAnotherBuildersPlace() async throws {
 		// `Outer`'s call of `Inner` fills the place `kept` and passes `passed` up: the call hands the builder of `passed` the
 		// member of the struct `Outer` is handed, as a call that fills nothing passes it.
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
 					"public protocol Kept {}",
@@ -225,8 +214,6 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer"]),
 				].map { "import Feature\nimport Session\n\n" + $0 }, dependencies: ["Feature", "Session"]),
 			],
-			root: "Outer",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().outer.innerBuilder.instantiate()")],
 			filesToDelete: &filesToDelete,
 		)
@@ -239,7 +226,7 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 		// `NestImpl`, the fill of `Nest`'s place, built beneath `NestScreen`, which forwards `id`. `DefaultService` reads `id`
 		// and `tag` only if available: all three cases reach one fill node, and only the case inside `NestImpl` takes `id`
 		// of the caller's reads. Each case's fill takes the caller's reads it takes, as the tree's.
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
 					"public protocol NestService {}",
@@ -261,8 +248,6 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let outer: Outer"]),
 				].map { "import App\nimport Feature\nimport Session\n\n" + $0 }, dependencies: ["App", "Feature", "Session"]),
 			],
-			root: "Outer",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
@@ -276,7 +261,7 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 		// wraps, as the tree's fill does.
 		let defaultService = seamFixtureType(named: "DefaultService", isSeam: true, declarations: ["@Instantiated let token: Token"], conformances: ", Service")
 			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)\n", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Service.self])\n")
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 					"public protocol Service {}",
@@ -291,8 +276,6 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
 				].map { "import App\nimport Feature\n\n" + $0 }, dependencies: ["App", "Feature"]),
 			],
-			root: "Screen",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().screen.panel.service.instance")],
 			filesToDelete: &filesToDelete,
 		)

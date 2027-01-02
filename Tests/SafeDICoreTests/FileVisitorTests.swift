@@ -278,6 +278,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 4, column: 1),
 				),
 				declarationLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 3, column: 1),
+				mayTakeIsolationFromElsewhere: true,
 				conformanceListNamesOtherTypes: true,
 			),
 		])
@@ -359,6 +360,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 1),
 				),
 				declarationLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
+				mayTakeIsolationFromElsewhere: true,
 				conformanceListNamesOtherTypes: true,
 			),
 			Instantiable(
@@ -423,6 +425,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 1),
 				),
 				declarationLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
+				mayTakeIsolationFromElsewhere: true,
 				conformanceListNamesOtherTypes: true,
 			),
 			Instantiable(
@@ -2126,7 +2129,7 @@ struct FileVisitorTests {
 			declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 		)
 		#expect(fileVisitor.plainTypeDeclarations == [
-			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Middle", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(
@@ -2207,7 +2210,7 @@ struct FileVisitorTests {
 				),
 				enclosingTypeAccess: [],
 			),
-			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Nested", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(
@@ -2261,7 +2264,7 @@ struct FileVisitorTests {
 				),
 				enclosingTypeAccess: [],
 			),
-			PlainTypeDeclaration(typeDescription: .simple(name: "Space"), access: spaceAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Space"), access: spaceAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "ID", parentType: .simple(name: "Space")),
 				access: AccessDeclaration(
@@ -2357,6 +2360,7 @@ struct FileVisitorTests {
 						declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 6, column: 1),
 					),
 					enclosingTypeAccess: [],
+					importKind: "struct",
 				),
 				PlainTypeDeclaration(
 					typeDescription: .simple(name: "Endpoint"),
@@ -2366,6 +2370,7 @@ struct FileVisitorTests {
 						declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 8, column: 1),
 					),
 					enclosingTypeAccess: [],
+					importKind: "struct",
 				),
 			])
 			#expect(fileVisitor.conditionalCompilationDecisions.isEmpty)
@@ -2575,6 +2580,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 1),
 				),
 				enclosingTypeAccess: [],
+				importKind: "struct",
 			),
 		])
 		#expect(fileVisitor.plainTypeDeclarationDecisions == [
@@ -2868,5 +2874,140 @@ struct FileVisitorTests {
 		}
 		#expect(records.allSatisfy { $0 == records[0] })
 		#expect(records[0].map(\.typeName) == ["SafeDIScope_A", "SafeDISendableScope_B", "SafeDIMockScope_C", "SafeDISendableMockScope_D", "__safeDI_E"])
+	}
+
+	@Test
+	func walk_findsTypeDeclaredSendable_onlyWhereItsOwnDeclarationSaysSo() {
+		let syntaxTree = Parser.parse(source: """
+		@Instantiable
+		public final class Checked: Instantiable, Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class Unchecked: Instantiable, @unchecked Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class UncheckedWithModule: Instantiable, @unchecked Swift.Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public actor Actor: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class InExtension: Instantiable {
+		    public init() {}
+		}
+		extension InExtension: @unchecked Sendable {}
+		@Instantiable
+		public final class ByProtocol: Instantiable, SendableProtocol {
+		    public init() {}
+		}
+		@Instantiable
+		public final class ByImportedProtocol: Instantiable, @preconcurrency SendableProtocol {
+		    public init() {}
+		}
+		@MainActor
+		@Instantiable
+		public final class OnGlobalActor: Instantiable {
+		    public init() {}
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+		#expect(fileVisitor.instantiables.filter(\.isDeclaredSendable).map(\.concreteInstantiable.asSource) == ["Checked", "Unchecked", "UncheckedWithModule", "Actor"])
+	}
+
+	@Test
+	func walk_findsTypeOnMainActor_onlyWhereItsOwnDeclarationNamesIt() {
+		let syntaxTree = Parser.parse(source: """
+		@MainActor
+		@Instantiable
+		public final class Plain: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		@Swift.MainActor
+		public final class WithModule: Instantiable {
+		    public init() {}
+		}
+		@_Concurrency.MainActor
+		@Instantiable
+		public struct WithOtherModule: Instantiable {
+		    public init() {}
+		}
+		@Rendering.MainActor
+		@Instantiable
+		public final class OnActorOfThatName: Instantiable {
+		    public init() {}
+		}
+		@ImageActor
+		@Instantiable
+		public final class OnOtherGlobalActor: Instantiable {
+		    public init() {}
+		}
+		#if os(iOS)
+		@MainActor
+		#endif
+		@Instantiable
+		public final class InClause: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class Inherited: ViewController, Instantiable {
+		    @MainActor
+		    public init() {}
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule", "OnActorOfThatName", "OnOtherGlobalActor", "InClause", "Inherited"])
+		#expect(fileVisitor.instantiables.filter(\.attributesNameMainActor).map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule"])
+	}
+
+	@Test
+	func walk_recordsMayTakeIsolationFromElsewhere_whenDeclarationNamesWhatItsIsolationCannotBeReadFrom() {
+		let syntaxTree = Parser.parse(source: """
+		@Instantiable
+		public final class Plain: Instantiable, Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class Unchecked: Instantiable, @unchecked Sendable {
+		    public init() {}
+		}
+		@preconcurrency
+		@MainActor
+		@Instantiable
+		public final class OnMainActor: Instantiable {
+		    public init() {}
+		}
+		@available(iOS 17, *)
+		@Instantiable
+		public final class AttributeWithArguments: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class WithSuperclassOrProtocol: ViewController, Instantiable {
+		    public init() {}
+		}
+		@ImageActor
+		@Instantiable
+		public final class OnOtherGlobalActor: Instantiable {
+		    public init() {}
+		}
+		#if os(iOS)
+		@MainActor
+		#endif
+		@Instantiable
+		public final class InClause: Instantiable {
+		    public init() {}
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "Unchecked", "OnMainActor", "AttributeWithArguments", "WithSuperclassOrProtocol", "OnOtherGlobalActor", "InClause"])
+		#expect(fileVisitor.instantiables.filter(\.mayTakeIsolationFromElsewhere).map(\.concreteInstantiable.asSource) == ["WithSuperclassOrProtocol", "OnOtherGlobalActor", "InClause"])
 	}
 }

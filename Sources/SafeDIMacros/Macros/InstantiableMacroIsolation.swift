@@ -234,6 +234,7 @@ extension InstantiableMacro {
 			} else {
 				argument.trailingComma = .commaToken(trailingTrivia: .space)
 			}
+			// safedi-source-rule: allow uncheckedPosition — `insertionIndex` is an index of `arguments` or its end.
 			arguments.insert(argument, at: insertionIndex)
 		}
 		var fixedAttribute = instantiableMacro

@@ -18,54 +18,17 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What the file generated for a world's root needs imported for the types its tree builds: the union, over every
-/// declaration the root reaches, of each declaration's own fact, which is the modules
-/// `FulfillerImports.Fulfiller.fulfillers(building:forPropertyOfType:callingHandWrittenMock:)` names for building its
-/// type as its property. Read from the declarations alone, never from a generator tree: a node stands for every place
-/// of its declaration, so the union over the nodes is the union over the places, however many paths reach them.
-///
-/// The root reaches every node, so its union is the union of every node's own fact, and no node's set is built. A
-/// reader of a subtree's union (the capture check, tier omissions) folds it bottom-up over the components, which are
-/// numbered so that every component a node reaches comes before it (`OrderedGraph.componentByNode`).
+/// What a file generated for a root needs imported for the types its tree builds: the modules
+/// `FulfillerImports.Fulfiller.fulfillers(building:forPropertyOfType:callingHandWrittenMock:)` names for building each
+/// declaration's type as its property. The body of a type holds the union over what it builds (`TypeBody.fulfillers`), and a
+/// root's file the union over the bodies it reaches, so a type's facts are read once however many roots reach it.
 ///
 /// A mock world's declaration builds its type with its hand-written mock where the mock's return type fits the property
 /// (`buildingMock`), so its fact also names the module that writes that mock, as the mock's tree builds it. A mock
 /// root's file adds what lies outside its world's declarations: the mocked type's own module and its `mock()`'s
-/// defaults (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`). It holds the fulfillers only, for as long
-/// as its owner keeps it.
-struct TypeFactsImports: Sendable {
-	init(root: ConstructionScope, buildingMock: Bool) {
-		// The declarations the root builds: the properties each instantiates, then the fills it passes. An alias or a hole
-		// builds no type, so it imports nothing.
-		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
-			var targets = [TypeFactsDeclaration]()
-			for case let .instantiated(property, child, erasedToConcreteExistential, propertyID) in declaration.scope.propertiesToGenerate {
-				targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
-			}
-			for case let .fill(hole, child, fillContext) in declaration.scope.holeArguments {
-				targets.append(TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true))
-			}
-			return targets
-		}
-		self.init(declarations: graph.nodes, buildingMock: buildingMock)
-	}
-
-	/// The imports of the root a world's walk is of, read from the declarations it already ordered: its leaves, an alias
-	/// or a hole, build no type, and every other declaration is one the walk above orders too.
-	init(walk: TypeFactsWalk) {
-		self.init(declarations: walk.graph.nodes.filter { $0.key.leaf == .none }, buildingMock: false)
-	}
-
-	private init(declarations: [TypeFactsDeclaration], buildingMock: Bool) {
-		var fulfillers = Set<FulfillerImports.Fulfiller>()
-		for declaration in declarations {
-			fulfillers.formUnion(Self.fulfillers(of: declaration, buildingMock: buildingMock))
-		}
-		self.fulfillers = fulfillers
-		GenerationWork.record(declarations.count, by: .collectingTypesOfATree)
-	}
-
-	/// The fact of one declaration that builds its type, which the root's union is of: the modules
+/// defaults (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`).
+enum TypeFactsImports {
+	/// The fact of one declaration that builds its type, which a root's union is of: the modules
 	/// `FulfillerImports.Fulfiller.fulfillers(building:forPropertyOfType:callingHandWrittenMock:)` names for building its type
 	/// as its property, calling its hand-written mock where `buildingMock` and the mock's return type fits the property.
 	/// The root is built as no property, so it has no fact of its own: it alone has none.
@@ -78,7 +41,4 @@ struct TypeFactsImports: Sendable {
 			callingHandWrittenMock: buildingMock && declaration.scope.instantiable.mockReturnTypeIsCompatible(withPropertyType: instantiatedType),
 		)
 	}
-
-	/// The modules the root's file needs imported for the types its tree builds, each with the type it is needed for.
-	let fulfillers: Set<FulfillerImports.Fulfiller>
 }

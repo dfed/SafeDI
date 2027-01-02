@@ -25,7 +25,6 @@ extension TypeFactsGraph {
 		let fills: [TypeFactsFill]
 		let fillPathEntries: [TypeFactsFillPathEntry]
 		let fillFields: [TypeFactsFillField]
-		let fillSitePathLabels: [Int32]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		let fillCaseKeys: TypeFactsInterner<String>
 		let fillCaseKeyIDs: [Int32]
@@ -33,8 +32,7 @@ extension TypeFactsGraph {
 	}
 
 	/// The fills each call of a world passes, with their fill paths, fields, refusals and handed memos, and whether each
-	/// fill and each node builds in a `@Sendable` function: `fillSendability` where a fold of the same walk found it
-	/// (`SeamSignatureFolds`), which depends on the walk alone.
+	/// fill and each node builds in a `@Sendable` function.
 	static func fillColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
@@ -42,7 +40,6 @@ extension TypeFactsGraph {
 		handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]],
 		fillKeys: inout TypeFactsInterner<String>,
 		ids: inout TypeFactsWorldIDs,
-		fillSendability: TypeFactsFillSendability.Columns?,
 	) -> FillColumns {
 		let graph = walk.graph
 		let nodes = graph.nodes
@@ -53,7 +50,7 @@ extension TypeFactsGraph {
 
 		// The fills each call passes, with their fill paths and whether each builds in a `@Sendable` function, and whether
 		// each node does.
-		let sendability = fillSendability ?? TypeFactsFillSendability.buildsInSendableFunction(
+		let sendability = TypeFactsFillSendability.buildsInSendableFunction(
 			in: graph,
 			edgeIsFill: edgeIsFill,
 			opensSendableFunction: nodes.map { node in
@@ -66,6 +63,7 @@ extension TypeFactsGraph {
 			},
 			calls: sendabilityCalls,
 			keyCount: fillKeys.values.count,
+			readsWholeLoops: forMockGeneration,
 		)
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()
@@ -74,7 +72,6 @@ extension TypeFactsGraph {
 		var fillFieldRunStarts = [TypeFactsGraph.FillFieldRunKey: Int32]()
 		// The first position of each label in each run laid out, by where the run starts, which the module made once.
 		var firstFieldPositionByLabelByRunStart = [Int32: [String: Int32]]()
-		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
 		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
 		// no such case is a case of its own, named by its fill key, which names no case: a case's key ends in its name, a
@@ -89,8 +86,8 @@ extension TypeFactsGraph {
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 			let isPublicMock = nodes[source].scope.publicMockCall != nil
 			let stackStart = Int32(fillPathEntries.count)
-			for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
-				fillPathEntries.append(TypeFactsFillPathEntry(property: ids.id(of: property), concreteType: ids.id(ofType: concreteType)))
+			for declaration in hole.declarationsAboveFill {
+				fillPathEntries.append(TypeFactsFillPathEntry(property: ids.id(of: declaration.property), concreteType: ids.id(ofType: declaration.concreteType)))
 			}
 			// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
 			// caller's scope as inline does, unless the place is passed up from a seam the seam calls, whose memo it reads
@@ -109,7 +106,7 @@ extension TypeFactsGraph {
 				fieldStart = fillFieldRunStarts[key] ?? {
 					let start = Int32(fillFields.count)
 					for field in runs.internedRuns[placement.run] {
-						fillFields.append(TypeFactsFillField(label: ids.id(of: field.label), property: ids.id(of: field.property), declaringType: ids.id(of: field.declaringType)))
+						fillFields.append(TypeFactsFillField(label: ids.id(of: field.label), property: ids.id(of: field.property), declaringType: ids.id(of: field.declaringType), isMemo: false))
 					}
 					fillFieldRunStarts[key] = start
 					firstFieldPositionByLabelByRunStart[start] = runs.firstPositionByLabelByRun[placement.run]
@@ -120,8 +117,8 @@ extension TypeFactsGraph {
 				fieldStart = Int32(fillFields.count)
 				for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields || handedMemoByLabel[field.property.label] != nil {
 					let bound = handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
-					let property = bound.isDeferredParameter ? bound.bindingItsMemo.memoProperty : bound.property
-					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType)))
+					let property = bound.memoProperty ?? bound.property
+					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType), isMemo: bound.isDeferredParameter))
 				}
 				fieldCount = Int32(fillFields.count) - fieldStart
 			}
@@ -129,14 +126,10 @@ extension TypeFactsGraph {
 				.mockWorld
 			} else if pathEntries?.closesCycleOnItsPath(fillAt: Int(edge), hole: hole, in: graph) == true {
 				.closer
-			} else if !hole.cycleReentryDeclarations.isEmpty || !hole.reenteringCallDeclarations.isEmpty || !hole.reenteringPlaceFields.isEmpty || TypeFactsGraph.callsItsSeamAgain(fillAt: Int(edge), calledType: builtTypes[source], builtTypes: builtTypes, in: graph) {
+			} else if hole.isBuiltAgainOnAnyWay || TypeFactsGraph.callsItsSeamAgain(fillAt: Int(edge), calledType: builtTypes[source], builtTypes: builtTypes, in: graph) {
 				.cycleReentry
 			} else {
 				nil
-			}
-			let sitePathStart = Int32(fillSitePathLabels.count)
-			for property in hole.pathBeforePropertyInItsFill {
-				fillSitePathLabels.append(ids.id(ofLabel: property.label))
 			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
@@ -154,8 +147,6 @@ extension TypeFactsGraph {
 				fieldStart: fieldStart,
 				fieldCount: fieldCount,
 				refusal: refusal,
-				sitePathStart: sitePathStart,
-				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
 				holeIsSendable: hole.isSendable,
 				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
 				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
@@ -163,7 +154,7 @@ extension TypeFactsGraph {
 				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
 			))
 		}
-		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
+		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
 	}
 }
 
@@ -189,12 +180,12 @@ private struct FillPathEntries {
 	}
 
 	/// Whether a scope of the tree of the fill at `edge` builds a property of the path the fill is built beneath for that
-	/// path's type (`Hole.fillPropertyStack`, `Hole.fillConcreteTypeStack`), by label and type, wider than cycle validation:
+	/// path's type (`Hole.declarationsAboveFill`), by label and type, wider than cycle validation:
 	/// such a scope closes a cycle on the path of the seam the fill fills.
 	mutating func closesCycleOnItsPath(fillAt edge: Int, hole: SeamSignature.Hole, in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
 		var pathEntries = [Int32]()
-		for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
-			if let id = idByEntry[Entry(label: property.label, concreteType: concreteType)] {
+		for declaration in hole.declarationsAboveFill {
+			if let id = idByEntry[Entry(label: declaration.property.label, concreteType: declaration.concreteType)] {
 				pathEntries.append(id)
 			}
 		}
@@ -225,24 +216,4 @@ private struct FillPathEntries {
 	private let idByEntry: [Entry: Int32]
 	/// The edge of the last fill whose walk reached each node, so that one column serves every fill's walk.
 	private var visitedByFill: [Int]
-}
-
-extension TypeFactsGraph {
-	/// Whether the fill of `edge` builds its tree in a `@Sendable` function: one its edge opens, or one made `@Sendable`
-	/// where a `@Sendable` function that does not enclose it refers to it (`TypeFactsFillSendability`), whose places a mock
-	/// then takes `@Sendable` builders of. The fills are in edge order, so the fill is found by halving.
-	func fillBuildsInSendableFunction(atEdge edge: Int) -> Bool {
-		guard !edgeFacts[edge].opens.isSendable else { return true }
-		var lower = 0
-		var upper = fills.count
-		while lower < upper {
-			let middle = (lower + upper) / 2
-			if Int(fills[middle].edge) < edge {
-				lower = middle + 1
-			} else {
-				upper = middle
-			}
-		}
-		return lower < fills.count && Int(fills[lower].edge) == edge && fills[lower].buildsInSendableFunction
-	}
 }

@@ -34,8 +34,7 @@ struct TypeFactsArrivals: OptionSet, Hashable, Sendable {
 /// through. A fixed point over the calls, so neither call order nor cycles change it.
 ///
 /// Rule 3's second stage: a variant keyed with a wrapper may be called with `nil` too, so its parameter for the read is
-/// the optional wrapper where `nil` arrives (`nilArrives(at:of:)`), and is no parameter where only `nil` does
-/// (`onlyNilArrives(at:of:)`).
+/// the optional wrapper where `nil` arrives (`nilArrives(at:of:)`), and is no parameter where only `nil` does.
 ///
 /// Memory: one byte per read of each variant, for as long as a caller holds it.
 struct TypeFactsReadArrivals: Sendable {
@@ -45,11 +44,22 @@ struct TypeFactsReadArrivals: Sendable {
 			offsets[Int(variant) + 1] = offsets[Int(variant)] + Int32(world.keys(of: variant).count)
 		}
 		var arrivals = [UInt8](repeating: 0, count: Int(offsets[world.variantCount]))
-		// A root's reads are bound by nothing in the world: what reaches them comes from outside it.
+		// A root's reads are bound by nothing in the world: what reaches them comes from outside it. Where a caller passes
+		// the root its reads (`rootReadArrivals` holds the answer), a label the root's subtree receives as required is always
+		// passed: every read of its value gets the answer alone, so that a function the root's tree calls takes the label's
+		// wrapper as the caller hands it, not optional.
 		for root in 0..<world.rootCount {
 			let variant = world.rootVariant(root)
-			for index in Int(offsets[Int(variant)])..<Int(offsets[Int(variant) + 1]) {
-				arrivals[index] |= world.rootReadArrivals.rawValue
+			let declaration = world.declaration(of: variant)
+			let seeded = world.rootReadArrivals
+			let reads = world.reads(of: declaration)
+			let requiredLabels = seeded.contains(.answer)
+				? Set(GenerationWork.taking(world.requiredReceiveLabels(of: declaration), by: .seedingRootReadArrivals))
+				: []
+			for (position, index) in (Int(offsets[Int(variant)])..<Int(offsets[Int(variant) + 1])).enumerated() {
+				let read = world.read(reads[reads.startIndex + position])
+				let isPassed = read.channel.readsValueOfLabel && requiredLabels.contains(read.label)
+				arrivals[index] |= (isPassed ? TypeFactsArrivals.answer : seeded).rawValue
 			}
 		}
 		// A worklist of callers whose arrivals changed, each once at a time; every variant starts on it, since a call
@@ -101,11 +111,6 @@ struct TypeFactsReadArrivals: Sendable {
 	/// Whether some call into `variant` passes `nil` for the read at `position`, directly or through its caller's read.
 	func nilArrives(at position: Int, of variant: VariantID) -> Bool {
 		arrivals(at: position, of: variant).contains(.nil)
-	}
-
-	/// Whether every call into `variant` passes `nil` for the read at `position`: no path binds it.
-	func onlyNilArrives(at position: Int, of variant: VariantID) -> Bool {
-		arrivals(at: position, of: variant) == .nil
 	}
 
 	private let offsets: [Int32]

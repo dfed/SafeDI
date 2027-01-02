@@ -20,7 +20,7 @@
 
 /// What the walk that validates a module's trees did (`DependencyTreeGenerator.validatePropertiesAreFulfillable(onRootScopes:…)`),
 /// handed to `observer`, which the tests set, never the tool.
-public enum ValidationWalkObservation: Sendable {
+public enum ValidationWalkObservation: Equatable, Sendable {
 	/// The walk validated a scope of a tree, along one path.
 	case validatedScope
 	/// The walk skipped a scope's subtree, since a walk of it along a path that gives it an equal context completed and found
@@ -32,6 +32,10 @@ public enum ValidationWalkObservation: Sendable {
 	/// The walk built the key of a scope's subtree, to skip it or to remember its walk. A scope that reaches a cycle of
 	/// instantiators stops being keyed after a run of keys no remembered walk equals.
 	case keyedSubtree
+	/// A walk of every route of the trees started: the mocks', which judges cycles only, or the roots' and seams' trees'.
+	case startedWalkOfEveryRoute(ofMocks: Bool)
+	/// That walk ended, with an error or without.
+	case endedWalkOfEveryRoute(ofMocks: Bool)
 
 	/// Called with what the walk did, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (ValidationWalkObservation) -> Void>?
@@ -47,7 +51,8 @@ public enum ValidationWalkObservation: Sendable {
 	/// Called, when set, once per validation of a module's trees with what the fold over the facts of each type answered
 	/// and what the walk of every route then found (`DependencyTreeGenerator.FulfillmentFold`). Setting it makes the walk
 	/// run where the fold found no route that may fail, so a test holds the fold to its one-way error on every graph it
-	/// generates; the tool never sets it.
+	/// generates. The walk of the mocks' routes then ends also where the trees throw (`GenerateCommand.generatingTreesAndMocks`),
+	/// so that which comparisons a test sees never depends on timing. The tool never sets it.
 	@TaskLocal public static var foldComparison: TaskLocalFunction<@Sendable (FulfillmentFoldComparison) -> Void>?
 
 	/// Called, when set, once per validation that reads a mock scope map's facts folded once

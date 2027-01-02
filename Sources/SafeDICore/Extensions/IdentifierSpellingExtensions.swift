@@ -66,8 +66,11 @@ extension String {
 
 	/// This name without the backticks it was written with, as prose names it: `` `inout` `` is `inout`.
 	public var spelledWithoutBackticks: String {
-		// Most names hold no backtick, and scanning their bytes is far cheaper than rebuilding them by character.
-		utf8.contains(UInt8(ascii: "`")) ? String(filter { $0 != "`" }) : self
+		// Most names hold no backtick, and scanning their bytes is far cheaper than rebuilding them by character. The bytes are
+		// scanned in place: read one by one through `utf8`, they cost several times as much.
+		var name = self
+		let holdsBacktick = name.withUTF8 { $0.contains(UInt8(ascii: "`")) }
+		return holdsBacktick ? String(filter { $0 != "`" }) : self
 	}
 
 	/// The identifier that this text, which joins names in `spelledAsIdentifier` spelling with text such as
@@ -78,6 +81,33 @@ extension String {
 		// A byte search: emission joins a name for every builder function, and `contains(_:)` of a `String` searches
 		// through Foundation.
 		utf8.contains(UInt8(ascii: "`")) ? spelledAsIdentifier : self
+	}
+
+	/// This code cut into names and what stands between them. A name in backticks is one name, whatever it holds.
+	/// It reads each character once.
+	var namesAndWhatIsBetween: [(text: String, isName: Bool)] {
+		var pieces = [(text: String, isName: Bool)]()
+		var isInBackticks = false
+		for character in self {
+			let isBacktick = character == "`"
+			let isName = isInBackticks || isBacktick || character.isLetter || character.isNumber || character == "_" || character == "$"
+			if isBacktick {
+				isInBackticks.toggle()
+			}
+			if pieces.last?.isName == isName {
+				pieces[pieces.count - 1].text.append(character)
+			} else {
+				pieces.append((text: String(character), isName: isName))
+			}
+		}
+		return pieces
+	}
+
+	/// The name that this code, which reads a value or a member of it, starts with, as code spells it. A name in backticks may
+	/// hold dots and spaces.
+	var nameAtStartOfAccess: Substring {
+		guard hasPrefix("`"), let closing = dropFirst().firstIndex(of: "`") else { return prefix { $0 != "." && $0 != " " } }
+		return self[...closing]
 	}
 
 	/// This name, in `spelledAsIdentifier` spelling, as a call spells it as an argument label. Swift takes every

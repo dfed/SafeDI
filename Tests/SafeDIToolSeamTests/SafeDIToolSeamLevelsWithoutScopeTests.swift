@@ -62,9 +62,9 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			        public let screenABuilder: (Inner) -> __safeDI_ApiCarrier_ScreenA<__safeDI_Built>
 			        public let screenBBuilder: (Inner) -> __safeDI_ApiCarrier_ScreenB<__safeDI_Built>
 			        public let folder: (Inner, Instantiator<ScreenA>, Instantiator<ScreenB>, ErasedInstantiator<(), any Widget>, SendableInstantiator<Worker>) -> __safeDI_ApiCarrier_Folder<__safeDI_Built>
-			        public let inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>
+			        public let inner: __safeDI_Core_Inner.__safeDI_ApiCarrier<__safeDI_Built>
 
-			        public init(screenABuilder: @escaping (Inner) -> __safeDI_ApiCarrier_ScreenA<__safeDI_Built>, screenBBuilder: @escaping (Inner) -> __safeDI_ApiCarrier_ScreenB<__safeDI_Built>, folder: @escaping (Inner, Instantiator<ScreenA>, Instantiator<ScreenB>, ErasedInstantiator<(), any Widget>, SendableInstantiator<Worker>) -> __safeDI_ApiCarrier_Folder<__safeDI_Built>, inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
+			        public init(screenABuilder: @escaping (Inner) -> __safeDI_ApiCarrier_ScreenA<__safeDI_Built>, screenBBuilder: @escaping (Inner) -> __safeDI_ApiCarrier_ScreenB<__safeDI_Built>, folder: @escaping (Inner, Instantiator<ScreenA>, Instantiator<ScreenB>, ErasedInstantiator<(), any Widget>, SendableInstantiator<Worker>) -> __safeDI_ApiCarrier_Folder<__safeDI_Built>, inner: __safeDI_Core_Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
 			            self.screenABuilder = screenABuilder
 			            self.screenBBuilder = screenBBuilder
 			            self.folder = folder
@@ -133,9 +133,9 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			    nonisolated public final class __safeDI_TrackerOptionalCarrier<__safeDI_Built> {
 			        public let screenABuilder: (Inner) -> __safeDI_TrackerOptionalCarrier_ScreenA<__safeDI_Built>
 			        public let folder: (Inner, Instantiator<ScreenA>, Instantiator<ScreenB>, ErasedInstantiator<(), any Widget>, SendableInstantiator<Worker>) -> __safeDI_TrackerOptionalCarrier_Folder<__safeDI_Built>
-			        public let inner: Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built>
+			        public let inner: __safeDI_Core_Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built>
 
-			        public init(screenABuilder: @escaping (Inner) -> __safeDI_TrackerOptionalCarrier_ScreenA<__safeDI_Built>, folder: @escaping (Inner, Instantiator<ScreenA>, Instantiator<ScreenB>, ErasedInstantiator<(), any Widget>, SendableInstantiator<Worker>) -> __safeDI_TrackerOptionalCarrier_Folder<__safeDI_Built>, inner: Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built>) {
+			        public init(screenABuilder: @escaping (Inner) -> __safeDI_TrackerOptionalCarrier_ScreenA<__safeDI_Built>, folder: @escaping (Inner, Instantiator<ScreenA>, Instantiator<ScreenB>, ErasedInstantiator<(), any Widget>, SendableInstantiator<Worker>) -> __safeDI_TrackerOptionalCarrier_Folder<__safeDI_Built>, inner: __safeDI_Core_Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built>) {
 			            self.screenABuilder = screenABuilder
 			            self.folder = folder
 			            self.inner = inner
@@ -182,46 +182,46 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 			    public convenience init(apiBuilder: @escaping () -> any Api, defaultWidget_WidgetBuilder: @escaping () -> any Widget, gadgetSendableBuilder: @escaping @Sendable () -> any Gadget, trackerOptionalBuilder: @escaping () -> (any Tracker)?, trackerOptionalSendableBuilder: @escaping @Sendable () -> (any Tracker)?) {
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_ApiCarrier<__safeDI_Built> {
 			            .init(screenABuilder: { _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_ScreenA_Scope(__safeDI_builder) }, screenBBuilder: { _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_ScreenB_Scope(__safeDI_builder) }, folder: { _, _, _, _, _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_Folder_Scope(__safeDI_builder) }, inner: __safeDI_noScope_Inner_SafeDICarrierScope_Api(__safeDI_builder))
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_ScreenA_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_ScreenA<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_ScreenA_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_ScreenA<__safeDI_Built> {
 			            .init(api: { _, _ in __safeDI_builder() })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_ScreenB_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_ScreenB<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_ScreenB_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_ScreenB<__safeDI_Built> {
 			            .init(api: { _, _ in __safeDI_builder() })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Folder_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Folder<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Folder_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Folder<__safeDI_Built> {
 			            .init(api: { __safeDI_builder() }, subfolderBuilder: { _, _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_Folder_Scope(__safeDI_builder) })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ApiCarrier<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ApiCarrier<__safeDI_Built> {
 			            .init(api: { __safeDI_builder() })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_DefaultWidget_Widget<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_DefaultWidget_WidgetCarrier<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_DefaultWidget_Widget<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_DefaultWidget_WidgetCarrier<__safeDI_Built> {
 			            .init(widgetBuilder: { _, _, _ in { _ in __safeDI_builder() } })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableCarrierScope_Gadget<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Home.__safeDI_GadgetSendableCarrier<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableCarrierScope_Gadget<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_GadgetSendableCarrier<__safeDI_Built> {
 			            .init(workerBuilder: { __safeDI_noScope_Home_SafeDICarrierScope_Gadget_Worker_Scope(__safeDI_builder) })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Gadget_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_GadgetCarrier_Worker<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Gadget_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_GadgetCarrier_Worker<__safeDI_Built> {
 			            .init(gadget: { __safeDI_builder() })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
 			            .init(screenABuilder: { _ in __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_ScreenA_Scope(__safeDI_builder) }, folder: { _, _, _, _, _ in __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Folder_Scope(__safeDI_builder) }, inner: __safeDI_noScope_Inner_SafeDICarrierScope_TrackerOptional(__safeDI_builder))
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_ScreenA_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalCarrier_ScreenA<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_ScreenA_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_TrackerOptionalCarrier_ScreenA<__safeDI_Built> {
 			            .init(tracker: { _, _, _ in __safeDI_builder() })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Folder_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalCarrier_Folder<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Folder_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_TrackerOptionalCarrier_Folder<__safeDI_Built> {
 			            .init(tracker: { _ in __safeDI_builder() }, subfolderBuilder: { _, _ in __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Folder_Scope(__safeDI_builder) })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
 			            .init(tracker: { _ in __safeDI_builder() })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableCarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalSendableCarrier<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableCarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_TrackerOptionalSendableCarrier<__safeDI_Built> {
 			            .init(workerBuilder: { __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Worker_Scope(__safeDI_builder) })
 			        }
-			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalCarrier_Worker<__safeDI_Built> {
+			        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_TrackerOptionalCarrier_Worker<__safeDI_Built> {
 			            .init(tracker: { _ in __safeDI_builder() })
 			        }
 			        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDICarrierScope_Api(apiBuilder), __safeDI_defaultWidget_WidgetBuilder: __safeDI_noScope_Home_SafeDICarrierScope_DefaultWidget_Widget(defaultWidget_WidgetBuilder), __safeDI_gadgetSendableBuilder: __safeDI_noScope_Home_SafeDISendableCarrierScope_Gadget(gadgetSendableBuilder), __safeDI_trackerOptionalBuilder: __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional(trackerOptionalBuilder), __safeDI_trackerOptionalSendableBuilder: __safeDI_noScope_Home_SafeDISendableCarrierScope_TrackerOptional(trackerOptionalSendableBuilder))
@@ -230,86 +230,60 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
 			    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_defaultWidget_WidgetBuilder: __safeDI_DefaultWidget_WidgetCarrier<any Widget>, __safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>, __safeDI_trackerOptionalBuilder: __safeDI_TrackerOptionalCarrier<(any Tracker)?>, __safeDI_trackerOptionalSendableBuilder: __safeDI_TrackerOptionalSendableCarrier<(any Tracker)?>) {
-			        @inline(never) func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner(up: __safeDI_Core_Inner.__safeDI_ApiCarrier<any Api>, up_above: __safeDI_Core_Inner.__safeDI_TrackerOptionalCarrier<(any Tracker)?>) -> Inner {
 			            _ = Inner.__safeDI_Inner_8DC036CACD7DFCF8.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder.inner, __safeDI_trackerOptionalBuilder: __safeDI_trackerOptionalBuilder.inner)
+			            return Inner(__safeDI_apiBuilder: up, __safeDI_trackerOptionalBuilder: up_above)
 			        }
-			        let inner: Inner = __safeDI_inner()
-			        let __safeDI_screenABuilder_loopLevels = __safeDI_LoopLevels_1E0F643EBCB1C209(
-			            __safeDI_apiBuilder_screenABuilder: __safeDI_apiBuilder.screenABuilder(inner),
-			            __safeDI_trackerOptionalBuilder_screenABuilder: __safeDI_trackerOptionalBuilder.screenABuilder(inner),
-			            __safeDI_apiBuilder_screenBBuilder: __safeDI_apiBuilder.screenBBuilder(inner)
-			        )
-			        @inline(never) func __safeDI_screenABuilder(id: Int) -> ScreenA {
-			            let __safeDI_apiBuilder_screenABuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenABuilder
-			            let __safeDI_trackerOptionalBuilder_screenABuilder = __safeDI_screenABuilder_loopLevels.__safeDI_trackerOptionalBuilder_screenABuilder
-			            let screenBBuilder = Instantiator<ScreenB> {
-			                __safeDI_screenBBuilder(id: $0)
-			            }
-			            let api: any Api = __safeDI_apiBuilder_screenABuilder.api(id, screenBBuilder)
-			            let tracker: (any Tracker)? = __safeDI_trackerOptionalBuilder_screenABuilder.tracker(id, screenBBuilder, api)
-			            return ScreenA(id: id, api: api, tracker: tracker, screenBBuilder: screenBBuilder)
-			        }
-			        let screenABuilder = Instantiator<ScreenA> {
-			            __safeDI_screenABuilder(id: $0)
-			        }
-			        @inline(never) func __safeDI_screenBBuilder(id: Int) -> ScreenB {
-			            let __safeDI_apiBuilder_screenBBuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenBBuilder
-			            let screenABuilder = Instantiator<ScreenA> {
-			                __safeDI_screenABuilder(id: $0)
-			            }
-			            let api: any Api = __safeDI_apiBuilder_screenBBuilder.api(id, screenABuilder)
+			        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner, up_above: __safeDI_trackerOptionalBuilder.inner)
+			        @inline(never) func __safeDI_screenBBuilder(id: Int, screenABuilder: Instantiator<ScreenA>, up: __safeDI_ApiCarrier_ScreenB<any Api>) -> ScreenB {
+			            let api: any Api = up.api(id, screenABuilder)
 			            return ScreenB(id: id, api: api, screenABuilder: screenABuilder)
 			        }
-			        let screenBBuilder = Instantiator<ScreenB> {
-			            __safeDI_screenBBuilder(id: $0)
+			        @inline(never) func __safeDI_screenABuilder(id: Int, screenBBuilder: Instantiator<ScreenB>, up: __safeDI_ApiCarrier_ScreenA<any Api>, up_above: __safeDI_TrackerOptionalCarrier_ScreenA<(any Tracker)?>) -> ScreenA {
+			            let api: any Api = up.api(id, screenBBuilder)
+			            let tracker: (any Tracker)? = up_above.tracker(id, screenBBuilder, api)
+			            return ScreenA(id: id, api: api, tracker: tracker, screenBBuilder: screenBBuilder)
 			        }
+			        let __safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder.screenABuilder(inner)
+			        let __safeDI_trackerOptionalBuilder_screenABuilder = __safeDI_trackerOptionalBuilder.screenABuilder(inner)
+			        let __safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder.screenBBuilder(inner)
+			        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
+			            Instantiator<ScreenA> {
+			                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder_screenABuilder, up_above: __safeDI_trackerOptionalBuilder_screenABuilder)
+			            }
+			        }
+			        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
+			            Instantiator<ScreenB> {
+			                __safeDI_screenBBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder_screenBBuilder)
+			            }
+			        }
+			        let screenABuilder = __safeDI_make_screenABuilder()
+			        let screenBBuilder = __safeDI_make_screenBBuilder()
 			        let widgetBuilder = ErasedInstantiator<(), any Widget>(__safeDI_defaultWidget_WidgetBuilder.widgetBuilder(inner, screenABuilder, screenBBuilder))
-			        @inline(never) @Sendable nonisolated func __safeDI_workerBuilder() -> Worker {
-			            let __safeDI_gadgetSendableBuilder_workerBuilder = __safeDI_gadgetSendableBuilder.workerBuilder()
-			            let __safeDI_trackerOptionalSendableBuilder_workerBuilder = __safeDI_trackerOptionalSendableBuilder.workerBuilder()
-			            let gadget: any Gadget = __safeDI_gadgetSendableBuilder_workerBuilder.gadget()
-			            let tracker: (any Tracker)? = __safeDI_trackerOptionalSendableBuilder_workerBuilder.tracker(gadget)
+			        @inline(never) @Sendable nonisolated func __safeDI_workerBuilder(up: __safeDI_GadgetCarrier_Worker<any Gadget>, up_above: __safeDI_TrackerOptionalCarrier_Worker<(any Tracker)?>) -> Worker {
+			            let gadget: any Gadget = up.gadget()
+			            let tracker: (any Tracker)? = up_above.tracker(gadget)
 			            return Worker(gadget: gadget, tracker: tracker)
 			        }
-			        let workerBuilder = SendableInstantiator<Worker>(__safeDI_workerBuilder)
-			        let __safeDI_apiBuilder_folder = __safeDI_apiBuilder.folder(inner, screenABuilder, screenBBuilder, widgetBuilder, workerBuilder)
-			        let __safeDI_trackerOptionalBuilder_folder = __safeDI_trackerOptionalBuilder.folder(inner, screenABuilder, screenBBuilder, widgetBuilder, workerBuilder)
-			        @inline(never) func __safeDI_folder() -> Folder {
-			            let api: any Api = __safeDI_apiBuilder_folder.api()
-			            let tracker: (any Tracker)? = __safeDI_trackerOptionalBuilder_folder.tracker(api)
-			            let __safeDI_apiBuilder_subfolderBuilder = __safeDI_apiBuilder_folder.subfolderBuilder(api, tracker)
-			            let __safeDI_trackerOptionalBuilder_subfolderBuilder = __safeDI_trackerOptionalBuilder_folder.subfolderBuilder(api, tracker)
-			            @inline(never) func __safeDI_subfolderBuilder() -> Folder {
-			                let api: any Api = __safeDI_apiBuilder_subfolderBuilder.api()
-			                let tracker: (any Tracker)? = __safeDI_trackerOptionalBuilder_subfolderBuilder.tracker(api)
-			                let subfolderBuilder = Instantiator<Folder>(__safeDI_subfolderBuilder)
-			                return Folder(api: api, tracker: tracker, subfolderBuilder: subfolderBuilder)
+			        let workerBuilder = SendableInstantiator<Worker> {
+			            __safeDI_workerBuilder(up: __safeDI_gadgetSendableBuilder.workerBuilder(), up_above: __safeDI_trackerOptionalSendableBuilder.workerBuilder())
+			        }
+			        @inline(never) func __safeDI_folder(up: __safeDI_ApiCarrier_Folder<any Api>, up_above: __safeDI_TrackerOptionalCarrier_Folder<(any Tracker)?>) -> Folder {
+			            let api: any Api = up.api()
+			            let tracker: (any Tracker)? = up_above.tracker(api)
+			            let up_above_subfolderBuilder = up_above.subfolderBuilder(api, tracker)
+			            let up_subfolderBuilder = up.subfolderBuilder(api, tracker)
+			            let subfolderBuilder = Instantiator<Folder> {
+			                __safeDI_folder(up: up_subfolderBuilder, up_above: up_above_subfolderBuilder)
 			            }
-			            let subfolderBuilder = Instantiator<Folder>(__safeDI_subfolderBuilder)
 			            return Folder(api: api, tracker: tracker, subfolderBuilder: subfolderBuilder)
 			        }
-			        let folder: Folder = __safeDI_folder()
+			        let folder: Folder = __safeDI_folder(up: __safeDI_apiBuilder.folder(inner, screenABuilder, screenBBuilder, widgetBuilder, workerBuilder), up_above: __safeDI_trackerOptionalBuilder.folder(inner, screenABuilder, screenBBuilder, widgetBuilder, workerBuilder))
 			        self.init(screenABuilder: screenABuilder, screenBBuilder: screenBBuilder, widgetBuilder: widgetBuilder, workerBuilder: workerBuilder, folder: folder, inner: inner)
 			    }
-
-			    /// Holds the payloads of a loop of builders, so that each builder function of the loop captures one reference.
-			    nonisolated private final class __safeDI_LoopLevels_1E0F643EBCB1C209 {
-			        init(
-			            __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>,
-			            __safeDI_trackerOptionalBuilder_screenABuilder: __safeDI_TrackerOptionalCarrier_ScreenA<(any Tracker)?>,
-			            __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
-			        ) {
-			            self.__safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder_screenABuilder
-			            self.__safeDI_trackerOptionalBuilder_screenABuilder = __safeDI_trackerOptionalBuilder_screenABuilder
-			            self.__safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder_screenBBuilder
-			        }
-
-			        let __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>
-			        let __safeDI_trackerOptionalBuilder_screenABuilder: __safeDI_TrackerOptionalCarrier_ScreenA<(any Tracker)?>
-			        let __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
-			    }
 			}
+
+			public typealias __safeDI_Feature_Home = Home
 
 			extension Home {
 			    public enum __safeDI_Home_33C41EF320BE023C {}
@@ -319,6 +293,71 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 		try await expectValuesAndRetentionEqualInlineBuild(output, modules: modules, probes: [
 			DifferentialValueProbe(name: "Home", expression: Self.plainInitializerCall, knownRightExpression: "Root().home"),
 		])
+	}
+
+	/// `Frame` hands the level of `Filler` a title, which nothing in the level reads.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsPlaceOfTypeThatFillsForwardingPlace_whenPlainInitializerTakesBuilder() async throws {
+		let modules = [
+			ModuleFixture(name: "Frames", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			open class Panel: Instantiable {
+			    public typealias ForwardedProperties = String
+			    public init() {}
+			}
+			open class Slot {
+			    public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>) { self.panelBuilder = panelBuilder }
+			    @Instantiated public let panelBuilder: Instantiator<Panel>
+			}
+			"""]),
+			ModuleFixture(name: "Walls", packageName: "Shop", swiftFileContent: ["""
+			import Frames
+			import SafeDI
+
+			#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+			@Instantiable(fulfillingAdditionalTypes: [Panel.self], conformsElsewhere: true)
+			public final class Filler: Panel {
+			    public init(title: String, slot: Slot) { self.title = title; self.slot = slot; super.init() }
+			    @Forwarded public let title: String
+			    @Instantiated public let slot: Slot
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Host: Instantiable {
+			    public init(frame: Frame) { self.frame = frame }
+			    @Instantiated public let frame: Frame
+			}
+			"""], dependencies: ["Frames"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import Frames
+			import SafeDI
+			import Walls
+
+			@Instantiable(fulfillingAdditionalTypes: [Slot.self], conformsElsewhere: true)
+			public final class Peg: Slot, Instantiable {
+			    public override init() { super.init() }
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(host: Host) { self.host = host }
+			    @Instantiated public let host: Host
+			}
+			"""], dependencies: ["Frames", "Walls"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesAndRetentionEqualInlineBuild(
+			output,
+			modules: modules,
+			probes: [
+				DifferentialValueProbe(name: "Host", expression: "Host(slotBuilder: { Peg() })", knownRightExpression: "Root().host"),
+			],
+			samples: [DifferentialValueSample(type: "Panel.ForwardedProperties", expression: "\"title\"")],
+		)
 	}
 
 	@Test
@@ -337,79 +376,54 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_defaultWidget_WidgetBuilder_Home_widgetBuilder() -> ErasedInstantiator<(), any Widget>.Builder {
-			            func __safeDI_widgetBuilder() -> DefaultWidget {
-			                DefaultWidget()
-			            }
-			            return { _ in __safeDI_widgetBuilder() }
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+			            .init(screenABuilder: { values_inner in __safeDI_screenABuilder() }, screenBBuilder: { values_inner in __safeDI_screenBBuilder() }, folder: { values_inner, values_screenABuilder, values_screenBBuilder, values_widgetBuilder, values_workerBuilder in __safeDI_folder() }, inner: __safeDI_inner())
 			        }
-			        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-			            .init(screenABuilder: { values_inner in __safeDI_apiBuilder_Home_ScreenA_Scope() }, screenBBuilder: { values_inner in __safeDI_apiBuilder_Home_ScreenB_Scope() }, folder: { values_inner, values_screenABuilder, values_screenBBuilder, values_widgetBuilder, values_workerBuilder in __safeDI_apiBuilder_Home_Folder_Scope() }, inner: __safeDI_apiBuilder_Inner())
+			        func __safeDI_screenABuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_ScreenA<any Api> {
+			            .init(api: { values_id, values_screenBBuilder in DefaultApi() })
 			        }
-			        func __safeDI_apiBuilder_Home_ScreenA_Scope() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
-			            .init(api: { scope_id, scope_screenBBuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_screenBBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_ScreenB<any Api> {
+			            .init(api: { values_id, values_screenABuilder in DefaultApi() })
 			        }
-			        func __safeDI_apiBuilder_Home_ScreenB_Scope() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
-			            .init(api: { scope_id, scope_screenABuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_folder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Folder<any Api> {
+			            .init(api: { DefaultApi() }, subfolderBuilder: { values_api, values_tracker in __safeDI_folder() })
 			        }
-			        func __safeDI_apiBuilder_Home_Folder_Scope() -> Home.__safeDI_ApiCarrier_Folder<any Api> {
-			            .init(
-			                api: {
-			                    let api: any Api = DefaultApi()
-			                    return api
-			                },
-			                subfolderBuilder: { values_api, values_tracker in __safeDI_apiBuilder_Home_Folder_Scope() }
-			            )
+			        func __safeDI_inner() -> __safeDI_Core_Inner.__safeDI_ApiCarrier<any Api> {
+			            .init(api: { DefaultApi() })
 			        }
-			        func __safeDI_apiBuilder_Inner() -> Inner.__safeDI_ApiCarrier<any Api> {
-			            .init(api: {
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> __safeDI_Feature_Home.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
+			            .init(screenABuilder: { values_inner in __safeDI_screenABuilder_() }, folder: { values_inner, values_screenABuilder, values_screenBBuilder, values_widgetBuilder, values_workerBuilder in __safeDI_folder_() }, inner: __safeDI_inner_())
 			        }
-			        func __safeDI_defaultWidget_WidgetBuilder_Home() -> Home.__safeDI_DefaultWidget_WidgetCarrier<any Widget> {
-			            .init(widgetBuilder: { values_inner, values_screenABuilder, values_screenBBuilder in __safeDI_defaultWidget_WidgetBuilder_Home_widgetBuilder() })
+			        func __safeDI_screenABuilder_<__safeDI_Built>() -> __safeDI_Feature_Home.__safeDI_TrackerOptionalCarrier_ScreenA<__safeDI_Built?> {
+			            .init(tracker: { values_id, values_screenBBuilder, values_api in nil })
 			        }
-			        @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Home() -> Home.__safeDI_GadgetSendableCarrier<any Gadget> {
-			            .init(workerBuilder: { __safeDI_gadgetBuilder_Home_Worker_Scope() })
+			        func __safeDI_folder_<__safeDI_Built>() -> __safeDI_Feature_Home.__safeDI_TrackerOptionalCarrier_Folder<__safeDI_Built?> {
+			            .init(tracker: { values_api in nil }, subfolderBuilder: { values_api, values_tracker in __safeDI_folder_() })
 			        }
-			        @Sendable nonisolated func __safeDI_gadgetBuilder_Home_Worker_Scope() -> Home.__safeDI_GadgetCarrier_Worker<any Gadget> {
-			            .init(gadget: {
-			                let gadget: any Gadget = DefaultGadget()
-			                return gadget
-			            })
+			        func __safeDI_inner_<__safeDI_Built>() -> __safeDI_Core_Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
+			            .init(tracker: { values_api in nil })
+			        }
+			        @Sendable nonisolated func __safeDI_trackerOptionalSendableBuilder<__safeDI_Built>() -> __safeDI_Feature_Home.__safeDI_TrackerOptionalSendableCarrier<__safeDI_Built?> {
+			            .init(workerBuilder: { __safeDI_workerBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_workerBuilder<__safeDI_Built>() -> __safeDI_Feature_Home.__safeDI_TrackerOptionalCarrier_Worker<__safeDI_Built?> {
+			            .init(tracker: { values_gadget in nil })
+			        }
+			        func __safeDI_defaultWidget_WidgetBuilder() -> __safeDI_Feature_Home.__safeDI_DefaultWidget_WidgetCarrier<any Widget> {
+			            .init(widgetBuilder: { values_inner, values_screenABuilder, values_screenBBuilder in { _ in __safeDI_widgetBuilder() } })
+			        }
+			        func __safeDI_widgetBuilder() -> DefaultWidget {
+			            DefaultWidget()
+			        }
+			        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> __safeDI_Feature_Home.__safeDI_GadgetSendableCarrier<any Gadget> {
+			            .init(workerBuilder: { __safeDI_workerBuilder_() })
+			        }
+			        @Sendable nonisolated func __safeDI_workerBuilder_() -> __safeDI_Feature_Home.__safeDI_GadgetCarrier_Worker<any Gadget> {
+			            .init(gadget: { DefaultGadget() })
 			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_33C41EF320BE023C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_defaultWidget_WidgetBuilder: __safeDI_defaultWidget_WidgetBuilder_Home(), __safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder_Home(), __safeDI_trackerOptionalBuilder: {
-			                @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
-			                    .init(screenABuilder: { _ in __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_ScreenA_Scope(__safeDI_builder) }, folder: { _, _, _, _, _ in __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Folder_Scope(__safeDI_builder) }, inner: __safeDI_noScope_Inner_SafeDICarrierScope_TrackerOptional(__safeDI_builder))
-			                }
-			                @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_ScreenA_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalCarrier_ScreenA<__safeDI_Built> {
-			                    .init(tracker: { _, _, _ in __safeDI_builder() })
-			                }
-			                @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Folder_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalCarrier_Folder<__safeDI_Built> {
-			                    .init(tracker: { _ in __safeDI_builder() }, subfolderBuilder: { _, _ in __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Folder_Scope(__safeDI_builder) })
-			                }
-			                @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
-			                    .init(tracker: { _ in __safeDI_builder() })
-			                }
-			                return __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional({ nil })
-			            }(), __safeDI_trackerOptionalSendableBuilder: {
-			                @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableCarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalSendableCarrier<__safeDI_Built> {
-			                    .init(workerBuilder: { __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Worker_Scope(__safeDI_builder) })
-			                }
-			                @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_TrackerOptional_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_TrackerOptionalCarrier_Worker<__safeDI_Built> {
-			                    .init(tracker: { _ in __safeDI_builder() })
-			                }
-			                return __safeDI_noScope_Home_SafeDISendableCarrierScope_TrackerOptional({ nil })
-			            }())
+			            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_defaultWidget_WidgetBuilder: __safeDI_defaultWidget_WidgetBuilder(), __safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder(), __safeDI_trackerOptionalBuilder: __safeDI_trackerOptionalBuilder(), __safeDI_trackerOptionalSendableBuilder: __safeDI_trackerOptionalSendableBuilder())
 			        }
 			        let home: Home = __safeDI_home()
 			        self.init(home: home)
@@ -464,12 +478,13 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 
 	/// Expects `output`, the run of `modules`, to build the values the same graph built inline builds for each of
 	/// `probes`, and to keep alive no more of them than the inline build keeps once each is released, calling each
-	/// screen's instantiator with the `id` 7.
+	/// instantiator with its type's sample: a screen's with the `id` 7.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectValuesAndRetentionEqualInlineBuild(
 		_ output: MultiModuleTestOutput,
 		modules: [ModuleFixture],
 		probes: [DifferentialValueProbe],
+		samples: [DifferentialValueSample] = ["ScreenA", "ScreenB"].map { DifferentialValueSample(type: "\($0).ForwardedProperties", expression: "7") },
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
 		guard compileVerificationIsEnabled else { return }
@@ -487,7 +502,7 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
 			probes: probes,
-			samples: ["ScreenA", "ScreenB"].map { DifferentialValueSample(type: "\($0).ForwardedProperties", expression: "7") },
+			samples: samples,
 			judgesRetention: true,
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get(), sourceLocation: sourceLocation)

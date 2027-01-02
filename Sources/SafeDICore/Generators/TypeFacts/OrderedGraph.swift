@@ -37,9 +37,15 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// earlier root's walk reached is a node already, and starts no walk of its own.
 	init(roots: [Node], edges: (Node) -> [Node]) {
 		var walk = Walk()
+		var rootNodes = [Int]()
+		var rootsShareNodes = false
 		for root in roots where walk.indexByNode[root] == nil {
+			let start = walk.nodes.count
+			let finishedTargetCount = walk.finishedNodeTargets.count
+			rootNodes.append(start)
 			walk.reach(root, from: nil, edges: edges)
 			walk.run(edges: edges)
+			rootsShareNodes = rootsShareNodes || walk.finishedNodeTargets[finishedTargetCount...].contains { $0 < start }
 		}
 		var edgeOffsets = [Int32]()
 		edgeOffsets.reserveCapacity(walk.nodes.count + 1)
@@ -57,6 +63,8 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			edgeTargets: edgeTargets,
 			parentByNode: walk.parentByNode.trimmedToCount(),
 			finishedNodeTargets: walk.finishedNodeTargets.trimmedToCount(),
+			rootNodes: rootNodes,
+			rootsShareNodes: rootsShareNodes,
 		)
 		components = Components(componentByNode: walk.componentByNode.trimmedToCount(), componentSizes: walk.componentSizes.trimmedToCount())
 	}
@@ -175,7 +183,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 
 	/// Whether each edge is a fill a call above every route to the edge's source already takes beneath one of its fills: a
 	/// call inside a fill that re-enters an enclosing call's levels passes that call's fill by name and never builds it
-	/// again (`EnclosingFilledCalls`), so the edge closes no cycle of the tree and the components leave it out. Empty
+	/// again, so the edge closes no cycle of the tree and the components leave it out. Empty
 	/// where no edge is one (`leaveReenteredFillsOutOfComponents(edgeFillKeys:)`).
 	private(set) var isReenteredFill = [Bool]()
 	/// The components: the walk's, or, where some edge is a re-entered fill, those numbered again without the re-entered
@@ -315,7 +323,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	///   - edgeFillKeys: A column parallel to the edges: the ID of the key of each fill edge's fill
 	///     (`ScopeGenerator.fillKey(of:)`), which a call inside the fill passes by name, and -1 for an edge that is no fill.
 	///   - keysTakenBeneathFillsByCall: For a call that declares again, in its own place, the levels of an enclosing call
-	///     of another call's type that a call inside its fills re-enters (`NodeRecords.callsReenteredBeneath`), the keys of
+	///     of another call's type that a call inside its fills re-enters, the keys of
 	///     that enclosing call's fills, which its fills take beside their own.
 	mutating func leaveReenteredFillsOutOfComponents(edgeFillKeys: [Int32], keysTakenBeneathFillsByCall: [Int: [Int32]] = [:]) {
 		// Key IDs are dense (an interner's), so each key's facts are an array's elements, never a hashed table's.
@@ -450,6 +458,22 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		return Components(componentByNode: componentByNode, componentSizes: componentSizes)
 	}
 
+	/// The roots the walk started from, in order, each but one an earlier root's walk reached.
+	var rootNodes: [Int] {
+		storage.rootNodes
+	}
+
+	/// Whether a root's walk met a node an earlier root's walk had reached: the nodes from a root on up to the next root
+	/// are then not all that the later root reaches.
+	var rootsShareNodes: Bool {
+		storage.rootsShareNodes
+	}
+
+	/// The node the walk first reached the node at `index` from, `nil` for a root.
+	func firstParent(of index: Int) -> Int? {
+		isRoot(index) ? nil : Int(parentByNode[index])
+	}
+
 	/// Whether the node is a root the walk started from, which no earlier root's walk reached.
 	func isRoot(_ index: Int) -> Bool {
 		Int(parentByNode[index]) == index
@@ -503,13 +527,15 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	private let storage: Storage
 
 	private final class Storage: Sendable {
-		init(nodes: [Node], slotsByHash: [Int32], edgeOffsets: [Int32], edgeTargets: [Int32], parentByNode: [Int32], finishedNodeTargets: [Int32]) {
+		init(nodes: [Node], slotsByHash: [Int32], edgeOffsets: [Int32], edgeTargets: [Int32], parentByNode: [Int32], finishedNodeTargets: [Int32], rootNodes: [Int], rootsShareNodes: Bool) {
 			self.nodes = nodes
 			self.slotsByHash = slotsByHash
 			self.edgeOffsets = edgeOffsets
 			self.edgeTargets = edgeTargets
 			self.parentByNode = parentByNode
 			self.finishedNodeTargets = finishedNodeTargets
+			self.rootNodes = rootNodes
+			self.rootsShareNodes = rootsShareNodes
 		}
 
 		let nodes: [Node]
@@ -522,6 +548,10 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		let parentByNode: [Int32]
 		/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
 		let finishedNodeTargets: [Int32]
+		/// The nodes the walk started from, in order.
+		let rootNodes: [Int]
+		/// Whether a root's walk met a node an earlier root's walk had reached.
+		let rootsShareNodes: Bool
 	}
 
 	/// Each node's strongly connected component and each component's size, numbered alike. It lives as long as the graph

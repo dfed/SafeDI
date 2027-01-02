@@ -87,25 +87,26 @@ struct SafeDIToolSeamCarrierMixedTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
-		            let api: any Api = __safeDI_apiSendableBuilder_detailBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(id: Int) -> Screen {
-		            let __safeDI_apiSendableBuilder_screenBuilder = __safeDI_apiSendableBuilder.screenBuilder()
+		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(id: Int, up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let token = Token()
-		            let __safeDI_apiSendableBuilder_detailBuilder = __safeDI_apiSendableBuilder_screenBuilder.detailBuilder(id, token)
+		            let up_detailBuilder = up.detailBuilder(id, token)
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_apiSendableBuilder_detailBuilder)
+		                __safeDI_detailBuilder(up: up_detailBuilder)
 		            }
 		            return Screen(id: id, token: token, detailBuilder: detailBuilder)
 		        }
 		        let screenBuilder = SendableInstantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_apiSendableBuilder.screenBuilder())
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Seam_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_383C96112B20F131 {}
@@ -117,25 +118,23 @@ struct SafeDIToolSeamCarrierMixedTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Token
 		#endif
 
 		extension Root {
 		    \(root.generatedInitializerDeclaration) {
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(screenBuilder: { __safeDI_apiBuilder_Home_Screen_Scope() })
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(screenBuilder: { __safeDI_screenBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(detailBuilder: { values_id, values_token in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, token: values_token) })
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(detailBuilder: { values_id, values_token in __safeDI_detailBuilder(id: values_id, token: values_token) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, token: Token) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl(id: id, token: token)
-		                return api
-		            })
+		        @Sendable nonisolated func __safeDI_detailBuilder(id: Int, token: Token) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, token: token) })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_383C96112B20F131.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		            return Home(__safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -212,13 +211,13 @@ struct SafeDIToolSeamCarrierMixedTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(apiSendableBuilder: @escaping @Sendable () -> any Api) {
-		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableCarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Home.__safeDI_ApiSendableCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableCarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<__safeDI_Built> {
 		            .init(screenBuilder: { __safeDI_noScope_Home_SafeDICarrierScope_Api_Screen_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Screen_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Screen<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Screen_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<__safeDI_Built> {
 		            .init(detailBuilder: { _, _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_Detail_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Detail<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<__safeDI_Built> {
 		            .init(api: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_apiSendableBuilder: __safeDI_noScope_Home_SafeDISendableCarrierScope_Api(apiSendableBuilder))
@@ -227,25 +226,26 @@ struct SafeDIToolSeamCarrierMixedTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
-		            let api: any Api = __safeDI_apiSendableBuilder_detailBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(id: Int) -> Screen {
-		            let __safeDI_apiSendableBuilder_screenBuilder = __safeDI_apiSendableBuilder.screenBuilder()
+		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(id: Int, up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let token = Token()
-		            let __safeDI_apiSendableBuilder_detailBuilder = __safeDI_apiSendableBuilder_screenBuilder.detailBuilder(id, token)
+		            let up_detailBuilder = up.detailBuilder(id, token)
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_apiSendableBuilder_detailBuilder)
+		                __safeDI_detailBuilder(up: up_detailBuilder)
 		            }
 		            return Screen(id: id, token: token, detailBuilder: detailBuilder)
 		        }
 		        let screenBuilder = SendableInstantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_apiSendableBuilder.screenBuilder())
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Seam_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_383C96112B20F131 {}

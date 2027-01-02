@@ -1,6 +1,6 @@
 # The core rules in full
 
-`CLAUDE.md` states each of these rules in a line. This is their whole text, with the reasons: build and test, architecture, validation boundaries, determinism, growth, code style and pull requests. The listed growth debt is in `.claude/rules/generator-design.md`, and the testing rules are in [testing-rules.md](testing-rules.md).
+`CLAUDE.md` states each of these rules in a line. This is their whole text, with the reasons: build and test, architecture, validation boundaries, determinism, growth, code style and pull requests. The listed growth debt is in `growth-debt.md`, and the testing rules are in [testing-rules.md](testing-rules.md).
 
 ## Build & Test
 
@@ -32,7 +32,7 @@ SafeDI is a compile-time dependency injection framework for Swift. It uses Swift
 | `SafeDICore` | Models (`TypeDescription`, `Property`, `Instantiable`, `Dependency`), visitors (`FileVisitor`, `InstantiableVisitor`), generators (`ScopeGenerator`, `DependencyTreeGenerator`) |
 | `SafeDIMacros` | Swift macro implementations (`@Instantiable`, `@Received`, etc.), compiled with the SafeDICore files they use; see `Sources/SafeDIMacros/CLAUDE.md` |
 | `SafeDIToolLibrary` | The CLI's `scan`, `generate`, `query`, and `dump` subcommands — scans Swift files for `@Instantiable` types, builds dependency tree, generates output; `query` reports what one type needs |
-| `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s root command (`SafeDIToolCommandLine.rootCommand`). The commands live in a library so that the test targets depend on a library: Swift Build orders a target that depends on an executable target after the module it imports only when that target is a test target nothing depends on, which `SafeDIToolTestSupport` is not. The executable keeps the name `SafeDITool`, which names the tool the plugin asks for and the binary releases ship |
+| `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s root command (`SafeDIToolCommandLine.rootCommand`), or `generate` itself where the arguments are spelled as build tools spell them (`Generate.init(spelledPlainly:)`), since ArgumentParser's reading takes an eighth of a small module's run. The commands live in a library so that the test targets depend on a library: Swift Build orders a target that depends on an executable target after the module it imports only when that target is a test target nothing depends on, which `SafeDIToolTestSupport` is not. The executable keeps the name `SafeDITool`, which names the tool the plugin asks for and the binary releases ship |
 | Plugins (`SafeDIGenerator`) | SPM build tool plugin that wires the tool into the build |
 
 ### Code generation flow
@@ -73,11 +73,8 @@ Everything SafeDI produces must be identical on every run over the same inputs: 
 - **A change that adds iteration proves its growth.** A new loop, walk, memo key or collection in the generator names what it grows with, and its pull request adds the proof: a growth row in `Scripts/generate-time-check.py` whose larger graph multiplies that dimension, or a counted step (`GenerationWork`) with a test that fails when its work grows faster than the dimension does.
 - **Anything else is listed debt or needs the maintainer's approval.** Debt is listed here or as a growth row whose limit is above its larger graph's own multiple, with what removes it. No change raises such a limit or adds a row with one; the change that removes the growth lowers or deletes it.
 - **Listed debt:**
-  - A tree emits a node for each path to a type, so an inline tree's code, and the time and memory to write it, grow with the paths; building each type once from node records and per-type facts removes it.
   - A type read in more than one form (as a value and through `LazilyInstantiated` or `SendableLazilyInstantiated`, under a rename or an only-if-available read) is written once per combination of the forms its labels are bound in, which can double with each such label. Production code and mocks both write it so, as released versions’ production code already does; the graph fuzzer draws such graphs, and the lifelike benchmark graphs have none.
   - Each mock root writes its own tree, so a module's mock code grows with its mock roots times their types.
-  - A mock root's tree build grows faster than its types.
-  - The layout engine computes a partition twice.
   - A seam's signature is still computed from its tree, and the holes a seam passes up and its re-entries are not yet shown linear.
   - The walk that reports a rejected graph visits paths.
 - **One exception:** the DOT graph draws every path, by design.

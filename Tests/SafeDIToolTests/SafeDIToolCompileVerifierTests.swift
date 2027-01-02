@@ -35,6 +35,25 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 		try! FileManager.default.removeItem(at: directory)
 	}
 
+	// MARK: Tests – Build locator
+
+	/// Where a build left the SafeDI module: SwiftPM’s two directories, and the configuration directory itself, as Xcode does.
+	static let moduleDirectoryNames = ["Modules", "Modules-tool", ""]
+
+	@Test(arguments: moduleDirectoryNames, moduleDirectoryNames)
+	func moduleSearchPath_isWhereTheNewestModuleIs_whenAnEarlierBuildLeftOne(newest: String, older: String) throws {
+		guard newest != older else { return }
+		try writeModule(in: newest, builtAt: Date(timeIntervalSince1970: 2_000))
+		try writeModule(in: older, builtAt: Date(timeIntervalSince1970: 1_000))
+
+		#expect(SafeDIBuildArtifactLocator.moduleSearchPath(in: directory)?.standardizedFileURL.path == directory.appendingPathComponent(newest).standardizedFileURL.path)
+	}
+
+	@Test
+	func moduleSearchPath_isNil_whenNoBuildWroteAModule() {
+		#expect(SafeDIBuildArtifactLocator.moduleSearchPath(in: directory) == nil)
+	}
+
 	// MARK: Tests – Generated files
 
 	@Test
@@ -328,12 +347,83 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 		}
 	}
 
+	// MARK: Tests – Stopping the compiler
+
+	/// Both ways the compiler runs: as the driver's own process, and as a process the driver starts to link.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [["-emit-object", "-whole-module-optimization"], []])
+	func runSwiftCompiler_throwsAnErrorThatNamesWhatWasCompiled_whenTheCompilerUsesItsCPUTime(arguments: [String]) async throws {
+		// Enough closures to check for several seconds.
+		let source = directory.appendingPathComponent("Slow.swift")
+		try (0..<20_000).map { "func slow\($0)(_ values: [Int]) -> [String] { values.map { $0 + \($0) }.filter { $0 > \($0) }.map { String($0) }.sorted() }" }
+			.joined(separator: "\n").write(to: source, atomically: true, encoding: .utf8)
+
+		let error = try await #require(throws: SwiftCompilerTimeLimitError.self) {
+			try await runSwiftCompiler(
+				arguments: swiftCompilerCommand.arguments + arguments + ["-module-name", "Slow", "-o", directory.appendingPathComponent("Slow").path, source.path],
+				compiling: "module `Slow`",
+				cpuTimeLimitInSeconds: 1,
+			)
+		}
+		#expect(error.description.hasPrefix("The Swift compiler used 1 seconds of CPU time on module `Slow` without finishing, and was stopped."))
+	}
+
+	/// Each way the compiler was seen to end once it caught the signal at the limit and wrote its crash report.
+	@Test(arguments: ["exit 0", "exit 1", "trap - ABRT; kill -ABRT $$"])
+	func runSwiftCompiler_throwsAnErrorThatNamesWhatWasCompiled_whenTheCompilerCatchesTheSignalAtItsCPUTimeAndReportsACrash(ending: String) async throws {
+		let compiler = try compiler(running: """
+		trap 'echo "Please submit a bug report (https://swift.org/contributing/#reporting-bugs)" >&2; \(ending)' XCPU
+		while :; do :; done
+		""")
+
+		let error = try await #require(throws: SwiftCompilerTimeLimitError.self) {
+			try await runSwiftCompiler(compiler, arguments: [], compiling: "module `Slow`", cpuTimeLimitInSeconds: 1)
+		}
+		#expect(error.description.hasPrefix("The Swift compiler used 1 seconds of CPU time on module `Slow` without finishing, and was stopped."))
+	}
+
+	@Test
+	func runSwiftCompiler_returnsAFailure_whenTheCompilerReportsACrashAndExitsWithStatusZero() async throws {
+		let report = "Please submit a bug report (https://swift.org/contributing/#reporting-bugs)\n"
+		let compiler = try compiler(running: "printf '\(report.dropLast())\\n' >&2; exit 0")
+
+		let result = try await runSwiftCompiler(compiler, arguments: [], compiling: "module `Crash`")
+
+		#expect(result.exitCode == 1)
+		#expect(result.stderr == report)
+	}
+
+	@Test
+	func runSwiftCompiler_returnsASuccess_whenTheCompilerExitsWithStatusZeroAndReportsNoCrash() async throws {
+		let compiler = try compiler(running: "echo 'warning: unused' >&2; exit 0")
+
+		let result = try await runSwiftCompiler(compiler, arguments: [], compiling: "module `Fine`")
+
+		#expect(result.exitCode == 0)
+		#expect(result.stderr == "warning: unused\n")
+	}
+
 	// MARK: Private
+
+	private func writeModule(in directoryName: String, builtAt date: Date) throws {
+		let moduleDirectory = directory.appendingPathComponent(directoryName)
+		try FileManager.default.createDirectory(at: moduleDirectory, withIntermediateDirectories: true)
+		let module = moduleDirectory.appendingPathComponent("SafeDI.swiftmodule")
+		try Data().write(to: module)
+		try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: module.path)
+	}
 
 	private let directory: URL
 
 	private var inputFile: URL {
 		directory.appendingPathComponent("input_0_Fixture.swift")
+	}
+
+	/// A program that runs `script`, to stand in for the compiler.
+	private func compiler(running script: String) throws -> URL {
+		let file = directory.appendingPathComponent("compiler")
+		try "#!/bin/sh\n\(script)\n".write(to: file, atomically: true, encoding: .utf8)
+		try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+		return file
 	}
 
 	private func generatedFile(named fileName: String = "Fixture+SafeDI.swift", containing code: String) throws -> URL {

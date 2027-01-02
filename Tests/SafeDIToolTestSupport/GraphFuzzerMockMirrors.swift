@@ -655,6 +655,17 @@ struct GraphFuzzerMockMirrorModel {
 		var promotedChildren: ArraySlice<PropertyToGenerate> {
 			children[ownChildCount...]
 		}
+
+		/// `parameters`, a mock's, each with its type as the tree that receives it spells it: the tool writes a tuple's
+		/// label `default` in backticks, which the declaration need not.
+		func spelledAsReceived(_ parameters: [GraphFuzzerMirrorProperty]) -> [GraphFuzzerMirrorProperty] {
+			let receivedInOrder = received.sorted()
+			return parameters.map { parameter in
+				received.contains(parameter) ? parameter : receivedInOrder.first {
+					$0.label == parameter.label && $0.type.replacingOccurrences(of: "`", with: "") == parameter.type.replacingOccurrences(of: "`", with: "")
+				} ?? parameter
+			}
+		}
 	}
 
 	/// The mock root of the mocked type `typeName`.
@@ -883,11 +894,22 @@ struct GraphFuzzerMockMirrorModel {
 enum GraphFuzzerMirrorSkip: String, CaseIterable, Comparable {
 	/// The mock takes a parameter without a default value that the mirror cannot forward as the mock binds it – one
 	/// that is neither a value the mocked type forwards nor a dependency its tree receives by that label and type, such
-	/// as an instance of an unbuildable type the mocked type instantiates – or of a type the harness has no sample of
+	/// as one the mock names apart from another of its label – or of a type the harness has no sample of
 	/// (`GraphFuzzerSampleValues`). A value the mocked type forwards whose parameter defaults to its type's hand-written
 	/// mock is skipped so too, since the mock is handed no sample of it and no production declaration builds it for the
-	/// mirror.
+	/// mirror. A mock that takes such a parameter because its tree needs a type the module does not build is
+	/// `typeOnlyAnAppCanBuild`, or, where no app can hold the tree at all, `treeNoAppCanHold`.
 	case requiredParameter
+	/// The mock takes a parameter because a type in its tree instantiates a type no declaration of the module builds. No
+	/// app in the module holds the tree, but one above it can: it declares an `@Instantiable extension` of the missing
+	/// type, and its tree then holds what the mock builds. The harness writes no such app, so the mock is a gap, counted
+	/// with those whose comparison is missing.
+	case typeOnlyAnAppCanBuild
+	/// The mock takes a parameter the mirror cannot forward, and no app can hold its tree: the mocked type, or a value the
+	/// mock takes, holds an instance of itself by value, directly or through others, so that making the first one takes
+	/// another. A value of a protocol counts as the one type of the graph that fulfills it: a class of the app's own,
+	/// which could be handed in too, is not considered.
+	case treeNoAppCanHold
 	/// The mock root's scope holds two forms of one label, which the mock names apart (`x_X`, `x_Instantiator__X`),
 	/// and one production scope cannot declare.
 	case twoFormsOfOneLabel
@@ -901,10 +923,16 @@ enum GraphFuzzerMirrorSkip: String, CaseIterable, Comparable {
 	/// its chain, nothing builds: a mock binds every property its tree receives only if available, to an override, so
 	/// it creates the alias, which production does not create, and rejects the receive.
 	case requiredReceiveOfUncreatedAlias
-	/// The mocked type is one of the base corpus's draw of a main-actor builder (`addingMainActorBuilderPassedFromPreview`),
-	/// whose tree builds `MainLoader`, whose initializer only a main-actor caller may call: a mirror, a nonisolated root,
-	/// cannot build it. The preview the compile adds judges that draw.
-	case mainActorBuilderDraw
+
+	/// Whether no production scope builds the mock's tree, so that a mirror is impossible rather than missing.
+	var isOfTreeProductionCannotBuild: Bool {
+		switch self {
+		case .treeNoAppCanHold, .requiredOptionalReceiveOfNonOptionalDeclaration, .requiredReceiveOfUncreatedAlias:
+			true
+		case .requiredParameter, .typeOnlyAnAppCanBuild, .twoFormsOfOneLabel:
+			false
+		}
+	}
 
 	static func < (lhs: GraphFuzzerMirrorSkip, rhs: GraphFuzzerMirrorSkip) -> Bool {
 		lhs.rawValue < rhs.rawValue
@@ -985,6 +1013,13 @@ struct GraphFuzzerMockMirror: Equatable {
 	/// The sample of the mirror's `ForwardedProperties`, the same values the mock is handed, or `nil` for a mirror that
 	/// forwards nothing.
 	var forwardedPropertiesSample: String?
+	/// The fields of the mock's `SafeDIOverrides` that take a value its tree receives only if available and nothing
+	/// provides, each set to a sample the mirror forwards under the same label: empty for a mirror of the mock called
+	/// without overrides.
+	var optionalValueArguments = [String]()
+	/// Whether the mirror is a `@MainActor` class, as a parent of a tree that only the main actor may build is. Its mock
+	/// is compared with nothing set: no override probe calls it, which no count says.
+	var isMainActorIsolated = false
 
 	/// Whether the mirror forwards the mock's required parameters, so that a root of its own builds it.
 	var isForwarding: Bool {
@@ -993,12 +1028,27 @@ struct GraphFuzzerMockMirror: Equatable {
 
 	/// The probe expression of the feature side of the mirror's pair.
 	var featureExpression: String {
-		"\(mockedTypeName).mock(\(mockArguments.joined(separator: ", ")))"
+		evaluated("\(mockedTypeName).mock(\((mockArguments + optionalValueOverrides).joined(separator: ", ")))")
+	}
+
+	/// `expression` as a probe, which runs on the main thread in nonisolated code, evaluates it.
+	private func evaluated(_ expression: String) -> String {
+		isMainActorIsolated ? "MainActor.assumeIsolated { \(expression) }" : expression
+	}
+
+	/// The name of the mirror's pair.
+	var pairName: String {
+		"\(mockedTypeName).mock(\(optionalValueArguments.isEmpty ? "" : "safeDIOverrides: every value received only if available"))"
+	}
+
+	/// The argument that hands the mock `optionalValueArguments`, none when it has none.
+	private var optionalValueOverrides: [String] {
+		optionalValueArguments.isEmpty ? [] : ["safeDIOverrides: .init(\(optionalValueArguments.joined(separator: ", ")))"]
 	}
 
 	/// The probe expression of the known-right side of the mirror's pair: the mirror's value.
 	var knownRightExpression: String {
-		"\(knownRightConstruction).\(Self.valueLabel)"
+		evaluated("\(knownRightConstruction).\(Self.valueLabel)")
 	}
 
 	/// The expression that builds the mirror: the mirror itself, a root, or, when it forwards the mock's required
@@ -1024,14 +1074,12 @@ struct GraphFuzzerMockMirror: Equatable {
 
 	/// The mirror's file: a root, or, when the mirror forwards the mock's required parameters, the mirror and a root of
 	/// its own that holds an instantiator of it.
-	/// - Parameters:
-	///   - conformance: What the mirror conforms to beyond `Instantiable`, as the graph's roots and types do.
-	///   - stamp: The creation stamp's stored property, in a fixture that stamps every class.
-	func source(conformance: String, stamp: String?) -> String {
-		var lines = [isForwarding ? "@Instantiable" : "@Instantiable(isRoot: true)", "public final class \(name): Instantiable\(conformance) {"]
-		if let stamp {
-			lines += ["\t\(stamp)", ""]
-		}
+	///
+	/// The mirror stores no creation stamp (`DifferentialValueCreationStamp`): no probe describes the mirror itself, so its
+	/// stamp would count as an instance built and never met.
+	/// - Parameter conformance: What the mirror conforms to beyond `Instantiable`, as the graph's roots and types do.
+	func source(conformance: String) -> String {
+		var lines = (isMainActorIsolated ? ["@MainActor"] : []) + [isForwarding ? "@Instantiable" : "@Instantiable(isRoot: true)", "public final class \(name): Instantiable\(conformance) {"]
 		lines.append("\tpublic init(\(declarations.map { "\($0.property.label): \(GraphFuzzerSpelling.escapingType(of: $0.property.type))" }.joined(separator: ", "))) {")
 		lines += declarations.map { "\t\tself.\($0.property.label) = \($0.property.label)" }
 		if argumentBindings.isEmpty {
@@ -1052,9 +1100,6 @@ struct GraphFuzzerMockMirror: Equatable {
 			// A `Sendable` root stores only `Sendable` wrappers.
 			let builderType = "\(conformance == ", Sendable" ? "SendableInstantiator" : "Instantiator")<\(name)>"
 			lines += ["", "@Instantiable(isRoot: true)", "public final class \(hostName): Instantiable\(conformance) {"]
-			if let stamp {
-				lines += ["\t\(stamp)", ""]
-			}
 			lines += [
 				"\tpublic init(\(Self.builderLabel): \(builderType)) {",
 				"\t\tself.\(Self.builderLabel) = \(Self.builderLabel)",
@@ -1093,6 +1138,58 @@ extension GraphFuzzerMockMirrorModel {
 		)
 	}
 
+	/// Whether a type in the tree of `mockRoot` instantiates a type that no declaration of the module builds, so that no
+	/// production scope of the module holds the tree.
+	func instantiatesUndeclaredType(_ mockRoot: MockRoot) -> Bool {
+		mockRoot.typeNamesInTree.contains { typeName in
+			let generatedProperties = propertiesToGenerate(ofTypeNamed: typeName).map(\.property)
+			return types[typeName]?.dependencies.contains { dependency in
+				guard case .instantiated = dependency.source, !dependency.attribute.contains("onlyIfAvailable: true") else { return false }
+				return !generatedProperties.contains(dependency.property)
+			} == true
+		}
+	}
+
+	/// Why a mock that takes a parameter no mirror forwards has none: no app can hold its tree, only an app above the
+	/// module can, or the harness lacks the value.
+	func skipOfUnforwardableParameter(among requiredParameters: [GraphFuzzerMirrorProperty], of mockRoot: MockRoot, mockedTypeName: String) -> GraphFuzzerMirrorSkip {
+		let typeNamesTheMockHolds = [mockedTypeName] + requiredParameters.compactMap { scopeTypeName(of: $0.type) }
+		guard typeNamesAnInstanceCanExistOf.isSuperset(of: typeNamesTheMockHolds) else { return .treeNoAppCanHold }
+		return instantiatesUndeclaredType(mockRoot) ? .typeOnlyAnAppCanBuild : .requiredParameter
+	}
+
+	/// Whether an app can make what a builder of type `builderType` takes: false where that is, or holds by value, a type
+	/// of which no first instance can be made.
+	func canAnAppCall(builderOfType builderType: String) -> Bool {
+		guard let (name, arguments) = GraphFuzzerMirrorTypes.generic(builderType), let first = arguments.first else { return true }
+		let takenTypes: [String] = if GraphFuzzerMirrorTypes.isErasedInstantiator(builderType) {
+			first.hasPrefix("(") ? GraphFuzzerMirrorTypes.tupleElements(of: first).map(\.type) : [first]
+		} else if name.hasSuffix("Instantiator") {
+			types[first]?.dependencies.filter { $0.source == .forwarded }.map(\.property.type) ?? []
+		} else {
+			[]
+		}
+		return typeNamesAnInstanceCanExistOf.isSuperset(of: takenTypes.compactMap(scopeTypeName(of:)))
+	}
+
+	/// The types of which an app can make a first instance: those that hold by value only such types. A type that holds
+	/// itself by value, directly or through others, is not one; an optional, a builder and a lazy wrapper hold nothing yet.
+	var typeNamesAnInstanceCanExistOf: Set<String> {
+		var found = Set<String>()
+		var foundAnother = true
+		while foundAnother {
+			foundAnother = false
+			for typeName in typeOrder where !found.contains(typeName) {
+				let heldTypeNames = types[typeName]?.dependencies.compactMap { scopeTypeName(of: $0.property.type) } ?? []
+				if heldTypeNames.allSatisfy({ found.contains($0) }) {
+					found.insert(typeName)
+					foundAnother = true
+				}
+			}
+		}
+		return found
+	}
+
 	/// The mirror of the mocked type `typeName`, named `name`, or why none is compared.
 	/// - Parameter cache: Shared by the mocked types of one graph in type order, as the tool shares it across mock roots.
 	func mirror(ofMockedTypeNamed typeName: String, named name: String, forwarding requiredParameters: [GraphFuzzerMirrorProperty] = [], cache: inout ReceivedPropertiesCache) -> Result<GraphFuzzerMockMirror, GraphFuzzerMirrorFailure> {
@@ -1102,20 +1199,29 @@ extension GraphFuzzerMockMirrorModel {
 	/// The mirror of the mocked type `typeName`, whose mock root is `mockRoot`, named `name`, or why none is compared.
 	/// - Parameter requiredParameters: The mock's parameters without a default value, which the mirror forwards: values
 	///   the mocked type forwards, and dependencies its tree receives that the mock cannot build.
-	func mirror(of mockRoot: MockRoot, mockedTypeName typeName: String, named name: String, forwarding requiredParameters: [GraphFuzzerMirrorProperty] = []) -> Result<GraphFuzzerMockMirror, GraphFuzzerMirrorFailure> {
+	/// - Parameter optionalValues: The values the mock is handed that its tree receives only if available and nothing
+	///   provides, each by its non-optional form (`optionalValues(of:mockFile:)`), which the mirror forwards too: an app
+	///   that has the value above the mocked type hands it to the same receivers.
+	func mirror(of mockRoot: MockRoot, mockedTypeName typeName: String, named name: String, forwarding requiredParameters: [GraphFuzzerMirrorProperty] = [], handing optionalValues: [GraphFuzzerMirrorProperty] = []) -> Result<GraphFuzzerMockMirror, GraphFuzzerMirrorFailure> {
 		guard let mockedType = types[typeName] else {
 			return .failure(.modelDisagrees("The model holds no declaration of `\(typeName)`."))
 		}
 		// A required parameter the mirror forwards as the mock binds it: a value the mocked type forwards, or a dependency
-		// its tree receives by that label and type that the mocked type does not instantiate itself. The mock takes others
-		// – an instance it cannot build that the mocked type or its tree instantiates, the instance of a lazily instantiated
-		// receive, a parameter it names apart from another of its label – which no forwarded declaration stands for.
+		// its tree receives by that label, as that type or as a wrapper of it, that the mocked type does not instantiate
+		// itself. The mock takes others – an instance it cannot build that the mocked type or its tree instantiates, a
+		// parameter it names apart from another of its label – which no forwarded declaration stands for.
 		for parameter in requiredParameters {
 			let isForwardedByMockedType = mockedType.dependencies.contains { $0.source == .forwarded && $0.property == parameter }
-			let isReceivedByTree = mockRoot.received.contains(parameter) && !mockedType.dependencies.contains { $0.property.label == parameter.label && $0.attribute.hasPrefix("@Instantiated") }
+			let isReceivedInAnyForm = mockRoot.received.contains(parameter) || Self.forwardedForm(of: parameter, mockedType: mockedType, receivedInTree: mockRoot.received) != parameter
+			let isReceivedByTree = isReceivedInAnyForm && !mockedType.dependencies.contains { $0.property.label == parameter.label && $0.attribute.hasPrefix("@Instantiated") }
 			guard isForwardedByMockedType || isReceivedByTree else {
-				return .failure(.skipped(.requiredParameter))
+				return .failure(.skipped(skipOfUnforwardableParameter(among: requiredParameters, of: mockRoot, mockedTypeName: typeName)))
 			}
+		}
+		// A value that one type receives, as itself or as a wrapper, is no parameter an app can hand down where another type of the
+		// tree instantiates it and nothing in the module builds it.
+		guard requiredParameters.isEmpty || !instantiatesUndeclaredType(mockRoot) else {
+			return .failure(.skipped(skipOfUnforwardableParameter(among: requiredParameters, of: mockRoot, mockedTypeName: typeName)))
 		}
 		// A value the mocked type forwards that is no required parameter defaults to the hand-written mock of its type,
 		// when that mock takes no required argument; the mock is handed no sample of it and no production declaration
@@ -1123,9 +1229,11 @@ extension GraphFuzzerMockMirrorModel {
 		guard mockedType.dependencies.allSatisfy({ $0.source != .forwarded || requiredParameters.contains($0.property) }) else {
 			return .failure(.skipped(.requiredParameter))
 		}
+		let forwardedOptionalValues = optionalValues.map { Self.forwardedForm(of: $0, mockedType: mockedType, receivedInTree: mockRoot.received) }
+		let receivableOptionalValues = forwardedOptionalValues.flatMap { [$0] + [$0.lazilyInstantiatedInstanceOfDeclaredBinding].compactMap(\.self) }
 		// The mirror forwards each value the mocked type forwards, so an alias of one of them is fulfilled in the mirror as
 		// the mock and production bind it, to that value.
-		var declaredProperties = mockedType.forwardedReceivableProperties
+		var declaredProperties = mockedType.forwardedReceivableProperties.union(receivableOptionalValues)
 		for child in mockRoot.children {
 			if case .instantiated = child {
 				declaredProperties.formUnion(child.receivableProperties.map(\.unwrapped))
@@ -1163,7 +1271,7 @@ extension GraphFuzzerMockMirrorModel {
 				break
 			}
 		}
-		var promotedDeclaredProperties = Set<GraphFuzzerMirrorProperty>()
+		var promotedDeclaredProperties = Set(receivableOptionalValues)
 		for case let .instantiated(property, _, _) in mockRoot.promotedChildren {
 			promotedDeclaredProperties.formUnion([property.unwrapped] + [property.unwrapped.lazilyInstantiatedInstance].compactMap(\.self))
 		}
@@ -1174,7 +1282,7 @@ extension GraphFuzzerMockMirrorModel {
 		// never the source of another form of its label.
 		var declarations = requiredParameters.map { parameter in
 			GraphFuzzerMockMirror.Declaration(attribute: "@Forwarded", property: Self.forwardedForm(of: parameter, mockedType: mockedType, receivedInTree: mockRoot.received))
-		}
+		} + forwardedOptionalValues.map { GraphFuzzerMockMirror.Declaration(attribute: "@Forwarded", property: $0) }
 		for child in mockRoot.children {
 			switch child {
 			case let .instantiated(property, scopeTypeName, isErased):
@@ -1280,6 +1388,19 @@ extension GraphFuzzerMockMirrorModel {
 			argumentBindings: argumentBindings,
 			shapes: shapes(of: mockRoot, mockedTypeName: typeName),
 		))
+	}
+
+	/// The values the mock in `mockFile` takes as overrides because its tree receives them only if available and nothing
+	/// provides them, each by its non-optional form, in the order of the overrides: those a mirror can forward under the
+	/// field's label. Left out is a value whose label the tree also receives with another type: the mock hands a set
+	/// value to each receiver of its type, while production hands each the nearest declaration of the label. A field for
+	/// a dependency the tree instantiates only if available is no receive, so no value above the mocked type fulfills it.
+	func optionalValues(of mockRoot: MockRoot, mockFile: String) -> [GraphFuzzerMirrorProperty] {
+		GraphFuzzerMockOverrides.overrideFields(mockFile).filter(GraphFuzzerMockOverrides.isOnlyIfAvailableOverride).compactMap { field in
+			let property = GraphFuzzerMirrorProperty(label: field.label, type: field.type)
+			let receivedForms = Set(mockRoot.received.filter { $0.label == property.label }.map(\.validatedForDependencyCycles.unwrapped))
+			return receivedForms == [property.validatedForDependencyCycles.unwrapped] ? property.unwrapped : nil
+		}
 	}
 
 	/// The form in which the mirror forwards the mock's required parameter `parameter`: the one wrapper kind the tree
@@ -1730,12 +1851,13 @@ enum GraphFuzzerMirrorFailure: Error, Equatable {
 struct GraphFuzzerValueOraclePlan {
 	/// Plans the comparison of `fixture`, a base corpus graph the tool accepted, from the files the tool generated for it.
 	/// - Parameter storingFixture: The same graph storing every parameter, which the comparator compiles, or `nil` for
-	///   the corpus graph of `fixture`'s seed drawn so (`GraphFuzzerGenerator.fixture(forSeed:storingEveryParameter:)`).
+	///   the corpus graph of `fixture`’s seed drawn so, or `fixture` itself for a graph of another draw
+	///   (`GraphFuzzerGenerator.storingFixture(of:)`).
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	init(fixture: GraphFuzzerFixture, generatedFiles: [String: String], storingFixture: GraphFuzzerFixture? = nil) {
 		let model = GraphFuzzerMockMirrorModel(fixture: fixture)
 		self.fixture = fixture
-		self.storingFixture = storingFixture ?? GraphFuzzerGenerator.fixture(forSeed: fixture.seed, storingEveryParameter: true)
+		self.storingFixture = storingFixture ?? GraphFuzzerGenerator.storingFixture(of: fixture)
 		rootTypeNames = model.typeOrder.filter { model.types[$0]?.isRoot == true }
 		actorTypeNames = model.actorTypeNames
 		creationOrderScope = DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: model.types.mapValues { type in
@@ -1754,9 +1876,14 @@ struct GraphFuzzerValueOraclePlan {
 		var skips = [(typeName: String, skip: GraphFuzzerMirrorSkip)]()
 		var modelFailures = [String]()
 		var cache = GraphFuzzerMockMirrorModel.ReceivedPropertiesCache()
-		let samples = GraphFuzzerSampleValues(fixture: fixture, model: model)
+		// The comparator compiles the storing fixture, whose initializers are the ones a sample calls (base corpus seed 4023).
+		let samples = GraphFuzzerSampleValues(fixture: self.storingFixture, model: model)
 		// The tool creates mock roots in type order, sharing what it collects of each scope's received properties.
-		for typeName in model.typeOrder.sorted() where model.types[typeName]?.generatesMock == true && model.types[typeName]?.isRoot == false {
+		// The types of the draw of a main-actor builder (`addingMainActorBuilderPassedFromPreview`), whose trees only the
+		// main actor builds, come last, so that they move no other mirror's name or override.
+		let mainActorTypeNames = Set(["MainLibrary", "MainShelf", "MainScreen"].map { fixture.typeNamePrefix + $0 })
+		let typeNames = model.typeOrder.sorted()
+		for typeName in typeNames.filter({ !mainActorTypeNames.contains($0) }) + typeNames.filter(mainActorTypeNames.contains) where model.types[typeName]?.generatesMock == true && model.types[typeName]?.isRoot == false {
 			guard let mockFile = generatedFiles[typeName + mockFileSuffix] else {
 				modelFailures.append("The tool generated no `\(typeName)\(mockFileSuffix)` for `\(typeName)`, which generates a mock.")
 				continue
@@ -1767,20 +1894,17 @@ struct GraphFuzzerValueOraclePlan {
 				modelFailures.append(disagreement)
 				continue
 			}
-			guard !["MainLibrary", "MainShelf", "MainScreen"].contains(where: { typeName == fixture.typeNamePrefix + $0 }) else {
-				skips.append((typeName, .mainActorBuilderDraw))
-				continue
-			}
 			// The mock's required parameters are handed sample values, which the mirror forwards.
-			let requiredParameters = GraphFuzzerMockOverrides.requiredParameters(mockFile)
+			let requiredParameters = mockRoot.spelledAsReceived(GraphFuzzerMockOverrides.requiredParameters(mockFile))
 			let mockArguments = requiredParameters.map { parameter in samples.expression(ofType: parameter.type).map { "\(parameter.label): \($0)" } }
 			guard mockArguments.allSatisfy({ $0 != nil }) else {
-				skips.append((typeName, .requiredParameter))
+				skips.append((typeName, model.skipOfUnforwardableParameter(among: requiredParameters, of: mockRoot, mockedTypeName: typeName)))
 				continue
 			}
 			switch model.mirror(of: mockRoot, mockedTypeName: typeName, named: "\(fixture.typeNamePrefix)ZMirror\(mirrors.count)", forwarding: requiredParameters) {
 			case var .success(mirror):
 				mirror.mockArguments = mockArguments.compactMap(\.self)
+				mirror.isMainActorIsolated = mainActorTypeNames.contains(typeName)
 				// A wrapper the mirror forwards in place of a value the mock takes wraps a sample built up front, as the mock
 				// builds the value it is handed before its wrapper reads it.
 				let forwardedProperties = mirror.declarations.filter { $0.attribute == "@Forwarded" }.map(\.property)
@@ -1794,6 +1918,25 @@ struct GraphFuzzerValueOraclePlan {
 			}
 		}
 		self.mirrors = mirrors
+		// A second mirror per mocked type whose mock takes values its tree receives only if available: the mock is handed a
+		// sample of each, and the mirror forwards the same samples.
+		mirrorsHandingOptionalValues = mirrors.compactMap { mirrorWithoutOverrides -> GraphFuzzerMockMirror? in
+			let typeName = mirrorWithoutOverrides.mockedTypeName
+			guard let mockFile = generatedFiles[typeName + mockFileSuffix] else { return nil }
+			let mockRoot = model.mockRoot(ofTypeNamed: typeName, cache: &cache)
+			let optionalValues = model.optionalValues(of: mockRoot, mockFile: mockFile).compactMap { property in
+				samples.expression(ofType: property.type).map { (property: property, sample: $0) }
+			}
+			let requiredParameters = mockRoot.spelledAsReceived(GraphFuzzerMockOverrides.requiredParameters(mockFile))
+			guard !optionalValues.isEmpty,
+			      case var .success(mirror) = model.mirror(of: mockRoot, mockedTypeName: typeName, named: mirrorWithoutOverrides.name + "HandingOptionalValues", forwarding: requiredParameters, handing: optionalValues.map(\.property))
+			else { return nil }
+			mirror.mockArguments = mirrorWithoutOverrides.mockArguments
+			mirror.optionalValueArguments = optionalValues.map { "\($0.property.label): \($0.sample)" }
+			let forwardedProperties = mirror.declarations.filter { $0.attribute == "@Forwarded" }.map(\.property)
+			mirror.forwardedPropertiesSample = samples.forwardedPropertiesExpression(of: forwardedProperties, wrappersBuiltAroundInstances: Set(forwardedProperties).subtracting(requiredParameters + optionalValues.map(\.property)))
+			return mirror
+		}
 		forwardedPropertiesSamples = samples.forwardedPropertiesSamples
 		self.skips = skips
 		self.modelFailures = modelFailures
@@ -1897,6 +2040,10 @@ struct GraphFuzzerValueOraclePlan {
 	let drawnMockFiles: [String: String]
 	/// The mirror of each compared mocked type, in type order.
 	let mirrors: [GraphFuzzerMockMirror]
+	/// A second mirror of each compared mock that takes values its tree receives only if available and nothing provides:
+	/// the pair hands the mock a sample of every one, and the mirror, which forwards the same samples, shows which
+	/// receivers production hands them to. An override the mock loses on the way to a receiver differs there.
+	let mirrorsHandingOptionalValues: [GraphFuzzerMockMirror]
 	/// The sample value of each type's `ForwardedProperties` that has one, which the describer calls an instantiator of
 	/// the type with.
 	let forwardedPropertiesSamples: [DifferentialValueSample]
@@ -2096,16 +2243,11 @@ struct GraphFuzzerValueOraclePlan {
 	/// of the override oracle's record (`GraphFuzzerOverrideSentinel`), which the tool does not read.
 	func valueOracleFixture(storingEveryParameter: Bool) -> GraphFuzzerFixture {
 		let base = storingEveryParameter ? storingFixture : fixture
-		let counterName = "\(fixture.typeNamePrefix)CreationStamp"
-		// A fixture whose classes store creation stamps declares their counter, and so does each mirror.
-		let stamp = storingEveryParameter && base.swiftFileContent.contains(where: { $0.contains("enum \(counterName)") })
-			? DifferentialValueCreationStamp.property(counterNamed: counterName)
-			: nil
 		let conformance = Self.mirrorConformance(of: fixture)
 		var swiftFileContent = base.swiftFileContent.map { $0.replacingOccurrences(of: "@Instantiable(isRoot: true)\n", with: "@Instantiable(isRoot: true, generateMock: true)\n") }
-		swiftFileContent += mirrors.map { $0.source(conformance: conformance, stamp: stamp) }
+		swiftFileContent += (mirrors + mirrorsHandingOptionalValues).map { $0.source(conformance: conformance) }
 		if pinnedPlacePair != nil {
-			swiftFileContent.append(Self.pinnedPlaceRootSource(typeNamePrefix: fixture.typeNamePrefix, conformance: conformance, stamp: stamp))
+			swiftFileContent.append(Self.pinnedPlaceRootSource(typeNamePrefix: fixture.typeNamePrefix, conformance: conformance))
 		}
 		if let nestedCycleShape {
 			swiftFileContent.append(nestedCycleShape.mirrorSource(typeNamePrefix: fixture.typeNamePrefix))
@@ -2117,11 +2259,8 @@ struct GraphFuzzerValueOraclePlan {
 	}
 
 	/// The source of the root that builds `PinHost` for `pinnedPlacePair`, which conforms to what the mirrors conform to.
-	private static func pinnedPlaceRootSource(typeNamePrefix: String, conformance: String, stamp: String?) -> String {
+	private static func pinnedPlaceRootSource(typeNamePrefix: String, conformance: String) -> String {
 		var lines = ["@Instantiable(isRoot: true)", "public final class \(typeNamePrefix)\(pinnedPlaceRootName): Instantiable\(conformance) {"]
-		if let stamp {
-			lines += ["\t\(stamp)", ""]
-		}
 		lines += [
 			"\tpublic init(pinHost: \(typeNamePrefix)PinHost) {",
 			"\t\tself.pinHost = pinHost",
@@ -2138,7 +2277,7 @@ struct GraphFuzzerValueOraclePlan {
 	/// mocked type does not hold.
 	var probePairs: [DifferentialValueProbePair] {
 		var pairs = rootTypeNames.map { DifferentialValueProbePair(name: "\($0).mock()", featureExpression: "\($0).mock()", knownRightExpression: "\($0)()") }
-		pairs += mirrors.map { DifferentialValueProbePair(name: "\($0.mockedTypeName).mock()", featureExpression: $0.featureExpression, knownRightExpression: $0.knownRightExpression) }
+		pairs += (mirrors + mirrorsHandingOptionalValues).map { DifferentialValueProbePair(name: $0.pairName, featureExpression: $0.featureExpression, knownRightExpression: $0.knownRightExpression) }
 		if let pinnedPlacePair {
 			pairs.append(pinnedPlacePair)
 		}
@@ -2340,9 +2479,13 @@ enum GraphFuzzerMockOverrides {
 	/// How many of `fields` are `onlyIfAvailable` overrides: an optional value that is neither a builder closure nor a
 	/// configuration.
 	static func onlyIfAvailableOverrideCount(of fields: [(label: String, type: String)]) -> Int {
-		fields.count { field in
-			field.type.hasSuffix("?") && !(field.type.hasPrefix("(") && field.type.contains(" -> "))
-		}
+		fields.count(where: isOnlyIfAvailableOverride)
+	}
+
+	/// Whether `field` is an `onlyIfAvailable` override: an optional value that is neither a builder closure nor a
+	/// configuration.
+	static func isOnlyIfAvailableOverride(_ field: (label: String, type: String)) -> Bool {
+		field.type.hasSuffix("?") && !(field.type.hasPrefix("(") && field.type.contains(" -> "))
 	}
 
 	/// How the generated mock in `contents` disagrees with `expectation`, what the model says the mock of the same type
@@ -2366,36 +2509,6 @@ enum GraphFuzzerMockOverrides {
 struct GraphFuzzerValueOracleRun {
 	let plan: GraphFuzzerValueOraclePlan
 	let outcome: GraphFuzzerToolOutcome?
-	/// The claims of each `mock()` that calls homes, by the mocked type's spelling, that the corpus run recorded
-	/// (`MockHomeClaimsObservation`), which put its homes back for R6 (`GraphFuzzerRestoredHomes`).
-	var drawnHomeClaims: [String: MockHomeClaims] = [:]
-	/// The same claims of the value-oracle run.
-	var valueOracleHomeClaims: [String: MockHomeClaims] = [:]
-
-	/// The tool's outcome over the same fixture with every mock built by the tree, run only where mock roots are laid out
-	/// from node records (`NodeRecordsChecks.laysOutMockRoots`), or `nil`.
-	var treeOutcome: GraphFuzzerToolOutcome?
-
-	/// The graph that compares the mocks laid out from node records (the feature) with the tree's mocks of the same
-	/// fixture (the known right), which are 2.4.4's, by each of the value graph's mock expressions, judging every
-	/// instance's creation order: `nil` unless both outcomes are accepted and their mock files differ, since equal files
-	/// build equal values in one order.
-	var mockOrderGraph: DifferentialValueGraph? {
-		guard case let .accepted(recordsFiles, _) = outcome, case let .accepted(treeFiles, _)? = treeOutcome else { return nil }
-		func mockFiles(_ files: [String: String]) -> [String: String] {
-			files.filter { $0.key.hasSuffix("+SafeDIMock.swift") }
-		}
-		guard mockFiles(recordsFiles) != mockFiles(treeFiles), let pairs = valueGraph?.probes else { return nil }
-		let fixture = plan.valueOracleFixture(storingEveryParameter: true)
-		return DifferentialValueGraph(
-			name: "seed \(plan.fixture.seed), mocks laid out from node records against the tree's",
-			feature: DifferentialValuePath(fixture: fixture, generatedFiles: recordsFiles),
-			knownRight: DifferentialValuePath(fixture: fixture, generatedFiles: treeFiles),
-			probes: pairs,
-			samples: plan.forwardedPropertiesSamples,
-			creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, typeNamesLeftOut: plan.lazyInstanceTypeNamesReadInBuilderCycles),
-		)
-	}
 
 	/// The graph the comparator compares: the value-oracle fixture drawn storing every parameter, with what the tool
 	/// generated for it, and the plan's pairs followed by the override oracle's, or `nil` when the tool did not accept the
@@ -2439,11 +2552,7 @@ struct GraphFuzzerValueOracleRun {
 	var drawnMockFileNamesChanged: [String] {
 		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
 		return drawnMockFiles.keys.sorted().filter { fileName in
-			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != drawnMockFiles[fileName] }
-			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
-			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
-			return comparableValueOracleFile != comparableDrawnFile
-				&& !GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
+			!Self.isAlike(valueOracleFiles[fileName], drawnMockFiles[fileName])
 		}
 	}
 
@@ -2476,15 +2585,60 @@ struct GraphFuzzerValueOracleRun {
 		}
 	}
 
+	/// The drawn graph's mock files, by name, that R6 passes only because `GraphFuzzerRestoredHomes.readingPlacesAsOneMocks(_:)`
+	/// reads the places their loops enter as each mock alone would number them: read as the module numbers them, the two
+	/// runs' files differ. The corpus pins their count, so that the allowance stays visible.
+	var drawnMockFileNamesMatchingOnlyAfterReadingPlacesAsOneMocks: [String] {
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored, let (numberedDrawnMockFiles, numberedValueOracleFiles) = filesWithHomesRestoredAsTheModuleNumbersPlaces else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			Self.isAlike(valueOracleFiles[fileName], drawnMockFiles[fileName])
+				&& !Self.isAlike(numberedValueOracleFiles[fileName], numberedDrawnMockFiles[fileName])
+		}
+	}
+
+	/// Whether R6 finds a value-oracle run's file and the corpus run's of the same name alike.
+	private static func isAlike(_ valueOracleFile: String?, _ drawnFile: String?) -> Bool {
+		guard let valueOracleFile, let drawnFile else { return valueOracleFile == drawnFile }
+		let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
+		let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+		return comparableValueOracleFile == comparableDrawnFile
+			|| GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
+			|| GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(comparableValueOracleFile, comparableDrawnFile)
+	}
+
+	/// The drawn graph's mock files, by name, that R6 passes only because
+	/// `GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(_:_:)` leaves out the overrides that a loop's further
+	/// rounds read in the value-oracle run alone. The corpus pins their count, so that the allowance stays visible.
+	var drawnMockFileNamesMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds: [String] {
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return false }
+			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
+			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+			return comparableValueOracleFile != comparableDrawnFile
+				&& !GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
+				&& GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(comparableValueOracleFile, comparableDrawnFile)
+		}
+	}
+
 	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
 	/// of the `mock()`s that reach them (`GraphFuzzerRestoredHomes`), or `nil` where the tool did not accept the fixture.
 	/// Which file hosts a type's home, and whether a module writes a home at all, follow which mocks it generates, so a
-	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline.
+	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline. The
+	/// places a mock's loops enter are read as the mock alone would number them, for the module numbers them for all of its
+	/// mocks (`GraphFuzzerRestoredHomes.readingPlacesAsOneMocks(_:)`).
 	private var filesWithHomesRestored: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
+		filesWithHomesRestoredAsTheModuleNumbersPlaces.map { drawnMockFiles, valueOracleFiles in
+			(drawnMockFiles.mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks), valueOracleFiles.mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks))
+		}
+	}
+
+	/// `filesWithHomesRestored`, with each mock's places entered as its module numbers them.
+	private var filesWithHomesRestoredAsTheModuleNumbersPlaces: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
 		guard case let .accepted(valueOracleFiles, _) = outcome else { return nil }
 		return (
-			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims),
-			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims),
+			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles),
+			GraphFuzzerRestoredHomes.restoring(valueOracleFiles),
 		)
 	}
 }
@@ -2530,12 +2684,137 @@ extension GraphFuzzerMockOverrides {
 	/// Whether `first` and `second`, two runs' mock files with their homes restored as local functions, are equal once
 	/// each merges a type's identical homes (`matchOnceHomesMerge(_:_:)`), or once each declares its builder functions in
 	/// one form whichever places share them (`GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(_:)`), then merging
-	/// homes too: every construction stays compared, each where one place builds it.
+	/// homes too, or once each reads the `mock()`'s own values in its functions and declares them as it calls them
+	/// (`GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(_:)`): every construction stays compared, each where one
+	/// place builds it.
 	static func matchOnceBuilderFunctionsAreShapedAlike(_ first: String, _ second: String) -> Bool {
 		guard !matchOnceHomesMerge(first, second) else { return true }
 		let splitFirst = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(first)
 		let splitSecond = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(second)
-		return splitFirst == splitSecond || matchOnceHomesMerge(splitFirst, splitSecond)
+		guard splitFirst != splitSecond, !matchOnceHomesMerge(splitFirst, splitSecond) else { return true }
+		// Copies of one function for two places of one label share a name, so the texts with the function whole are read too
+		// (base corpus seed 3559).
+		return [(splitFirst, splitSecond), (first, second)].contains { first, second in
+			GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(first) == GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(second)
+		}
+	}
+
+	/// Whether `valueOracleFile` and `drawnFile`, two runs' mock files as `comparableWithAnotherRunsMocks(_:)` reads them, are
+	/// equal once both leave out the overrides that a loop's further rounds read
+	/// (`if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t0) } else { Leaf(t0: t0) }` is
+	/// read as `Leaf(t0: t0)`), where the value-oracle run reads each override that the corpus run reads, in a function of the
+	/// same name, with the same arguments and beside the same construction.
+	///
+	/// A further round enters a type anew only where some mock of the module configures that type, so a root's mock that
+	/// builds a mocked type makes the type's own mock read overrides there that the corpus run's has no configuration for
+	/// (base corpus seed 1764). Without an override both build the same values. Each such read is of the builder of the type
+	/// entered, `configuration.safeDIBuilder`, or of the override that bears the name of the constant it's read for (base
+	/// corpus seed 241), and hands it what the construction beside it takes; the value-oracle run may read no other override
+	/// more. An override that only the corpus run reads is one the value-oracle run lost, and stays a
+	/// difference.
+	///
+	/// `valueOracleFixtureFailure_reportsChangedDrawnMock_whenMoreThanTheOverridesOfALoopsFurtherRoundsChanges(change:)` and
+	/// `valueOracleFixtureFailure_reportsChangedDrawnMock_whenAnOverrideOfALoopsFurtherRoundChanges(change:)` plant what else
+	/// may change in such a mock.
+	static func matchOnceFurtherRoundsReadNoOverrides(_ valueOracleFile: String, _ drawnFile: String) -> Bool {
+		let (valueOracleText, valueOracleReads) = leavingOutOverridesOfFurtherRounds(in: valueOracleFile)
+		let (drawnText, drawnReads) = leavingOutOverridesOfFurtherRounds(in: drawnFile)
+		return drawnReads.allSatisfy { read, count in valueOracleReads[read, default: 0] >= count }
+			&& valueOracleReads.allSatisfy { read, count in count == drawnReads[read, default: 0] || read.takesWhatItsConstructionTakes }
+			&& (valueOracleText == drawnText || matchOnceBuilderFunctionsAreShapedAlike(valueOracleText, drawnText))
+	}
+
+	/// An override that a loop's further round reads, with what is built there: the function, the field, the call of the
+	/// override with its arguments, and the construction without one.
+	private struct FurtherRoundRead: Hashable {
+		let function: String
+		/// The constant that the line declares with what it reads, or `nil` where the line declares none.
+		let constant: String?
+		let field: String
+		let call: String
+		let construction: String
+
+		/// Whether the override is the builder of the type entered, or that of the constant it's read for, and takes what
+		/// `construction` takes, in the same order.
+		var takesWhatItsConstructionTakes: Bool {
+			guard field == "__safeDI_entered.configuration.\(constant ?? "safeDIBuilder")", var arguments = Self.arguments(of: construction) else { return false }
+			// An erased type wraps the construction: `AnyLeaf(Leaf(t0: t0))`.
+			while let wrappedArguments = Self.arguments(of: arguments), !arguments.prefix(while: { $0 != "(" }).contains(":") {
+				arguments = wrappedArguments
+			}
+			let values = arguments.isEmpty ? [] : arguments.components(separatedBy: ", ").map { $0.components(separatedBy: ": ").dropFirst().joined(separator: ": ") }
+			return call == "safeDIBuilder(\(values.joined(separator: ", ")))"
+		}
+
+		/// What `call` has between its first parenthesis and the one it ends with, or `nil` where it ends with none.
+		private static func arguments(of call: String) -> String? {
+			guard call.hasSuffix(")"), let opening = call.firstIndex(of: "(") else { return nil }
+			return String(call[call.index(after: opening)...].dropLast())
+		}
+	}
+
+	/// `contents` with what it builds without an override in place of each override read from `__safeDI_entered`, and how
+	/// often it reads each. A mock that may leave a place out reads it as `if !__safeDI_entered.isLeftOut, let …`: a place
+	/// left out is handed a new configuration, which holds no override, so both forms count as one read.
+	private static func leavingOutOverridesOfFurtherRounds(in contents: String) -> (text: String, reads: [FurtherRoundRead: Int]) {
+		let contents = contents.replacingOccurrences(of: "if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.", with: "if let safeDIBuilder = __safeDI_entered.")
+		let opening = "if let safeDIBuilder = "
+		var text = contents
+		var reads = [FurtherRoundRead: Int]()
+		var searchEnd = text.endIndex
+		// From the last read to the first, so that one inside another's arguments is left out before it.
+		while let start = text.range(of: opening, options: .backwards, range: text.startIndex..<searchEnd) {
+			searchEnd = start.lowerBound
+			guard let builderCall = text.range(of: " { ", range: start.upperBound..<text.endIndex) else { continue }
+			let field = String(text[start.upperBound..<builderCall.lowerBound])
+			guard field.contains("__safeDI_entered."), !field.contains("\n"),
+			      let builderCallEnd = closingBrace(of: text.index(after: builderCall.lowerBound), in: text),
+			      let fallback = text.range(of: "} else { ", options: .anchored, range: builderCallEnd..<text.endIndex),
+			      let end = closingBrace(of: text.index(fallback.upperBound, offsetBy: -2), in: text)
+			else { continue }
+			let construction = String(text[fallback.upperBound..<end].dropLast())
+			reads[FurtherRoundRead(
+				function: nameOfFunction(enclosing: start.lowerBound, in: text),
+				constant: nameOfConstant(declaredBefore: start.lowerBound, in: text),
+				field: field,
+				call: String(text[builderCall.upperBound..<builderCallEnd].dropLast()),
+				construction: construction,
+			), default: 0] += 1
+			let distance = text.distance(from: text.startIndex, to: start.lowerBound)
+			text.replaceSubrange(start.lowerBound...end, with: construction)
+			searchEnd = text.index(text.startIndex, offsetBy: distance)
+		}
+		return (text, reads)
+	}
+
+	/// The name of the last function that `text` declares before `index`, or an empty string where it declares none.
+	private static func nameOfFunction(enclosing index: String.Index, in text: String) -> String {
+		guard let function = text.range(of: "func ", options: .backwards, range: text.startIndex..<index) else { return "" }
+		return String(text[function.upperBound..<index].prefix { $0 != "(" })
+	}
+
+	/// The name of the constant that `text` declares on the line of `index` before it, or `nil` where it declares none.
+	private static func nameOfConstant(declaredBefore index: String.Index, in text: String) -> String? {
+		let line = text[(text[..<index].lastIndex(of: "\n").map(text.index(after:)) ?? text.startIndex)..<index].drop { $0 == " " }
+		guard line.hasPrefix("let ") else { return nil }
+		return String(line.dropFirst(4).prefix { $0 != ":" && $0 != " " })
+	}
+
+	/// Where the brace that `openingBrace` opens closes in `text`, or `nil` where it does not.
+	private static func closingBrace(of openingBrace: String.Index, in text: String) -> String.Index? {
+		var depth = 0
+		for index in text[openingBrace...].indices {
+			switch text[index] {
+			case "{":
+				depth += 1
+			case "}":
+				depth -= 1
+				guard depth > 0 else { return index }
+			default:
+				continue
+			}
+		}
+		return nil
 	}
 
 	/// A local function that `GraphFuzzerRestoredHomes` put back: its name, the type it returns, the indentation of its
@@ -2631,9 +2910,10 @@ extension GraphFuzzerMockOverrides {
 	/// String`; base corpus seed 3043). A root's mock that builds a type inside a `Sendable` builder makes the type's configuration
 	/// `@Sendable`-typed for every mock, so a drawn mock reads the same default through the autoclosure, and a drawn mock's
 	/// `SafeDIOverrides` that holds that configuration keeps its fields in storage that is `Sendable`
-	/// (`ConfigurationStorage`), so the storage is read without its conformance.
+	/// (`ConfigurationStorage`), so the storage is read without its conformance. A function that hands an autoclosure on
+	/// calls it through a local of its own (`readingOverridesInPlace(in:)`).
 	static func comparableWithAnotherRunsMocks(_ contents: String) -> String {
-		var comparable = removingConfigurations(from: contents)
+		var comparable = readingOverridesInPlace(in: removingConfigurations(from: contents))
 			.replacingOccurrences(of: #"(safeDIOverrides(\.[A-Za-z0-9_]+)+)\(\)"#, with: "$1", options: .regularExpression)
 			.replacingOccurrences(of: "private final class __safeDI_Storage: Sendable {", with: "private final class __safeDI_Storage {")
 		for local in localsReadingOverrides(in: comparable) {
@@ -2643,6 +2923,33 @@ extension GraphFuzzerMockOverrides {
 				.replacingOccurrences(of: #"\b\#(local): \(@Sendable \("#, with: "\(local): ((", options: .regularExpression)
 		}
 		return comparable
+	}
+
+	/// `contents` with each local a function binds to a default of the overrides it is handed, to call it more than once
+	/// (`let __safeDI_pollInterval__default = safeDIOverrides.pollInterval`), or to an override that the closure of a
+	/// `Sendable` builder reads (`let __safeDI_lazyT6__overrides = safeDIOverrides.lazyT6`), read where the local was, and
+	/// without the `return` of a function that has one statement left: a `@Sendable`-typed configuration's autoclosure is
+	/// called where it is read, and such a configuration is captured whole (base corpus seeds 154, 172 and 496).
+	private static func readingOverridesInPlace(in contents: String) -> String {
+		guard let expression = try? NSRegularExpression(pattern: #"^( *)let (__safeDI_\w+__(?:default|overrides)) = (safeDIOverrides(?:\.\w+)+)$"#) else { return contents }
+		var lines = contents.components(separatedBy: "\n")
+		// From the last local to the first, so that one a nested function binds under an outer one's name is read first.
+		for index in lines.indices.reversed() {
+			let line = lines[index] as NSString
+			guard let match = expression.firstMatch(in: lines[index], range: NSRange(location: 0, length: line.length)) else { continue }
+			let indentation = line.substring(with: match.range(at: 1))
+			let name = line.substring(with: match.range(at: 2))
+			let read = line.substring(with: match.range(at: 3))
+			lines.remove(at: index)
+			let end = lines[index...].firstIndex { !$0.isEmpty && !$0.hasPrefix(indentation) } ?? lines.endIndex
+			for use in index..<end {
+				lines[use] = lines[use].replacingOccurrences(of: #"\b\#(name)\b"#, with: read, options: .regularExpression)
+			}
+			if index > 0, lines[index - 1].hasSuffix("{"), end == index + 1, lines[index].hasPrefix(indentation + "return ") {
+				lines[index] = indentation + lines[index].dropFirst((indentation + "return ").count)
+			}
+		}
+		return lines.joined(separator: "\n")
 	}
 
 	/// The names of the locals `contents` binds to a read of the mock's overrides (`let <name> = safeDIOverrides.<path>`).
@@ -2675,8 +2982,19 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 	/// The drawn mock files R6 passes only once a type's identical homes merge
 	/// (`GraphFuzzerValueOracleRun.drawnMockFileNamesMatchingOnlyAfterMergingHomes`).
 	var drawnMocksMatchingOnlyAfterMergingHomesCount = 0
+	/// The drawn mock files R6 passes only once the places a mock enters are read as the mock alone would number them
+	/// (`GraphFuzzerValueOracleRun.drawnMockFileNamesMatchingOnlyAfterReadingPlacesAsOneMocks`).
+	var drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount = 0
+	/// The drawn mock files R6 passes only once the overrides that a loop's further rounds read in the value-oracle run
+	/// alone are left out (`GraphFuzzerValueOracleRun.drawnMockFileNamesMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds`).
+	var drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount = 0
 	var mirroredPairsTakingSamplesCount = 0
 	var forwardedPropertiesSampleCount = 0
+	/// The compared pairs that hand a mock every value its tree receives only if available and nothing provides
+	/// (`GraphFuzzerValueOraclePlan.mirrorsHandingOptionalValues`), as a count and as a set sum over
+	/// `<seed>:<type>:<label>,…`.
+	var optionalValuePairCount = 0
+	var optionalValuePairsSum = GraphFuzzerSeedSetSum()
 	var overridePairCount = 0
 	var overridePairsSum = GraphFuzzerSeedSetSum()
 	var overrideFieldKindCounts = [GraphFuzzerOverrideFieldKind: Int]()
@@ -2708,6 +3026,8 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		}
 		drawnMocksMatchingOnlyAfterNormalizationCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterNormalization.count
 		drawnMocksMatchingOnlyAfterMergingHomesCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterMergingHomes.count
+		drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterReadingPlacesAsOneMocks.count
+		drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds.count
 		guard isCompared else { return }
 		for rootTypeName in plan.rootTypeNames {
 			rootPairCount += 1
@@ -2719,6 +3039,10 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 			if !mirror.mockArguments.isEmpty {
 				mirroredPairsTakingSamplesCount += 1
 			}
+		}
+		for mirror in plan.mirrorsHandingOptionalValues {
+			optionalValuePairCount += 1
+			optionalValuePairsSum.add(member: "\(plan.fixture.seed):\(mirror.mockedTypeName):\(mirror.optionalValueArguments.map { String($0.prefix { $0 != ":" }) }.joined(separator: ","))")
 		}
 		forwardedPropertiesSampleCount += plan.forwardedPropertiesSamples.count
 		for (shape, count) in plan.shapeCounts {
@@ -2759,8 +3083,12 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		fields += GraphFuzzerValueOracleShape.allCases.map { "shape.\($0.rawValue)=\(shapeCounts[$0, default: 0])" }
 		fields.append("drawnMocksMatchingOnlyAfterNormalization=\(drawnMocksMatchingOnlyAfterNormalizationCount)")
 		fields.append("drawnMocksMatchingOnlyAfterMergingHomes=\(drawnMocksMatchingOnlyAfterMergingHomesCount)")
+		fields.append("drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocks=\(drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount)")
+		fields.append("drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds=\(drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount)")
 		fields.append("mirroredPairsTakingSamples=\(mirroredPairsTakingSamplesCount)")
 		fields.append("forwardedPropertiesSamples=\(forwardedPropertiesSampleCount)")
+		fields.append("optionalValuePairs=\(optionalValuePairCount)")
+		fields.append("optionalValuePairsSum=0x\(String(optionalValuePairsSum.value, radix: 16, uppercase: true))")
 		fields.append("overridePairs=\(overridePairCount)")
 		fields.append("overridePairsSum=0x\(String(overridePairsSum.value, radix: 16, uppercase: true))")
 		fields += GraphFuzzerOverrideFieldKind.allCases.map { "override.\($0.rawValue)=\(overrideFieldKindCounts[$0, default: 0])" }

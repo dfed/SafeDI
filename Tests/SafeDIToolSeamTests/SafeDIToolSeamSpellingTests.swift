@@ -67,12 +67,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onSelect: @escaping () -> Void) -> List {
+			            _ = List.__safeDI_List_8ED7A2F109F4271B.self
+			            return List(__safeDI_onSelect: onSelect)
+			        }
 			        func __safeDI_screenBuilder(onSelect: @escaping () -> Void) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_8ED7A2F109F4271B.self
-			                return List(__safeDI_onSelect: onSelect)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onSelect: onSelect)
 			            return Screen(onSelect: onSelect, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -137,12 +137,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onTap: (() -> Void)?) -> List {
+			            _ = List.__safeDI_List_22CE6BCF5C548242.self
+			            return List(__safeDI_onTap: onTap)
+			        }
 			        func __safeDI_screenBuilder(onTap: @escaping () -> Void) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_22CE6BCF5C548242.self
-			                return List(__safeDI_onTap: onTap)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onTap: onTap)
 			            return Screen(onTap: onTap, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -158,11 +158,11 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
-			        func __safeDI_list(onTap: @escaping () -> Void) -> List {
+			        func __safeDI_list(onTap: (() -> Void)?) -> List {
 			            let row: Row = __safeDI_row(onTap: onTap)
 			            return List(row: row)
 			        }
-			        func __safeDI_row(onTap: @escaping () -> Void) -> Row {
+			        func __safeDI_row(onTap: (() -> Void)?) -> Row {
 			            let action: (() -> Void)? = onTap // Declared as Row.action
 			            return Row(action: action)
 			        }
@@ -204,12 +204,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onFailure: @escaping (any Error) -> Void) -> List {
+			            _ = List.__safeDI_List_0F010A9CF4F81629.self
+			            return List(__safeDI_onFailure: onFailure)
+			        }
 			        func __safeDI_screenBuilder(onFailure: @escaping (any Error) -> Void) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_0F010A9CF4F81629.self
-			                return List(__safeDI_onFailure: onFailure)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onFailure: onFailure)
 			            return Screen(onFailure: onFailure, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -283,12 +283,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onSelect: \(argumentType)) -> List {
+			            _ = List.__safeDI_List_\(guardHash).self
+			            return List(__safeDI_onSelect: onSelect)
+			        }
 			        func __safeDI_screenBuilder(onSelect: \(argumentType)) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_\(guardHash).self
-			                return List(__safeDI_onSelect: onSelect)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onSelect: onSelect)
 			            return Screen(onSelect: onSelect, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -328,12 +328,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onSelect: (@Sendable () -> Void)?) -> List {
+			            _ = List.__safeDI_List_EBAF9A4AFD3E8E37.self
+			            return List(__safeDI_onSelect: onSelect)
+			        }
 			        func __safeDI_screenBuilder(onSelect: (@Sendable () -> Void)?) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_EBAF9A4AFD3E8E37.self
-			                return List(__safeDI_onSelect: onSelect)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onSelect: onSelect)
 			            return Screen(onSelect: onSelect, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -805,12 +805,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 
 					extension Root {
 					    public init() {
+					        func __safeDI_list(value: Settings) -> List {
+					            _ = List.__safeDI_List_5DF9410E13DA7AA4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+					            return List(__safeDI_value: value)
+					        }
 					        func __safeDI_screenBuilder(value: Settings) -> Screen {
-					            func __safeDI_list() -> List {
-					                _ = List.__safeDI_List_5DF9410E13DA7AA4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-					                return List(__safeDI_value: value)
-					            }
-					            let list: List = __safeDI_list()
+					            let list: List = __safeDI_list(value: value)
 					            return Screen(value: value, list: list)
 					        }
 					        let screenBuilder = Instantiator<Screen> {
@@ -832,12 +832,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 
 					extension Root {
 					    public init() {
+					        func __safeDI_list(value: @escaping (Settings) -> Void) -> List {
+					            _ = List.__safeDI_List_1CF56C421D2B4D82.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+					            return List(__safeDI_value: value)
+					        }
 					        func __safeDI_screenBuilder(value: @escaping (Settings) -> Void) -> Screen {
-					            func __safeDI_list() -> List {
-					                _ = List.__safeDI_List_1CF56C421D2B4D82.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-					                return List(__safeDI_value: value)
-					            }
-					            let list: List = __safeDI_list()
+					            let list: List = __safeDI_list(value: value)
 					            return Screen(value: value, list: list)
 					        }
 					        let screenBuilder = Instantiator<Screen> {
@@ -859,12 +859,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 
 					extension Root {
 					    public init() {
+					        func __safeDI_list(value: any Logging) -> List {
+					            _ = List.__safeDI_List_053C98621D8F3B16.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+					            return List(__safeDI_value: value)
+					        }
 					        func __safeDI_screenBuilder(value: any Logging) -> Screen {
-					            func __safeDI_list() -> List {
-					                _ = List.__safeDI_List_053C98621D8F3B16.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-					                return List(__safeDI_value: value)
-					            }
-					            let list: List = __safeDI_list()
+					            let list: List = __safeDI_list(value: value)
 					            return Screen(value: value, list: list)
 					        }
 					        let screenBuilder = Instantiator<Screen> {
@@ -886,12 +886,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 
 					extension Root {
 					    public init() {
+					        func __safeDI_list(value: Catalog.Entry) -> List {
+					            _ = List.__safeDI_List_4105B217AA7A4C2E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+					            return List(__safeDI_value: value)
+					        }
 					        func __safeDI_screenBuilder(value: Catalog.Entry) -> Screen {
-					            func __safeDI_list() -> List {
-					                _ = List.__safeDI_List_4105B217AA7A4C2E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-					                return List(__safeDI_value: value)
-					            }
-					            let list: List = __safeDI_list()
+					            let list: List = __safeDI_list(value: value)
 					            return Screen(value: value, list: list)
 					        }
 					        let screenBuilder = Instantiator<Screen> {
@@ -915,12 +915,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 
 					extension Root {
 					    public init() {
+					        func __safeDI_list(value: Settings) -> List {
+					            _ = List.__safeDI_List_5DF9410E13DA7AA4.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
+					            return List(__safeDI_value: value)
+					        }
 					        func __safeDI_screenBuilder(value: Settings) -> Screen {
-					            func __safeDI_list() -> List {
-					                _ = List.__safeDI_List_5DF9410E13DA7AA4.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
-					                return List(__safeDI_value: value)
-					            }
-					            let list: List = __safeDI_list()
+					            let list: List = __safeDI_list(value: value)
 					            return Screen(value: value, list: list)
 					        }
 					        let screenBuilder = Instantiator<Screen> {
@@ -942,12 +942,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 
 					extension Root {
 					    public init() {
+					        func __safeDI_list(value: @escaping (Settings) -> Void) -> List {
+					            _ = List.__safeDI_List_1CF56C421D2B4D82.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
+					            return List(__safeDI_value: value)
+					        }
 					        func __safeDI_screenBuilder(value: @escaping (Settings) -> Void) -> Screen {
-					            func __safeDI_list() -> List {
-					                _ = List.__safeDI_List_1CF56C421D2B4D82.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
-					                return List(__safeDI_value: value)
-					            }
-					            let list: List = __safeDI_list()
+					            let list: List = __safeDI_list(value: value)
 					            return Screen(value: value, list: list)
 					        }
 					        let screenBuilder = Instantiator<Screen> {
@@ -969,12 +969,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 
 					extension Root {
 					    public init() {
+					        func __safeDI_list(value: any Logging) -> List {
+					            _ = List.__safeDI_List_053C98621D8F3B16.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
+					            return List(__safeDI_value: value)
+					        }
 					        func __safeDI_screenBuilder(value: any Logging) -> Screen {
-					            func __safeDI_list() -> List {
-					                _ = List.__safeDI_List_053C98621D8F3B16.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
-					                return List(__safeDI_value: value)
-					            }
-					            let list: List = __safeDI_list()
+					            let list: List = __safeDI_list(value: value)
 					            return Screen(value: value, list: list)
 					        }
 					        let screenBuilder = Instantiator<Screen> {
@@ -996,12 +996,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 
 					extension Root {
 					    public init() {
+					        func __safeDI_list(value: Catalog.Entry) -> List {
+					            _ = List.__safeDI_List_4105B217AA7A4C2E.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
+					            return List(__safeDI_value: value)
+					        }
 					        func __safeDI_screenBuilder(value: Catalog.Entry) -> Screen {
-					            func __safeDI_list() -> List {
-					                _ = List.__safeDI_List_4105B217AA7A4C2E.self // If this line does not compile, add the SafeDI plugin to the target that declares List.
-					                return List(__safeDI_value: value)
-					            }
-					            let list: List = __safeDI_list()
+					            let list: List = __safeDI_list(value: value)
 					            return Screen(value: value, list: list)
 					        }
 					        let screenBuilder = Instantiator<Screen> {

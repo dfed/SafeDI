@@ -83,6 +83,9 @@ jobs:
             spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-
             spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
             spm-release-v2-${{ runner.os }}-xcode-26.0-
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -149,6 +152,9 @@ jobs:
             ${{ runner.temp }}/native-release
             ${{ runner.temp }}/native-without-define
           key: example-native-scratch-v1-macOS-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved', 'Examples/Example Package Integration/Package.resolved', 'Examples/Example Package Integration/Package.swift') }}
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh "$RUNNER_TEMP/native-debug" "$RUNNER_TEMP/native-release" "$RUNNER_TEMP/native-without-define" "$RUNNER_TEMP/xcodebuild-debug" "$RUNNER_TEMP/xcodebuild-release"
       - name: Report swift build Backends
         id: backends
         run: |

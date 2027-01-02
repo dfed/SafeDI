@@ -194,7 +194,8 @@ extension GraphFuzzerValueOraclePlan {
 			}
 			ordinal += 1
 		}
-		for mirror in mirrors {
+		// The sentinel's builder is nonisolated and cannot call a main-actor initializer.
+		for mirror in mirrors where !mirror.isMainActorIsolated {
 			if let probe = overrideProbe(
 				mockedTypeName: mirror.mockedTypeName,
 				candidates: overrideCandidates(of: mirror),
@@ -337,7 +338,8 @@ extension GraphFuzzerValueOraclePlan {
 				probes.append(probe)
 			}
 		}
-		for mirror in mirrors {
+		// The sentinel's builder is nonisolated and cannot call a main-actor initializer.
+		for mirror in mirrors where !mirror.isMainActorIsolated {
 			if let probe = everyDepthOverrideProbe(
 				mockedTypeName: mirror.mockedTypeName,
 				candidates: overrideCandidates(of: mirror) + (everyDepthOverrideCandidatesByTypeName[mirror.mockedTypeName] ?? []).filter(\.isBuiltByInstantiator),

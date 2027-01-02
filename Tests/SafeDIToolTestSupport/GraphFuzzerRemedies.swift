@@ -69,6 +69,8 @@ enum GraphFuzzerRemedyKind: String, CaseIterable, Comparable {
 	/// "and this property", take the `Sendable` wrapper it spells. Where the error names no declaring type ("where it is
 	/// declared and where it is received as `Instantiator<X>`"), every property of that label and type takes it, in every
 	/// type of the graph: more than the chain the error names where another branch declares the same label and type.
+	/// Where the named type forwards a lazy wrapper, the error says "Declare `x` on `T` as `@Forwarded let x: X` to fix"
+	/// instead, and the declaration takes that type.
 	case declareAsSendableWrapper = "declare-as-sendable-wrapper"
 	/// "Declare `@Forwarded let x: X` on a type below `Root` in the chain, and pass the value to the `Instantiator` that
 	/// builds that type", for an unfulfilled receive of a type SafeDI cannot build as a constant: the receiver, a type
@@ -80,7 +82,9 @@ enum GraphFuzzerRemedyKind: String, CaseIterable, Comparable {
 	case forwardReceive = "forward-receive"
 	/// "Receive `x` the same way in every type of the tree, or declare it on `Seam` as the form that provides the others:
 	/// `@Received let x: X`.", for a seam whose tree receives one label in forms of one type: the seam declares the
-	/// property the error spells, in place of its own property of that label where it has one. The error's forms must each be received as an adopter would: one that is optional
+	/// property the error spells, in place of its own property of that label where it has one. So does each seam that the
+	/// error names besides, after "With only that receive, `window` of `S` stays `nil`. To fill it too, declare". The error's
+	/// forms must each be received as an adopter would: one that is optional
 	/// is received only if available, since a required receive of an optional is not a shape anyone writes, so a site
 	/// whose error names such a form, or a form the oracle cannot read, gets no remedy.
 	case declareProvidingFormOnSeam = "declare-providing-form-on-seam"
@@ -231,7 +235,9 @@ enum GraphFuzzerRemedies {
 	/// The remedy an error states, read from its message, before it is applied.
 	enum StatedRemedy: Equatable {
 		/// `relabeling` lists the declarations a mock's tree would hide the declared property behind, which the advice relabels.
-		case instantiateOnRoot(property: GraphFuzzerRemedyProperty, root: String, receivingOnlyIfAvailable: Bool, relabeling: [HidingDeclaration] = [])
+		/// `replacingDeclarationsOf` lists the types that instantiate the property for themselves, which the advice has
+		/// receive the root's.
+		case instantiateOnRoot(property: GraphFuzzerRemedyProperty, root: String, receivingOnlyIfAvailable: Bool, relabeling: [HidingDeclaration] = [], replacingDeclarationsOf: [String] = [])
 		/// "Did you mean `@Received(onlyIfAvailable: true) let y: Y?`? Received as required, …", a suggestion whose required
 		/// receive closes a cycle in a mock.
 		case receiveSuggestedPropertyOnlyIfAvailable(label: String, suggestion: GraphFuzzerRemedyProperty)
@@ -244,10 +250,10 @@ enum GraphFuzzerRemedies {
 		case defaultMockParameterOrMoveMock(typeName: String, mockName: String, parameter: GraphFuzzerRemedyProperty, offersMove: Bool)
 		case keepOneFulfiller(fulfilledType: String)
 		case decorateType(typeName: String)
-		/// `declaringType` is `nil`, and `receivedAs` the wrapper's type, where the error names no declaring type.
-		case declareAsSendableWrapper(label: String, declaringType: String?, sendableType: String, retypesReceive: Bool, receivedAs: String?)
+		/// `declaringTypes` is empty, and `receivedAs` the wrapper's type, where the error names no declaring type.
+		case declareAsSendableWrapper(label: String, declaringTypes: [String], sendableType: String, retypesReceive: Bool, receivedAs: String?)
 		case forwardReceive(label: String)
-		case declareProvidingFormOnSeam(collision: SeamLabelCollision, property: GraphFuzzerRemedyProperty)
+		case declareProvidingFormOnSeam(collision: SeamLabelCollision, property: GraphFuzzerRemedyProperty, receivesBesides: [ReceiveOnSeam])
 		/// Each declaration the error names, closest to the receive first.
 		case relabelHidingDeclarations(hiddenLabel: String, declarations: [HidingDeclaration])
 		/// The remedies the error of a seam's fill states, beside the one that fulfills the hole in the seam's module.
@@ -257,6 +263,25 @@ enum GraphFuzzerRemedies {
 		struct HidingDeclaration: Equatable {
 			let property: GraphFuzzerRemedyProperty
 			let declaringType: String
+		}
+
+		/// A receive a seam declares besides the one an error's own remedy names, so that no place stays `nil`.
+		struct ReceiveOnSeam: Equatable {
+			let property: GraphFuzzerRemedyProperty
+			let seam: String
+
+			/// The receives of "To fill it too, declare `@Received let x: X` on `S` and `@Received let y: Y` on `T`.", with
+			/// "them" for "it" where several places stay `nil`.
+			static func receives(statedIn text: Substring) -> [ReceiveOnSeam] {
+				guard let listStart = text.range(of: " too, declare `")?.upperBound,
+				      let listEnd = text.range(of: "`.", range: listStart..<text.endIndex)?.lowerBound
+				else { return [] }
+				// The parts alternate: the property, " on ", the seam, " and " or ", ", the next property.
+				let parts = text[listStart..<listEnd].components(separatedBy: "`")
+				return stride(from: 0, to: parts.count - 2, by: 4).compactMap { index in
+					SeamFillRemedy.property(declaredIn: Substring(parts[index])).map { ReceiveOnSeam(property: $0, seam: parts[index + 2]) }
+				}
+			}
 		}
 
 		/// A remedy the error of a seam's fill states (`SeamFillRemedy.remedies(statedIn:notes:)`).
@@ -301,12 +326,12 @@ enum GraphFuzzerRemedies {
 				var remedies = [SeamFillRemedy]()
 				// "Declare `@Received let x: X` on `S`, so SafeDI hands it to the builder" (or "on `S` and `T`, so SafeDI hands
 				// it to the builders"), and "Declare `@Received let x: X` on `T`, so each `T` receives the `x` of its own level
-				// and hands it on". A form followed by anything else, such as ", with `x` declared on every route to `S`",
-				// states a condition the oracle does not meet.
+				// and hands it on". A form followed by anything else, such as ", with `x` declared above every `S`",
+				// states a condition the oracle does not meet. The error capitalizes only its first remedy.
 				var searchStart = message.startIndex
-				while let declareRange = message.range(of: "Declare `@Received", range: searchStart..<message.endIndex) {
+				while let declareRange = message.range(of: "eclare `@Received", range: searchStart..<message.endIndex) {
 					searchStart = declareRange.upperBound
-					let propertyStart = message.index(declareRange.lowerBound, offsetBy: "Declare `".count)
+					let propertyStart = message.index(declareRange.lowerBound, offsetBy: "eclare `".count)
 					guard let onRange = message.range(of: "` on `", range: propertyStart..<message.endIndex),
 					      let soRange = message.range(of: ", so ", range: onRange.upperBound..<message.endIndex),
 					      let receive = property(declaredIn: message[propertyStart..<onRange.lowerBound]),
@@ -400,7 +425,7 @@ enum GraphFuzzerRemedies {
 			}
 
 			/// The property `@Attribute let label: Type` spells, or `nil` when it spells none.
-			private static func property(declaredIn spelling: Substring) -> GraphFuzzerRemedyProperty? {
+			fileprivate static func property(declaredIn spelling: Substring) -> GraphFuzzerRemedyProperty? {
 				guard let letRange = spelling.range(of: " let "), let separator = spelling.range(of: ": ", range: letRange.upperBound..<spelling.endIndex) else { return nil }
 				let attribute = spelling[..<letRange.lowerBound]
 				let label = spelling[letRange.upperBound..<separator.lowerBound]
@@ -411,7 +436,7 @@ enum GraphFuzzerRemedies {
 
 			/// The names a list in backticks gives – "`A`", "`A` and `B`", "`A`, `B`, and `C`" – or `nil` for a list spelled
 			/// otherwise.
-			private static func backtickedNames(in list: Substring) -> [String]? {
+			fileprivate static func backtickedNames(in list: Substring) -> [String]? {
 				let parts = list.components(separatedBy: "`")
 				// The parts alternate between separators and names: "", "A", " and ", "B", "".
 				guard parts.count >= 3, parts.count % 2 == 1, parts.first == "", parts.last == "" else { return nil }
@@ -449,7 +474,12 @@ enum GraphFuzzerRemedies {
 				let receivedLabel = Self.property(spelled: spelledReceivedProperty, attribute: "@Received")?.label
 				// Chain types spell no period followed by a space, so the hint begins after the first.
 				guard let receivedLabel, let hintStart = message[markerRange.upperBound...].range(of: ". ") else { return nil }
-				let hint = message[hintStart.upperBound...]
+				var hint = message[hintStart.upperBound...]
+				// "… `T` instantiates its own `x`, so this would be a second instance beside it." says what the remedy before it does.
+				if let warningRange = hint.range(of: " (?:`[^`]*`(?:, and | and |, )?)+(?:others )?(?:instantiates its|each instantiate their) own `[^`]*`, so this would be a second instance beside (?:it|them)\\.$", options: .regularExpression) {
+					hint = hint[..<warningRange.lowerBound]
+				}
+				let shareMarker = ". To share one instance, declare `@Instantiated let "
 				let instantiatePrefix = "Declare `@Instantiated let "
 				let instantiateRootMarker = "` on `"
 				let instantiateChainMarker = "` or on another type in the chain"
@@ -472,6 +502,21 @@ enum GraphFuzzerRemedies {
 					let suggestions = items.compactMap { Self.property(spelled: $0, attribute: "@Received") }
 					guard !suggestions.isEmpty, suggestions.count == items.count else { return nil }
 					self = .receiveSuggestedProperty(label: receivedLabel, suggestions: suggestions)
+				} else if let shareRange = hint.range(of: shareMarker) {
+					// "`T` instantiates its own `x`. To share one instance, declare `@Instantiated let x: X` on `Root` and replace `T`’s
+					// declaration with `@Received let x: X` to fix.", with "the declarations on `T` and `U`" for several types, and with
+					// ", and add `onlyIfAvailable: true` …" for a receive of an optional.
+					let receivingOnlyIfAvailable = hint.hasSuffix(", and \(onlyIfAvailableClause)")
+					let clauseEnd = ["` instantiates its own `", "` each instantiate their own `"].lazy.compactMap { hint.range(of: $0) }.first
+					let parts = hint[shareRange.upperBound...].components(separatedBy: "`")
+					guard receivingOnlyIfAvailable || hint.hasSuffix(" to fix."),
+					      !hint.contains("and receive this property as `"),
+					      !hint.contains(", and others"),
+					      let clauseEnd,
+					      parts.count > 3,
+					      let property = Self.property(spelled: Substring(parts[0]), attribute: "@Instantiated")
+					else { return nil }
+					self = .instantiateOnRoot(property: property, root: parts[2], receivingOnlyIfAvailable: receivingOnlyIfAvailable, replacingDeclarationsOf: Self.backtickedNames(in: hint[...clauseEnd.lowerBound]))
 				} else if hint.hasPrefix(instantiatePrefix),
 				          let chainMarker = hint.range(of: instantiateChainMarker),
 				          let rootMarker = hint.range(of: instantiateRootMarker, options: .backwards, range: hint.startIndex..<chainMarker.lowerBound)
@@ -517,14 +562,19 @@ enum GraphFuzzerRemedies {
 			} else if let collision = SeamLabelCollision(message: message) {
 				// "SafeDI cannot generate the dependency tree of `S`: its tree receives `x` as … Receive `x` the same way in
 				// every type of the tree, or declare it on `S` as the form that provides the others: `@Received let x: X`.", or,
-				// where the providing form would be a wrapper only the seam receives, "… as the form its tree requires: …".
+				// where the providing form would be a wrapper only the seam receives, "… as the form its tree requires: …". Where
+				// that alone leaves places `nil`, " With only that receive, `window` of `S` stays `nil`. To fill it too, declare
+				// `@Received let y: Y` on `S`." follows.
 				let remedyPrefixes = ["the form that provides the others", "the form its tree requires"].map { form in
 					"Receive `\(collision.label)` the same way in every type of the tree, or declare it on `\(collision.seam)` as \(form): `@Received let \(collision.label): "
 				}
-				guard let remedyPrefix = remedyPrefixes.first(where: collision.remedy.hasPrefix), collision.remedy.hasSuffix("`.") else { return nil }
-				let type = collision.remedy.dropFirst(remedyPrefix.count).dropLast("`.".count)
-				guard !type.isEmpty, !type.contains("`") else { return nil }
-				self = .declareProvidingFormOnSeam(collision: collision, property: GraphFuzzerRemedyProperty(attribute: "@Received", label: collision.label, type: String(type)))
+				guard let remedyPrefix = remedyPrefixes.first(where: collision.remedy.hasPrefix) else { return nil }
+				let typeAndRest = collision.remedy.dropFirst(remedyPrefix.count)
+				guard let typeEnd = typeAndRest.range(of: "`.") else { return nil }
+				let type = typeAndRest[..<typeEnd.lowerBound]
+				let rest = typeAndRest[typeEnd.upperBound...]
+				guard !type.isEmpty, !type.contains("`"), rest.isEmpty || rest.hasPrefix(" With only that receive, `") else { return nil }
+				self = .declareProvidingFormOnSeam(collision: collision, property: GraphFuzzerRemedyProperty(attribute: "@Received", label: collision.label, type: String(type)), receivesBesides: ReceiveOnSeam.receives(statedIn: rest))
 			} else if message.hasPrefix(unfulfilledPrefix), let hiddenRange = message.range(of: Self.hiddenMarker) {
 				// "@Received property `x: X` is hidden in chain: … `T` declares `x: Y` with the same label, so the types below
 				// `T` receive `x: Y` instead. Give `x: Y` on `T` a different label to fix.", or, where declarations above `T`
@@ -558,10 +608,12 @@ enum GraphFuzzerRemedies {
 				guard message.contains(" Decorate `\(typeName)`, or an extension of it, with @Instantiable") else { return nil }
 				self = .decorateType(typeName: String(typeName))
 			} else if message.contains(Self.sendableCaptureMarker) {
-				// "… Declare `x` on `T`, and this property, as `W` to fix. …", "… Declare `x` on `T` as `W` to fix. …", or
-				// "… Declare `x` as `W` where it is declared and where it is received as `V` to fix. …".
+				// "… Declare `x` on `T`, and this property, as `W` to fix. …", "… Declare `x` on `T` as `W` to fix. …", either
+				// with several types listed in place of `T`, or "… Declare `x` as `W` where it is declared and where it is
+				// received as `V` to fix. …". For a wrapper that `T` forwards, `W` is `@Forwarded let x: X`, and in a loop
+				// "to fix or, if each `T` may have a `X` of its own, as `@Instantiated let x: LazilyInstantiated<X>`, …" follows, which this remedy does not try.
 				let declarePrefix = " Declare `"
-				guard let fixEnd = message.range(of: "` to fix. "),
+				guard let fixEnd = message.range(of: "` to fix. ") ?? message.range(of: "` to fix or, if each "),
 				      let fixStart = message.range(of: declarePrefix, options: .backwards, range: message.startIndex..<fixEnd.lowerBound)
 				else { return nil }
 				let fix = message[fixStart.upperBound..<fixEnd.lowerBound]
@@ -572,7 +624,7 @@ enum GraphFuzzerRemedies {
 				if let whereRange = fix.range(of: whereMarker), let asRange = fix.range(of: asMarker), asRange.upperBound <= whereRange.lowerBound {
 					self = .declareAsSendableWrapper(
 						label: String(fix[..<asRange.lowerBound]),
-						declaringType: nil,
+						declaringTypes: [],
 						sendableType: String(fix[asRange.upperBound..<whereRange.lowerBound]),
 						retypesReceive: true,
 						receivedAs: String(fix[whereRange.upperBound...]),
@@ -580,13 +632,21 @@ enum GraphFuzzerRemedies {
 				} else if let onRange = fix.range(of: onMarker) {
 					let label = String(fix[..<onRange.lowerBound])
 					let rest = fix[onRange.upperBound...]
-					if let andRange = rest.range(of: andThisPropertyMarker) {
-						self = .declareAsSendableWrapper(label: label, declaringType: String(rest[..<andRange.lowerBound]), sendableType: String(rest[andRange.upperBound...]), retypesReceive: true, receivedAs: nil)
-					} else if let asRange = rest.range(of: asMarker) {
-						self = .declareAsSendableWrapper(label: label, declaringType: String(rest[..<asRange.lowerBound]), sendableType: String(rest[asRange.upperBound...]), retypesReceive: false, receivedAs: nil)
-					} else {
-						return nil
-					}
+					let andRange = rest.range(of: andThisPropertyMarker)
+					// The markers hold the backticks around the list of types.
+					guard let namesEnd = andRange ?? rest.range(of: asMarker),
+					      let declaringTypes = SeamFillRemedy.backtickedNames(in: "`\(rest[..<namesEnd.lowerBound])`")
+					else { return nil }
+					let forwardedPrefix = "@Forwarded let \(label): "
+					let declaration = rest[namesEnd.upperBound...]
+					let instanceType = declaration.hasPrefix(forwardedPrefix) ? String(declaration.dropFirst(forwardedPrefix.count)) : nil
+					self = .declareAsSendableWrapper(
+						label: label,
+						declaringTypes: declaringTypes,
+						sendableType: instanceType ?? String(declaration),
+						retypesReceive: andRange != nil,
+						receivedAs: instanceType.map { "LazilyInstantiated<\($0)>" },
+					)
 				} else {
 					return nil
 				}
@@ -629,8 +689,8 @@ enum GraphFuzzerRemedies {
 				}
 			} else if SeamFillRemedy.isSeamFillError(message) {
 				// "`R` receives `x: X`, which … Declare `@Received let x: X` on `S`, so SafeDI hands it to the builder, or
-				// declare an @Instantiable type that fulfills `P` in module `M` …": the remedies beside the one that fulfills the
-				// hole in the seam's module, which the oracle does not judge.
+				// move `R` to module `M` …": the remedies beside the one that lets the seam's module fill the hole, which the
+				// oracle does not judge.
 				let remedies = SeamFillRemedy.remedies(statedIn: message, notes: notes)
 				guard !remedies.isEmpty else { return nil }
 				self = .seamFill(remedies)
@@ -657,6 +717,12 @@ enum GraphFuzzerRemedies {
 		private static func backtickedItems(in list: Substring) -> [Substring] {
 			guard list.hasPrefix("`"), list.hasSuffix("`"), list.count > 1 else { return [] }
 			return list.dropFirst().dropLast().components(separatedBy: "`, `").map { Substring($0) }
+		}
+
+		/// The names in backticks of a list in words, such as "`Hall`, `Porch` and `Shed`".
+		private static func backtickedNames(in list: Substring) -> [String] {
+			let parts = list.components(separatedBy: "`")
+			return stride(from: 1, to: parts.count, by: 2).map { parts[$0] }
 		}
 
 		/// The declarations "`x: Y` on `T`" lists, each separated from the next by ", ", " and " or ", and ", each of
@@ -923,7 +989,7 @@ enum GraphFuzzerRemedies {
 				fixture: GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: editedFiles.contents),
 			)]
 		}
-		if case let .declareProvidingFormOnSeam(collision, property) = firstStatedRemedy {
+		if case let .declareProvidingFormOnSeam(collision, property, receivesBesides) = firstStatedRemedy {
 			// The site is the seam's declaration, with the label: the seam declares the providing form, in place of its own
 			// form of the label where it declares one.
 			func isReceivedAsAnAdopterWould(_ form: SeamLabelCollision.Form) -> Bool {
@@ -931,22 +997,25 @@ enum GraphFuzzerRemedies {
 				guard let receive = files.property(labeled: form.label, ofTypeNamed: form.receivingType) else { return false }
 				return receive.type == form.type && receive.attribute.hasPrefix("@Received(") && receive.attribute.contains("onlyIfAvailable: true")
 			}
-			func declaringProperty(_ properties: [GraphFuzzerRemedyProperty]) -> [GraphFuzzerRemedyProperty]? {
-				guard properties.contains(where: { $0.label == property.label }) else { return properties + [property] }
-				return properties.map { $0.label == property.label ? property : $0 }
+			func declaring(_ property: GraphFuzzerRemedyProperty) -> ([GraphFuzzerRemedyProperty]) -> [GraphFuzzerRemedyProperty]? {
+				{ properties in
+					guard properties.contains(where: { $0.label == property.label }) else { return properties + [property] }
+					return properties.map { $0.label == property.label ? property : $0 }
+				}
 			}
 			var editedFiles = files
 			guard statedRemedies.allSatisfy({ $0 == firstStatedRemedy }),
 			      collision.seam == site.typeName,
 			      collision.label == site.label,
 			      collision.forms.allSatisfy(isReceivedAsAnAdopterWould),
-			      editedFiles.edit(typeNamed: collision.seam, declaringProperty)
+			      editedFiles.edit(typeNamed: collision.seam, declaring(property)),
+			      receivesBesides.allSatisfy({ editedFiles.edit(typeNamed: $0.seam, declaring($0.property)) })
 			else { return [] }
 			return [GraphFuzzerRemedy(
 				kind: .declareProvidingFormOnSeam,
 				site: site,
 				answeredErrors: answeredErrors,
-				description: "declares `\(property.attribute) let \(property.label): \(property.type)` on `\(collision.seam)`",
+				description: "declares " + ([(property, collision.seam)] + receivesBesides.map { ($0.property, $0.seam) }).map { "`\($0.attribute) let \($0.label): \($0.type)` on `\($1)`" }.joined(separator: " and "),
 				fixture: GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: editedFiles.contents),
 			)]
 		}
@@ -991,12 +1060,12 @@ enum GraphFuzzerRemedies {
 			return [mockRemedy(.decorateType, "decorates `\(typeName)` with `@Instantiable`") { files in
 				files.decorateEmptyClass(named: typeName)
 			}].compactMap(\.self)
-		case let .declareAsSendableWrapper(label, declaringType, sendableType, retypesReceive, receivedAs):
+		case let .declareAsSendableWrapper(label, declaringTypes, sendableType, retypesReceive, receivedAs):
 			// The wrapper the error would have retyped is the `Sendable` wrapper without `Sendable`.
 			// An alias that receives the property names its type too (`ofType:`), and its own property and the aliases of
 			// it are typed after it: the error's "where it is received" covers them, which the oracle does not edit.
 			guard statedRemedies.allSatisfy({ $0 == firstStatedRemedy }),
-			      sendableType.hasPrefix("Sendable"),
+			      sendableType.hasPrefix("Sendable") || receivedAs != nil,
 			      !files.contents.contains(where: { $0.contains("fulfilledByDependencyNamed: \"\(label)\"") })
 			else { return [] }
 			let wrapperType = receivedAs ?? String(sendableType.dropFirst("Sendable".count))
@@ -1016,14 +1085,15 @@ enum GraphFuzzerRemedies {
 			}
 			var typeNames: [String]
 			let description: String
-			if let declaringType {
-				typeNames = [declaringType]
-				if retypesReceive, site.typeName != declaringType {
+			if !declaringTypes.isEmpty {
+				typeNames = declaringTypes
+				let declaringTypeList = declaringTypes.map { "`\($0)`" }.joined(separator: ", ")
+				if retypesReceive, !declaringTypes.contains(site.typeName) {
 					guard label == site.label else { return [] }
 					typeNames.append(site.typeName)
-					description = "declares `\(label)` on `\(declaringType)`, and \(site), as `\(sendableType)`"
+					description = "declares `\(label)` on \(declaringTypeList), and \(site), as `\(sendableType)`"
 				} else {
-					description = "declares `\(label)` on `\(declaringType)` as `\(sendableType)`"
+					description = "declares `\(label)` on \(declaringTypeList) as `\(sendableType)`"
 				}
 			} else {
 				typeNames = files.namesOfTypes(declaringPropertyLabeled: label, typed: [wrapperType, GraphFuzzerSpelling.optionalForm(of: wrapperType)])
@@ -1051,11 +1121,12 @@ enum GraphFuzzerRemedies {
 				files.moveMock(named: mockName, ofTypeNamed: typeName, intoClauseAtLine: clauseLine)
 			}
 			return [defaulted, moved].compactMap(\.self)
-		case let .instantiateOnRoot(property, _, receivingOnlyIfAvailable, relabeling):
+		case let .instantiateOnRoot(property, _, receivingOnlyIfAvailable, relabeling, _):
 			// Each error at the site may name another root, whose own walk reached the receive.
 			var roots = [String]()
+			var typesReceivingInstead = [String]()
 			for statedRemedy in statedRemedies {
-				guard case let .instantiateOnRoot(otherProperty, root, otherReceivingOnlyIfAvailable, otherRelabeling)? = statedRemedy,
+				guard case let .instantiateOnRoot(otherProperty, root, otherReceivingOnlyIfAvailable, otherRelabeling, replacedTypes)? = statedRemedy,
 				      otherProperty == property,
 				      otherReceivingOnlyIfAvailable == receivingOnlyIfAvailable,
 				      otherRelabeling == relabeling
@@ -1063,11 +1134,23 @@ enum GraphFuzzerRemedies {
 				if !roots.contains(root) {
 					roots.append(root)
 				}
+				for replacedType in replacedTypes where !typesReceivingInstead.contains(replacedType) {
+					typesReceivingInstead.append(replacedType)
+				}
 			}
 			guard !roots.contains(site.typeName) else { return [] }
 			var description = "declares `\(property.attribute) let \(property.label): \(property.type)` on \(roots.map { "`\($0)`" }.joined(separator: " and "))"
 			var edits: [(typeName: String, edit: ([GraphFuzzerRemedyProperty]) -> [GraphFuzzerRemedyProperty]?)] = roots.map { root in
 				(root, { properties in properties.contains { $0.label == property.label } ? nil : properties + [property] })
+			}
+			// "… and replace `T`’s declaration with `@Received let x: X`": each type that made its own takes the root's.
+			for declaringType in typesReceivingInstead {
+				let receive = GraphFuzzerRemedyProperty(attribute: "@Received", label: property.label, type: property.type)
+				description += " and receives it on `\(declaringType)`"
+				edits.append((declaringType, { properties in
+					guard properties.contains(where: { $0.label == property.label && $0.attribute.hasPrefix("@Instantiated") }) else { return nil }
+					return properties.map { $0.label == property.label ? receive : $0 }
+				}))
 			}
 			// "… and give `x: Y` on `T` a different label": each declaration a mock's tree would hide the declared property
 			// behind takes the label `xRelabeled`, which no type of the graph receives.

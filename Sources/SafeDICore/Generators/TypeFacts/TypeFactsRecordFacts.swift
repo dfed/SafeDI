@@ -78,11 +78,14 @@ struct TypeFactsRecordFacts {
 		}
 		self.declaredAtRoot = declaredAtRoot.sorted()
 		self.declaredBeneathRoot = declaredBeneathRoot.sorted()
-		// An alias whose forms a declaration of its own scope provides reads that declaration, and receives nothing.
+		// An alias whose forms a declaration of its own scope provides reads that declaration, and receives nothing. One that
+		// keeps the label it renames is the scope's one declaration of the label, and reads the declaration above it.
 		var aliasIsDeclaredAtRoot = [Bool]()
 		var aliasIsDeclaredBeneathRoot = [Bool]()
+		aliasIsDeclaredAtRoot.reserveCapacity(dependencies.count)
+		aliasIsDeclaredBeneathRoot.reserveCapacity(dependencies.count)
 		for dependency in instantiable.dependencies {
-			if case let .aliased(fulfillingProperty, _, isOnlyIfAvailable) = dependency.source {
+			if case let .aliased(fulfillingProperty, _, isOnlyIfAvailable) = dependency.source, fulfillingProperty.label != dependency.property.label {
 				let forms = isOnlyIfAvailable ? fulfillingProperty.formsReadByOnlyIfAvailableReceive : [fulfillingProperty]
 				aliasIsDeclaredAtRoot.append(forms.contains(where: declaredAtRoot.contains))
 				aliasIsDeclaredBeneathRoot.append(forms.contains(where: declaredBeneathRoot.contains))
@@ -94,7 +97,7 @@ struct TypeFactsRecordFacts {
 		self.aliasIsDeclaredAtRoot = aliasIsDeclaredAtRoot
 		self.aliasIsDeclaredBeneathRoot = aliasIsDeclaredBeneathRoot
 		ownTypesDeclaredEscaping = Self.ownTypesDeclaredEscaping(of: scope)
-		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map(\.forms.spelledInOrder)
+		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map { CycleParameter.spelledForms(providedBy: $0.property) }
 		var entryLocations = [Dependency.DeclarationLocation?]()
 		for propertyToGenerate in scope.identity.propertiesToGenerate {
 			switch propertyToGenerate {
@@ -142,9 +145,8 @@ struct TypeFactsRecordFacts {
 	/// record's facts read the record alone, which every table frozen from one map shares, so a world of any of them reads
 	/// the same facts, and the order records are reached in reaches no fact. It keeps each record alive, so no other record
 	/// takes its address while it lives, and it lives as long as the world being built, or its owner that hands it to every
-	/// world it builds: the module's type facts (`TypeFactsModuleSet.Builder`), and the mock driver's serial phase, which
-	/// hands one to the mock worlds' shared graph and every world it names a root from, then freezes it for the lowering
-	/// (`frozen()`).
+	/// world it builds: the module's type facts (`TypeFactsModuleSet`), and the mock driver's serial phase, which
+	/// hands one to the mock worlds' shared graph and every world it names a root from.
 	struct ByRecord {
 		init() {
 			module = nil
@@ -174,14 +176,10 @@ struct TypeFactsRecordFacts {
 		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.callDispatchers(of:)`), with what
 		/// decides its fills' sendability of them (`TypeFactsFillSendability.recordDispatchers(of:)`), made the first time a
 		/// walk reaches the record, as its facts are: one entry per call record, which the fill sendability and what a seam
-		/// call's fills bind (`FillsOfCall.structBindings(receivedByFillTarget:)`) each read, where each made the
-		/// dispatchers again. `frozen()` leaves them out: a lowering task's store makes those of the calls its world reaches,
-		/// which the serial phase's worlds already decided. The mock worlds' top graphs, built in tasks of their own, read
-		/// them frozen (`frozenWithFillSendabilityDispatchers()`).
+		/// call's fills bind (`FillsOfCall.structBindingLabels(receivedByFillTarget:)`) each read, where each made the
+		/// dispatchers again. A frozen store holds none (`Frozen`): a store that reads one makes those of the calls its own
+		/// worlds reach.
 		mutating func callDispatchers(of scope: ConstructionScope) -> CallDispatchers {
-			if let dispatchers = module?.callDispatchers(of: scope) {
-				return dispatchers
-			}
 			let key = ObjectIdentifier(scope.identity)
 			if let entry = dispatchersByRecord[key] {
 				return entry.dispatchers
@@ -192,22 +190,6 @@ struct TypeFactsRecordFacts {
 			return dispatchers
 		}
 
-		/// Makes the dispatchers of each of `scopes`, calls that pass a fill, `width` at once, and keeps them
-		/// as `callDispatchers(of:)` would the first time a walk reaches each: a module's first world otherwise made each on
-		/// its walk, one after another, though each reads its call's record alone. A record whose dispatchers the store
-		/// holds already is left as it is, so what a walk reads is the same either way.
-		mutating func makeCallDispatchers(of scopes: [ConstructionScope], width: Int) async throws {
-			let pending = scopes.filter { module?.callDispatchers(of: $0) == nil && dispatchersByRecord[ObjectIdentifier($0.identity)] == nil }
-			guard pending.count > 1 else { return }
-			let made = try await BoundedConcurrency.map(pending, width: width) { scope, _ in
-				let dispatchers = TypeFactsFillSendability.callDispatchers(of: scope)
-				return CallDispatchers(dispatchers: dispatchers, sendabilityDispatchers: TypeFactsFillSendability.recordDispatchers(of: dispatchers))
-			}
-			for (scope, dispatchers) in zip(pending, made) {
-				dispatchersByRecord[ObjectIdentifier(scope.identity)] = (scope.identity, dispatchers)
-			}
-		}
-
 		/// A call record's dispatchers (`callDispatchers(of:)`): as the tree declares them where no enclosing call declares
 		/// one of their enums, and what decides its fills' sendability of each.
 		struct CallDispatchers: Sendable {
@@ -215,28 +197,13 @@ struct TypeFactsRecordFacts {
 			let sendabilityDispatchers: [TypeFactsFillSendability.RecordDispatcher]
 		}
 
-		/// The facts this store made, and those of the store it reads, which take no more: read by tasks that run at once.
-		func frozen() -> Frozen {
-			var factsByRecord = module?.factsByRecord ?? [:]
-			factsByRecord.merge(self.factsByRecord) { module, _ in module }
-			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: [:])
-		}
-
-		/// The facts and the call dispatchers this store made, for the mock worlds' top graphs, which tasks build at once
-		/// (`MockWorldsSharedGraph`), with those of the store it reads.
-		func frozenWithFillSendabilityDispatchers() -> Frozen {
-			var dispatchersByRecord = module?.dispatchersByRecord ?? [:]
-			dispatchersByRecord.merge(self.dispatchersByRecord) { module, _ in module }
-			return Frozen(factsByRecord: frozen().factsByRecord, dispatchersByRecord: dispatchersByRecord)
-		}
-
-		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
-		/// keeps this. The mock driver's lives until its last lowering task returns.
+		/// Each record's facts, frozen: read by tasks that run at once, and kept alive with its record for as long as a holder
+		/// keeps this.
 		struct Frozen: Sendable {
 			/// The facts of each record `table` was frozen with under one of `keys` that `isIncluded`, each made once and
 			/// counted (`GenerationWork.Step.makingRecordFacts`): the seam driver's, made before its components fan out from
-			/// the types its components reach, which every signature pass of every seam reads, making for itself only the facts
-			/// of the records that pass freezes anew or that no key names.
+			/// the types its components’ own trees build, which every signature pass of every seam reads, making for itself only
+			/// the facts of the records that pass freezes anew or that no key names.
 			init(ofRecordsOf table: ScopeTable, forKeys keys: some Sequence<TypeDescription>, where isIncluded: (ScopeRecord) -> Bool) {
 				var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
 				for key in keys {
@@ -247,12 +214,7 @@ struct TypeFactsRecordFacts {
 					factsByRecord[identifier] = (record, TypeFactsRecordFacts(of: ConstructionScope(table: table, record: record)))
 				}
 				GenerationWork.record(factsByRecord.count, by: .makingRecordFacts)
-				self.init(factsByRecord: factsByRecord, dispatchersByRecord: [:])
-			}
-
-			fileprivate init(factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)], dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: CallDispatchers)]) {
 				self.factsByRecord = factsByRecord
-				self.dispatchersByRecord = dispatchersByRecord
 			}
 
 			/// The facts of `scope`'s record, or `nil` where no world the store built reached it.
@@ -260,13 +222,7 @@ struct TypeFactsRecordFacts {
 				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
 			}
 
-			/// The dispatchers of `scope`'s record's call, or `nil` where the store froze none of it.
-			func callDispatchers(of scope: ConstructionScope) -> CallDispatchers? {
-				dispatchersByRecord[ObjectIdentifier(scope.identity)]?.dispatchers
-			}
-
-			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
-			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: CallDispatchers)]
+			private let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
 		}
 
 		/// The tables every world this store serves numbers its labels in (`TypeFactsModuleTables`), so that their IDs mean one
@@ -335,9 +291,9 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The tables, with what this world added, for the next world built: the world's IDs give no more labels after.
 	mutating func returningTables() -> TypeFactsModuleTables {
-		let tables = tables
-		self.tables = .empty
-		return tables
+		var returned = TypeFactsModuleTables.empty
+		swap(&returned, &tables)
+		return returned
 	}
 
 	/// The module ID of each of `nodes`, in order (`TypeFactsModuleTables.moduleDeclarationIDs(of:)`).
@@ -377,26 +333,6 @@ struct TypeFactsWorldIDs: Sendable {
 	/// Each read of the tables, published, which a world keeps: called once the world has given every read an ID.
 	mutating func publishedReads() -> TypeFactsSharedValues<Read> {
 		tables.publishedReads()
-	}
-
-	/// The world's ID of `read`, without listing it among the reads the world gave: for the oracle that folds a served
-	/// declaration again under a test, so that the world lists the same reads whether a test watches. The module's row of
-	/// the declaration holds every read its subtree makes, so the tables give no new ID here unless that row is wrong.
-	mutating func unlistedID(of read: Read) -> Int32 {
-		tables.reads.id(of: read)
-	}
-
-	/// The module's row of what the subtree of the declaration of module ID `declaration` reads from above in the world's mode, as its position in
-	/// `servedReadRows(forMockGeneration:)`, where an earlier world of the tables handed the module that row.
-	func servedReadRow(of declaration: Int32, forMockGeneration: Bool) -> Int32? {
-		tables.columns[forMockGeneration ? 1 : 0].reads.servedReadRow(of: declaration)
-	}
-
-	/// The module's rows of reads in the world's mode, which the world's nodes read at `rowByNode`
-	/// (`TypeFactsModuleReads.readRowsInIDOrder`).
-	func servedReadRows(rowByNode: [Int32], forMockGeneration: Bool) -> ServedReadRows {
-		let reads = tables.columns[forMockGeneration ? 1 : 0].reads
-		return ServedReadRows(rowByNode: rowByNode, rows: reads.readRowsInIDOrder, labelRows: reads.labelRowsInReadOrder)
 	}
 
 	/// The text of each label of the tables, by ID, which holds the world's own: for the world's build alone, which keeps
@@ -604,10 +540,6 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 		values.append(value)
 		globalIDs.append(global)
 		return id
-	}
-
-	func existingID(ofClass classID: Int32) -> Int32? {
-		idByClass[classID]
 	}
 
 	/// The ID of the value of class `classID`, when the world has given it one, by class or by value: a value given its ID

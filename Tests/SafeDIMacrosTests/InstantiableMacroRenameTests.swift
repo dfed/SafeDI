@@ -1276,8 +1276,8 @@ import Testing
 		}
 
 		@Test
-		func declaration_acceptsRename_whenItKeepsItsLabelAndWrapsItsTypeOnlyIfAvailable() {
-			// The wrapper is what the rename adds: `session` is `Session(session)` where the received `session` is available.
+		func declaration_acceptsRename_whenItKeepsItsLabelAndItsTypeOnlyIfAvailableAndAsksForWrapper() {
+			// SafeDI 2.4.6 accepts it too. The generated code hands the received `session` on as it is, without another wrapper.
 			assertMacroExpansion(
 				"""
 				@Instantiable

@@ -183,6 +183,22 @@ public struct Initializer: Codable, Hashable, Sendable {
 		)
 	}
 
+	/// This initializer once it takes `property`, in place of its own argument of that label where it has one.
+	func taking(_ property: Property) -> Initializer {
+		let takesLabel = arguments.contains { $0.innerLabel == property.label }
+		return Initializer(
+			access: access,
+			isOptional: isOptional,
+			isAsync: isAsync,
+			doesThrow: doesThrow,
+			hasGenericParameter: hasGenericParameter,
+			hasGenericWhereClause: hasGenericWhereClause,
+			arguments: arguments.map { $0.innerLabel == property.label ? $0.withUpdatedTypeDescription(property.typeDescription) : $0 }
+				+ (takesLabel ? [] : [Argument(innerLabel: property.label, typeDescription: property.typeDescription)]),
+			spelledAttributes: spelledAttributes,
+		)
+	}
+
 	/// The initializer the fix-it for a type without one adds: a parameter for each of `dependencies`, which it assigns
 	/// to its property, and a placeholder assignment for each property labeled with one of `additionalPropertyLabels`.
 	/// - Parameter accessLevel: The level the initializer's access modifier sets, or `nil` for no access modifier.
@@ -256,24 +272,25 @@ public struct Initializer: Codable, Hashable, Sendable {
 
 	/// - Parameter leavingOutArgumentsFulfilledByNone: Whether an argument without a default value that none of
 	///   `dependencies` is passed to is left out rather than thrown on: a hand-written mock's in a build that compiles no
-	///   generated mock, which a mock passes the value of its own name (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`).
+	///   generated mock, which a mock passes the value of its own name.
 	func createDependencyAndArgumentBinding(given dependencies: [Dependency], leavingOutArgumentsFulfilledByNone: Bool = false) throws(GenerationError) -> [(dependency: Dependency, argument: Argument)] {
 		// Only a dependency of an argument's label can fulfill it, so the dependencies are looked up by label, keeping their
-		// order: searching every dependency for each argument makes a type of many dependencies quadratic.
-		var dependenciesByLabel = [String: [Dependency]]()
-		for dependency in dependencies {
-			dependenciesByLabel[dependency.property.label, default: []].append(dependency)
+		// order: searching every dependency for each argument makes a type of many dependencies quadratic. The table holds
+		// each dependency's index, so no `Dependency` is copied into it.
+		var dependencyIndicesByLabel = [String: [Int]]()
+		for index in dependencies.indices {
+			dependencyIndicesByLabel[dependencies[index].property.label, default: []].append(index)
 		}
 		var bindings = [(dependency: Dependency, argument: Argument)]()
 		for argument in arguments {
-			guard let dependency = dependenciesByLabel[argument.innerLabel]?.first(where: argument.isFulfilled(by:)) else {
+			guard let index = dependencyIndicesByLabel[argument.innerLabel]?.first(where: { argument.isFulfilled(by: dependencies[$0]) }) else {
 				guard argument.hasDefaultValue || leavingOutArgumentsFulfilledByNone else {
 					throw GenerationError.unexpectedArgument(argument.asProperty.asSource)
 				}
 				// We do not care about this argument because it has a default value, or the caller passes it.
 				continue
 			}
-			bindings.append((dependency: dependency, argument: argument))
+			bindings.append((dependency: dependencies[index], argument: argument))
 		}
 		return bindings
 	}
@@ -386,15 +403,6 @@ public struct Initializer: Codable, Hashable, Sendable {
 			)
 		}
 
-		/// The property as `Property.asFunctionParamter` spells it when this argument takes that property: `asProperty`,
-		/// without the `@escaping` of a name, which that spelling does not know a name needs.
-		public var asFunctionParameterProperty: Property {
-			Property(
-				label: innerLabel,
-				typeDescription: typeDescription.nameDeclaredEscaping ?? typeDescription,
-			)
-		}
-
 		public init(_ node: FunctionParameterSyntax) {
 			if let secondName = node.secondName {
 				outerLabel = node.firstName.spelledAsParameterName
@@ -499,6 +507,7 @@ extension TypeDescription {
 		     .closure,
 		     .composition,
 		     .dictionary,
+		     .hidden,
 		     .implicitlyUnwrappedOptional,
 		     .metatype,
 		     .nested,

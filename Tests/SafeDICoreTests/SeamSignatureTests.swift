@@ -60,7 +60,81 @@ struct SeamSignatureTests {
 		#expect(signature.guardTypeName == otherTiers.guardTypeName)
 	}
 
+	@Test
+	func settledContent_changes_whenWhatThePlacesOwnWayTellsOfOneLabelChanges() {
+		// Settling library types that build each other ends once no signature’s settled content changes, so a fact that
+		// the types above a place read and the content leaves out would stay as an earlier pass found it.
+		for (facts, content) in Self.settledContents(tellingOnOwnWay: true) {
+			for (otherFacts, otherContent) in Self.settledContents(tellingOnOwnWay: true) {
+				#expect((content == otherContent) == (facts == otherFacts), "\(facts), \(otherFacts)")
+			}
+		}
+	}
+
+	@Test
+	func settledContent_changes_whenWhatAnotherWayToThePlaceTellsOfOneLabelChanges() {
+		for (facts, content) in Self.settledContents(tellingOnOwnWay: false) {
+			for (otherFacts, otherContent) in Self.settledContents(tellingOnOwnWay: false) {
+				#expect((content == otherContent) == (facts == otherFacts), "\(facts), \(otherFacts)")
+			}
+		}
+	}
+
+	@Test
+	func ways_tellWhatEachWayTellsOfTheLabel_whenTwoWaysToThePlaceTellDifferentThings() {
+		// A fill is judged way by way, so what one way tells of a label must not reach the way that tells something else.
+		for (own, factsOfOwnWay) in Self.factsOfLamp {
+			for (other, factsOfOtherWay) in Self.factsOfLamp where other != own {
+				let ways = Self.place(tellingOnOwnWay: factsOfOwnWay, onOtherWays: [factsOfOtherWay]).ways
+				#expect(ways.map(Self.settledContent(ofPlace:)) == [factsOfOwnWay, factsOfOtherWay].map { Self.settledContent(ofPlace: Self.place(tellingOnOwnWay: $0, onOtherWays: [])) }, "\(own), \(other)")
+			}
+		}
+	}
+
 	// MARK: Private
+
+	/// The settled content of one place for each thing a way to it can tell of the label `lamp`, told by the place’s own
+	/// way or by another one.
+	private static func settledContents(tellingOnOwnWay: Bool) -> [(facts: String, content: SeamSignature.SettledContent)] {
+		factsOfLamp.map { name, facts in
+			(name, settledContent(ofPlace: tellingOnOwnWay ? place(tellingOnOwnWay: facts, onOtherWays: []) : place(tellingOnOwnWay: .init(label: "lamp"), onOtherWays: [facts])))
+		}
+	}
+
+	private static func settledContent(ofPlace place: SeamSignature.Hole) -> SeamSignature.SettledContent {
+		SeamSignature(seamType: place.scopeSeamType, parameters: [], tiers: [.public], holes: [place]).settledContent
+	}
+
+	/// Each thing that a way to a place can tell of the label `lamp`.
+	private static var factsOfLamp: [(name: String, facts: SeamSignature.Hole.FactsOfOtherWay)] {
+		let lamp = Property(label: "lamp", typeDescription: .simple(name: "Lamp"))
+		let window = Property(label: "windowBuilder", typeDescription: .simple(name: "Instantiator", generics: [.simple(name: "Window")]))
+		let house = TypeDescription.simple(name: "House")
+		let module = ModuleIdentity(moduleName: "Towns", packageName: nil)
+		let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(storing: house, ownerType: house, property: window, instantiatedType: .simple(name: "Window"), builderLabel: "windowBuilder", caseName: nil, isBuiltBySendableBuilder: false)
+		let uncarried = SeamSignature.Hole.UncarriedDeclaration(property: lamp, declaringType: house, declarationLocation: nil, builtAfter: nil, reason: .other)
+		var handedOn = uncarried
+		handedOn.isHandedOn = true
+		let reenteredByCycle = SeamSignature.Hole.CycleReentryDeclaration(property: lamp, declaringType: house, declarationLocation: nil, parameterTakingType: nil, closedOnProperty: window, closedOnBuiltType: house, closedOnDeclaringType: house, reenteringType: house)
+		let reenteredByCall = SeamSignature.Hole.ReenteringCallDeclaration(property: lamp, declaringType: house, declarationLocation: nil, pathPlace: place, callingType: house, callProperty: window, canBeDeclaredBeforeCall: true, calledSeam: house, reenteredPlace: place, reenteredSeamModule: module, fillingModule: module)
+		let field = SeamSignature.Hole.Field(property: lamp, access: .public, declaringType: house, declarationLocation: nil, isReceivedOnlyIfAvailable: false)
+		let reenteringPlaceField = SeamSignature.Hole.ReenteringPlaceField(carried: .init(field: field, reenteringPlace: place, callProperty: window, calledSeam: house, isBehindSendableFunction: false), reenteredPlace: place, reenteredSeamModule: module, fillingModule: module)
+		return [
+			("nothing", .init(label: "lamp")),
+			("not handed on", .init(label: "lamp", fields: [], uncarriedDeclarations: [uncarried], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])),
+			("handed on by a library type", .init(label: "lamp", fields: [], uncarriedDeclarations: [handedOn], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])),
+			("entered again by a loop", .init(label: "lamp", fields: [], uncarriedDeclarations: [], cycleReentryDeclarations: [reenteredByCycle], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])),
+			("entered again by a call", .init(label: "lamp", fields: [], uncarriedDeclarations: [], cycleReentryDeclarations: [], reenteringCallDeclarations: [reenteredByCall], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])),
+			("field of the place entered again", .init(label: "lamp", fields: [], uncarriedDeclarations: [], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [reenteringPlaceField], declarationsHiddenByFields: [], typesTakingParameters: [])),
+		]
+	}
+
+	/// A place whose own way tells `own` of a label, and whose other ways tell `others`.
+	private static func place(tellingOnOwnWay own: SeamSignature.Hole.FactsOfOtherWay, onOtherWays others: [SeamSignature.Hole.FactsOfOtherWay]) -> SeamSignature.Hole {
+		let window = Property(label: "windowBuilder", typeDescription: .simple(name: "Instantiator", generics: [.simple(name: "Window")]))
+		let house = TypeDescription.simple(name: "House")
+		return SeamSignature.Hole(storing: house, declaringModuleNames: ["Towns"], property: window, instantiatedType: .simple(name: "Window"), declarationLocation: nil, erasedToConcreteExistential: false, sitePath: [window], declaredSitePath: [], fillPropertyStack: [], fillConcreteTypeStack: [], builderLabel: "windowBuilder", narrowerTierBuilderLabels: [:], internalName: "windowBuilder", scopeSeamType: house, scopeSeamModule: ModuleIdentity(moduleName: "Towns", packageName: nil), typesToOwner: [], scopeTypeName: "SafeDIScope_windowBuilder", enumPlace: nil, wrapperFunctionName: nil, fields: own.fields, tierAccess: .public, accessCause: nil, uncarriedDeclarations: own.uncarriedDeclarations, cycleReentryDeclarations: own.cycleReentryDeclarations, reenteringCallDeclarations: own.reenteringCallDeclarations, reenteringPlaceFields: own.reenteringPlaceFields, declarationsHiddenByFields: own.declarationsHiddenByFields, factsOfOtherWays: others, innerSeamType: nil, passedUpRoute: [], isSendable: false)
+	}
 
 	/// What a comparison for meaning sees of a stored property.
 	private enum Projection {

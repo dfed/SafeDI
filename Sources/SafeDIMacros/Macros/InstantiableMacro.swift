@@ -270,7 +270,7 @@ public struct InstantiableMacro: MemberMacro {
 					changes: Self.generateCustomMockStub(
 						named: expectedMethodName,
 						typeName: concreteDeclaration.name.text,
-						dependencies: spellings.spelled(visitor.dependencies),
+						dependencies: spellings.spelled(visitor.dependencies.firstOfEachLabel),
 						accessModifier: accessModifier,
 						on: declaration,
 					),
@@ -409,16 +409,22 @@ public struct InstantiableMacro: MemberMacro {
 					case let .missingArguments(missingArguments):
 						var fixedSyntax = syntaxToFix
 						let existingArgumentCount = syntaxToFix.signature.parameterClause.parameters.count
+						let fixedParameters = FixedParameters(
+							from: syntaxToFix.signature.parameterClause.parameters,
+							fulfilling: visitor.dependencies,
+							spellings: spellings,
+						)
+						let declaresSeveralParameters = fixedParameters.fulfilling.count + fixedParameters.unused.count > 1
 						let firstArgumentLeadingTrivia: Trivia = if existingArgumentCount > 1 {
 							syntaxToFix.signature.parameterClause.parameters.first?.leadingTrivia ?? []
-						} else if existingArgumentCount + missingArguments.count > 1 {
+						} else if declaresSeveralParameters {
 							.newline
 						} else {
 							[]
 						}
 						let firstArgumentTrailingComma: TokenSyntax? = if existingArgumentCount > 1 {
 							syntaxToFix.signature.parameterClause.parameters.first?.trailingComma
-						} else if existingArgumentCount + missingArguments.count > 1 {
+						} else if declaresSeveralParameters {
 							.commaToken(trailingTrivia: .newline)
 						} else {
 							.commaToken()
@@ -426,17 +432,13 @@ public struct InstantiableMacro: MemberMacro {
 						let lastArgumentLeadingTrivia = syntaxToFix.signature.parameterClause.parameters.last?.leadingTrivia ?? []
 						let lastArgumentTrailingTrivia: Trivia = if existingArgumentCount > 1 {
 							syntaxToFix.signature.parameterClause.parameters.last?.trailingTrivia ?? .newline
-						} else if existingArgumentCount + missingArguments.count > 1 {
+						} else if declaresSeveralParameters {
 							.newline
 						} else {
 							[]
 						}
-						let properties = visitor.dependencies.map(\.property)
+						let properties = visitor.dependencies.firstOfEachLabel.map(\.property)
 
-						var existingParameters = fixedSyntax.signature.parameterClause.parameters.reduce(into: [Property: FunctionParameterSyntax]()) { partialResult, next in
-							partialResult[Initializer.Argument(next).asFunctionParameterProperty] = next
-						}
-						fixedSyntax.signature.parameterClause.parameters = []
 						func normalizeFunctionParameter(_ parameter: FunctionParameterSyntax, for property: Property) -> FunctionParameterSyntax {
 							var parameter = parameter
 							if let indexOfDependency = properties.firstIndex(of: property) {
@@ -451,38 +453,19 @@ public struct InstantiableMacro: MemberMacro {
 							}
 							return parameter
 						}
-						for property in properties {
-							let functionParameterProperty = property.asFunctionParamter
-							if let existingParameter = existingParameters[functionParameterProperty] {
-								fixedSyntax.signature.parameterClause.parameters.append(
-									normalizeFunctionParameter(existingParameter, for: functionParameterProperty),
-								)
-							} else {
-								fixedSyntax.signature.parameterClause.parameters.append(
-									normalizeFunctionParameter(spellings.spelled(property).asFunctionParamterSyntax, for: functionParameterProperty),
-								)
-							}
-							existingParameters[functionParameterProperty] = nil
+						var parameters = zip(properties, fixedParameters.fulfilling).map { property, parameter in
+							normalizeFunctionParameter(parameter, for: property.asFunctionParamter)
 						}
-
 						// Inserted in source order, each parameter lands among those inserted before it.
-						for priorIndex in syntaxToFix.signature.parameterClause.parameters.indices {
-							let existingParameter = syntaxToFix.signature.parameterClause.parameters[priorIndex]
-							if existingParameters[Initializer.Argument(existingParameter).asFunctionParameterProperty] == existingParameter {
-								fixedSyntax.signature.parameterClause.parameters.insert(
-									existingParameter,
-									at: fixedSyntax.signature.parameterClause.parameters.index(
-										priorIndex,
-										offsetBy: priorIndex == syntaxToFix.signature.parameterClause.parameters.startIndex ? 0 : missingArguments.count,
-									),
-								)
-							}
+						for unused in fixedParameters.unused {
+							// safedi-source-rule: allow uncheckedPosition — `parameters` holds a parameter for each property and the unused ones inserted before this one: every kept parameter before this one, `unused.position` in number, and the `addedCount` new ones.
+							parameters.insert(unused.parameter, at: unused.position == 0 ? 0 : unused.position + fixedParameters.addedCount)
 						}
 
-						let lastParameter = fixedSyntax.signature.parameterClause.parameters.last
-						fixedSyntax.signature.parameterClause.parameters = .init(fixedSyntax.signature.parameterClause.parameters.map { parameter in
+						let lastIndex = parameters.indices.last
+						fixedSyntax.signature.parameterClause.parameters = .init(parameters.enumerated().map { index, parameter in
 							var parameter = parameter
-							if parameter == lastParameter {
+							if index == lastIndex {
 								parameter.trailingComma = nil
 								parameter.trailingTrivia = lastArgumentTrailingTrivia
 							} else {
@@ -499,45 +482,7 @@ public struct InstantiableMacro: MemberMacro {
 						})
 
 						if let body = fixedSyntax.body {
-							let propertyLabelToPropertyMap = properties.reduce(into: [String: Property]()) { partialResult, next in
-								partialResult[next.label] = next
-							}
-
-							var existingPropertyAssignment = [Property: CodeBlockItemSyntax]()
-							var nonPropertyAssignmentStatements = [CodeBlockItemSyntax]()
-							for statement in body.statements {
-								// Ideally we'd check if this is an `InfixOperatorExprSyntax`, but Xcode 16.4 doesn't parse this properly.
-								// Instead, the macro receives `ExprListSyntax` when running inside Xcode.
-								// Checking the description isn't ideal, but it's close enough for our purposes today.
-//								if let infixOperatorExpression = InfixOperatorExprSyntax(statement.item),
-//								   let memberAcessExpression = MemberAccessExprSyntax(infixOperatorExpression.leftOperand),
-//								   DeclReferenceExprSyntax(memberAcessExpression.base)?.baseName.text == TokenSyntax.keyword(.`self`).text,
-//								   let property = propertyLabelToPropertyMap[memberAcessExpression.declName.baseName.text]
-								let splitStatement = statement.item.trimmed.description.split { $0 == "." || $0 == " " }
-								if splitStatement.count > 2,
-								   splitStatement[0] == "self",
-								   splitStatement[2] == "=",
-								   let property = propertyLabelToPropertyMap[String(splitStatement[1]).spelledAsIdentifier]
-								{
-									existingPropertyAssignment[property] = statement
-								} else {
-									nonPropertyAssignmentStatements.append(statement)
-								}
-							}
-
-							let propertyAssignments = properties.map {
-								if let existingAssignment = existingPropertyAssignment[$0] {
-									return existingAssignment
-								} else {
-									var propertyAssignment = $0.asPropertyAssignment()
-									if let leadingTrivia = body.statements.first?.leadingTrivia {
-										propertyAssignment.leadingTrivia = leadingTrivia
-									}
-									return propertyAssignment
-								}
-							}
-
-							fixedSyntax.body?.statements = propertyAssignments + .init(nonPropertyAssignmentStatements)
+							fixedSyntax.body?.statements = Self.statements(body.statements, assigning: properties)
 						}
 
 						context.diagnose(Diagnostic(
@@ -570,7 +515,7 @@ public struct InstantiableMacro: MemberMacro {
 						MemberBlockItemSyntax(
 							leadingTrivia: .newline,
 							decl: Initializer.generateRequiredInitializer(
-								for: spellings.spelled(visitor.dependencies),
+								for: spellings.spelled(visitor.dependencies.firstOfEachLabel),
 								accessLevel: Self.accessModifierOfDeclarationAdded(to: concreteDeclaration, takingParametersOf: visitor.dependencies, context: context),
 								andAdditionalPropertiesWithLabels: visitor.uninitializedNonOptionalPropertyNames,
 							),
@@ -675,7 +620,7 @@ public struct InstantiableMacro: MemberMacro {
 						changes: Self.generateCustomMockStub(
 							named: customMockNameValue,
 							typeName: concreteDeclaration.name.text,
-							dependencies: spellings.spelled(visitor.dependencies),
+							dependencies: spellings.spelled(visitor.dependencies.firstOfEachLabel),
 							accessModifier: accessModifier,
 							on: declaration,
 						),
@@ -794,7 +739,7 @@ public struct InstantiableMacro: MemberMacro {
 							var fixedSyntax = mockSyntax
 							fixedSyntax.signature.parameterClause = Self.buildFixedParameterClause(
 								from: mockSyntax.signature.parameterClause,
-								requiredProperties: visitor.dependencies.map(\.property),
+								fulfilling: visitor.dependencies,
 								spellings: spellings,
 							)
 							context.diagnose(Diagnostic(
@@ -1226,7 +1171,7 @@ public struct InstantiableMacro: MemberMacro {
 							var fixedSyntax = mockFunction
 							fixedSyntax.signature.parameterClause = Self.buildFixedParameterClause(
 								from: mockFunction.signature.parameterClause,
-								requiredProperties: matchingInstantiable.dependencies.map(\.property),
+								fulfilling: matchingInstantiable.dependencies,
 								spellings: spellings,
 							)
 							context.diagnose(Diagnostic(
@@ -1356,6 +1301,65 @@ public struct InstantiableMacro: MemberMacro {
 		} else {
 			throw InstantiableError.decoratingIncompatibleType
 		}
+	}
+
+	/// The label of the property that `statement` assigns on `self`, as generated code spells it, or `nil` where it assigns
+	/// none. A label in backticks may hold dots and spaces.
+	/// It reads the statement's text, since Xcode 16.4 parses an assignment as an `ExprListSyntax`, not as an
+	/// `InfixOperatorExprSyntax`.
+	private static func labelAssignedOnSelf(by statement: CodeBlockItemSyntax) -> String? {
+		let code = statement.item.trimmed.description
+		guard code.hasPrefix("self.") else { return nil }
+		return labelAssigned(atStartOf: String(code.dropFirst("self.".count)))
+	}
+
+	/// The name `code` assigns a value to, when `code` begins with that name and an assignment.
+	private static func labelAssigned(atStartOf code: String) -> String? {
+		let label = code.nameAtStartOfAccess
+		guard code[label.endIndex...].drop(while: { $0 == " " }).hasPrefix("= ") else { return nil }
+		return String(label).spelledAsIdentifier
+	}
+
+	/// The statements of an initializer that takes a parameter for each of `properties`: `statements`, with an assignment
+	/// added for each property they do not assign.
+	private static func statements(_ statements: CodeBlockItemListSyntax, assigning properties: [Property]) -> CodeBlockItemListSyntax {
+		let propertyLabels = Set(properties.map(\.label))
+		let labelsAssignedOnSelf = Set(statements.compactMap(labelAssignedOnSelf(by:)))
+		// An assignment without `self.` would assign the parameter of the property's name once there is one. Where another
+		// statement assigns the property on `self`, the name may be a local variable's, so it stays.
+		let statements = statements.map { statement in
+			let code = statement.item.trimmed.description
+			guard let label = labelAssigned(atStartOf: code), propertyLabels.contains(label), !labelsAssignedOnSelf.contains(label) else {
+				return statement
+			}
+			return statement.with(\.item, CodeBlockItemSyntax("self.\(raw: code)").item
+				.with(\.leadingTrivia, statement.item.leadingTrivia)
+				.with(\.trailingTrivia, statement.item.trailingTrivia))
+		}
+		let assignedLabels = statements.map { labelAssignedOnSelf(by: $0).flatMap { propertyLabels.contains($0) ? $0 : nil } }
+		let assignments = Dictionary(zip(assignedLabels, statements).compactMap { label, statement in label.map { ($0, statement) } }, uniquingKeysWith: { _, last in last })
+		func addedAssignment(of property: Property) -> CodeBlockItemSyntax {
+			var assignment = property.asPropertyAssignment()
+			if let leadingTrivia = statements.first?.leadingTrivia {
+				assignment.leadingTrivia = leadingTrivia
+			}
+			return assignment
+		}
+		// The assignments follow the order of the properties, unless one may read what a statement before it declares.
+		let otherStatements = zip(assignedLabels, statements).filter { label, _ in label == nil }.map { $1 }
+		let assignmentsComeFirst = assignedLabels.prefix(while: { $0 != nil }).count == statements.count - otherStatements.count
+		var fixedStatements = if assignmentsComeFirst {
+			properties.map { assignments[$0.label] ?? addedAssignment(of: $0) } + otherStatements
+		} else {
+			properties.filter { assignments[$0.label] == nil }.map(addedAssignment(of:)) + statements
+		}
+		// A body on one line has no line break between the statements added to it.
+		for index in fixedStatements.indices.dropFirst()
+			where fixedStatements[index - 1].semicolon == nil && !fixedStatements[index].leadingTrivia.contains(where: \.isNewline)
+		{
+			fixedStatements[index].leadingTrivia = .newline + fixedStatements[index].leadingTrivia
+		}
+		return CodeBlockItemListSyntax(fixedStatements)
 	}
 
 	/// Diagnoses initializer/mock signatures that SafeDI's mock override
@@ -1870,31 +1874,19 @@ public struct InstantiableMacro: MemberMacro {
 
 	// MARK: - Parameter Clause Fix-It
 
-	/// Builds a fixed parameter clause that includes all required properties in order,
+	/// Builds a fixed parameter clause that includes a parameter for each of `dependencies` in order,
 	/// preserving existing parameters where possible and appending any remaining
 	/// non-required parameters at the end.
 	private static func buildFixedParameterClause(
 		from original: FunctionParameterClauseSyntax,
-		requiredProperties: [Property],
+		fulfilling dependencies: [Dependency],
 		spellings: DependencyTypeSpellings,
 	) -> FunctionParameterClauseSyntax {
 		var result = original
 		let existingArgumentCount = original.parameters.count
-		var existingParameters = original.parameters.reduce(into: [Property: FunctionParameterSyntax]()) { partialResult, next in
-			partialResult[Initializer.Argument(next).asFunctionParameterProperty] = next
-		}
-		result.parameters = []
-		for property in requiredProperties {
-			if let existingParameter = existingParameters.removeValue(forKey: property) {
-				result.parameters.append(existingParameter)
-			} else {
-				result.parameters.append(spellings.spelled(property).asFunctionParamterSyntax)
-			}
-		}
-		// Append remaining non-required parameters (e.g., extra parameters with defaults), in source order.
-		for parameter in original.parameters where existingParameters[Initializer.Argument(parameter).asFunctionParameterProperty] == parameter {
-			result.parameters.append(parameter)
-		}
+		let fixedParameters = FixedParameters(from: original.parameters, fulfilling: dependencies, spellings: spellings)
+		// The unused parameters (e.g., extra parameters with defaults) come last, in source order.
+		result.parameters = FunctionParameterListSyntax(fixedParameters.fulfilling + fixedParameters.unused.map(\.parameter))
 		// Fix up trailing commas.
 		for index in result.parameters.indices {
 			if index == result.parameters.index(before: result.parameters.endIndex) {
@@ -2053,6 +2045,7 @@ public struct InstantiableMacro: MemberMacro {
 		let targetIndex = arguments.firstIndex(where: { $0.label?.text == label })!
 		var newArguments = Array(arguments)
 		let removedIndex = arguments.distance(from: arguments.startIndex, to: targetIndex)
+		// safedi-source-rule: allow uncheckedPosition — `removedIndex` is the offset of an argument of the list `newArguments` copies.
 		newArguments.remove(at: removedIndex)
 		// Fix trailing commas: the new last argument must not have a trailing comma.
 		if !newArguments.isEmpty, let lastIndex = newArguments.indices.last {
@@ -2077,6 +2070,7 @@ public struct InstantiableMacro: MemberMacro {
 		)
 		// Insert generateMock: true before customMockName to preserve parameter order.
 		var newArguments = Array(arguments)
+		// safedi-source-rule: allow uncheckedPosition — both callers pass the offset of the `customMockName:` argument they found in `arguments`, which `newArguments` copies.
 		newArguments.insert(generateMockArgument, at: customMockNameOffset)
 		fixedAttribute.arguments = .argumentList(LabeledExprListSyntax(newArguments))
 		return [.replace(oldNode: Syntax(attribute), newNode: Syntax(fixedAttribute))]
@@ -2274,9 +2268,60 @@ public struct InstantiableMacro: MemberMacro {
 // MARK: - [Dependency]
 
 extension [Dependency] {
+	/// The dependencies, without each that has the label of an earlier one. Swift rejects a declaration of two properties
+	/// of one name, and a parameter for each would be redeclared too.
+	fileprivate var firstOfEachLabel: [Dependency] {
+		var labels = Set<String>()
+		return filter { labels.insert($0.property.label).inserted }
+	}
+
 	/// The dependencies’ properties as a comma-separated list, each spelled as source in backticks.
 	fileprivate var asBacktickedPropertyList: String {
 		map { "`\($0.property.asSource)`" }.joined(separator: ", ")
+	}
+}
+
+// MARK: - FixedParameters
+
+/// The parameters a fix-it gives an initializer or a hand-written mock method that lacks one for a dependency.
+private struct FixedParameters {
+	/// A parameter for each label among the dependencies, in their order: the declaration's own where it takes the
+	/// dependency, or one the fix-it adds.
+	let fulfilling: [FunctionParameterSyntax]
+	/// How many of `fulfilling` stand in place of no parameter of the declaration.
+	let addedCount: Int
+	/// The declaration's parameters that take no dependency, in source order, each with how many of the declaration's
+	/// parameters are kept or replaced before it. Several may share a name and a type, as `_` parameters do.
+	let unused: [(position: Int, parameter: FunctionParameterSyntax)]
+
+	init(
+		from original: FunctionParameterListSyntax,
+		fulfilling dependencies: [Dependency],
+		spellings: DependencyTypeSpellings,
+	) {
+		let dependencies = dependencies.firstOfEachLabel
+		let dependencyLabels = Set(dependencies.map(\.property.label))
+		// A parameter of a dependency's name that does not take it is replaced, and a second one of that name is left out:
+		// either would redeclare the name.
+		var parametersByDependencyLabel = [String: (parameter: FunctionParameterSyntax, argument: Initializer.Argument)]()
+		var unused = [(position: Int, parameter: FunctionParameterSyntax)]()
+		for parameter in original {
+			let argument = Initializer.Argument(parameter)
+			if !dependencyLabels.contains(argument.innerLabel) {
+				unused.append((position: parametersByDependencyLabel.count + unused.count, parameter: parameter))
+			} else if parametersByDependencyLabel[argument.innerLabel] == nil {
+				parametersByDependencyLabel[argument.innerLabel] = (parameter: parameter, argument: argument)
+			}
+		}
+		fulfilling = dependencies.map { dependency in
+			if let existing = parametersByDependencyLabel[dependency.property.label], existing.argument.isFulfilled(by: dependency) {
+				existing.parameter
+			} else {
+				spellings.spelled(dependency.property).asFunctionParamterSyntax
+			}
+		}
+		addedCount = dependencies.count - parametersByDependencyLabel.count
+		self.unused = unused
 	}
 }
 

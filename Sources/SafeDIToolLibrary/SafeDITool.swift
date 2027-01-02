@@ -29,6 +29,15 @@ public enum SafeDIToolCommandLine {
 	public static var rootCommand: any AsyncParsableCommand.Type {
 		SafeDITool.self
 	}
+
+	/// Runs `generate` with `arguments`, the executable's, where they are spelled as the build tools spell them. Returns `false`
+	/// without having run anything where they aren’t: ``rootCommand`` then parses them, and says what is wrong with them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	public static func runGenerate(spelledPlainly arguments: [String]) async throws -> Bool {
+		guard let generate = Generate(spelledPlainly: arguments) else { return false }
+		try await generate.run()
+		return true
+	}
 }
 
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -112,20 +121,6 @@ extension [UInt8] {
 }
 
 extension String {
-	/// `pieces` joined by `separator`: the same text as `pieces.joined(separator: separator)`, written once into a string of
-	/// its exact size rather than one grown by doubling beside the pieces it copies.
-	init(joining pieces: [String], separator: String) {
-		var text = ""
-		text.reserveCapacity(pieces.reduce(0) { $0 + $1.utf8.count } + separator.utf8.count * Swift.max(pieces.count - 1, 0))
-		for (index, piece) in pieces.enumerated() {
-			if index > 0 {
-				text += separator
-			}
-			text += piece
-		}
-		self = text
-	}
-
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func write(toPath filePath: String) throws {
 		try Data(utf8).write(toPath: filePath)

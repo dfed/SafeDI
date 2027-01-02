@@ -45,6 +45,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksEachRecordOfLinkedLayersOncePerMockRoot_whenScreensOpenEachOtherThroughInstantiators() async throws {
 		let oneLayer = try await work(of: Self.linkedLayers(layerCount: 1))
 		let twoLayers = try await work(of: Self.linkedLayers(layerCount: 2))
@@ -52,26 +53,27 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		// instantiations or receives a value an entry above it holds, since the screens hold one another only through
 		// instantiators, and the only value entry, `context`, builds a leaf. The rest of the step is the promotion's other
 		// walks, which read each screen's own children. Walking every path through the layers, the step counted 2,818 at two
-		// layers and 40,276 at three; walking each screen's root, 85 and 193. A second layer now adds 103, and the fold,
-		// which counts each record once for the module, 19.
+		// layers and 40,276 at three; walking each screen's root, 85 and 193. The screens a screen opens are on one cycle and share the set of what is
+		// received beneath them, so the screen's own root inserts none of it. A second layer adds 73, and the fold, which
+		// counts each record once for the module, 11.
 		#expect(oneLayer == [
-			.promotingMockRoot: 80,
+			.promotingMockRoot: 65,
 			.foldingMockRootCycleErrorReach: 15,
 		])
 		#expect(twoLayers == [
-			.promotingMockRoot: 183,
-			.foldingMockRootCycleErrorReach: 34,
+			.promotingMockRoot: 138,
+			.foldingMockRootCycleErrorReach: 26,
 		])
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_reportsFirstErroringChildInDeclarationOrder_whenTwentyErroringChildrenInterleaveWithInstantiatorRings() async {
 		// `Screen` receives twenty `Hub<i>`s, in a permuted order, each after an instantiator of a ring of five types that open
 		// one another. Its mock promotes each hub, whose `Leaf<i>` receives the hub still being built: a cycle only the mock's
 		// tree has, so only the mock root's cycle check finds it. The check skips each ring, in which no error can arise, and
 		// reports the cycle of the hub received first, as the walk of every ring's paths did.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		var fixtures = [String]()
 		var screenProperties = [String]()
 		for (position, hub) in Self.hubOrder.enumerated() {
@@ -100,7 +102,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 				"""
 			},
 		) { [fixtures] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(
 					swiftFileContent: fixtures,
 					buildSwiftOutputDirectory: true,
@@ -108,9 +110,8 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 				)
 			}
 		}
-		continuation.finish()
 		var promotingMockRoot = 0
-		for await work in stream where work.step == .promotingMockRoot {
+		for work in workTotals.recorded where work.step == .promotingMockRoot {
 			promotingMockRoot += work.elementCount
 		}
 		// The promotion's walks of `Screen`'s tree, with each ring skipped where the cycle check meets it and the first hub's
@@ -119,6 +120,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksNoSubtreeOfBackLinkedLayers_whenNoMockRootReachesThem() async throws {
 		let work = try await work(
 			of: Self.backLinkedLayers(layerCount: 3) + [
@@ -164,26 +166,29 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_walksNoRecordOfBackLinkedLayers_whenMockedRootReachesThemAndNoErrorCanArise() async throws {
 		let steps: [GenerationWork.Step] = [.promotingMockRoot, .walkingMockRootCycleSubtrees, .findingMockRootCycleErrorSites]
 		let fourLayers = try await work(of: Self.backLinkedLayers(layerCount: 4, topAttribute: "@Instantiable(isRoot: true, generateMock: true)"), steps: steps)
 		let fiveLayers = try await work(of: Self.backLinkedLayers(layerCount: 5, topAttribute: "@Instantiable(isRoot: true, generateMock: true)"), steps: steps)
 		// `Layer0x0`'s mock builds every layer, and no record the walk can reach is on a cycle of constant instantiations or
 		// receives a value still being built, so the cycle check walks nothing, and the search counts each layer's records
-		// and edges once. Walking every path through the layers, the step counted 255 at four layers and 1,329 at five.
+		// and edges, and each label a mock root's child may have, once. Walking every path through the layers, the step
+		// counted 255 at four layers and 1,329 at five.
 		#expect(fourLayers == [
 			.promotingMockRoot: 12,
 			.walkingMockRootCycleSubtrees: 0,
-			.findingMockRootCycleErrorSites: 23,
+			.findingMockRootCycleErrorSites: 25,
 		])
 		#expect(fiveLayers == [
 			.promotingMockRoot: 14,
 			.walkingMockRootCycleSubtrees: 0,
-			.findingMockRootCycleErrorSites: 31,
+			.findingMockRootCycleErrorSites: 33,
 		])
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_reportsCycleAfterBackLinkedLayers_whenOnlyPromotedDependencyDeclaredAfterThemClosesIt() async {
 		// `Root`'s mock promotes `layer0`, whose layers link back up through builders, then `tail`, whose `Tail` and
 		// `TailPeer` build each other: the walk meets the cycle only after the layers, which reach no record at which it can
@@ -192,7 +197,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		fixtures.append(Self.declaration("@Instantiable", named: "Tail", properties: ["@Instantiated let peer: TailPeer"]))
 		fixtures.append(Self.declaration("@Instantiable", named: "TailPeer", properties: ["@Instantiated let peer: Tail"]))
 		fixtures.append(Self.declaration("@Instantiable(generateMock: true)", named: "Root", properties: ["@Received let layer0: Layer0x0", "@Received let tail: Tail"]))
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let workTotals = GenerationWorkTotals()
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
@@ -202,7 +207,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 				"""
 			},
 		) { [fixtures] in
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(
 					swiftFileContent: fixtures,
 					buildSwiftOutputDirectory: true,
@@ -210,14 +215,72 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 				)
 			}
 		}
-		continuation.finish()
 		var promotingMockRoot = 0
-		for await work in stream where work.step == .promotingMockRoot {
+		for work in workTotals.recorded where work.step == .promotingMockRoot {
 			promotingMockRoot += work.elementCount
 		}
 		// The promotion's walks of `Root`'s tree, with the layers skipped where the cycle check meets them. Walking every path
 		// through the layers before it reached `tail`, the step counted 1,336.
 		#expect(promotingMockRoot == 21)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_searchesForErrorsInLinearWork_whenCallsIntoALoopAndTheValuesItsTypeReceivesDouble() async throws {
+		// `Hub` receives each value and builds each caller, which builds `Hub` again. No value's subtree receives anything, so
+		// no value is searched for through the loop: each adds the same, and so does each caller. A search per value that read
+		// `Hub`'s declarations at each caller's edge up to it grew with the calls times the values times both together.
+		var workByShape = [[Int]: Int]()
+		for shape in [[10, 10], [20, 10], [40, 10], [10, 20], [10, 40], [20, 20], [40, 40]] {
+			workByShape[shape] = try await work(of: Self.callsIntoLoop(callCount: shape[0], valueCount: shape[1]), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
+		}
+		#expect(workByShape == [
+			[10, 10]: 114, [20, 10]: 144, [40, 10]: 204,
+			[10, 20]: 194, [10, 40]: 354,
+			[20, 20]: 224, [40, 40]: 444,
+		], "Four, three for each caller and eight for each value")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_readsEachTypesDeclarationsOnceInTheSearchForErrors_whenEachValueOpensAPageThatForwardsTheValuesToTheLoop() async throws {
+		// The shape above, where each value also opens a `Page`, which is forwarded the values and opens `Hub`: a path leads
+		// from each value's entry to its receiver, so each is searched for, over each edge of the loop, and `Page`'s
+		// declaration, the nearest, settles it. Each type's declarations are read once for all of them.
+		var workByShape = [[Int]: Int]()
+		for shape in [[10, 10], [20, 10], [10, 20], [20, 20]] {
+			workByShape[shape] = try await work(of: Self.callsIntoLoop(callCount: shape[0], valueCount: shape[1], valuesOpenPage: true), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
+		}
+		#expect(workByShape == [[10, 10]: 486, [20, 10]: 856, [10, 20]: 896, [20, 20]: 1_566])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_searchesForErrorsInLinearWork_whenScreensOfAChainAndTheServicesBeneathTheirValuesDouble() async throws {
+		// Each `Screen` builds a value, a child that receives it and the next screen, and every value builds the same chain of
+		// services. The screen's own declaration settles the receive one edge up, so neither the screens above it nor the
+		// services beneath the value are walked for it.
+		var workByShape = [[Int]: Int]()
+		for shape in [[10, 10], [20, 10], [40, 10], [10, 20], [10, 40], [20, 20], [40, 40]] {
+			workByShape[shape] = try await work(of: Self.chainOfScreens(screenCount: shape[0], serviceCount: shape[1]), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
+		}
+		#expect(workByShape == [
+			[10, 10]: 177, [20, 10]: 347, [40, 10]: 687,
+			[10, 20]: 197, [10, 40]: 237,
+			[20, 20]: 367, [40, 40]: 747,
+		], "Seventeen for each screen and two for each service, less thirteen")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_searchesForErrorsInLinearWork_whenMockedScreensThatPassDownATypeOfTheirOwnUnderOneLabelDouble() async throws {
+		// Each mocked `Screen` builds a model of its own as `model` and a row that receives it, so every model is a child some
+		// mock root may have under the label each search asks for. A search reads only as many of them as it follows edges.
+		var workByScreenCount = [Int: Int]()
+		for screenCount in [10, 20, 40] {
+			workByScreenCount[screenCount] = try await work(of: Self.screensOfOneLabel(screenCount: screenCount), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
+		}
+		#expect(workByScreenCount == [10: 60, 20: 120, 40: 240])
 	}
 
 	@Test
@@ -279,22 +342,8 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// The order `Screen` declares its hubs in: a permutation of twenty, whose first is not the first by name.
 	@Test
-	mutating func mock_entersEachPlaceOfAMockWorldOncePerState_whenLevelsOfCyclesNestThroughSendableBuilders() async throws {
-		// Each `Outer` of a level builds its `Inner`, the next level's `Outer` and the level above's, and each `Inner` builds
-		// its `Outer` and, in a `@Sendable` function, the next level's `Inner`: each level nests a cycle in the one above,
-		// and every type generates a mock. The places of a mock world share their children, so a walk of the configurations
-		// that entered each place once per path entered a number of places that grew 2.6 times with each level: 413, 1,121
-		// and 2,954 places at four, five and six levels.
-		var work = [Int: Int]()
-		for levelCount in [4, 5, 6] {
-			work[levelCount] = try await self.work(of: Self.nestedCycles(levelCount: levelCount), steps: [.walkingMockConfigurations])[.walkingMockConfigurations]
-		}
-		#expect(work == [4: 227, 5: 379, 6: 568])
-	}
-
-	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsPlacesBeneathSendableBuilderByKey_whenLevelsOfCyclesNestThroughSendableBuilders() async throws {
 		// The shape above: every type is one key of one component, whose declarations build alike, and each `Inner` beneath
 		// another is built for a `Sendable` wrapper, so every place beneath it is inside a `Sendable` scope. Laid out per
@@ -304,37 +353,40 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		for levelCount in [4, 5, 6] {
 			work[levelCount] = try await self.work(of: Self.nestedCycles(levelCount: levelCount), steps: [.layingOutMockWorldsSendableNamesPerPath])[.layingOutMockWorldsSendableNamesPerPath]
 		}
-		#expect(work == [4: 296, 5: 532, 6: 861])
+		#expect(work == [4: 260, 5: 472, 6: 771])
 	}
 
 	@Test
-	mutating func mock_foldsPlacesBeneathSendableBuilderByKey_whenOnlyRootOfNestedCyclesGeneratesMock() async throws {
-		// The shape above with only `Root` generating a mock: the mock root's own fold of its tree's `Sendable` names lays out
-		// the same component. Laid out per path beneath each `Inner` built for a `Sendable` wrapper, its places grew 2.8
-		// times with each level, 120, 337 and 913 at four, five and six levels; folded by key, each such place reaches each key once.
-		var work = [Int: Int]()
-		for levelCount in [4, 5, 6] {
-			work[levelCount] = try await self.work(of: Self.nestedCycles(levelCount: levelCount, everyTypeGeneratesMock: false), steps: [.layingOutMockRootSendableNamesPerPath])[.layingOutMockRootSendableNamesPerPath]
-		}
-		#expect(work == [4: 36, 5: 53, 6: 73])
-	}
-
-	@Test
-	mutating func mock_refusesRoot_whenPlacesOfSixtyFourLevelsOfNestedCyclesCountMoreThanAnIntHolds() async throws {
-		// The shape above with only `Root` generating a mock, at sixty-four levels: the walk of `Root`'s configurations
-		// orders its places once per path, a count that doubles with each level, so it is more than an `Int` holds. An
-		// order that wrapped would sort the constructions wrongly, so the mock is refused, where the tool trapped before.
+	mutating func mock_generatesRoot_whenPlacesOfSixtyFourLevelsOfNestedCyclesCountMoreThanAnIntHolds() async throws {
+		// The shape above with only `Root` generating a mock, at sixty-four levels: the paths to its places
+		// double with each level, so there are more of them than an `Int` holds, and nothing may count them.
 		let messages = try await errorMessagesOfUnobservedGenerate(of: Self.nestedCycles(levelCount: 64, everyTypeGeneratesMock: false))
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+		#expect(messages == [])
 	}
 
 	@Test
-	mutating func mock_refusesRoot_whenPlacesOfSixtyThreeLayersOfTypesThatEachBuildBothTypesOfTheNextCountMoreThanAnIntHolds() async throws {
-		// Sixty-three layers of two plain types that each generate a mock and build both types of the next layer: the mocks
-		// share the rows of their worlds, and the places each row's subtree enters double with each layer, so `Root`'s,
-		// above the first layer, are more than an `Int` holds, while each first-layer type's are just within it.
+	mutating func mock_generatesRoot_whenPlacesOfSixtyThreeLayersOfTypesThatEachBuildBothTypesOfTheNextCountMoreThanAnIntHolds() async throws {
+		// Sixty-three layers of two plain types that each generate a mock and build both types of the next layer: the places
+		// beneath a type double with each layer, so those beneath `Root` are more than an `Int` holds, and nothing may count them.
 		let messages = try await errorMessagesOfUnobservedGenerate(of: Self.doublingLayers(layerCount: 63))
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+		#expect(messages == [])
+	}
+
+	@Test
+	mutating func mock_generatesRoot_whenReadOnlyIfAvailableBeneathCycleMemberBuiltTwoWaysIsAnsweredApart() async throws {
+		// `T1` builds `X`, which reads `v2` only if available, and closes a cycle through `T5`'s lazy `T1`, so `T1` is built
+		// two ways; `Root`'s mock builds `T1` beneath `C`, where nothing provides `v2`, and `H` provides it beside, where `T2`
+		// builds `T5` and so `T1` again. The calls of `T1` answer `v2` apart, each with its own value.
+		let messages = try await errorMessagesOfUnobservedGenerate(of: [
+			Self.declaration("@Instantiable(isRoot: true, generateMock: true)", named: "Root", properties: ["@Instantiated let h: H", "@Instantiated let c: C"]),
+			Self.declaration("@Instantiable", named: "C", properties: ["@Instantiated let v1: T1"]),
+			Self.declaration("@Instantiable", named: "H", properties: ["@Instantiated let v2: T2"]),
+			Self.declaration("@Instantiable", named: "T1", properties: ["@Instantiated let x: X", "@Instantiated let v5Builder: Instantiator<T5>"]),
+			Self.declaration("@Instantiable", named: "T5", properties: ["@Instantiated let v1: LazilyInstantiated<T1>"]),
+			Self.declaration("@Instantiable", named: "T2", properties: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+			Self.declaration("@Instantiable", named: "X", properties: ["@Received(onlyIfAvailable: true) let v2: T2?"]),
+		])
+		#expect(messages == [])
 	}
 
 	private static let hubOrder = (0..<20).map { ($0 * 7 + 13) % 20 }
@@ -343,17 +395,17 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	private static let layerWidth = 5
 
 	/// The work of `steps`, by default the two steps the cycle check counts in, generating `fixtures`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(of fixtures: [String], steps: [GenerationWork.Step] = [.promotingMockRoot, .foldingMockRootCycleErrorReach]) async throws -> [GenerationWork.Step: Int] {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await executeSafeDIToolTest(swiftFileContent: fixtures, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		}
-		continuation.finish()
 		var work = [GenerationWork.Step: Int]()
 		for step in steps {
 			work[step] = 0
 		}
-		for await counted in stream where work[counted.step] != nil {
+		for counted in workTotals.recorded where work[counted.step] != nil {
 			work[counted.step, default: 0] += counted.elementCount
 		}
 		return work
@@ -415,6 +467,66 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 			}
 		}
 		return fixtures
+	}
+
+	/// `Screen`, which generates a mock and builds `Hub` and `valueCount` values; `Hub`, which receives each value and builds
+	/// `callCount` callers; and the callers, each of which holds a builder of `Hub`. Where `valuesOpenPage`, each value holds
+	/// a builder of `Page`, which is forwarded each value and holds a builder of `Hub`.
+	private static func callsIntoLoop(callCount: Int, valueCount: Int, valuesOpenPage: Bool = false) -> [String] {
+		let hubBuilder = "@Instantiated let hubBuilder: Instantiator<Hub>"
+		let pageBuilders = valuesOpenPage ? ["@Instantiated let pageBuilder: Instantiator<Page>"] : []
+		var screenProperties = ["@Instantiated let hub: Hub"]
+		var hubProperties = [String]()
+		var pageProperties = [hubBuilder]
+		var fixtures = [String]()
+		for value in 0..<valueCount {
+			screenProperties.append("@Instantiated let value\(value): Value\(value)")
+			hubProperties.append("@Received let value\(value): Value\(value)")
+			pageProperties.append("@Forwarded let value\(value): Value\(value)")
+			fixtures.append(declaration("@Instantiable", named: "Value\(value)", properties: pageBuilders))
+		}
+		for caller in 0..<callCount {
+			hubProperties.append("@Instantiated let caller\(caller): Caller\(caller)")
+			fixtures.append(declaration("@Instantiable", named: "Caller\(caller)", properties: [hubBuilder]))
+		}
+		if valuesOpenPage {
+			fixtures.append(declaration("@Instantiable", named: "Page", properties: pageProperties))
+		}
+		fixtures.append(declaration("@Instantiable(generateMock: true)", named: "Screen", properties: screenProperties))
+		fixtures.append(declaration("@Instantiable", named: "Hub", properties: hubProperties))
+		return fixtures
+	}
+
+	/// `screenCount` screens, each of which builds the next one, a value of its own and a child that receives the value; and
+	/// `serviceCount` services, each of which builds the next one, and the first of which every value builds. The first screen
+	/// generates a mock.
+	private static func chainOfScreens(screenCount: Int, serviceCount: Int) -> [String] {
+		var fixtures = [String]()
+		for screen in 0..<screenCount {
+			var properties = ["@Instantiated let value\(screen): Value\(screen)", "@Instantiated let child\(screen): Child\(screen)"]
+			if screen + 1 < screenCount {
+				properties.append("@Instantiated let screen\(screen + 1): Screen\(screen + 1)")
+			}
+			fixtures.append(declaration(screen == 0 ? "@Instantiable(generateMock: true)" : "@Instantiable", named: "Screen\(screen)", properties: properties))
+			fixtures.append(declaration("@Instantiable", named: "Value\(screen)", properties: ["@Instantiated let service0: Service0"]))
+			fixtures.append(declaration("@Instantiable", named: "Child\(screen)", properties: ["@Received let value\(screen): Value\(screen)"]))
+		}
+		for service in 0..<serviceCount {
+			fixtures.append(declaration("@Instantiable", named: "Service\(service)", properties: service + 1 < serviceCount ? ["@Instantiated let service\(service + 1): Service\(service + 1)"] : []))
+		}
+		return fixtures
+	}
+
+	/// `screenCount` screens, which each generate a mock and build a model type of their own as `model` and a row that
+	/// receives it.
+	private static func screensOfOneLabel(screenCount: Int) -> [String] {
+		(0..<screenCount).flatMap { screen in
+			[
+				declaration("@Instantiable(generateMock: true)", named: "Screen\(screen)", properties: ["@Instantiated let model: Model\(screen)", "@Instantiated let row: Row\(screen)"]),
+				declaration("@Instantiable", named: "Model\(screen)", properties: []),
+				declaration("@Instantiable", named: "Row\(screen)", properties: ["@Received let model: Model\(screen)"]),
+			]
+		}
 	}
 
 	/// The messages of the error `generate` throws for a module of `fixtures`, run as a build runs it. The test harness's

@@ -851,6 +851,76 @@ struct SafeDIToolCallingMockHoleBuilderShapeTests: ~Copyable {
 	/// The modules of the join: `F` holds `any Api` twice, beneath levels whose `log` differs, and `Live` reads `log` lazily,
 	/// so a pass-up gate passes `F`'s places up whole and `Root`'s mock takes `apiBuilder` required, and `H`'s one place is
 	/// filled. Where `buildsGInline`, `Root` also instantiates `G`, whose public initializer lets the mock build it inline.
+	/// `Screen` receives the builder that `First` is handed, in the form that takes a value, while its mock takes the one that takes
+	/// none: `Screen` gets the same adapter as `First`, so all three make their `Gizmo` with what the test passes.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsMockedTypeTheAdapterOfItsBuilder_whenItReceivesThatBuilderItself(isReversed: Bool) async throws {
+		let properties = ["@Instantiated let first: First", "@Instantiated let second: Second", "@Received let gizmoBuilder: Instantiator<Gizmo>.Builder"]
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: [
+				"Core.swift": """
+				import SafeDI
+
+				public class Gizmo: Instantiable {
+				    public init(number: Int) { self.number = number }
+				    public let number: Int
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct First: Instantiable {
+				    init(gizmoBuilder: Instantiator<Gizmo>) {
+				        self.gizmoBuilder = gizmoBuilder
+				    }
+
+				    @Instantiated public let gizmoBuilder: Instantiator<Gizmo>
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct Second: Instantiable {
+				    init(gizmo: Gizmo) {
+				        self.gizmo = gizmo
+				    }
+
+				    @Instantiated public let gizmo: Gizmo
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: [
+				"Screen.swift": """
+				import Core
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public struct Screen: Instantiable {
+				    public init(first: First, second: Second, gizmoBuilder: @escaping Instantiator<Gizmo>.Builder) {
+				        self.first = first
+				        self.second = second
+				        self.gizmoBuilder = gizmoBuilder
+				    }
+
+				    \((isReversed ? properties.reversed() : properties).joined(separator: "\n    "))
+				}
+				""",
+			], dependencies: ["Core"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: """
+			nonisolated(unsafe) var made = 0
+			let screen = Screen.mock(gizmoBuilder: {
+			    made += 1
+			    return Gizmo(number: made)
+			})
+			print(screen.second.gizmo.number, screen.first.gizmoBuilder.instantiate().number, screen.gizmoBuilder(()).number)
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		guard let printed else { return }
+		#expect(printed == "1 2 3\n")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsInstantiatorPlaceAnAdapterOfItsBuilder_whenAnotherCallsPlaceOfHoleTypeIsPlain() async throws {
@@ -952,19 +1022,139 @@ struct SafeDIToolCallingMockHoleBuilderShapeTests: ~Copyable {
 			    ) -> Screen {
 			        let __safeDI_gizmoBuilder = gizmoBuilder
 			        let __safeDI_gizmoBuilder_: Instantiator<Gizmo>.Builder = { _ in __safeDI_gizmoBuilder() }
-			        _ = First.__safeDI_First_mock_F35A1ABA2A8BD0CD.self\(pluginComment)
-			        func __safeDI_first() -> First {
-			            let gizmoBuilder: Instantiator<Gizmo>.Builder = __safeDI_gizmoBuilder_
-			            return if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(gizmoBuilder) } else { First.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: gizmoBuilder)) }
+			        func __safeDI_first(safeDIBuilder: ((@escaping Instantiator<Gizmo>.Builder) -> First)?) -> First {
+			            _ = First.__safeDI_First_mock_F35A1ABA2A8BD0CD.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(__safeDI_gizmoBuilder_) } else { First.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: __safeDI_gizmoBuilder_)) }
 			        }
-			        let first: First = __safeDI_first()
-			        _ = Second.__safeDI_Second_mock_4AA306DE1EA05F15.self\(pluginComment)
-			        func __safeDI_second() -> Second {
-			            let gizmoBuilder: () -> Gizmo = __safeDI_gizmoBuilder
-			            return if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(gizmoBuilder) } else { Second.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: gizmoBuilder)) }
+			        let first: First = __safeDI_first(safeDIBuilder: safeDIOverrides.first)
+			        func __safeDI_second(safeDIBuilder: ((@escaping () -> Gizmo) -> Second)?) -> Second {
+			            _ = Second.__safeDI_Second_mock_4AA306DE1EA05F15.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(__safeDI_gizmoBuilder) } else { Second.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: __safeDI_gizmoBuilder)) }
 			        }
-			        let second: Second = __safeDI_second()
+			        let second: Second = __safeDI_second(safeDIBuilder: safeDIOverrides.second)
 			        return Screen(first: first, second: second)
+			    }
+			}
+			#endif
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesBuilderOfItsCallsPlacesBesideInstantiatorItReceives_whenTheyShareLabel() async throws {
+		// `Screen` receives an `Instantiator<Gizmo>` under the label that its calls' places have. The instantiator is `Screen`'s own,
+		// so its mock takes one more builder for the places, `() -> Gizmo`, under the next name. It hands `Second`'s call that
+		// builder and `First`'s an adapter that takes the forwarded value.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: [
+				"Core.swift": """
+				import SafeDI
+
+				open class Gizmo: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct First: Instantiable {
+				    init(gizmoBuilder: Instantiator<Gizmo>) {
+				        self.gizmoBuilder = gizmoBuilder
+				    }
+
+				    @Instantiated let gizmoBuilder: Instantiator<Gizmo>
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct Second: Instantiable {
+				    init(gizmo: Gizmo) {
+				        self.gizmo = gizmo
+				    }
+
+				    @Instantiated let gizmo: Gizmo
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: [
+				"Screen.swift": """
+				import Core
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public struct Screen: Instantiable {
+				    public init(gizmoBuilder: Instantiator<Gizmo>, first: First, second: Second) {
+				        self.gizmoBuilder = gizmoBuilder
+				        self.first = first
+				        self.second = second
+				    }
+
+				    @Received let gizmoBuilder: Instantiator<Gizmo>
+				    @Instantiated let first: First
+				    @Instantiated let second: Second
+				}
+				""",
+			], dependencies: ["Core"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let pluginComment = MultiModuleIntegration.moduleInfo.seamCallComment(type: "First", declaringModule: "Core")
+		#expect(output.modules["App"]?.generatedFiles == [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            first: ((@escaping Instantiator<Gizmo>.Builder) -> First)? = nil,
+			            second: ((@escaping () -> Gizmo) -> Second)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                first: first,
+			                second: second
+			            )
+			        }
+
+			        var first: ((@escaping Instantiator<Gizmo>.Builder) -> First)? { __safeDI_storage.first }
+			        var second: ((@escaping () -> Gizmo) -> Second)? { __safeDI_storage.second }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                first: ((@escaping Instantiator<Gizmo>.Builder) -> First)?,
+			                second: ((@escaping () -> Gizmo) -> Second)?
+			            ) {
+			                self.first = first
+			                self.second = second
+			            }
+
+			            let first: ((@escaping Instantiator<Gizmo>.Builder) -> First)?
+			            let second: ((@escaping () -> Gizmo) -> Second)?
+			        }
+			    }
+
+			    static func mock(
+			        gizmoBuilder: Instantiator<Gizmo>,
+			        gizmoBuilder_: @escaping () -> Gizmo,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        let __safeDI_gizmoBuilder_: Instantiator<Gizmo>.Builder = { _ in gizmoBuilder_() }
+			        func __safeDI_first(safeDIBuilder: ((@escaping Instantiator<Gizmo>.Builder) -> First)?) -> First {
+			            _ = First.__safeDI_First_mock_F35A1ABA2A8BD0CD.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(__safeDI_gizmoBuilder_) } else { First.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: __safeDI_gizmoBuilder_)) }
+			        }
+			        let first: First = __safeDI_first(safeDIBuilder: safeDIOverrides.first)
+			        func __safeDI_second(safeDIBuilder: ((@escaping () -> Gizmo) -> Second)?) -> Second {
+			            _ = Second.__safeDI_Second_mock_4AA306DE1EA05F15.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(gizmoBuilder_) } else { Second.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: gizmoBuilder_)) }
+			        }
+			        let second: Second = __safeDI_second(safeDIBuilder: safeDIOverrides.second)
+			        return Screen(gizmoBuilder: gizmoBuilder, first: first, second: second)
 			    }
 			}
 			#endif

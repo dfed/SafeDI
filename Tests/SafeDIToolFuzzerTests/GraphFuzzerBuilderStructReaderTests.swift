@@ -172,6 +172,45 @@ struct GraphFuzzerBuilderStructReaderTests {
 		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: ["FuzzApp/Root+SafeDI.swift": Self.fillPassingConvertedStruct]) == [.fill, .fillPassedToItsSeam])
 	}
 
+	@Test
+	func holeOutputFeatures_readsFillOfPassedUpBuilderPassedToItsSeam_whenFillsFunctionCallsTheBuildersSeam() {
+		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: ["FuzzApp/Root+SafeDI.swift": Self.passedUpBuildersFillCallingItsSeam]) == [.fill, .fillPassedToItsSeam, .fillOfPassedUpBuilderPassedToItsSeam])
+	}
+
+	@Test
+	func holeOutputFeatures_readsFillOfPassedUpBuilderPassedToItsSeam_whenLevelsNameSeamsByTheirAliases() {
+		let levelsNamingAliases = Self.passedUpBuildersFillCallingItsSeam
+			.replacingOccurrences(of: "-> HoleRelay.", with: "-> __safeDI_FuzzFeature_HoleRelay.")
+			.replacingOccurrences(of: "-> HoleSeam.", with: "-> __safeDI_FuzzFeature_HoleSeam.")
+
+		#expect(levelsNamingAliases != Self.passedUpBuildersFillCallingItsSeam)
+		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: [
+			"FuzzApp/Root+SafeDI.swift": levelsNamingAliases,
+			"FuzzFeature/HoleRelay+SafeDI.swift": "public typealias __safeDI_FuzzFeature_HoleRelay = HoleRelay\n",
+			"FuzzFeature/HoleSeam+SafeDI.swift": "public typealias __safeDI_FuzzFeature_HoleSeam = HoleSeam\n",
+		]) == [.fill, .fillPassedToItsSeam, .fillOfPassedUpBuilderPassedToItsSeam])
+	}
+
+	@Test
+	func holeOutputFeatures_readsOnlyFill_whenPassedUpBuildersFillCallsOnlyTheSeamPassingItUp() {
+		let fillCallingPassingSeam = Self.passedUpBuildersFillCallingItsSeam.replacingOccurrences(of: "return HoleSeam(", with: "return HoleRelay(")
+
+		#expect(fillCallingPassingSeam != Self.passedUpBuildersFillCallingItsSeam)
+		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: ["FuzzApp/Root+SafeDI.swift": fillCallingPassingSeam]) == [.fill])
+	}
+
+	@Test
+	func holeOutputFeatures_readsFillPassedToSeamPassingItsSiteUp_whenSendableFillsFunctionHandsItsLevelToAnotherSeam() {
+		// `UserLive` fills `Inner`'s place of `User`, and builds `Shell`, which calls `Inner` and passes that place up: the
+		// call of `Shell` hands on the level whose member calls the fill.
+		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: ["FuzzApp/Root+SafeDI.swift": Self.sendableFillCallingSeamPassingPlaceUp]) == [.fill, .sendableFill, .fillPassedToSeamPassingItsSiteUp])
+	}
+
+	@Test
+	func holeOutputFeatures_readsOnlySendableFill_whenLevelsMemberBuildsThePlaceItself() {
+		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: ["FuzzApp/Root+SafeDI.swift": Self.sendableLevelBuildingItsPlace]) == [.fill, .sendableFill])
+	}
+
 	// MARK: GraphFuzzerScopeDeclarations
 
 	@Test
@@ -232,7 +271,7 @@ struct GraphFuzzerBuilderStructReaderTests {
 		let probe = fixture.differentialValueProbes(generatedFiles: ["FuzzFeature/S1_RetainHome+SafeDI.swift": homeFile]).first { $0.name.hasSuffix(GraphFuzzerFixture.handWrittenBuilderProbeNameSuffix) }
 
 		#expect(probe?.expression == expression)
-		#expect(probe?.knownRightExpression == "S1_RetainRoot().retainHome")
+		#expect(probe?.knownRightExpression == "differentialValue(heldBy: S1_RetainRoot()) { $0.retainHome }")
 	}
 
 	// MARK: seamCorpusFixture
@@ -636,8 +675,81 @@ struct GraphFuzzerBuilderStructReaderTests {
 
 	"""
 
+	/// `Root` calls `HoleRelay`, which passes up the place of the `HoleSeam` it calls; what fills the place builds
+	/// `HoleSeam` again, passing the same fill.
+	private static let passedUpBuildersFillCallingItsSeam = """
+	extension Root {
+	    public init() {
+	        func __safeDI_gadgetBuilder() -> HoleRelay.__safeDI_GadgetCarrier<any Gadget> {
+	            .init(holeSeam_gadgetBuilder: __safeDI_holeSeam_gadgetBuilder())
+	        }
+	        func __safeDI_holeSeam_gadgetBuilder() -> HoleSeam.__safeDI_GadgetCarrier<any Gadget> {
+	            .init(gadget: { __safeDI_gadget() })
+	        }
+	        func __safeDI_gadget() -> GadgetImpl {
+	            let holeSeam: HoleSeam = __safeDI_holeSeam()
+	            return GadgetImpl(holeSeam: holeSeam)
+	        }
+	        func __safeDI_holeSeam() -> HoleSeam {
+	            return HoleSeam(__safeDI_gadgetBuilder: __safeDI_holeSeam_gadgetBuilder())
+	        }
+	        func __safeDI_holeRelay() -> HoleRelay {
+	            return HoleRelay(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+	        }
+	        let holeRelay: HoleRelay = __safeDI_holeRelay()
+	        self.init(holeRelay: holeRelay)
+	    }
+	}
+	"""
+
 	/// `Root`'s call of `FillCallShell`, whose place of `FillCallUserService` is inside `FillCallInner`'s fill,
 	/// `FillCallTrackerImpl`, which calls `FillCallService`, which passes the place up.
+	private static let sendableFillCallingSeamPassingPlaceUp = """
+	extension Root {
+	    public init() {
+	        @Sendable nonisolated func __safeDI_userSendableBuilder() -> Inner.__safeDI_UserSendableCarrier<any User> {
+	            .init(profileBuilder: { __safeDI_profileBuilder() })
+	        }
+	        @Sendable nonisolated func __safeDI_profileBuilder() -> Inner.__safeDI_UserCarrier_Profile<any User> {
+	            .init(user: { __safeDI_user() })
+	        }
+	        @Sendable nonisolated func __safeDI_user() -> UserLive {
+	            let shellBuilder = SendableInstantiator<Shell>(__safeDI_shellBuilder)
+	            return UserLive(shellBuilder: shellBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_shellBuilder() -> Shell {
+	            return Shell(__safeDI_userSendableBuilder: __safeDI_userSendableBuilder_())
+	        }
+	        @Sendable nonisolated func __safeDI_userSendableBuilder_() -> Shell.__safeDI_UserSendableCarrier<any User> {
+	            .init(innerBuilder_Sendable: __safeDI_userSendableBuilder())
+	        }
+	        func __safeDI_inner() -> Inner {
+	            return Inner(__safeDI_userSendableBuilder: __safeDI_userSendableBuilder())
+	        }
+	        let inner: Inner = __safeDI_inner()
+	        self.init(inner: inner)
+	    }
+	}
+	"""
+
+	private static let sendableLevelBuildingItsPlace = """
+	extension Root {
+	    public init() {
+	        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Home.__safeDI_ApiSendableCarrier<any Api> {
+	            .init(leftBuilder: { __safeDI_leftBuilder() })
+	        }
+	        @Sendable nonisolated func __safeDI_leftBuilder() -> Home.__safeDI_ApiCarrier_Left<any Api> {
+	            .init(api: { values_tag in ApiLive() })
+	        }
+	        func __safeDI_home() -> Home {
+	            return Home(__safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+	        }
+	        let home: Home = __safeDI_home()
+	        self.init(home: home)
+	    }
+	}
+	"""
+
 	private static let fillCallingSeamPassingPlaceUp = """
 	extension Root {
 	    public convenience init() {

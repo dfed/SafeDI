@@ -161,7 +161,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			swiftFileContent: Self.selfReceivingFeatureChain(depth: 200),
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
-			// The time the compiler takes for nested builder functions grows exponentially with their depth, so the chain of twenty below is compiled instead.
+			// The chain of twenty below is compiled instead.
 			skipCompileVerification: true,
 		)
 
@@ -220,15 +220,29 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			"extension Root {",
 			"    public init() {",
 		]
+		// Computed, since each screen adds the same few lines. Each screen's function takes the builder its screen receives,
+		// the first builder's last, since only the root calls it first; a function that makes each builder hands the next
+		// one, made again.
+		for index in Array(1..<length) + [0] {
+			let next = (index + 1) % length
+			lines += [
+				"        func __safeDI_builder\(index)(builder\(next): Instantiator<Screen\(next)>) -> Screen\(index) {",
+				"            Screen\(index)(builder\(next): builder\(next))",
+				"        }",
+			]
+		}
 		for index in 0..<length {
 			let next = (index + 1) % length
 			lines += [
-				"        func __safeDI_builder\(index)() -> Screen\(index) {",
-				"            let builder\(next) = Instantiator<Screen\(next)>(__safeDI_builder\(next))",
-				"            return Screen\(index)(builder\(next): builder\(next))",
+				"        func __safeDI_make_builder\(index)() -> Instantiator<Screen\(index)> {",
+				"            Instantiator<Screen\(index)> {",
+				"                __safeDI_builder\(index)(builder\(next): __safeDI_make_builder\(next)())",
+				"            }",
 				"        }",
-				"        let builder\(index) = Instantiator<Screen\(index)>(__safeDI_builder\(index))",
 			]
+		}
+		for index in 0..<length {
+			lines.append("        let builder\(index) = __safeDI_make_builder\(index)()")
 		}
 		lines += [
 			"        self.init(\(builders.map { "\($0.label): \($0.label)" }.joined(separator: ", ")))",
@@ -239,22 +253,21 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_ordersEachSiblingAgainstOnlyTheSiblingsItReceives_whenEachOfManySiblingsReceivesThePreviousOnlyIfAvailable() async throws {
 		// The root orders its children once: each child once, and the one sibling its receive only if available names,
 		// which the child looks up by property. Testing every sibling for each child grew with the square of the children.
 		var steps = [Int: Int]()
 		for length in [100, 200, 400] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.onlyIfAvailableReceivedChain(length: length),
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == .orderingSiblings {
+			for work in workTotals.recorded where work.step == .orderingSiblings {
 				steps[length, default: 0] += work.elementCount
 			}
 		}
@@ -262,7 +275,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_collectsEachChildsReceivesWithWorkLinearInTheChildren_whenMockedRootInstantiatesManySiblingsEachReceivingThePrevious() async throws {
 		// The walk of received properties looks each receive of a child up in the root's declarations. Subtracting the
 		// root's declarations for each child read every one of them each time, which grew with the square of the children.
@@ -274,7 +287,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_checksForwardedPropertiesWithWorkLinearInTheChildren_whenMockedRootInstantiatesManySiblingsEachReceivingThePrevious() async throws {
 		// The check of the forwarded properties of what the mock's tree builds finds each child's dependency by property in
 		// an index of the root's dependencies. Scanning the dependencies for each child grew with the square of the children.
@@ -313,84 +326,36 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext() async throws {
-		// Whether each node of the root's world reads its overrides beneath a child of a `@Sendable` function that captures
-		// the local is answered once per node, folding each one-parent chain from the root down: one step per node, the root,
-		// `service`, and each feature. Asking each node again walked its chain up to the root, so the steps grew with the
-		// square of the depth.
-		var steps = [Int: Int]()
-		for depth in [100, 200, 400] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: Self.featureChain(depth: depth, rootAttribute: "@Instantiable(generateMock: true)", featuresAreConstant: false),
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					// The chain of twenty above is compiled: the compiler's time grows exponentially with the depth of nested builder functions.
-					skipCompileVerification: true,
-				)
-			}
-			continuation.finish()
-			for await work in stream where work.step == .readingOverridesLocalParentChain {
-				steps[depth, default: 0] += work.elementCount
-			}
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_writesMock_whenTypeWhoseMockIsGeneratedStartsAChainOfOneThousandFeaturesEachInstantiatingTheNextThroughASendableInstantiatorOnAHalfMegabyteStack() async throws {
+		// Each feature's function reads its override as a member of its parent's, a path as deep as the feature, which the
+		// generator compares, hashes and spells once per feature: on a half-megabyte stack, as on Apple platforms, a walk
+		// that recursed per member overflowed it.
+		let output = try await withHalfMegabyteStack {
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.sendableFeatureChain(depth: 1_000),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The chain of five below is compiled instead: the mock spells a path as deep as each feature, so its code grows with the square of the depth.
+				skipCompileVerification: true,
+			)
 		}
-		#expect(steps == [100: 2 + 100, 200: 2 + 200, 400: 2 + 400])
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.sendableInstantiatorChainMock(depth: 1_000))
+		#expect(output.mockConfigurationFile == Self.sendableInstantiatorChainMockConfiguration(depth: 1_000))
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_climbsEachNodesParentChainToSendableNodeOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext() async throws {
-		// Whether each node of the root's world lies beneath a node built in a `@Sendable` function that is handed its
-		// configuration is answered once per node, climbing each one-parent chain once. Asking each node again climbed its
-		// chain up to the root, so the steps grew with the square of the depth.
-		var steps = [Int: Int]()
-		for depth in [100, 200, 400] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: Self.featureChain(depth: depth, rootAttribute: "@Instantiable(generateMock: true)", featuresAreConstant: false),
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					// The chain of twenty above is compiled: the compiler's time grows exponentially with the depth of nested builder functions.
-					skipCompileVerification: true,
-				)
-			}
-			continuation.finish()
-			for await work in stream where work.step == .climbingToSendableNodeHandedItsConfiguration {
-				steps[depth, default: 0] += work.elementCount
-			}
-		}
-		#expect(steps == [100: 2 + 100, 200: 2 + 200, 400: 2 + 400])
-	}
+	mutating func run_writesMockThatCompiles_whenTypeWhoseMockIsGeneratedStartsAChainOfFiveFeaturesEachInstantiatingTheNextThroughASendableInstantiator() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: Self.sendableFeatureChain(depth: 5),
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_findsEachNodesAncestorsBuiltInSendableFunctionOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachDeclaringAPropertyNothingFulfills() async throws {
-		// Whether a property nothing fulfills, declared by each feature of the chain, is built in a `@Sendable` function or
-		// beneath one is answered once per node of the root's world, folded ahead of its walk. Asking each such node walked
-		// every ancestor up to the root, so the steps grew with the square of the depth.
-		var steps = [Int: Int]()
-		for depth in [100, 200, 400] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: Self.featureChainDeclaringPropertiesNothingFulfills(depth: depth),
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					// The compiler's time grows exponentially with the depth of nested builder functions.
-					skipCompileVerification: true,
-				)
-			}
-			continuation.finish()
-			for await work in stream where work.step == .findingAncestorsBuiltInSendableFunction {
-				steps[depth, default: 0] += work.elementCount
-			}
-		}
-		// One step per declaration of the world (the root, `helper`, and each feature with its `missing` property) and one per
-		// parent edge; `helper` has no child to hand itself down to.
-		#expect(steps == [100: 3 + 4 * 100, 200: 3 + 4 * 200, 400: 3 + 4 * 400])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.sendableInstantiatorChainMock(depth: 5))
+		#expect(output.mockConfigurationFile == Self.sendableInstantiatorChainMockConfiguration(depth: 5))
 	}
 
 	// MARK: Private
@@ -556,48 +521,171 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		return swiftFileContent
 	}
 
-	/// The source of `Root`, whose mock is generated and which instantiates a `SendableInstantiator` of `Helper`, so that
-	/// its world folds which nodes are built in a `@Sendable` function, and an `Instantiator` of the first of `depth`
-	/// features, each of which instantiates an `Instantiator` of the next but the last, and declares a `Missing?` only if
-	/// available that nothing fulfills, which the mock binds from an override.
-	private static func featureChainDeclaringPropertiesNothingFulfills(depth: Int) -> [String] {
+	/// The source of `Root`, whose mock is generated and which instantiates `Service` and a `SendableInstantiator` of the
+	/// first of `depth` features, each of which receives `Service` and instantiates a `SendableInstantiator` of the next
+	/// but the last. Every type is `Sendable`.
+	private static func sendableFeatureChain(depth: Int) -> [String] {
 		var swiftFileContent = [
 			"""
 			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(feature0: Instantiator<Feature0>, helper: SendableInstantiator<Helper>) {
+			public struct Root: Instantiable, Sendable {
+			    public init(service: Service, feature0: SendableInstantiator<Feature0>) {
 			        fatalError("SafeDI doesn't inspect the initializer body")
 			    }
 
-			    @Instantiated let feature0: Instantiator<Feature0>
-			    @Instantiated let helper: SendableInstantiator<Helper>
+			    @Instantiated let service: Service
+			    @Instantiated let feature0: SendableInstantiator<Feature0>
 			}
 			""",
 			"""
 			@Instantiable
-			public struct Helper: Instantiable, Sendable {
+			public struct Service: Instantiable, Sendable {
 			    public init() {}
 			}
 			""",
-			"""
-			public struct Missing {}
-			""",
 		]
 		for index in 0..<depth {
-			let nextFeatureParameter = index + 1 < depth ? ", feature\(index + 1): Instantiator<Feature\(index + 1)>" : ""
-			let nextFeatureDeclaration = index + 1 < depth ? "\n    @Instantiated let feature\(index + 1): Instantiator<Feature\(index + 1)>" : ""
+			let nextFeatureParameter = index + 1 < depth ? ", feature\(index + 1): SendableInstantiator<Feature\(index + 1)>" : ""
+			let nextFeatureDeclaration = index + 1 < depth ? "\n    @Instantiated let feature\(index + 1): SendableInstantiator<Feature\(index + 1)>" : ""
 			swiftFileContent.append("""
 			@Instantiable
-			public struct Feature\(index): Instantiable {
-			    public init(missing\(index): Missing?\(nextFeatureParameter)) {
+			public struct Feature\(index): Instantiable, Sendable {
+			    public init(service: Service\(nextFeatureParameter)) {
 			        fatalError("SafeDI doesn't inspect the initializer body")
 			    }
 
-			    @Instantiated(onlyIfAvailable: true) let missing\(index): Missing?\(nextFeatureDeclaration)
+			    @Received let service: Service\(nextFeatureDeclaration)
 			}
 			""")
 		}
 		return swiftFileContent
+	}
+
+	/// The mock of `Root` in a chain of `depth` features instantiated through a `SendableInstantiator`: each feature's
+	/// `@Sendable` function captures the local `Feature0`'s overrides are read into, and reads its own as a member of its
+	/// parent's, so each path is as deep as its feature. The output grows with the square of the depth, so it is built
+	/// line by line rather than spelled.
+	private static func sendableInstantiatorChainMock(depth: Int) -> String {
+		var lines = [
+			"#if DEBUG",
+			"extension Root {",
+			"    /// Overrides for the mock dependency tree.",
+			"    struct SafeDIOverrides {",
+			"        init(",
+			"            service: (() -> Service)? = nil,",
+			"            feature0: Feature0.SafeDIMockConfiguration = .init()",
+			"        ) {",
+			"            __safeDI_storage = __safeDI_Storage(",
+			"                service: service,",
+			"                feature0: feature0",
+			"            )",
+			"        }",
+			"",
+			"        var service: (() -> Service)? { __safeDI_storage.service }",
+			"        var feature0: Feature0.SafeDIMockConfiguration { __safeDI_storage.feature0 }",
+			"",
+			"        private let __safeDI_storage: __safeDI_Storage",
+			"",
+			"        private final class __safeDI_Storage {",
+			"            init(",
+			"                service: (() -> Service)?,",
+			"                feature0: Feature0.SafeDIMockConfiguration",
+			"            ) {",
+			"                self.service = service",
+			"                self.feature0 = feature0",
+			"            }",
+			"",
+			"            let service: (() -> Service)?",
+			"            let feature0: Feature0.SafeDIMockConfiguration",
+			"        }",
+			"    }",
+			"",
+			"    static func mock(",
+			"        safeDIOverrides: SafeDIOverrides = .init()",
+			"    ) -> Root {",
+			"        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }",
+		]
+		// Each feature but the first is a `@Sendable` function at the mock's top level, the last taking its override
+		// closure, and `Feature0`'s comes last.
+		for index in 1..<(depth - 1) {
+			lines += [
+				"        @Sendable nonisolated func __safeDI_feature\(index)(safeDIOverrides: Feature\(index).SafeDIMockConfiguration) -> Feature\(index) {",
+				"            let feature\(index + 1) = SendableInstantiator<Feature\(index + 1)> {",
+				"                __safeDI_feature\(index + 1)(\(index + 2 < depth ? "safeDIOverrides" : "safeDIBuilder"): safeDIOverrides.feature\(index + 1))",
+				"            }",
+				"            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, feature\(index + 1)) } else { Feature\(index)(service: service, feature\(index + 1): feature\(index + 1)) }",
+				"        }",
+			]
+		}
+		lines += [
+			"        @Sendable nonisolated func __safeDI_feature\(depth - 1)(safeDIBuilder: ((Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
+			"            if let safeDIBuilder { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
+			"        }",
+			"        @Sendable nonisolated func __safeDI_feature0(safeDIOverrides: Feature0.SafeDIMockConfiguration) -> Feature0 {",
+			"            let feature1 = SendableInstantiator<Feature1> {",
+			"                __safeDI_feature1(safeDIOverrides: safeDIOverrides.feature1)",
+			"            }",
+			"            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, feature1) } else { Feature0(service: service, feature1: feature1) }",
+			"        }",
+			"        let __safeDI_feature0__overrides = safeDIOverrides.feature0",
+			"        let feature0 = SendableInstantiator<Feature0> {",
+			"            __safeDI_feature0(safeDIOverrides: __safeDI_feature0__overrides)",
+			"        }",
+			"        return Root(service: service, feature0: feature0)",
+			"    }",
+			"}",
+			"#endif",
+		]
+		return fileHeader + lines.joined(separator: "\n")
+	}
+
+	/// The configurations of the features in a chain of `depth` features instantiated through a `SendableInstantiator`:
+	/// one for each feature that instantiates another, the deepest first.
+	private static func sendableInstantiatorChainMockConfiguration(depth: Int) -> String {
+		let extensions = (0..<(depth - 1)).reversed().map { index in
+			let nextFeature = "feature\(index + 1)"
+			let nextFeatureType = index + 2 < depth
+				? "Feature\(index + 1).SafeDIMockConfiguration"
+				: "(@Sendable (Service) -> Feature\(index + 1))?"
+			let nextFeatureDefault = index + 2 < depth ? ".init()" : "nil"
+			let builderType = "(@Sendable (Service, SendableInstantiator<Feature\(index + 1)>) -> Feature\(index))?"
+			return """
+			extension Feature\(index) {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    nonisolated struct SafeDIMockConfiguration: Sendable {
+			        init(
+			            \(nextFeature): \(nextFeatureType) = \(nextFeatureDefault),
+			            _ safeDIBuilder: \(builderType) = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                \(nextFeature): \(nextFeature),
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var \(nextFeature): \(nextFeatureType) { __safeDI_storage.\(nextFeature) }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: \(builderType) { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                \(nextFeature): \(nextFeatureType),
+			                safeDIBuilder: \(builderType)
+			            ) {
+			                self.\(nextFeature) = \(nextFeature)
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let \(nextFeature): \(nextFeatureType)
+			            let safeDIBuilder: \(builderType)
+			        }
+			    }
+			}
+			"""
+		}
+		return fileHeader + "#if DEBUG\n" + extensions.joined(separator: "\n\n") + "\n#endif\n"
 	}
 
 	/// The source of `Root`, which instantiates `Cycle`, of `Cycle`, which instantiates `Feature0` and an
@@ -717,25 +805,35 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		return swiftFileContent
 	}
 
-	/// The dependency tree of `selfReceivingFeatureChain(depth:)`: a builder function for each feature, nested in the
-	/// function that builds the feature before it, which starts by wrapping itself again for the feature it builds.
+	/// The dependency tree of `selfReceivingFeatureChain(depth:)`: a function for each feature, which takes the builder that
+	/// builds it, and beside each declaration of a builder a function that makes it, which hands it itself, made again.
+	/// Computed, since each feature adds the same few lines.
 	private static func selfReceivingChainDependencyTree(depth: Int) -> String {
+		func builder(ofFeature index: Int, indentedBy level: Int) -> [String] {
+			[
+				"func __safeDI_make_feature\(index)() -> Instantiator<Feature\(index)> {",
+				"    Instantiator<Feature\(index)> {",
+				"        __safeDI_feature\(index)(feature\(index): __safeDI_make_feature\(index)())",
+				"    }",
+				"}",
+				"let feature\(index) = __safeDI_make_feature\(index)()",
+			].map { indentation(level) + $0 }
+		}
 		var lines = [
 			"extension Root {",
 			"    public init() {",
 		]
-		for index in 0..<depth {
-			lines.append("\(indentation(2 + index))func __safeDI_feature\(index)() -> Feature\(index) {")
-			lines.append("\(indentation(3 + index))let feature\(index) = Instantiator<Feature\(index)>(__safeDI_feature\(index))")
-		}
-		lines.append("\(indentation(2 + depth))return Feature\(depth - 1)(feature\(depth - 1): feature\(depth - 1))")
-		for index in (0..<depth).reversed() {
-			lines.append("\(indentation(2 + index))}")
-			lines.append("\(indentation(2 + index))let feature\(index) = Instantiator<Feature\(index)>(__safeDI_feature\(index))")
-			if index > 0 {
-				lines.append("\(indentation(2 + index))return Feature\(index - 1)(feature\(index - 1): feature\(index - 1), feature\(index): feature\(index))")
+		for index in Array(1..<depth) + [0] {
+			lines.append("        func __safeDI_feature\(index)(feature\(index): Instantiator<Feature\(index)>) -> Feature\(index) {")
+			if index + 1 < depth {
+				lines += builder(ofFeature: index + 1, indentedBy: 3)
+				lines.append("            return Feature\(index)(feature\(index): feature\(index), feature\(index + 1): feature\(index + 1))")
+			} else {
+				lines.append("            Feature\(index)(feature\(index): feature\(index))")
 			}
+			lines.append("        }")
 		}
+		lines += builder(ofFeature: 0, indentedBy: 2)
 		lines += [
 			"        self.init(feature0: feature0)",
 			"    }",
@@ -823,12 +921,12 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	}
 
 	/// The work of `step` in a run over `receivedSiblingChain(length:)` for each of `lengths`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func countedWork(of step: GenerationWork.Step, forChainsOfLengths lengths: [Int]) async throws -> [Int: Int] {
 		var steps = [Int: Int]()
 		for length in lengths {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.receivedSiblingChain(length: length),
 					buildSwiftOutputDirectory: true,
@@ -837,8 +935,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 					skipCompileVerification: true,
 				)
 			}
-			continuation.finish()
-			for await work in stream where work.step == step {
+			for work in workTotals.recorded where work.step == step {
 				steps[length, default: 0] += work.elementCount
 			}
 		}
@@ -986,21 +1083,21 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			"    ) -> Root {",
 			"        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }",
 		]
-		// Laid out from node records, each feature but the last is a function at the mock's top level that builds the next
+		// Each feature but the last is a function at the mock's top level that builds the next
 		// feature's `Instantiator`, the last feature's function reads its override closure, and `Feature0`'s comes last.
 		for index in 1..<(depth - 1) {
 			lines += [
 				"        func __safeDI_feature\(index)(safeDIOverrides: Feature\(index).SafeDIMockConfiguration) -> Feature\(index) {",
 				"            let feature\(index + 1) = Instantiator<Feature\(index + 1)> {",
-				"                __safeDI_feature\(index + 1)(safeDIOverrides: safeDIOverrides.feature\(index + 1))",
+				"                __safeDI_feature\(index + 1)(\(index + 2 < depth ? "safeDIOverrides" : "safeDIBuilder"): safeDIOverrides.feature\(index + 1))",
 				"            }",
 				"            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, feature\(index + 1)) } else { Feature\(index)(service: service, feature\(index + 1): feature\(index + 1)) }",
 				"        }",
 			]
 		}
 		lines += [
-			"        func __safeDI_feature\(depth - 1)(safeDIOverrides: ((Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
-			"            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
+			"        func __safeDI_feature\(depth - 1)(safeDIBuilder: ((Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
+			"            if let safeDIBuilder { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
 			"        }",
 			"        func __safeDI_feature0(safeDIOverrides: Feature0.SafeDIMockConfiguration) -> Feature0 {",
 			"            let feature1 = Instantiator<Feature1> {",

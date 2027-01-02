@@ -41,6 +41,15 @@ public final class LazilyInstantiated<T> {
 	/// - Parameter instantiator: A closure that returns an instance of `T`. Called the first time `instance` is read.
 	public init(_ instantiator: @escaping () -> T) {
 		state = .uninstantiated(instantiator)
+		sharedValue = nil
+	}
+
+	/// Generated code of a library calls it for a value that something an `actor` keeps may read too. Your code should not call
+	/// it: it can change in any release.
+	/// - Parameter sharedValue: What creates the instance, and gives everyone the same one.
+	public init(__safeDI_sharedValue sharedValue: __safeDI_SharedLazyValue<T>) {
+		state = .uninstantiated { sharedValue.instance }
+		self.sharedValue = sharedValue
 	}
 
 	/// The lazily instantiated instance of `T`.
@@ -69,4 +78,17 @@ public final class LazilyInstantiated<T> {
 	}
 
 	private var state: State
+	/// What creates the instance, where something an `actor` keeps may read it too.
+	private let sharedValue: __safeDI_SharedLazyValue<T>?
+}
+
+extension LazilyInstantiated where T: Sendable {
+	/// What gives everyone the instance, for generated code to hand to what an `actor` keeps. Your code should not read it: it
+	/// can change in any release.
+	///
+	/// A wrapper made without it creates its instance now, on the thread that made the wrapper, since no other thread may ask
+	/// the wrapper for it.
+	public var __safeDI_sharedValue: __safeDI_SharedLazyValue<T> {
+		sharedValue ?? { instance in __safeDI_SharedLazyValue { instance } }(instance)
+	}
 }

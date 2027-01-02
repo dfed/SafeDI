@@ -184,10 +184,10 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_userService() -> DefaultUserService {
-		            return if let safeDIBuilder = safeDIOverrides.userService.safeDIBuilder { safeDIBuilder(safeDIOverrides.userService.analytics) } else { DefaultUserService.mock(analytics: safeDIOverrides.userService.analytics) }
+		        func __safeDI_userService(safeDIOverrides: DefaultUserService.SafeDIMockConfiguration) -> DefaultUserService {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.analytics) } else { DefaultUserService.mock(analytics: safeDIOverrides.analytics) }
 		        }
-		        let userService: DefaultUserService = __safeDI_userService()
+		        let userService: DefaultUserService = __safeDI_userService(safeDIOverrides: safeDIOverrides.userService)
 		        return Screen(analytics: analytics, userService: userService)
 		    }
 		}
@@ -743,7 +743,7 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		// Only `#if DEBUG`, the mock condition, declares `analytics`. A release build compiles neither it nor the generated
 		// mock, which is under `#if DEBUG` too, so the call of `DefaultUserService.mock(analytics:)` that cannot pass it is
 		// never compiled, and a build that compiles it with `DEBUG` fails at the assertion. The mock passes the hand-written
-		// mock the value of its own name, as a fill's call does (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`).
+		// mock the value of its own name, as a fill's call does.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(
@@ -1697,10 +1697,10 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_userService() -> any UserService {
-		            return if let safeDIBuilder = safeDIOverrides.userService.safeDIBuilder { safeDIBuilder(safeDIOverrides.userService.analytics) } else { FakeUserService.mock(analytics: safeDIOverrides.userService.analytics) }
+		        func __safeDI_userService(safeDIOverrides: FakeUserService.SafeDIMockConfiguration) -> FakeUserService {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.analytics) } else { FakeUserService.mock(analytics: safeDIOverrides.analytics) }
 		        }
-		        let userService: any UserService = __safeDI_userService()
+		        let userService: any UserService = __safeDI_userService(safeDIOverrides: safeDIOverrides.userService)
 		        return Screen(analytics: analytics, userService: userService)
 		    }
 		}
@@ -1850,18 +1850,14 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_service() -> Service {
-		            func __safeDI_defaultUserService_AnyUserServiceBuilder_Service() -> Service.SafeDIMockScope_DefaultUserService_AnyUserService.__safeDI_Builder<AnyUserService> {
-		                .init(userService: { scope in
-		                    let analytics = scope.analytics
-		                    let userService = AnyUserService(DefaultUserService.mock(analytics: analytics))
-		                    return userService
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: defaultUserService_AnyUserServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultUserService_AnyUserServiceBuilder_Service(), analytics: analytics, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_defaultUserService_AnyUserServiceBuilder() -> Service.SafeDIMockScope_DefaultUserService_AnyUserService.__safeDI_Builder<AnyUserService> {
+		            .init(userService: { values in AnyUserService(DefaultUserService.mock(analytics: values.analytics)) })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: defaultUserService_AnyUserServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultUserService_AnyUserServiceBuilder(), analytics: analytics, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Screen(analytics: analytics, service: service)
 		    }
 		}
@@ -1928,17 +1924,14 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_service() -> Service {
-		            func __safeDI_defaultUserService_AnyUserServiceBuilder_Service() -> Service.SafeDIMockScope_DefaultUserService_AnyUserService.__safeDI_Builder<AnyUserService> {
-		                .init(userService: { _ in
-		                    let userService = AnyUserService(DefaultUserService.mock(analytics: analytics))
-		                    return userService
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: defaultUserService_AnyUserServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultUserService_AnyUserServiceBuilder_Service(), analytics: analytics, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_defaultUserService_AnyUserServiceBuilder() -> Service.SafeDIMockScope_DefaultUserService_AnyUserService.__safeDI_Builder<AnyUserService> {
+		            .init(userService: { values in AnyUserService(DefaultUserService.mock(analytics: analytics)) })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: defaultUserService_AnyUserServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultUserService_AnyUserServiceBuilder(), analytics: analytics, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Screen(analytics: analytics, service: service)
 		    }
 		}
@@ -1971,28 +1964,13 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFillsHandWrittenMockConstructionFromNodeRecords_whenItTakesDependencyOnlyInactiveClauseDeclares() async throws {
-		// The fill builds `DefaultUserService` with its mock, whose `analytics` only the inactive `#if FEATURE` clause
-		// declares, so the walk passes it the value of its own name: the records pass it the same value, read from the
-		// mock's own `analytics` above the fill, and lay the root out with the walk's text.
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(
-						modules: Self.fillModules(isReleaseConfiguration: true),
-						integration: .moduleInfo,
-						filesToDelete: &filesMade,
-					)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Screen" {
-			reports.append(report)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.fillModules(isReleaseConfiguration: true),
+			integration: .moduleInfo,
+			filesToDelete: &filesMade,
+		)
 		let generatedFiles = output.modules["App"]?.generatedFiles
 		#expect(generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
@@ -2041,24 +2019,19 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_service() -> Service {
-		            func __safeDI_defaultUserService_AnyUserServiceBuilder_Service() -> Service.SafeDIMockScope_DefaultUserService_AnyUserService.__safeDI_Builder<AnyUserService> {
-		                .init(userService: { _ in
-		                    let userService = AnyUserService(DefaultUserService.mock(analytics: analytics))
-		                    return userService
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: defaultUserService_AnyUserServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultUserService_AnyUserServiceBuilder_Service(), analytics: analytics, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_defaultUserService_AnyUserServiceBuilder() -> Service.SafeDIMockScope_DefaultUserService_AnyUserService.__safeDI_Builder<AnyUserService> {
+		            .init(userService: { values in AnyUserService(DefaultUserService.mock(analytics: analytics)) })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: defaultUserService_AnyUserServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultUserService_AnyUserServiceBuilder(), analytics: analytics, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Screen(analytics: analytics, service: service)
 		    }
 		}
 		#endif
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test

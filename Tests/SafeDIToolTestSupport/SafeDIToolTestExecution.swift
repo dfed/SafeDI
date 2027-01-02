@@ -74,8 +74,7 @@ func executeSafeDIToolTest(
 	activeCompilationConditions: [String] = [],
 	buildSettingArguments: [String] = [],
 	moduleMembershipArguments: [String] = [],
-	treeForcersOutput: URL? = nil,
-	generatesAsRunNoTestObserves: Bool = false,
+	checksEveryWorldReport: Bool = true,
 	pluginTargetGraph: ((_ inputSwiftFilePaths: [String]) -> PluginTargetGraph)? = nil,
 	verificationCompilationConditions: [String]? = nil,
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
@@ -311,13 +310,6 @@ func executeSafeDIToolTest(
 		if buildCombinedOutput {
 			generateArguments += ["--combined-output", combinedOutput.relativePath]
 		}
-		// Where `SAFEDI_TREE_FORCERS_REPORT` names a file, each root's line of `--tree-forcers-output` is appended to it,
-		// after the test's name, so a sweep counts the roots of every test that still build a tree (`TreeForcer`).
-		let treeForcersReportPath = ProcessInfo.processInfo.environment["SAFEDI_TREE_FORCERS_REPORT"]
-		let treeForcersPath = treeForcersOutput ?? treeForcersReportPath.map { _ in TestTemporaryDirectory.uniquePath(prefix: "TreeForcers", pathExtension: "txt") }
-		if let treeForcersPath {
-			generateArguments += ["--tree-forcers-output", treeForcersPath.path]
-		}
 		if compilerReceivesInputPathsUnchanged {
 			generateArguments += ["--compiler-receives-input-paths-unchanged"]
 		}
@@ -344,18 +336,10 @@ func executeSafeDIToolTest(
 			recordingRunDirectories.append(ExpectationRecording.RunDirectory(path: reportedProjectRootPath, placeholder: "$REPORTED_PROJECT_ROOT"))
 		}
 		let generateOutput: Generate.Output
-		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+			generateOutput = try await generateUnderTestObservers(tool: tool, checksEveryWorldReport: checksEveryWorldReport)
 		} catch {
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
-		}
-		if let treeForcersReportPath, let treeForcersPath, let lines = try? String(contentsOf: treeForcersPath, encoding: .utf8) {
-			let testName = Test.current?.name ?? "unknown test"
-			TreeForcerSweep.append(lines.split(separator: "\n").filter { !$0.hasPrefix("roots that built a tree") && !$0.hasPrefix("mock root") }.map { "\(testName)\t\($0)\n" }.joined(), toFileAt: treeForcersReportPath)
-			if treeForcersOutput == nil {
-				try? FileManager.default.removeItem(at: treeForcersPath)
-			}
 		}
 		// With the stored blocks it read, the run must not throw where computing everything does not (`StoredBlockDecodeChecks`).
 		StoredBlockDecodeChecks.expectNoDiscardedRun(throwing: generateOutput.errorOfDiscardedRunThatReadStoredBlocks, inRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
@@ -408,30 +392,22 @@ func executeSafeDIToolTest(
 			#expect(generatedFiles.keys.sorted() == plannedOutputFilePaths.map { ($0 as NSString).lastPathComponent }.sorted())
 		}
 		if let generatedFiles {
-			// A seam's carrier hands its members out only as calls: generated code never reads a closure member of a carrier
-			// apart from its carrier, so no closure the carrier stores outlives the carrier's own use (R2a, section 16).
-			let membersReadApart = GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles)
+			// A seam's carrier hands its members out only as calls: generated code never passes or stores a closure member of a
+			// carrier apart from its carrier, so no closure the carrier stores outlives the carrier's own use (R2a, section 16). A
+			// member bound with `let` is only called, by a closure that then holds less than the carrier.
+			// The check parses the code, whose nesting may overflow the small stack a test generates on.
+			let membersReadApart = await onWideStack { GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles) }
 			#expect(membersReadApart.isEmpty, "\(membersReadApart.joined(separator: "\n"))", sourceLocation: sourceLocation)
-			// A fill's shared body is a function only where two or more fills of its root call it (`FillBodyCallerChecks`).
-			let bodiesCalledFewerThanTwice = FillBodyCallerChecks.bodiesCalledFewerThanTwice(in: generatedFiles)
-			#expect(bodiesCalledFewerThanTwice.isEmpty, "\(bodiesCalledFewerThanTwice.joined(separator: "\n"))", sourceLocation: sourceLocation)
 		}
 
 		let moduleInfoFile = try moduleInfoOutput.map { try ModuleInfoFile(moduleInfoData: Data(contentsOf: $0)) }
 		if let moduleInfoFile {
 			StoredBlockDecodeChecks.expectStoredBlocksReadBackAsWritten(in: moduleInfoFile, writtenByRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
 		}
-		homeClaimsContinuation.finish()
-		var homeClaimsByType = [String: MockHomeClaims]()
-		for await claimsByType in homeClaimsStream {
-			for (type, claims) in claimsByType {
-				homeClaimsByType[type.asSource] = claims
-			}
-		}
 		if let recordDirectory {
 			// Recorded before compiling, so a compile that fails still leaves the outputs it was given.
 			var outputs = (generatedFiles ?? [:]).sorted { $0.key < $1.key }.map {
-				ExpectationRecording.Output(integration: nil, module: nil, outputName: $0.key, content: $0.value, homeClaims: ExpectationRecording.homeClaims(of: $0.value, among: homeClaimsByType))
+				ExpectationRecording.Output(integration: nil, module: nil, outputName: $0.key, content: $0.value)
 			}
 			// With `MockProductionTwin.environmentVariable` set, a mock root that is not a production root also records its
 			// production twin's initializer: the same sources with only `isRoot: true` added, generated without recording or
@@ -559,46 +535,30 @@ func executeSafeDIToolTest(
 @_optimize(none)
 func generateUnderTestObservers(
 	tool: Generate,
-	generatesAsRunNoTestObserves: Bool = false,
-	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
+	checksEveryWorldReport: Bool = true,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
-	// The observers a run reads on its production path are read only where a test binds observers (`TestObservation`).
-	observers.append { generate in
-		try await TestObservation.$bindsObservers.withValue(true) {
-			try await generate()
+	// A run whose steps a test counts settles library types and writes roots on four tasks on any machine: each task makes
+	// the facts of the library calls it reaches for itself, so three processors counted fewer facts than four. A test that
+	// sets the number of tasks or of processors keeps its own.
+	if GenerationWork.observer != nil, SeamSignatureObservation.width == nil, SeamSignatureObservation.processorCount == nil {
+		observers.append { generate in
+			try await SeamSignatureObservation.$width.withValue(4) {
+				try await generate()
+			}
 		}
 	}
-	observers.append { generate in
-		try await HoleSiteRecordObservation.$observer.withValue(HoleSiteRecordObservation.checkingRecords(handingOn: HoleSiteRecordObservation.observer)) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await NodeRecordsChecks.checking {
-			try await generate()
-		}
-	}
-	// A run that throws generates nothing, so the checks above see no report of it (`NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns`).
-	observers.append { generate in
-		try await NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns {
-			try await generate()
-		}
-	}
-	// Every world the tool lays out must be consistent with itself (`TypeFactsChecks`).
-	observers.append { generate in
-		try await TypeFactsReportObservation.$observer.withValue(TypeFactsChecks.checking(handingOn: TypeFactsReportObservation.observer)) {
-			try await generate()
+	// Every world the tool lays out must be consistent with itself (`TypeFactsChecks`). A world's report draws every
+	// path through it, so a test whose graphs double their paths with each level asks for none (`checksEveryWorldReport`).
+	if checksEveryWorldReport {
+		observers.append { generate in
+			try await TypeFactsReportObservation.$observer.withValue(TypeFactsChecks.checking(handingOn: TypeFactsReportObservation.observer)) {
+				try await generate()
+			}
 		}
 	}
 	observers.append { generate in
 		try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(SkippedConfirmingPassChecks.recordingDifferences(handingOn: SeamSignatureObservation.confirmsSkippedPasses)) {
-			try await generate()
-		}
-	}
-	// Every seam's own root answered after its build must equal the world built with its parameters (`SeamRootAnswersChecks`).
-	observers.append { generate in
-		try await SeamRootAnswersObservation.$comparesAnsweredWorld.withValue(SeamRootAnswersChecks.recordingDifferences(handingOn: SeamRootAnswersObservation.comparesAnsweredWorld)) {
 			try await generate()
 		}
 	}
@@ -614,24 +574,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every laid-out mock root’s file imports only what its walk imported, and with its homes’ hosts at least that (`MockFileImportsChecks`).
-	observers.append { generate in
-		try await MockFileImportsChecks.checking(handingOn: MockFileImportsObservation.observer) {
-			try await generate()
-		}
-	}
-	// Every clean declaration must read in each later world what the module took from the first (`TypeFactsModuleReadsChecks`).
-	observers.append { generate in
-		try await TypeFactsModuleReadsChecks.comparing(handingOn: TypeFactsModuleReadsObservation.observer) {
-			try await generate()
-		}
-	}
-	// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
-	observers.append { generate in
-		try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {
-			try await generate()
-		}
-	}
 	// Every clean declaration's kind, construction and edges' build order must be the module's row in each later world that
 	// reaches it, and the module takes a row only from a clean declaration (`TypeFactsModuleEdgesChecks`).
 	observers.append { generate in
@@ -641,11 +583,6 @@ func generateUnderTestObservers(
 	}
 	observers.append { generate in
 		try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.detectorObserver) {
 			try await generate()
 		}
 	}
@@ -662,9 +599,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every mock root's world is checked, and a cycle label the fold clears is one its world answers no to (`MockRootTreeChecksOracle`).
+	// A mock root’s cycle validation reports the same with and without the subtrees it skips (`MockRootTreeChecksOracle`).
 	observers.append { generate in
-		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.reportsChecks) {
+		try await MockRootTreeChecksOracle.comparing {
 			try await generate()
 		}
 	}
@@ -680,25 +617,8 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// The homes each mock calls, recorded with its output (`ExpectationRecording.homeClaims(of:among:)`).
-	observers.append { generate in
-		try await MockHomeClaimsObservation.$observer.withValue(homeClaimsObserver) {
-			try await generate()
-		}
-	}
 	return try await generate(under: observers[...]) {
-		// A run no test observes reads no node records observer, tells the oracle nothing and lays out no root a test asks
-		// for (`NodeRecordsObservation`, `NodeRecordsOracleObservation`), as a build does: the checks around it see no
-		// report of it, and no root it takes from records is counted as one a comparison should have met.
-		try await generatesAsRunNoTestObserves
-			? NodeRecordsObservation.$observer.withValue(nil) {
-				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
-					try await TestObservation.$bindsObservers.withValue(false) {
-						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
-					}
-				}
-			}
-			: tool.generate()
+		try await tool.generate()
 	}
 }
 

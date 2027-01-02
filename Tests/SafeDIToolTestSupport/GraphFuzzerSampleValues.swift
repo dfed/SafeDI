@@ -34,18 +34,29 @@
 /// generated code never reaches (`differentialValueUnreachableSample()`), except a forwarded `LazilyInstantiated`'s,
 /// whose instance generated code reads for a receiver of the instance, and which builds a marked sample. A type has no
 /// sample when it, or a property its initializer takes by value, is none of these: an existential with no fulfilling
-/// type, a type of the graph whose initializer another module or package hides, or one that takes itself by value
-/// through its properties. A graph split across modules gets no samples: the probe executable is no module of its
-/// packages, so it cannot name a `package` declaration.
+/// type and no plain class that conforms to it, a type of the graph whose initializer another module or package hides and
+/// that has no public mock a caller knows of (`publicMockParametersByTypeName`), or one that takes itself by value
+/// through its properties. A graph split across modules gets samples only where its caller asks for them
+/// (`includesGraphsSplitAcrossModules`): the probe executable is no module of its packages, so a type whose declaration or
+/// initializer is `package` has none.
 struct GraphFuzzerSampleValues {
+	/// - Parameters:
+	///   - includesGraphsSplitAcrossModules: Whether a graph split across modules gets samples.
+	///   - publicMockParametersByTypeName: The parameters without a default of each public `mock()` generated for the graph,
+	///     by the mocked type: what builds a type whose initializer the probes cannot call.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	init(fixture: GraphFuzzerFixture, model: GraphFuzzerMockMirrorModel) {
+	init(fixture: GraphFuzzerFixture, model: GraphFuzzerMockMirrorModel, includesGraphsSplitAcrossModules: Bool = false, publicMockParametersByTypeName: [String: [GraphFuzzerMirrorProperty]] = [:]) {
 		self.model = model
-		isAvailable = fixture.modules == nil
+		isAvailable = includesGraphsSplitAcrossModules || fixture.modules == nil
 		var constructibleTypeNames = Set<String>()
 		var plainTypeNames = Set<String>()
 		var classTypeNames = Set<String>()
 		var erasedTypeByErasingTypeName = [String: String]()
+		var qualifiedNameByNestedTypeName = [String: String]()
+		var instantiateMethodCountByTypeName = [String: Int]()
+		var aliasedTypeByName = [String: String]()
+		var plainClassNameByProtocolName = [String: String]()
+		var namesOfProtocolsWithoutRequirements = Set<String>()
 		for content in fixture.swiftFileContent {
 			let lines = content.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
 			for (index, line) in lines.enumerated() {
@@ -55,7 +66,21 @@ struct GraphFuzzerSampleValues {
 				if declaration.hasPrefix("final class ") || declaration.hasPrefix("struct ") {
 					let keyword = declaration.hasPrefix("struct ") ? "struct " : "final class "
 					let name = String(declaration.dropFirst(keyword.count).prefix { $0.isLetter || $0.isNumber || $0 == "_" })
-					guard Self.isVisibleToTheProbes(modifier) else { continue }
+					let extensionModifier = indentation == 1 ? Self.modifierOfExtension(directlyAround: index, in: lines) : nil
+					// A type without a modifier has that of the extension around it.
+					guard Self.isVisibleToTheProbes(modifier.isEmpty ? extensionModifier ?? "" : modifier) else { continue }
+					if extensionModifier != nil, let extendedType = Self.extendedTypeName(around: index, in: lines) {
+						// A type nested through an extension is out of scope by its name alone.
+						qualifiedNameByNestedTypeName[name] = "\(extendedType).\(name)"
+					}
+					if indentation == 0, keyword == "final class ", let conformances = declaration.split(separator: ":", maxSplits: 1).dropFirst().first,
+					   // A class of the storing fixture holds the stamp of its creation before its initializer.
+					   lines.dropFirst(index + 1).first(where: { !$0.isEmpty && !$0.contains("let \(DifferentialValueCreationStamp.label) = ") })?.contains("init() {") == true
+					{
+						for conformance in conformances.split(whereSeparator: { ", {}".contains($0) }) where plainClassNameByProtocolName[String(conformance)] == nil {
+							plainClassNameByProtocolName[String(conformance)] = name
+						}
+					}
 					if keyword == "final class " {
 						classTypeNames.insert(name)
 					}
@@ -64,6 +89,10 @@ struct GraphFuzzerSampleValues {
 						if indentation == 0 {
 							plainTypeNames.insert(name)
 						}
+						continue
+					}
+					if indentation == 0, Self.takesNothingWithoutAnInitializer(lines[(index + 1)...]) {
+						plainTypeNames.insert(name)
 						continue
 					}
 					guard let initializer = lines[(index + 1)...].lazy.map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { $0.contains("init(") || $0 == "}" }),
@@ -79,14 +108,18 @@ struct GraphFuzzerSampleValues {
 					} else if indentation == 0 {
 						constructibleTypeNames.insert(name)
 					}
-				} else if declaration.hasPrefix("static func instantiate("), Self.isVisibleToTheProbes(modifier),
+				} else if indentation == 0, declaration.hasPrefix("protocol "), declaration.hasSuffix(" {}"), Self.isVisibleToTheProbes(modifier) {
+					namesOfProtocolsWithoutRequirements.insert(String(declaration.dropFirst("protocol ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }))
+				} else if declaration.hasPrefix("static func instantiate("), Self.isVisibleToTheProbes(modifier.isEmpty ? Self.modifierOfExtension(directlyAround: index, in: lines) ?? "" : modifier),
 				          // An extension's `instantiate(…)`, of the type the closest extension above it extends, when not nested.
-				          let extensionLine = lines[..<index].last(where: { $0.hasPrefix("extension ") })
+				          let extendedType = Self.extendedTypeName(around: index, in: lines)
 				{
-					let extendedType = extensionLine.dropFirst("extension ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }
 					if !extendedType.contains(".") {
-						constructibleTypeNames.insert(String(extendedType))
+						constructibleTypeNames.insert(extendedType)
+						instantiateMethodCountByTypeName[extendedType, default: 0] += 1
 					}
+				} else if indentation == 0, declaration.hasPrefix("typealias "), Self.isVisibleToTheProbes(modifier), let equalSign = declaration.range(of: " = ") {
+					aliasedTypeByName[String(declaration[..<equalSign.lowerBound].dropFirst("typealias ".count))] = String(declaration[equalSign.upperBound...])
 				}
 			}
 		}
@@ -94,6 +127,12 @@ struct GraphFuzzerSampleValues {
 		self.plainTypeNames = plainTypeNames
 		self.classTypeNames = classTypeNames
 		self.erasedTypeByErasingTypeName = erasedTypeByErasingTypeName
+		self.qualifiedNameByNestedTypeName = qualifiedNameByNestedTypeName
+		typeNamesInstantiatedInSeveralModules = Set(instantiateMethodCountByTypeName.filter { $0.value > 1 }.keys)
+		self.aliasedTypeByName = aliasedTypeByName
+		self.plainClassNameByProtocolName = plainClassNameByProtocolName
+		self.namesOfProtocolsWithoutRequirements = namesOfProtocolsWithoutRequirements
+		self.publicMockParametersByTypeName = publicMockParametersByTypeName
 	}
 
 	/// Whether the graph gets samples at all.
@@ -101,9 +140,13 @@ struct GraphFuzzerSampleValues {
 
 	/// An expression of a sample value of `type`, each class instance it holds by value marked as a sample, or `nil` when
 	/// the type has none.
-	func expression(ofType type: String) -> String? {
+	/// - Parameter name: The name each marked instance gets, so that two samples of one type which change places differ. With
+	///   one, a `String` is the name and an `Int` or a `Double` its length, and an optional holds its value's sample where
+	///   the value has one, so that a value which gets lost differs from the one handed in. What a function returns is marked
+	///   with it too.
+	func expression(ofType type: String, named name: String? = nil) -> String? {
 		guard isAvailable else { return nil }
-		return expression(ofType: type, isMarked: true, visiting: [])
+		return expression(ofType: type, isMarked: true, named: name, visiting: [])
 	}
 
 	/// The sample of each type of the graph with forwarded properties that has one: its `ForwardedProperties`, the one
@@ -113,20 +156,25 @@ struct GraphFuzzerSampleValues {
 		return model.typeOrder.compactMap { typeName -> DifferentialValueSample? in
 			guard let type = model.types[typeName], !type.isExtension else { return nil }
 			let forwardedProperties = type.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted()
-			guard !forwardedProperties.isEmpty, let value = forwardedPropertiesExpression(of: forwardedProperties) else { return nil }
+			guard !forwardedProperties.isEmpty, let value = forwardedPropertiesExpression(of: forwardedProperties, numbersElements: true) else { return nil }
 			return DifferentialValueSample(type: "\(typeName).ForwardedProperties", expression: value)
 		}
 	}
 
 	/// An expression of `properties`' values as an instantiator takes them: the one property's value, or a tuple of
 	/// them in label order, or `nil` when one of them has no sample.
-	/// - Parameter wrappersBuiltAroundInstances: Lazily instantiated properties whose sample wraps an instance built up
-	///   front, as a mock that takes the instance and wraps it builds it before the wrapper reads it.
-	func forwardedPropertiesExpression(of properties: [GraphFuzzerMirrorProperty], wrappersBuiltAroundInstances: Set<GraphFuzzerMirrorProperty> = []) -> String? {
+	/// - Parameters:
+	///   - wrappersBuiltAroundInstances: Lazily instantiated properties whose sample wraps an instance built up front, as a
+	///     mock that takes the instance and wraps it builds it before the wrapper reads it.
+	///   - numbersElements: Whether each string, number, date and identifier of a tuple is numbered anew at each call,
+	///     which only the describer can do. A value that stands alone is numbered there (`registerSample(of:_:)`).
+	func forwardedPropertiesExpression(of properties: [GraphFuzzerMirrorProperty], wrappersBuiltAroundInstances: Set<GraphFuzzerMirrorProperty> = [], numbersElements: Bool = false) -> String? {
 		guard isAvailable else { return nil }
 		let values = properties.sorted().map { property in
 			let value: String? = if wrappersBuiltAroundInstances.contains(property), let instance = property.lazilyInstantiatedInstance {
 				expression(ofType: instance.type).map { "\(property.type)({ let instance = \($0); return { instance } }())" }
+			} else if numbersElements, properties.count > 1, let numberedValue = DifferentialValueSampleWriter.numberedExpression(ofStandardType: property.type) {
+				numberedValue
 			} else {
 				expression(ofType: property.type)
 			}
@@ -151,19 +199,36 @@ struct GraphFuzzerSampleValues {
 	private let classTypeNames: Set<String>
 	/// The type each erasing type, `AnyT<n>`, erases, which its unlabeled initializer takes.
 	private let erasedTypeByErasingTypeName: [String: String]
+	/// The way to each type nested through an extension, such as `Dock.Pin`, by the type's own name.
+	private let qualifiedNameByNestedTypeName: [String: String]
+	/// The types several extensions give an `instantiate(…)`, each in a module of its own: the probes import them all, so
+	/// a call of one is ambiguous.
+	private let typeNamesInstantiatedInSeveralModules: Set<String>
+	/// What each type alias of the fixture stands for.
+	private let aliasedTypeByName: [String: String]
+	/// The first class with an `init()` that conforms to each protocol, which stands in for a protocol no type of the
+	/// graph fulfills.
+	private let plainClassNameByProtocolName: [String: String]
+	/// The protocols that ask nothing of a conforming type, which a class of the sample's own stands in for where the
+	/// graph has none.
+	private let namesOfProtocolsWithoutRequirements: Set<String>
+	private let publicMockParametersByTypeName: [String: [GraphFuzzerMirrorProperty]]
 
 	/// - Parameters:
 	///   - isMarked: Whether each class instance the value is, or holds as an element, is marked as a sample: true for
 	///     what generated code is handed, false for what a sample holds, which the describer never shows.
+	///   - name: The name a marked instance gets, if any (`expression(ofType:named:)`).
 	///   - visiting: The graph's types being built by value around this one, which a type its properties take by value
 	///     again cannot be.
-	private func expression(ofType rawType: String, isMarked: Bool, visiting: Set<String>) -> String? {
+	private func expression(ofType rawType: String, isMarked: Bool, named name: String? = nil, visiting: Set<String>) -> String? {
 		let type = rawType.trimmingCharacters(in: .whitespaces)
-		if let signature = Self.functionSignature(of: type) {
+		if let aliasedType = aliasedTypeByName[type] {
+			return expression(ofType: aliasedType, isMarked: isMarked, named: name, visiting: visiting)
+		} else if let signature = Self.functionSignature(of: type) {
 			let body: String
 			if signature.returnType == "Void" || signature.returnType == "()" {
 				body = ""
-			} else if let returnValue = expression(ofType: signature.returnType, isMarked: false, visiting: visiting) {
+			} else if let returnValue = expression(ofType: signature.returnType, isMarked: isMarked && name != nil, named: name, visiting: visiting) {
 				body = " \(returnValue) "
 			} else {
 				return nil
@@ -172,7 +237,12 @@ struct GraphFuzzerSampleValues {
 				? "{\(body.isEmpty ? " " : body)}"
 				: "{ \(Array(repeating: "_", count: signature.parameterCount).joined(separator: ", ")) in\(body.isEmpty ? " " : body)}"
 		} else if type.hasSuffix("?") {
-			return "nil"
+			guard name != nil else { return "nil" }
+			var wrappedType = String(type.dropLast())
+			if wrappedType.hasPrefix("("), wrappedType.hasSuffix(")"), GraphFuzzerMirrorTypes.tupleElements(of: wrappedType).count < 2 {
+				wrappedType = String(wrappedType.dropFirst().dropLast())
+			}
+			return expression(ofType: wrappedType, isMarked: isMarked, named: name, visiting: visiting) ?? "nil"
 		} else if type == "Void" || type == "()" {
 			return "()"
 		} else if type.hasPrefix("("), type.hasSuffix(")") {
@@ -180,30 +250,37 @@ struct GraphFuzzerSampleValues {
 			guard !elements.isEmpty else { return nil }
 			var values = [String]()
 			for element in elements {
-				guard let value = expression(ofType: element.type, isMarked: isMarked, visiting: visiting) else { return nil }
+				guard let value = expression(ofType: element.type, isMarked: isMarked, named: name, visiting: visiting) else { return nil }
 				values.append("\(element.label): \(value)")
 			}
 			return "(\(values.joined(separator: ", ")))"
 		} else if type.hasPrefix("[") {
 			return Self.isDictionaryLiteralType(type) ? "[:]" : "[]"
-		} else if let (name, arguments) = GraphFuzzerMirrorTypes.generic(type) {
-			return genericExpression(ofType: type, name: name, arguments: arguments, isMarked: isMarked, visiting: visiting)
+		} else if let (genericName, arguments) = GraphFuzzerMirrorTypes.generic(type) {
+			return genericExpression(ofType: type, name: genericName, arguments: arguments, isMarked: isMarked, sampleName: name, visiting: visiting)
+		} else if let name, type == "String" || type == "Swift.String" {
+			return "\"\(name)\""
+		} else if let name, ["Int", "Swift.Int", "Double"].contains(type) {
+			return type == "Double" ? "Double(differentialValueNumber(named: \"\(name)\"))" : "differentialValueNumber(named: \"\(name)\")"
 		} else if let standardValue = Self.standardValues[type] {
 			return standardValue
 		} else {
-			return namedTypeExpression(ofType: type, isMarked: isMarked, visiting: visiting)
+			return namedTypeExpression(ofType: type, isMarked: isMarked, sampleName: name, visiting: visiting)
 		}
 	}
 
 	/// A wrapper is built without its generic arguments, which every place a sample is written in gives it: an expression
 	/// cannot spell a generic argument that is a function type with attributes.
-	private func genericExpression(ofType type: String, name: String, arguments: [String], isMarked: Bool, visiting: Set<String>) -> String? {
+	private func genericExpression(ofType type: String, name: String, arguments: [String], isMarked: Bool, sampleName: String?, visiting: Set<String>) -> String? {
 		let built: String
 		switch name {
 		case "Array", "Set", "Swift.Array", "Swift.Set":
 			return "[]"
 		case "Dictionary", "Swift.Dictionary":
 			return "[:]"
+		case "Result", "Swift.Result":
+			guard arguments.count == 2, let success = expression(ofType: arguments[0], isMarked: isMarked, named: sampleName, visiting: visiting) else { return nil }
+			return "\(type).success(\(success))"
 		case "Instantiator", "SendableInstantiator":
 			// A builder a sample holds, or one handed to generated code, which passes it on and never calls it.
 			guard arguments.count == 1 else { return nil }
@@ -217,7 +294,7 @@ struct GraphFuzzerSampleValues {
 			guard arguments.count == 1 else { return nil }
 			if isMarked {
 				// Generated code reads the instance of a forwarded one for a receiver of the instance.
-				guard let instance = expression(ofType: arguments[0], isMarked: true, visiting: visiting) else { return nil }
+				guard let instance = expression(ofType: arguments[0], isMarked: true, named: sampleName, visiting: visiting) else { return nil }
 				built = "\(name) { \(instance) }"
 			} else {
 				built = "\(name) { differentialValueUnreachableSample() }"
@@ -226,35 +303,73 @@ struct GraphFuzzerSampleValues {
 			guard plainTypeNames.contains(Self.lastComponent(of: name)) else { return nil }
 			return "\(type)()"
 		}
-		return isMarked ? "differentialValueSample(\(built))" : built
+		return isMarked ? Self.marked(built, named: sampleName) : built
 	}
 
-	private func namedTypeExpression(ofType type: String, isMarked: Bool, visiting: Set<String>) -> String? {
-		let built: String
+	private func namedTypeExpression(ofType type: String, isMarked: Bool, sampleName: String?, visiting: Set<String>) -> String? {
+		let protocolName = type.hasPrefix("any ") ? String(type.dropFirst("any ".count)) : type
+		if let built = constructedExpression(ofType: type, isMarked: isMarked, sampleName: sampleName, visiting: visiting) {
+			return isMarked ? Self.marked(built, named: sampleName) : built
+		} else if let parameters = publicMockParametersByTypeName[type], !visiting.contains(type) {
+			// The initializer is hidden from the probes, or is given a value that has no sample.
+			let arguments = parameters.map { parameter in
+				expression(ofType: parameter.type, isMarked: false, visiting: visiting.union([type])).map { "\(parameter.label): \($0)" }
+			}
+			guard arguments.allSatisfy({ $0 != nil }) else { return nil }
+			let built = "\(type).mock(\(arguments.compactMap(\.self).joined(separator: ", ")))"
+			return isMarked ? Self.marked(built, named: sampleName) : built
+		} else if let scopeTypeName = model.scopeTypeName(of: type), scopeTypeName != type,
+		          // A protocol a type of the graph fulfills, which an instance of that type is.
+		          let value = expression(ofType: scopeTypeName, isMarked: isMarked, named: sampleName, visiting: visiting)
+		{
+			return value
+		} else if let conformingClassName = plainClassNameByProtocolName[protocolName] {
+			let built = "\(conformingClassName)()"
+			return isMarked ? Self.marked(built, named: sampleName) : built
+		} else if namesOfProtocolsWithoutRequirements.contains(protocolName) {
+			let built = "{ () -> any \(protocolName) in final class ConformingSample: \(protocolName) {}; return ConformingSample() }()"
+			return isMarked ? Self.marked(built, named: sampleName) : built
+		} else if plainTypeNames.contains(Self.lastComponent(of: type)), model.types[type] == nil || !constructibleTypeNames.contains(type) {
+			// A type that an `instantiate(…)` builds stores what the method takes where the value oracle compares it, so its
+			// `init()` is gone there: without a sample of each value the type has none.
+			let built = "\(qualifiedNameByNestedTypeName[type] ?? type)()"
+			// A helper struct is described by what it holds, which is nothing.
+			return isMarked && classTypeNames.contains(Self.lastComponent(of: type)) ? Self.marked(built, named: sampleName) : built
+		} else {
+			return nil
+		}
+	}
+
+	/// An expression that builds `type`, a type of the graph or one that erases another, through its own initializer or
+	/// `instantiate(…)`, or `nil` when it has none the probes can call with samples. A structure that erases another type
+	/// has no identity the describer could tell a sample by, so what it holds is marked in its place: otherwise the
+	/// describer would look inside and call a builder the erased instance holds. So a comparison doesn’t say what the erased
+	/// instance, which the probe makes itself, holds. It says which instance arrives, and a call of its builder still traps.
+	private func constructedExpression(ofType type: String, isMarked: Bool, sampleName: String?, visiting: Set<String>) -> String? {
 		if let declaration = model.types[type], constructibleTypeNames.contains(type) {
 			guard !visiting.contains(type) else { return nil }
+			if declaration.isExtension, typeNamesInstantiatedInSeveralModules.contains(type) {
+				return plainTypeNames.contains(type) ? "\(type)()" : nil
+			}
 			var arguments = [String]()
 			for dependency in declaration.dependencies {
 				guard let value = expression(ofType: dependency.property.type, isMarked: false, visiting: visiting.union([type])) else { return nil }
 				arguments.append("\(dependency.property.label): \(value)")
 			}
-			built = declaration.isExtension
+			return declaration.isExtension
 				? "\(type).instantiate(\(arguments.joined(separator: ", ")))"
 				: "\(type)(\(arguments.joined(separator: ", ")))"
-		} else if let scopeTypeName = model.scopeTypeName(of: type), scopeTypeName != type {
-			// A protocol a type of the graph fulfills, which an instance of that type is.
-			return expression(ofType: scopeTypeName, isMarked: isMarked, visiting: visiting)
 		} else if let erasedType = erasedTypeByErasingTypeName[type] {
-			guard let erasedValue = expression(ofType: erasedType, isMarked: false, visiting: visiting) else { return nil }
-			built = "\(type)(\(erasedValue))"
-		} else if plainTypeNames.contains(Self.lastComponent(of: type)) {
-			// A helper struct is described by what it holds, which is nothing.
-			built = "\(type)()"
-			guard classTypeNames.contains(Self.lastComponent(of: type)) else { return built }
+			let marksErasedInstance = isMarked && !classTypeNames.contains(type)
+			return expression(ofType: erasedType, isMarked: marksErasedInstance, named: marksErasedInstance ? sampleName : nil, visiting: visiting).map { "\(type)(\($0))" }
 		} else {
 			return nil
 		}
-		return isMarked ? "differentialValueSample(\(built))" : built
+	}
+
+	/// `built`, marked as a sample, with `name` if it has one.
+	private static func marked(_ built: String, named name: String?) -> String {
+		"differentialValueSample(\(built)\(name.map { ", named: \"\($0)\"" } ?? ""))"
 	}
 
 	/// The fixed value of each standard type a fixture spells.
@@ -356,6 +471,21 @@ struct GraphFuzzerSampleValues {
 		return nil
 	}
 
+	/// The type the closest extension above line `index` of `lines` extends, as it spells the type.
+	private static func extendedTypeName(around index: Int, in lines: [String]) -> String? {
+		lines[..<index].lazy.map { splittingAccessModifier(of: $0).declaration }.last { $0.hasPrefix("extension ") }.map { declaration in
+			String(declaration.dropFirst("extension ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." })
+		}
+	}
+
+	/// The access modifier of the top-level extension that line `index` of `lines` stands in, `""` for none, or `nil` where it
+	/// stands in no extension.
+	private static func modifierOfExtension(directlyAround index: Int, in lines: [String]) -> String? {
+		guard let surroundingLine = lines[..<index].last(where: { !$0.isEmpty && !$0.hasPrefix("\t") }) else { return nil }
+		let (modifier, declaration) = splittingAccessModifier(of: surroundingLine)
+		return declaration.hasPrefix("extension ") ? modifier : nil
+	}
+
 	/// The access modifier `line` begins with, `""` for none, and the rest of the line, past a global actor before it.
 	private static func splittingAccessModifier(of line: String) -> (modifier: String, declaration: String) {
 		let line = line.hasPrefix("@MainActor ") ? String(line.dropFirst("@MainActor ".count)) : line
@@ -363,6 +493,14 @@ struct GraphFuzzerSampleValues {
 			return (modifier, String(line.dropFirst(modifier.count + 1)))
 		}
 		return ("", line)
+	}
+
+	/// Whether the top-level type whose lines after its first begin `lines` declares no initializer and gives every stored
+	/// property a value, as a helper class does in a fixture whose types store when they were created: it has the implicit
+	/// `init()`, internal, which the probes reach through `@testable`.
+	private static func takesNothingWithoutAnInitializer(_ lines: ArraySlice<String>) -> Bool {
+		let members = lines.prefix { $0 != "}" }.map { $0.trimmingCharacters(in: .whitespaces) }
+		return !members.isEmpty && members.allSatisfy { $0.hasPrefix("let ") && $0.contains(" = ") }
 	}
 
 	/// Whether the probe executable, which `@testable import`s the fixture's module and is no module of its package,

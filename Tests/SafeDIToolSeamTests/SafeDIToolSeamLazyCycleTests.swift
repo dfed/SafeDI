@@ -73,16 +73,18 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder() -> T1 {
+			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
+			        @inline(never) func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
+			            _ = T3.__safeDI_T3_637A336A650792AD.self
+			            return T3(__safeDI_t1Builder: t1Builder)
+			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-			            @inline(never) func __safeDI_t3Builder() -> T3 {
-			                _ = T3.__safeDI_T3_637A336A650792AD.self
-			                return T3(__safeDI_t1Builder: t1Builder)
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
+			            let t3Builder = Instantiator<T3> {
+			                __safeDI_t3Builder(t1Builder: t1Builder)
 			            }
-			            let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
 			            return T0(t1Builder: t1Builder, t3Builder: t3Builder)
 			        }
 			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
@@ -127,6 +129,125 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.dependencyTreeFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(inlineFixture(fixture)), generatedFiles: inlineOutput.dependencyTreeFiles),
 			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToSeamReadingLazyValueThatBuildsIt_whenTypeBuildsItselfAgainThroughSendableInstantiator() async throws {
+		// `Screen` builds `Feed`, the seam, through `lazyFeed` and builds itself again through `screenBuilder`; `Feed`'s `Row`
+		// reads `lazyFeed` only if available, which every call of the seam is still building, so each passes `nil`, as inline.
+		// The root is laid out from node records, where `screenBuilder`'s call of its own function once handed that function
+		// its own `lazyFeed` and refused the root.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable, Sendable {
+			    public init(lazyFeed: SendableLazilyInstantiated<AnyFeed>, screenBuilder: SendableInstantiator<Screen>) {
+			        self.lazyFeed = lazyFeed
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Feed", erasedToConcreteExistential: true) let lazyFeed: SendableLazilyInstantiated<AnyFeed>
+			    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Feed: Instantiable, Sendable {
+			    public init(rowBuilder: SendableInstantiator<Row>) {
+			        self.rowBuilder = rowBuilder
+			    }
+
+			    @Instantiated let rowBuilder: SendableInstantiator<Row>
+			}
+
+			public final class AnyFeed: Sendable {
+			    public init(_ value: Feed) {
+			        self.value = value
+			    }
+
+			    public let value: Feed
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, Sendable {
+			    public init(lazyFeed: AnyFeed?) {
+			        self.lazyFeed = lazyFeed
+			    }
+
+			    @Received(onlyIfAvailable: true) let lazyFeed: AnyFeed?
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Feed+SafeDI.swift": generatedFileHeader + """
+			extension Feed {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_lazyFeed: @autoclosure @escaping @Sendable () -> AnyFeed?) {
+			        let lazyFeed = SendableLazilyInstantiated<AnyFeed?>(__safeDI_lazyFeed)
+			        @inline(never) @Sendable nonisolated func __safeDI_rowBuilder() -> Row {
+			            Row(lazyFeed: lazyFeed.instance)
+			        }
+			        let rowBuilder = SendableInstantiator<Row>(__safeDI_rowBuilder)
+			        self.init(rowBuilder: rowBuilder)
+			    }
+			}
+
+			extension Feed {
+			    public enum __safeDI_Feed_76E40454FFA3D32F {}
+			}
+			""",
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_lazyFeed() -> Feed {
+			            _ = Feed.__safeDI_Feed_76E40454FFA3D32F.self
+			            return Feed(__safeDI_lazyFeed: nil)
+			        }
+			        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+			            let lazyFeed = SendableLazilyInstantiated<AnyFeed> {
+			                AnyFeed(__safeDI_lazyFeed())
+			            }
+			            let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+			            return Screen(lazyFeed: lazyFeed, screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_screen() -> Screen {
+			            let lazyFeed = SendableLazilyInstantiated<AnyFeed> {
+			                AnyFeed(__safeDI_lazyFeed())
+			            }
+			            let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+			            return Screen(lazyFeed: lazyFeed, screenBuilder: screenBuilder)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(screen: screen)
+			    }
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.dependencyTreeFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(inlineFixture(fixture)), generatedFiles: inlineOutput.dependencyTreeFiles),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe("Root().screen.lazyFeed.instance.value.rowBuilder.instantiate()"),
+				DifferentialValueProbe("Root().screen.screenBuilder.instantiate().lazyFeed.instance.value.rowBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -192,19 +313,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_x __safeDI_x_: @autoclosure @escaping () -> X?) {
 			        let x = LazilyInstantiated<X?>(__safeDI_x_)
-			        @inline(never) func __safeDI_aBuilder(x: X?) -> A {
+			        @inline(never) func __safeDI_aBuilder(x: @escaping () -> LazilyInstantiated<X?>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            return A(x: x, midBuilder: midBuilder)
+			            return A(x: x().instance, midBuilder: midBuilder)
 			        }
 			        @inline(never) func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
+			                __safeDI_aBuilder(x: { LazilyInstantiated<X?> { x } })
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: x.instance)
+			            __safeDI_aBuilder(x: { x })
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -222,6 +343,304 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	// MARK: A lazy cycle inside a seam with a hole
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesLazyWrapperToFunctionLazyCycleClosesOn_whenSeamHasHole() async throws {
+		// `Seam` receives `tag`, which `CycleC` declares again inside the cycle of `CycleA` and `CycleB`, and `CycleB` holds the
+		// hole `service`, which `App` fills. The seam takes `tag` as an autoclosure and makes it only when a `CycleB`, whose
+		// `Reader` receives it, is built, as the seam does without the hole: `CycleA`'s function takes the wrapper, where 2.4.6
+		// took the value and made `tag` when it built `a`.
+		let feature = [
+			seamFixtureType(named: "Seam", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let a: CycleA"], conformances: ", Sendable") + "\n\npublic protocol Service: Sendable {}",
+			seamFixtureType(named: "CycleA", isFinalClass: true, declarations: ["@Instantiated let bBuilder: SendableInstantiator<CycleB>"], conformances: ", Sendable"),
+			seamFixtureType(named: "CycleB", isFinalClass: true, declarations: ["@Instantiated let reader: Reader", "@Instantiated let service: any Service", "@Instantiated let cBuilder: SendableInstantiator<CycleC>", "@Instantiated let a: CycleA"], conformances: ", Sendable"),
+			seamFixtureType(named: "CycleC", isFinalClass: true, declarations: ["@Instantiated let tag: Tag", "@Instantiated let bBuilder: SendableInstantiator<CycleB>"], conformances: ", Sendable"),
+			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let tag: Tag"], conformances: ", Sendable"),
+			seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+		]
+		let app = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let tag: Tag", "@Instantiated let seam: Seam"], conformances: ", Sendable"),
+			seamFixtureType(named: "ServiceImpl", isFinalClass: true, declarations: [], conformances: ", Service")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Service.self])\n"),
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: Self.fixtureFiles(feature)),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let featureOutput = try #require(output.modules["Feature"])
+		#expect(featureOutput.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		extension Seam {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ServiceCarrier_CycleB<__safeDI_Built> {
+		        public let service: (Tag, Reader, SendableInstantiator<CycleC>, CycleA) -> __safeDI_Built
+
+		        public init(service: @escaping (Tag, Reader, SendableInstantiator<CycleC>, CycleA) -> __safeDI_Built) {
+		            self.service = service
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ServiceSendableCarrier<__safeDI_Built>: Sendable {
+		        public let a_Sendable: __safeDI_ServiceSendableCarrier_CycleA<__safeDI_Built>
+
+		        public init(a_Sendable: __safeDI_ServiceSendableCarrier_CycleA<__safeDI_Built>) {
+		            self.a_Sendable = a_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ServiceSendableCarrier_CycleA<__safeDI_Built>: Sendable {
+		        public let bBuilder: @Sendable () -> __safeDI_ServiceCarrier_CycleB<__safeDI_Built>
+
+		        public init(bBuilder: @escaping @Sendable () -> __safeDI_ServiceCarrier_CycleB<__safeDI_Built>) {
+		            self.bBuilder = bBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
+		        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
+		        let __safeDI_serviceSendableBuilder_a_Sendable = __safeDI_serviceSendableBuilder.a_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ServiceCarrier_CycleB<any Service>) -> CycleB {
+		            let reader = Reader(tag: tag.instance)
+		            let cBuilder = SendableInstantiator<CycleC>(__safeDI_cBuilder)
+		            let a: CycleA = __safeDI_a_(tag: tag)
+		            let service: any Service = up.service(tag.instance, reader, cBuilder, a)
+		            return CycleB(reader: reader, service: service, cBuilder: cBuilder, a: a)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_cBuilder() -> CycleC {
+		            let tag = Tag()
+		            let bBuilder = SendableInstantiator<CycleB> {
+		                __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag> { tag }, up: __safeDI_serviceSendableBuilder.a_Sendable.bBuilder())
+		            }
+		            return CycleC(tag: tag, bBuilder: bBuilder)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_a_(tag: SendableLazilyInstantiated<Tag>) -> CycleA {
+		            let bBuilder = SendableInstantiator<CycleB> {
+		                __safeDI_bBuilder(tag: tag, up: __safeDI_serviceSendableBuilder_a_Sendable.bBuilder())
+		            }
+		            return CycleA(bBuilder: bBuilder)
+		        }
+		        @inline(never) func __safeDI_a() -> CycleA {
+		            let bBuilder = SendableInstantiator<CycleB> {
+		                __safeDI_bBuilder(tag: tag, up: __safeDI_serviceSendableBuilder_a_Sendable.bBuilder())
+		            }
+		            return CycleA(bBuilder: bBuilder)
+		        }
+		        let a: CycleA = __safeDI_a()
+		        self.init(a: a)
+		    }
+		}
+
+		public typealias __safeDI_Feature_Seam = Seam
+
+		extension Seam {
+		    public enum __safeDI_Seam_784CF62F30C319F3 {}
+		}
+		"""])
+	}
+
+	// MARK: A label the calls of a lazy cycle's function hold in both lazy wrappers
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesInstanceInFunctionLazyCycleClosesOn_whenOneCallHoldsLazilyInstantiatedAndAnotherSendableLazilyInstantiated() async throws {
+		// `A` receives `tag`, which the seam's hole binds as a `LazilyInstantiated` and `B`, between `A` and the `C` that
+		// builds `A` again, declares as a `SendableLazilyInstantiated`. No one wrapper takes both, so `A`'s function takes the
+		// instance and each call passes its wrapper's `instance`, as 2.4.5 does. Inline, `Root` declares `tag` lazily.
+		let files = Self.lazyCycleCallsHoldingBothWrappersFixture(outerWrapper: "LazilyInstantiated", innerWrapper: "SendableLazilyInstantiated", isSendable: false)
+		let output = try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			        func __safeDI_seam() -> Seam {
+			            _ = Seam.__safeDI_Seam_304746C4E4869842.self
+			            return Seam(__safeDI_tag: tag.instance)
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        self.init(tag: tag, seam: seam)
+			    }
+			}
+			""",
+			"Seam+SafeDI.swift": generatedFileHeader + """
+			extension Seam {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping () -> Tag) {
+			        let tag = LazilyInstantiated<Tag>(__safeDI_tag_)
+			        @inline(never) func __safeDI_a(tag: @escaping () -> LazilyInstantiated<Tag>) -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag().instance, bBuilder: bBuilder)
+			        }
+			        @inline(never) func __safeDI_bBuilder() -> B {
+			            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
+			            let c: C = __safeDI_c(tag: tag)
+			            return B(tag: tag, c: c)
+			        }
+			        @inline(never) func __safeDI_c(tag: SendableLazilyInstantiated<Tag>) -> C {
+			            let a: A = __safeDI_a(tag: { LazilyInstantiated<Tag> { tag.instance } })
+			            return C(a: a)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let a: A = __safeDI_a(tag: { tag })
+			        self.init(a: a)
+			    }
+			}
+
+			extension Seam {
+			    public enum __safeDI_Seam_304746C4E4869842 {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(files), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			        func __safeDI_a(tag: @escaping () -> LazilyInstantiated<Tag>) -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag().instance, bBuilder: bBuilder)
+			        }
+			        func __safeDI_bBuilder() -> B {
+			            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
+			            let c: C = __safeDI_c(tag: tag)
+			            return B(tag: tag, c: c)
+			        }
+			        func __safeDI_c(tag: SendableLazilyInstantiated<Tag>) -> C {
+			            let a: A = __safeDI_a(tag: { LazilyInstantiated<Tag> { tag.instance } })
+			            return C(a: a)
+			        }
+			        @Sendable nonisolated func __safeDI_tag_() -> Tag {
+			            Tag()
+			        }
+			        func __safeDI_seam() -> Seam {
+			            let a: A = __safeDI_a(tag: { tag })
+			            return Seam(a: a)
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        self.init(tag: tag, seam: seam)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: files, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesInstanceInFunctionLazyCycleClosesOn_whenOneCallHoldsSendableLazilyInstantiatedAndAnotherLazilyInstantiated() async throws {
+		// The mirror: the seam's hole is bound as a `SendableLazilyInstantiated`, since `A`'s function is `@Sendable`, and `B`
+		// declares `tag` as a `LazilyInstantiated`. `A`'s function takes the instance, as 2.4.5's does. Inline, `Root`
+		// declares `tag` as a `SendableLazilyInstantiated`.
+		let files = Self.lazyCycleCallsHoldingBothWrappersFixture(outerWrapper: "SendableLazilyInstantiated", innerWrapper: "LazilyInstantiated", isSendable: true)
+		let output = try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
+			        func __safeDI_seam() -> Seam {
+			            _ = Seam.__safeDI_Seam_7263341C211B1A00.self
+			            return Seam(__safeDI_tag: tag.instance)
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        self.init(tag: tag, seam: seam)
+			    }
+			}
+			""",
+			"Seam+SafeDI.swift": generatedFileHeader + """
+			extension Seam {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag) {
+			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
+			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			            let c: C = __safeDI_c(tag: tag)
+			            return B(tag: tag, c: c)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_c(tag: LazilyInstantiated<Tag>) -> C {
+			            let a: A = __safeDI_a_(tag: tag)
+			            return C(a: a)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_a_(tag: LazilyInstantiated<Tag>) -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        @inline(never) func __safeDI_a() -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
+			        }
+			        let a: A = __safeDI_a()
+			        self.init(a: a)
+			    }
+			}
+
+			extension Seam {
+			    public enum __safeDI_Seam_7263341C211B1A00 {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(files), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_tag() -> Tag {
+			            Tag()
+			        }
+			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
+			        func __safeDI_a() -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+			            let c: C = __safeDI_c(tag: tag)
+			            return B(tag: tag, c: c)
+			        }
+			        @Sendable nonisolated func __safeDI_c(tag: LazilyInstantiated<Tag>) -> C {
+			            let a: A = __safeDI_a_(tag: tag)
+			            return C(a: a)
+			        }
+			        @Sendable nonisolated func __safeDI_a_(tag: LazilyInstantiated<Tag>) -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
+			        }
+			        func __safeDI_seam() -> Seam {
+			            let a: A = __safeDI_a()
+			            return Seam(a: a)
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        self.init(tag: tag, seam: seam)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: files, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
 	}
 
 	// MARK: An onlyIfAvailable alias of a label the function a lazy cycle closes on takes
@@ -248,11 +667,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_midBuilder() -> Mid {
+			            _ = Mid.__safeDI_Mid_CBF29CE484222325.self
+			            return Mid()
+			        }
 			        func __safeDI_aBuilder() -> A {
-			            func __safeDI_midBuilder() -> Mid {
-			                _ = Mid.__safeDI_Mid_CBF29CE484222325.self
-			                return Mid()
-			            }
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            return A(renamed: nil, midBuilder: midBuilder)
 			        }
@@ -267,11 +686,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    public convenience init() {
 			        let x = X(renamed: nil)
 			        let renamed: X? = x // Declared as Mid.renamed
+			        @inline(never) func __safeDI_midBuilder() -> Mid {
+			            _ = Mid.__safeDI_Mid_CBF29CE484222325.self
+			            return Mid()
+			        }
 			        @inline(never) func __safeDI_aBuilder() -> A {
-			            @inline(never) func __safeDI_midBuilder() -> Mid {
-			                _ = Mid.__safeDI_Mid_CBF29CE484222325.self
-			                return Mid()
-			            }
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            return A(renamed: renamed, midBuilder: midBuilder)
 			        }
@@ -347,22 +766,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            func __safeDI_routerBuilder() -> Router {
-		                let x = X(renamed: nil)
-		                let renamed: X? = x // Declared as Router.renamed
-		                return Router(x: x, renamed: renamed)
-		            }
-		            return { _ in AnyRouting(__safeDI_routerBuilder()) }
-		        }
-		        func __safeDI_router_AnyRoutingBuilder_Service() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
-		            .init(routerBuilder: { __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() })
-		        }
 		        func __safeDI_aBuilder(renamed: X?) -> A {
-		            func __safeDI_service() -> Service {
-		                _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder_Service())
-		            }
 		            let service: Service = __safeDI_service()
 		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 		            return A(renamed: renamed, service: service, midBuilder: midBuilder)
@@ -374,6 +778,18 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		                __safeDI_aBuilder(renamed: renamed)
 		            }
 		            return Mid(x: x, renamed: renamed, aBuilder: aBuilder)
+		        }
+		        func __safeDI_service() -> Service {
+		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder())
+		        }
+		        func __safeDI_router_AnyRoutingBuilder() -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder()) } })
+		        }
+		        func __safeDI_routerBuilder() -> Router {
+		            let x = X(renamed: nil)
+		            let renamed: X? = x // Declared as Router.renamed
+		            return Router(x: x, renamed: renamed)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(renamed: nil)
@@ -457,22 +873,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            func __safeDI_routerBuilder() -> Router {
-		                let renamed = X(renamed: nil)
-		                return Router(renamed: renamed)
-		            }
-		            return { _ in AnyRouting(__safeDI_routerBuilder()) }
-		        }
-		        func __safeDI_router_AnyRoutingBuilder_Service() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
-		            .init(routerBuilder: { __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() })
-		        }
 		        let renamed = X(renamed: nil)
 		        func __safeDI_aBuilder(renamed: X?) -> A {
-		            func __safeDI_service() -> Service {
-		                _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder_Service())
-		            }
 		            let service: Service = __safeDI_service()
 		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 		            return A(renamed: renamed, service: service, midBuilder: midBuilder)
@@ -483,6 +885,17 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		                __safeDI_aBuilder(renamed: renamed)
 		            }
 		            return Mid(renamed: renamed, aBuilder: aBuilder)
+		        }
+		        func __safeDI_service() -> Service {
+		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder())
+		        }
+		        func __safeDI_router_AnyRoutingBuilder() -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder()) } })
+		        }
+		        func __safeDI_routerBuilder() -> Router {
+		            let renamed = X(renamed: nil)
+		            return Router(renamed: renamed)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(renamed: renamed)
@@ -572,16 +985,16 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder() -> T1 {
+			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
+			        @inline(never) func __safeDI_t3(t1Builder: Instantiator<T1>) -> T3 {
+			            _ = T3.__safeDI_T3_637A336A650792AD.self
+			            return T3(__safeDI_t1Builder: t1Builder)
+			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-			            @inline(never) func __safeDI_t3() -> T3 {
-			                _ = T3.__safeDI_T3_637A336A650792AD.self
-			                return T3(__safeDI_t1Builder: t1Builder)
-			            }
-			            let t3: T3 = __safeDI_t3()
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
+			            let t3: T3 = __safeDI_t3(t1Builder: t1Builder)
 			            return T0(t1Builder: t1Builder, t3: t3)
 			        }
 			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
@@ -856,10 +1269,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_aBuilder() -> A {
-		            func __safeDI_service() -> Service {
-		                _ = Service.__safeDI_Service_DC70414D97AA0952.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Service()
-		            }
 		            let service: Service = __safeDI_service()
 		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 		            return A(service: service, midBuilder: midBuilder)
@@ -871,6 +1280,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        func __safeDI_theme() -> AppTheme {
 		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 		            return AppTheme(aBuilder: aBuilder)
+		        }
+		        func __safeDI_service() -> Service {
+		            _ = Service.__safeDI_Service_DC70414D97AA0952.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service()
 		        }
 		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 		        self.init(aBuilder: aBuilder)
@@ -981,27 +1394,24 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder(analytics: Analytics) -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            func __safeDI_routerBuilder(analytics: Analytics) -> Router {
-		                func __safeDI_tBuilder() -> T {
-		                    let analytics = Analytics()
-		                    let routerBuilder = ErasedInstantiator<(), AnyRouting> {
-		                        AnyRouting(__safeDI_routerBuilder(analytics: analytics))
-		                    }
-		                    return T(analytics: analytics, routerBuilder: routerBuilder)
-		                }
-		                let tBuilder = Instantiator<T>(__safeDI_tBuilder)
-		                return Router(analytics: analytics, tBuilder: tBuilder)
-		            }
-		            return { _ in AnyRouting(__safeDI_routerBuilder(analytics: analytics)) }
-		        }
-		        func __safeDI_router_AnyRoutingBuilder_Service() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
-		            .init(routerBuilder: { values_analytics in __safeDI_router_AnyRoutingBuilder_Service_routerBuilder(analytics: values_analytics) })
-		        }
 		        let analytics = Analytics()
+		        func __safeDI_router_AnyRoutingBuilder() -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		            .init(routerBuilder: { values_analytics in { _ in AnyRouting(__safeDI_routerBuilder(analytics: values_analytics)) } })
+		        }
+		        func __safeDI_routerBuilder(analytics: Analytics) -> Router {
+		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+		            return Router(analytics: analytics, tBuilder: tBuilder)
+		        }
+		        func __safeDI_tBuilder() -> T {
+		            let analytics = Analytics()
+		            let routerBuilder = ErasedInstantiator<(), AnyRouting> {
+		                AnyRouting(__safeDI_routerBuilder(analytics: analytics))
+		            }
+		            return T(analytics: analytics, routerBuilder: routerBuilder)
+		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_50A44EBD1F95C049.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_analytics: analytics, __safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder_Service())
+		            return Service(__safeDI_analytics: analytics, __safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(analytics: analytics, service: service)
@@ -1162,9 +1572,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        let filter: Filter? = safeDIOverrides.filter
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(filter: Filter?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let service = Service.__safeDI_mock(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            let service: Service = __safeDI_service(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A(service: service, midBuilder: midBuilder) }
 		        }
 		        func __safeDI_midBuilder(filter: Filter, __safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
@@ -1172,6 +1583,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		                __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(filter, aBuilder) } else { Mid(filter: filter, aBuilder: aBuilder) }
+		        }
+		        func __safeDI_service(filter: Filter?, safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
@@ -1250,62 +1665,32 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
 		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
 		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
 		        self.made = made
@@ -1314,29 +1699,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    let made: __safeDI_Made<Configuration>
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
+		        return next
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 		    }
 		}
 		#endif
@@ -1397,9 +1772,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        let filterBuilder: Instantiator<Filter>? = safeDIOverrides.filterBuilder
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(filterBuilder: Instantiator<Filter>?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            _ = Service.__safeDI_Service_mock_7BB6CDEEAD5D6D34.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let service = Service.__safeDI_mock(filterBuilder: filterBuilder, safeDIOverrides: __safeDI_entered.configuration.service)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(filterBuilder: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            let service: Service = __safeDI_service(filterBuilder: filterBuilder, safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(filterBuilder: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A(service: service, midBuilder: midBuilder) }
 		        }
 		        func __safeDI_midBuilder(filterBuilder: Instantiator<Filter>, __safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
@@ -1407,6 +1783,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		                __safeDI_aBuilder(filterBuilder: filterBuilder, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(filterBuilder, aBuilder) } else { Mid(filterBuilder: filterBuilder, aBuilder: aBuilder) }
+		        }
+		        func __safeDI_service(filterBuilder: Instantiator<Filter>?, safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_7BB6CDEEAD5D6D34.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(filterBuilder: filterBuilder, safeDIOverrides: safeDIOverrides)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(filterBuilder: filterBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
@@ -1485,62 +1865,32 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
 		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
 		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
 		        self.made = made
@@ -1549,29 +1899,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    let made: __safeDI_Made<Configuration>
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
+		        return next
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 		    }
 		}
 		#endif
@@ -1638,20 +1978,29 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            _ = Service.__safeDI_Service_mock_4D061AF06C28784E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let service = Service.__safeDI_mock(safeDIOverrides: __safeDI_entered.configuration.service)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            let service: Service = __safeDI_service(safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A(service: service, midBuilder: midBuilder) }
 		        }
 		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
 		            let filter: any Hub.Space.FilterProtocol = __safeDI_filter(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.filter))
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(filter) } else { Mid(filter: filter) }
 		        }
-		        func __safeDI_filter(__safeDI_entered: __safeDI_Entered<AppFilter.SafeDIMockConfiguration>) -> any Hub.Space.FilterProtocol {
-		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration())) }
+		        func __safeDI_filter(__safeDI_entered: __safeDI_Entered<AppFilter.SafeDIMockConfiguration>) -> AppFilter {
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { AppFilter(aBuilder: aBuilder) }
 		        }
-		        let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder)) }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_4D061AF06C28784E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+		        }
 		        return Screen(aBuilder: aBuilder)
 		    }
 		}
@@ -1760,62 +2109,32 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
 		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
 		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
 		        self.made = made
@@ -1824,29 +2143,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    let made: __safeDI_Made<Configuration>
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
+		        return next
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 		    }
 		}
 		#endif
@@ -1860,6 +2169,34 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			probes: [DifferentialValueProbe("Screen.mock()")],
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtScopeBetween_whenValuePublicMockOmitsReachesItsCallThroughParametersOfTwoFunctions(reversesProperties: Bool) async {
+		// `A`'s builder function calls `Service`'s `public` mock, which omits `filter`. `C`'s builder function calls `A`'s and passes
+		// it `C`'s own parameter, which `Leaf`, beneath the `Mid` that declares `filter`, passes `C`'s in turn. No call of `A`'s
+		// function passes a value that a scope declares, so only the calls of `C`'s show that `Mid` provides it.
+		func declarations(_ declarations: String...) -> [String] {
+			reversesProperties ? declarations.reversed() : declarations
+		}
+		let appFiles = [
+			Self.screen(generateMock: "true"),
+			seamFixtureType(named: "A", declarations: declarations("@Instantiated let service: Service", "@Instantiated let cBuilder: Instantiator<C>")),
+			seamFixtureType(named: "C", declarations: declarations("@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let midBuilder: Instantiator<Mid>")),
+			seamFixtureType(named: "Mid", declarations: declarations("@Instantiated let filter: any Hub.Space.FilterProtocol", "@Instantiated let leafBuilder: Instantiator<Leaf>")),
+			seamFixtureType(named: "Leaf", declarations: ["@Instantiated let cBuilder: Instantiator<C>"]),
+			seamFixtureType(named: "AppFilter", declarations: [], conformances: ", Hub.Space.FilterProtocol")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Hub.Space.FilterProtocol.self])\n"),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Mid.swift"]):\(reversesProperties ? 13 : 12):5: error: `Mid` provides `filter: any Hub.Space.FilterProtocol`, but the `public` mock SafeDI generated for `Service` in module `Core`, the narrowest one module `App` can call, does not take it: `Service.mock` takes `filter` only on its `internal` tier, so this call would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `Hub.Space.FilterProtocol` is nested in `Hub.Space`, which is `internal` as far as SafeDI can tell: it is declared inside an extension of `Hub` that spells no access level, which SafeDI counts as `internal`, since it reads `Hub`’s access only from a declaration of `Hub` in the same module that is outside every extension, or inside an extension of a type it reads the same way. If `Hub` can be `public`, spell the extension’s access level (`public extension Hub { … }`, dropping the modifier on `Space` that Swift then reports as redundant; the compiler rejects a level wider than `Hub`’s), or declare `Space` in `Hub`’s body or at top level; mention `Hub.Space` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Core"]!["Service.swift"]):10:5: note: `TokenCache` receives `filter: (any Hub.Space.FilterProtocol)?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.hubSpaceFilterModules(appFiles: appFiles), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
 	}
 
 	@Test
@@ -1926,111 +2263,31 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            lazy var configuration: Configuration = make()
-		            let make: () -> Configuration
-		        }
-		        struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		                self.init(made: __safeDI_Made(configuration), top: top)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		                self.made = made
-		                self.top = top
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: found.made, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_A_MockConfiguration>) -> A {
-		            _ = Service.__safeDI_Service_mock_4D061AF06C28784E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let service = Service.__safeDI_mock(safeDIOverrides: __safeDI_entered.configuration.service)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            let service: Service = __safeDI_service(safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
+		            }
 		            return A.__safeDI_init(service: service, midBuilder: midBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_Mid_MockConfiguration>) -> Mid {
 		            let filter: any Hub.Space.FilterProtocol = __safeDI_filter(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.filter))
 		            return Mid.__safeDI_init(filter: filter, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_filter(__safeDI_entered: __safeDI_Entered<__safeDI_App_AppFilter_MockConfiguration>) -> any Hub.Space.FilterProtocol {
-		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration())) }
+		        func __safeDI_filter(__safeDI_entered: __safeDI_Entered<__safeDI_App_AppFilter_MockConfiguration>) -> AppFilter {
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
+		            }
 		            return AppFilter.__safeDI_init(aBuilder: aBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder)) }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_4D061AF06C28784E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+		        }
 		        return Screen(aBuilder: aBuilder)
 		    }
 		}
@@ -2163,6 +2420,56 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        if let safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A(service: service, midBuilder: midBuilder) }
 		    }
 		}
+
+		nonisolated final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
+		    let make: () -> Configuration
+		}
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
+		        }
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
+		    }
+		}
 		#endif
 		""" + "\n"])
 		guard compileVerificationIsEnabled else { return }
@@ -2178,19 +2485,119 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test(arguments: ["true", ".public"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesOnlyIfAvailableAnsweredApart_whenConstantReadingLabelIsAlsoBuiltByCallerWhoseFunctionDoesNotTakeIt(generateMock: String) async {
+	mutating func mock_passesEachCallsFilterToConstant_whenConstantReadingLabelIsAlsoBuiltByCallerWhoseFunctionDoesNotTakeIt(generateMock: String) async throws {
 		// The two tests above in `Core`'s package, with `Screen` also building `Service`'s tree outside the cycle. `TokenCache`
-		// is a constant built in its caller's body, and the calls of `A`'s function answer its `filter` apart, so its read is
-		// answered per call only where every caller's function takes `filter`; `Screen`'s, which builds `otherService`, takes
-		// none, so the records refuse the mock, which 2.4.5 generates.
+		// is a constant built in its caller's body, and the calls of `A`'s function answer its `filter` apart; `Service`'s one
+		// function, which `Screen`'s `otherService` and `A`'s `service` share, takes `filter`, which each call passes as it
+		// sees it, so the mock reads the values 2.4.5's does (value kit, both modes).
 		let appFiles = [
 			Self.screen(generateMock: generateMock, declarations: ["@Instantiated let otherService: Service"]),
 			Self.aCallingPublicMock,
 			Self.midInstantiatingFilter,
 			Self.appFilter,
 		]
-		let messages = await Self.errorMessages(generating: Self.hubSpaceFilterModules(appPackage: "pkg", appFiles: appFiles), filesToDelete: &filesToDelete)
-		#expect(messages == ["SafeDI cannot yet generate code for `Screen`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+		let modules = Self.hubSpaceFilterModules(appPackage: "pkg", appFiles: appFiles)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let description = try await DifferentialValueOracle.describe(
+			Self.differentialValuePath(of: output, modules: modules),
+			probes: [DifferentialValueProbe("Screen.mock()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe Screen.mock()
+		Screen
+		  otherService: Service
+		    tokenCache: TokenCache
+		      filter: nil
+		  aBuilder: Instantiator<A>
+		    instantiate(): A
+		      service: Service
+		        tokenCache: TokenCache
+		          filter: nil
+		      midBuilder: Instantiator<Mid>
+		        instantiate(): Mid
+		          filter: AppFilter
+		            aBuilder: Instantiator<A>
+		              instantiate(): A
+		                service: Service
+		                  tokenCache: TokenCache
+		                    filter: nil
+		                midBuilder: Instantiator<Mid>
+		                  instantiate(): Mid
+		                    filter: AppFilter
+		                      aBuilder: Instantiator<A>
+		                        instantiate(): A
+		                          service: Service
+		                            tokenCache: TokenCache
+		                              filter: nil
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		                        instantiate() again: A
+		                          service: Service
+		                            tokenCache: TokenCache
+		                              filter: nil
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		                  instantiate() again: Mid
+		                    filter: AppFilter
+		                      aBuilder: Instantiator<A>
+		                        instantiate(): A
+		                          service: Service
+		                            tokenCache: TokenCache
+		                              filter: nil
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		              instantiate() again: A
+		                service: Service
+		                  tokenCache: TokenCache
+		                    filter: nil
+		                midBuilder: Instantiator<Mid>
+		                  instantiate(): Mid
+		                    filter: AppFilter
+		                      aBuilder: Instantiator<A>
+		                        instantiate(): A
+		                          service: Service
+		                            tokenCache: TokenCache
+		                              filter: nil
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		        instantiate() again: Mid
+		          filter: AppFilter
+		            aBuilder: Instantiator<A>
+		              instantiate(): A
+		                service: Service
+		                  tokenCache: TokenCache
+		                    filter: nil
+		                midBuilder: Instantiator<Mid>
+		                  instantiate(): Mid
+		                    filter: AppFilter
+		                      aBuilder: Instantiator<A>
+		                        instantiate(): A
+		                          service: Service
+		                            tokenCache: TokenCache
+		                              filter: nil
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+		    instantiate() again: A
+		      service: Service
+		        tokenCache: TokenCache
+		          filter: nil
+		      midBuilder: Instantiator<Mid>
+		        instantiate(): Mid
+		          filter: AppFilter
+		            aBuilder: Instantiator<A>
+		              instantiate(): A
+		                service: Service
+		                  tokenCache: TokenCache
+		                    filter: nil
+		                midBuilder: Instantiator<Mid>
+		                  instantiate(): Mid
+		                    filter: AppFilter
+		                      aBuilder: Instantiator<A>
+		                        instantiate(): A
+		                          service: Service
+		                            tokenCache: TokenCache
+		                              filter: nil
+		                          midBuilder: Instantiator<Mid> (not called: A.midBuilder is being called twice on this path)
+
+		""")
 	}
 
 	@Test
@@ -2262,9 +2669,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        let filter: Filter? = safeDIOverrides.filter
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(filter: Filter?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let service = Service.__safeDI_mock(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            let service: Service = __safeDI_service(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A.mock(service: service, midBuilder: midBuilder) }
 		        }
 		        func __safeDI_midBuilder(filter: Filter, __safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
@@ -2272,6 +2680,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		                __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(filter, aBuilder) } else { Mid(filter: filter, aBuilder: aBuilder) }
+		        }
+		        func __safeDI_service(filter: Filter?, safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
@@ -2350,62 +2762,32 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
 		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
 		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
 		        self.made = made
@@ -2414,29 +2796,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    let made: __safeDI_Made<Configuration>
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
+		        return next
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 		    }
 		}
 		#endif
@@ -2493,9 +2865,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(filter: Filter?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let service = Service.__safeDI_mock(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            let service: Service = __safeDI_service(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A(service: service, midBuilder: midBuilder) }
 		        }
 		        func __safeDI_midBuilder(filter: Filter, __safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
@@ -2503,6 +2876,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		                __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(filter, aBuilder) } else { Mid(filter: filter, aBuilder: aBuilder) }
+		        }
+		        func __safeDI_service(filter: Filter?, safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
@@ -2581,62 +2958,32 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
 		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
 		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
 		        self.made = made
@@ -2645,29 +2992,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    let made: __safeDI_Made<Configuration>
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
+		        return next
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 		    }
 		}
 		#endif
@@ -2728,9 +3065,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        let filter: Filter? = safeDIOverrides.filter
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(filter: Filter?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let service = Service.__safeDI_mock(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            let service: Service = __safeDI_service(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(filter, service, midBuilder) } else { A(filter: filter, service: service, midBuilder: midBuilder) }
 		        }
 		        func __safeDI_midBuilder(filter: Filter, __safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
@@ -2738,6 +3076,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		                __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(filter, aBuilder) } else { Mid(filter: filter, aBuilder: aBuilder) }
+		        }
+		        func __safeDI_service(filter: Filter?, safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
@@ -2816,62 +3158,32 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
 		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
 		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
 		        self.made = made
@@ -2880,29 +3192,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    let made: __safeDI_Made<Configuration>
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
+		        return next
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 		    }
 		}
 		#endif
@@ -2966,100 +3268,12 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        filter: Filter? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            lazy var configuration: Configuration = make()
-		            let make: () -> Configuration
-		        }
-		        struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		                self.init(made: __safeDI_Made(configuration), top: top)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		                self.made = made
-		                self.top = top
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: found.made, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_aBuilder(filter: Filter?, __safeDI_entered: __safeDI_Entered<__safeDI_App_A_MockConfiguration>) -> A {
-		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let service = Service.__safeDI_mock(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
-		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            let service: Service = __safeDI_service(filter: filter, safeDIOverrides: __safeDI_entered.configuration.service)
+		            let midBuilder = Instantiator<Mid> {
+		                __safeDI_midBuilder(filter: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
+		            }
 		            return A.__safeDI_init(service: service, midBuilder: midBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_midBuilder(filter: Filter, __safeDI_entered: __safeDI_Entered<__safeDI_App_Mid_MockConfiguration>) -> Mid {
@@ -3067,6 +3281,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		                __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
 		            }
 		            return Mid.__safeDI_init(filter: filter, aBuilder: aBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_service(filter: Filter?, safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_7257C1618F8CE2B3.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
@@ -3156,8 +3374,1100 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        if let safeDIBuilder { safeDIBuilder(service, midBuilder) } else { A(service: service, midBuilder: midBuilder) }
 		    }
 		}
+
+		nonisolated final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
+		    let make: () -> Configuration
+		}
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
+		        }
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
+		    }
+		}
 		#endif
 		""" + "\n"])
+	}
+
+	// MARK: A function the cycle closes on that calls a seam whose tree receives the seam's builder
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_closesCycleOnFunctionCallingSeam_whenSeamsTreeReceivesSeamsOwnBuilder() async throws {
+		// `T3` builds the seam `T2` through an instantiator and itself again through an erased instantiator. `T2`'s tree
+		// builds `T5`, which receives `t2Builder`, so the call of `T2` makes `t2Builder` again at the top of its function
+		// and passes that binding, which no declaration outside the function answers.
+		let fixture = Self.seamReceivingOwnBuilderFixture
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t3Builder() -> T3 {
+			            func __safeDI_make_t2Builder() -> Instantiator<T2> {
+			                Instantiator<T2> {
+			                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder())
+			                }
+			            }
+			            let t2Builder = __safeDI_make_t2Builder()
+			            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+			                AnyT3(__safeDI_t3Builder())
+			            }
+			            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+			        }
+			        func __safeDI_t2Builder(t2Builder: Instantiator<T2>) -> T2 {
+			            _ = T2.__safeDI_T2_DF24D2D69A5FE4EB.self
+			            return T2(__safeDI_t2Builder: t2Builder)
+			        }
+			        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+			        self.init(t3Builder: t3Builder)
+			    }
+			}
+			""",
+			"T2+SafeDI.swift": generatedFileHeader + """
+			extension T2 {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_t2Builder t2Builder: Instantiator<T2>) {
+			        @inline(never) func __safeDI_anyT5Builder(t2: T2) -> T5 {
+			            T5(t2: t2, t2Builder: t2Builder)
+			        }
+			        let anyT5Builder = ErasedInstantiator<T2, AnyT5> {
+			            AnyT5(__safeDI_anyT5Builder(t2: $0))
+			        }
+			        self.init(anyT5Builder: anyT5Builder)
+			    }
+			}
+
+			extension T2 {
+			    public enum __safeDI_T2_DF24D2D69A5FE4EB {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t3Builder() -> T3 {
+			            func __safeDI_make_t2Builder() -> Instantiator<T2> {
+			                Instantiator<T2> {
+			                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder())
+			                }
+			            }
+			            let t2Builder = __safeDI_make_t2Builder()
+			            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+			                AnyT3(__safeDI_t3Builder())
+			            }
+			            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+			        }
+			        func __safeDI_t2Builder(t2Builder: Instantiator<T2>) -> T2 {
+			            let anyT5Builder = ErasedInstantiator<T2, AnyT5> {
+			                AnyT5(__safeDI_anyT5Builder(t2: $0, t2Builder: t2Builder))
+			            }
+			            return T2(anyT5Builder: anyT5Builder)
+			        }
+			        func __safeDI_anyT5Builder(t2: T2, t2Builder: Instantiator<T2>) -> T5 {
+			            T5(t2: t2, t2Builder: t2Builder)
+			        }
+			        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+			        self.init(t3Builder: t3Builder)
+			    }
+			}
+			""",
+		])
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(fixture), generatedFiles: output.dependencyTreeFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.fixtureFiles(inlineFixture(fixture)), generatedFiles: inlineOutput.dependencyTreeFiles),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(#"{ () -> (AnyT3, AnyT5) in let t3 = Root().t3Builder.instantiate(); let t2 = t3.t2Builder.instantiate(); return (t3.anyT3Builder.instantiate(), t2.anyT5Builder.instantiate(t2)) }()"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_closesCycleOnFunctionCallingFilledSeam_whenSeamsTreeReceivesSeamsOwnBuilder() async throws {
+		// As above, with a hole in `T2`'s tree that `App` fills: the filled call makes `t2Builder` again at the top of its
+		// function too, and passes that binding, which no declaration outside the function answers.
+		let feature = [
+			"public protocol P {}",
+			seamFixtureType(named: "T2", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let p: any P", #"@Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<T2, AnyT5>"#]),
+			seamFixtureType(named: "T5", isFinalClass: true, declarations: ["@Forwarded let t2: T2", "@Received let t2Builder: Instantiator<T2>"]),
+			"public final class AnyT5 {\n    public init(_ value: T5) { self.value = value }\n    public let value: T5\n}",
+		]
+		let app = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t3Builder: Instantiator<T3>"]),
+			seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t2Builder: Instantiator<T2>", #"@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>"#]),
+			"public final class AnyT3 {\n    public init(_ value: T3) { self.value = value }\n    public let value: T3\n}",
+			"@Instantiable(fulfillingAdditionalTypes: [(any P).self])\npublic final class PImpl: Instantiable, P {\n    public init() {}\n}",
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: Self.fixtureFiles(feature)),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t3Builder() -> T3 {
+		            func __safeDI_make_t2Builder() -> Instantiator<T2> {
+		                Instantiator<T2> {
+		                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder())
+		                }
+		            }
+		            let t2Builder = __safeDI_make_t2Builder()
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_t3Builder())
+		            }
+		            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_t2Builder(t2Builder: Instantiator<T2>) -> T2 {
+		            _ = T2.__safeDI_T2_765C473D7CF3D7AD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return T2(__safeDI_t2Builder: t2Builder, __safeDI_pBuilder: __safeDI_pBuilder())
+		        }
+		        func __safeDI_pBuilder() -> __safeDI_Feature_T2.__safeDI_PCarrier<any P> {
+		            .init(p: { values_t2Builder, values_anyT5Builder in PImpl() })
+		        }
+		        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+		        self.init(t3Builder: t3Builder)
+		    }
+		}
+		"""])
+		let inlineModules = [ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: Self.fixtureFiles(inlineFixture(feature)).merging(Self.fixtureFiles(app)) { first, _ in first })]
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let inlineAppOutput = try #require(inlineOutput.modules["App"])
+		#expect(inlineAppOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t3Builder() -> T3 {
+		            func __safeDI_make_t2Builder() -> Instantiator<T2> {
+		                Instantiator<T2> {
+		                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder())
+		                }
+		            }
+		            let t2Builder = __safeDI_make_t2Builder()
+		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+		                AnyT3(__safeDI_t3Builder())
+		            }
+		            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+		        }
+		        func __safeDI_t2Builder(t2Builder: Instantiator<T2>) -> T2 {
+		            let p: any P = PImpl()
+		            let anyT5Builder = ErasedInstantiator<T2, AnyT5> {
+		                AnyT5(__safeDI_anyT5Builder(t2: $0, t2Builder: t2Builder))
+		            }
+		            return T2(p: p, anyT5Builder: anyT5Builder)
+		        }
+		        func __safeDI_anyT5Builder(t2: T2, t2Builder: Instantiator<T2>) -> T5 {
+		            T5(t2: t2, t2Builder: t2Builder)
+		        }
+		        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+		        self.init(t3Builder: t3Builder)
+		    }
+		}
+		"""])
+		try await expectDifferentialValuesAgree(
+			feature: Self.differentialValuePath(of: output, modules: modules),
+			knownRight: Self.differentialValuePath(of: inlineOutput, modules: inlineModules),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(#"{ () -> (AnyT3, AnyT5) in let t3 = Root().t3Builder.instantiate(); let t2 = t3.t2Builder.instantiate(); return (t3.anyT3Builder.instantiate(), t2.anyT5Builder.instantiate(t2)) }()"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnTree_whenHoleFillReadsLazyCycleLabelBesideOptionalValue() async throws {
+		// `FeatureSeam`'s module fulfills no `Network`, so `Home`'s `network` is a hole whose fill the seam's tree calls with
+		// `badge`, a text place reading the label. `Feed`'s function takes `badge` from the seam's lazy wrapper and from
+		// `Sheet`'s, and `BadgeReader` reads it only if available. `Feed`'s function takes the optional wrapper, the seam's
+		// value wrapped and `Sheet`'s lazy `badge`, and reads the instance for `BadgeReader` and `Home`'s call, so the seam's
+		// tree is laid out and `Sheet`'s `badge` is created at first read.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateDependencyTree: true)
+				public final class FeatureSeam: Instantiable, Sendable {
+				    public init(badge: SendableLazilyInstantiated<Badge>, home: SendableLazilyInstantiated<Home>) { self.badge = badge; self.home = home }
+				    @Instantiated let badge: SendableLazilyInstantiated<Badge>
+				    @Instantiated let home: SendableLazilyInstantiated<Home>
+				}
+				public protocol Network: Sendable {}
+				@Instantiable
+				public final class Badge: Instantiable, Sendable {
+				    public init() {}
+				}
+				@Instantiable
+				public final class BadgeReader: Instantiable, Sendable {
+				    public init(badge: Badge?) { self.badge = badge }
+				    @Received(onlyIfAvailable: true) let badge: Badge?
+				}
+				@Instantiable
+				public final class Home: Instantiable, Sendable {
+				    public init(network: any Network, feedBuilder: SendableInstantiator<Feed>) { self.network = network; self.feedBuilder = feedBuilder }
+				    @Instantiated let network: any Network
+				    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+				}
+				@Instantiable
+				public final class Feed: Instantiable, Sendable {
+				    public init(badgeReader: BadgeReader, sheetBuilder: SendableInstantiator<Sheet>, home: SendableLazilyInstantiated<Home>) { self.badgeReader = badgeReader; self.sheetBuilder = sheetBuilder; self.home = home }
+				    @Instantiated let badgeReader: BadgeReader
+				    @Instantiated let sheetBuilder: SendableInstantiator<Sheet>
+				    @Instantiated let home: SendableLazilyInstantiated<Home>
+				}
+				@Instantiable
+				public final class Sheet: Instantiable, Sendable {
+				    public init(badge: SendableLazilyInstantiated<Badge>, feedBuilder: SendableInstantiator<Feed>) { self.badge = badge; self.feedBuilder = feedBuilder }
+				    @Instantiated let badge: SendableLazilyInstantiated<Badge>
+				    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(output.dependencyTreeFiles == [
+			"FeatureSeam+SafeDI.swift": generatedFileHeader + """
+			extension FeatureSeam {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_NetworkCarrier_Home<__safeDI_Built> {
+			        public let network: (Badge?, SendableInstantiator<Feed>) -> __safeDI_Built
+
+			        public init(network: @escaping (Badge?, SendableInstantiator<Feed>) -> __safeDI_Built) {
+			            self.network = network
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_NetworkSendableCarrier<__safeDI_Built>: Sendable {
+			        public let home: @Sendable () -> __safeDI_NetworkCarrier_Home<__safeDI_Built>
+
+			        public init(home: @escaping @Sendable () -> __safeDI_NetworkCarrier_Home<__safeDI_Built>) {
+			            self.home = home
+			        }
+			    }
+
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_networkSendableBuilder: __safeDI_NetworkSendableCarrier<any Network>) {
+			        @inline(never) @Sendable nonisolated func __safeDI_badge() -> Badge {
+			            Badge()
+			        }
+			        let badge = SendableLazilyInstantiated<Badge>(__safeDI_badge)
+			        @inline(never) @Sendable nonisolated func __safeDI_home(badge: SendableLazilyInstantiated<Badge>, up: __safeDI_NetworkCarrier_Home<any Network>) -> Home {
+			            let feedBuilder = SendableInstantiator<Feed> {
+			                __safeDI_feedBuilder(badge: badge)
+			            }
+			            let network: any Network = up.network(badge.instance, feedBuilder)
+			            return Home(network: network, feedBuilder: feedBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_feedBuilder(badge: SendableLazilyInstantiated<Badge>) -> Feed {
+			            let badgeReader = BadgeReader(badge: badge.instance)
+			            let sheetBuilder = SendableInstantiator<Sheet>(__safeDI_sheetBuilder)
+			            let home = SendableLazilyInstantiated<Home> {
+			                __safeDI_home(badge: badge, up: __safeDI_networkSendableBuilder.home())
+			            }
+			            return Feed(badgeReader: badgeReader, sheetBuilder: sheetBuilder, home: home)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_sheetBuilder() -> Sheet {
+			            let badge = SendableLazilyInstantiated<Badge>(__safeDI_badge)
+			            let feedBuilder = SendableInstantiator<Feed> {
+			                __safeDI_feedBuilder(badge: badge)
+			            }
+			            return Sheet(badge: badge, feedBuilder: feedBuilder)
+			        }
+			        let home = SendableLazilyInstantiated<Home> {
+			            __safeDI_home(badge: badge, up: __safeDI_networkSendableBuilder.home())
+			        }
+			        self.init(badge: badge, home: home)
+			    }
+			}
+
+			public typealias __safeDI_Feature_FeatureSeam = FeatureSeam
+
+			extension FeatureSeam {
+			    public enum __safeDI_FeatureSeam_7BC4B322956CEF99 {}
+			}
+			""",
+		])
+	}
+
+	// MARK: A @Sendable call that passes a lazy label, around or inside a fill
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_createsLazyValueInOneObject_whenSeamCallsFillHoldsLoopWhoseSendableBuilderReceivesLazyLabel() async throws {
+		// `Router`, the fill of `Service`'s hole in `App`'s root, holds the loop of `Hub`, `Reader` and `Opener`, whose `Opener` holds
+		// `leaf` lazily. `Reader`'s `SendableInstantiator<Inner>` builds `Inner`, which receives `leaf` only if available, in a
+		// `@Sendable` function nested in `Reader`'s, which captures `Reader`'s parameter. The loop is entered outside every
+		// `@Sendable` function, so `leaf` stays lazy, and that parameter is the object that creates it.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: ["Core.swift": """
+			import SafeDI
+
+			public protocol Routing {}
+
+			public struct AnyRouting {
+			    public init(_ routing: any Routing) { self.routing = routing }
+			    public let routing: any Routing
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Service: Instantiable {
+			    public init(routerBuilder: ErasedInstantiator<(), AnyRouting>) { self.routerBuilder = routerBuilder }
+			    @Instantiated(fulfilledByType: "Router", erasedToConcreteExistential: true) let routerBuilder: ErasedInstantiator<(), AnyRouting>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(service: Service) { self.service = service }
+			    @Instantiated public let service: Service
+			}
+
+			@Instantiable
+			public final class Router: Instantiable, Routing {
+			    public init(hub: Hub, hubBuilder: Instantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let hubBuilder: Instantiator<Hub>
+			}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: Instantiator<Reader>, providerBuilder: Instantiator<Provider>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder }
+			    @Instantiated public let readerBuilder: Instantiator<Reader>
+			    @Instantiated public let providerBuilder: Instantiator<Provider>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, innerBuilder: SendableInstantiator<Inner>) { self.openerBuilder = openerBuilder; self.innerBuilder = innerBuilder }
+			    @Instantiated public let openerBuilder: Instantiator<Opener>
+			    @Instantiated public let innerBuilder: SendableInstantiator<Inner>
+			}
+
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(readerBuilder: Instantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+			    @Instantiated public let readerBuilder: Instantiator<Reader>
+			    @Instantiated public let leaf: Leaf
+			}
+			"""], dependencies: ["Core"]),
+		]
+		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_router_AnyRoutingBuilder() -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder()) } })
+		        }
+		        func __safeDI_routerBuilder() -> Router {
+		            let hub: Hub = __safeDI_hub(leaf: __safeDI_SharedLazyValue<Leaf?> { nil })
+		            let hubBuilder = Instantiator<Hub> {
+		                __safeDI_hub(leaf: __safeDI_SharedLazyValue<Leaf?> { nil })
+		            }
+		            return Router(hub: hub, hubBuilder: hubBuilder)
+		        }
+		        func __safeDI_hub(leaf: __safeDI_SharedLazyValue<Leaf?>) -> Hub {
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: leaf)
+		            }
+		            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
+		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+		        }
+		        func __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>) -> Reader {
+		            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
+		            let innerBuilder = SendableInstantiator<Inner> {
+		                __safeDI_innerBuilder(leaf: leaf)
+		            }
+		            return Reader(openerBuilder: openerBuilder, innerBuilder: innerBuilder)
+		        }
+		        func __safeDI_openerBuilder() -> Opener {
+		            let __safeDI_shared_leaf = __safeDI_SharedLazyValue<Leaf>(__safeDI_leaf)
+		            let leaf = LazilyInstantiated<Leaf> { __safeDI_shared_leaf.instance }
+		            let hub: Hub = __safeDI_hub(leaf: __safeDI_SharedLazyValue<Leaf?> { __safeDI_shared_leaf.instance })
+		            return Opener(hub: hub, leaf: leaf)
+		        }
+		        func __safeDI_providerBuilder() -> Provider {
+		            let leaf = Leaf()
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { leaf })
+		            }
+		            return Provider(readerBuilder: readerBuilder, leaf: leaf)
+		        }
+		        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+		            Leaf()
+		        }
+		        @Sendable nonisolated func __safeDI_innerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>) -> Inner {
+		            Inner(leaf: leaf.instance)
+		        }
+		        func __safeDI_service() -> Service {
+		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder())
+		        }
+		        let service: Service = __safeDI_service()
+		        self.init(service: service)
+		    }
+		}
+		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_createsLazyValueInOneObject_whenSendableBuilderBuildsSeamWhoseHoleFillReceivesLazyLabel() async throws {
+		// `Reader`, built through `SendableInstantiator<Reader>` in the loop of `Hub`, `Reader` and `Opener`, whose `Opener` holds
+		// `leaf` lazily, builds `Service` through a `SendableInstantiator`, whose hole `App` fills with `Router`, which receives `leaf`
+		// only if available. The loop is entered outside every `@Sendable` function, so `leaf` stays lazy, and `Reader`'s
+		// `@Sendable` builder of `Service` captures the object that creates it.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: ["Core.swift": """
+			import SafeDI
+
+			public protocol Routing {}
+
+			public struct AnyRouting {
+			    public init(_ routing: any Routing) { self.routing = routing }
+			    public let routing: any Routing
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Service: Instantiable {
+			    public init(routerBuilder: ErasedInstantiator<(), AnyRouting>) { self.routerBuilder = routerBuilder }
+			    @Instantiated(fulfilledByType: "Router", erasedToConcreteExistential: true) let routerBuilder: ErasedInstantiator<(), AnyRouting>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(hub: Hub, hubBuilder: Instantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let hubBuilder: Instantiator<Hub>
+			}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, providerBuilder: Instantiator<Provider>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder }
+			    @Instantiated public let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated public let providerBuilder: Instantiator<Provider>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, serviceBuilder: SendableInstantiator<Service>) { self.openerBuilder = openerBuilder; self.serviceBuilder = serviceBuilder }
+			    @Instantiated public let openerBuilder: Instantiator<Opener>
+			    @Instantiated public let serviceBuilder: SendableInstantiator<Service>
+			}
+
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+			    @Instantiated public let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated public let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class Router: Instantiable, Routing {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+			"""], dependencies: ["Core"]),
+		]
+		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hub() -> Hub {
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { nil })
+		            }
+		            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder_)
+		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>) -> Reader {
+		            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
+		            let serviceBuilder = SendableInstantiator<Service> {
+		                __safeDI_serviceBuilder(leaf: leaf)
+		            }
+		            return Reader(openerBuilder: openerBuilder, serviceBuilder: serviceBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_openerBuilder() -> Opener {
+		            let __safeDI_shared_leaf = __safeDI_SharedLazyValue<Leaf>(__safeDI_leaf)
+		            let leaf = LazilyInstantiated<Leaf> { __safeDI_shared_leaf.instance }
+		            let hub: Hub = __safeDI_hub_(leaf: __safeDI_shared_leaf)
+		            return Opener(hub: hub, leaf: leaf)
+		        }
+		        @Sendable nonisolated func __safeDI_hub_(leaf: __safeDI_SharedLazyValue<Leaf>) -> Hub {
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { leaf.instance })
+		            }
+		            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
+		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_providerBuilder() -> Provider {
+		            let leaf = Leaf()
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { leaf })
+		            }
+		            return Provider(readerBuilder: readerBuilder, leaf: leaf)
+		        }
+		        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
+		            Leaf()
+		        }
+		        @Sendable nonisolated func __safeDI_serviceBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>) -> Service {
+		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder(leaf: leaf))
+		        }
+		        @Sendable nonisolated func __safeDI_router_AnyRoutingBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>) -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder(leaf: leaf)) } })
+		        }
+		        @Sendable nonisolated func __safeDI_routerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>) -> Router {
+		            Router(leaf: leaf.instance)
+		        }
+		        func __safeDI_providerBuilder_() -> Provider {
+		            let leaf = Leaf()
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { leaf })
+		            }
+		            return Provider(readerBuilder: readerBuilder, leaf: leaf)
+		        }
+		        let hub: Hub = __safeDI_hub()
+		        let hubBuilder = Instantiator<Hub>(__safeDI_hub)
+		        self.init(hub: hub, hubBuilder: hubBuilder)
+		    }
+		}
+		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_createsLazyValueInOneObject_whenSendableBuilderBuildsPublicMockWhoseFillReceivesLazyLabel() async throws {
+		// `Root`'s mock holds the loop of `Hub`, `Reader` and `Opener`, whose `Opener` holds `leaf` lazily; `Reader`, built through a
+		// `SendableInstantiator`, builds `Screen`, a public mock of `Feed`, through a `SendableInstantiator`, and `App` fills its hole
+		// with `Fill`, which receives `leaf` only if available. Plain code and the closures of both builders read `leaf`, so one
+		// object creates it, which each of the closures may capture in Swift 6. With `Root` as an app’s root and `Screen` as a
+		// library type, 2.4.6 refuses the app, since `Fill` can’t receive `leaf` there.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feed", swiftFileContentByFilePath: ["Feed.swift": """
+			import SafeDI
+
+			public protocol HoleProtocol {}
+
+			public struct AnyHole: HoleProtocol {
+			    public init(_ value: any HoleProtocol) { self.value = value }
+			    public let value: any HoleProtocol
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(holeBuilder: ErasedInstantiator<(), AnyHole>) { self.holeBuilder = holeBuilder }
+			    @Instantiated(fulfilledByType: "Fill", erasedToConcreteExistential: true) public let holeBuilder: ErasedInstantiator<(), AnyHole>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(hub: Hub, hubBuilder: Instantiator<Hub>) { self.hub = hub; self.hubBuilder = hubBuilder }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let hubBuilder: Instantiator<Hub>
+			}
+
+			@Instantiable
+			public final class Hub: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, providerBuilder: Instantiator<Provider>) { self.readerBuilder = readerBuilder; self.providerBuilder = providerBuilder }
+			    @Instantiated public let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated public let providerBuilder: Instantiator<Provider>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(openerBuilder: Instantiator<Opener>, screenBuilder: SendableInstantiator<Screen>) { self.openerBuilder = openerBuilder; self.screenBuilder = screenBuilder }
+			    @Instantiated public let openerBuilder: Instantiator<Opener>
+			    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Opener: Instantiable {
+			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
+			    @Instantiated public let hub: Hub
+			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(readerBuilder: SendableInstantiator<Reader>, leaf: Leaf) { self.readerBuilder = readerBuilder; self.leaf = leaf }
+			    @Instantiated public let readerBuilder: SendableInstantiator<Reader>
+			    @Instantiated public let leaf: Leaf
+			}
+
+			@Instantiable
+			public final class Fill: Instantiable, HoleProtocol {
+			    public init(leaf: Leaf?) { self.leaf = leaf }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let appOutput = try #require(output.modules["App"])
+		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            hub: Hub.SafeDIMockConfiguration = .init(),
+		            hubBuilder: Hub.SafeDIMockConfiguration = .init(),
+		            leaf: Leaf? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                hub: hub,
+		                hubBuilder: hubBuilder
+		            )
+		            self.leaf = leaf
+		        }
+
+		        var hub: Hub.SafeDIMockConfiguration { __safeDI_storage.hub }
+		        var hubBuilder: Hub.SafeDIMockConfiguration { __safeDI_storage.hubBuilder }
+		        let leaf: Leaf?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                hub: Hub.SafeDIMockConfiguration,
+		                hubBuilder: Hub.SafeDIMockConfiguration
+		            ) {
+		                self.hub = hub
+		                self.hubBuilder = hubBuilder
+		            }
+
+		            let hub: Hub.SafeDIMockConfiguration
+		            let hubBuilder: Hub.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        fill_AnyHoleSendableBuilder: (@Sendable () -> AnyHole)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let leaf: Leaf? = safeDIOverrides.leaf
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        func __safeDI_hub(__safeDI_entered: __safeDI_SendableEntered<Hub.SafeDIMockConfiguration>) -> Hub {
+		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
+		            }
+		            let providerBuilder = Instantiator<Provider> {
+		                __safeDI_providerBuilder_(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.providerBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, providerBuilder) } else { Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>, __safeDI_entered: __safeDI_SendableEntered<Reader.SafeDIMockConfiguration>) -> Reader {
+		            let openerBuilder = Instantiator<Opener> {
+		                __safeDI_openerBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.openerBuilder))
+		            }
+		            let __safeDI_screenBuilder__overrides = __safeDI_entered.configuration.screenBuilder
+		            let screenBuilder = SendableInstantiator<Screen> {
+		                __safeDI_screenBuilder(leaf: leaf, safeDIBuilder: __safeDI_screenBuilder__overrides)
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(openerBuilder, screenBuilder) } else { Reader(openerBuilder: openerBuilder, screenBuilder: screenBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_openerBuilder(__safeDI_entered: __safeDI_SendableEntered<Opener.SafeDIMockConfiguration>) -> Opener {
+		            let __safeDI_leaf__overrides = __safeDI_entered.configuration.leaf
+		            let __safeDI_shared_leaf = __safeDI_SharedLazyValue<Leaf> {
+		                __safeDI_leaf(safeDIBuilder: __safeDI_leaf__overrides)
+		            }
+		            let leaf = LazilyInstantiated<Leaf> { __safeDI_shared_leaf.instance }
+		            let hub: Hub = __safeDI_hub_(leaf: __safeDI_shared_leaf, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration(), nearestOfType: true))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hub, leaf) } else { Opener(hub: hub, leaf: leaf) }
+		        }
+		        @Sendable nonisolated func __safeDI_hub_(leaf: __safeDI_SharedLazyValue<Leaf>, __safeDI_entered: __safeDI_SendableEntered<Hub.SafeDIMockConfiguration>) -> Hub {
+		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { leaf.instance }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
+		            }
+		            let providerBuilder = Instantiator<Provider> {
+		                __safeDI_providerBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.providerBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, providerBuilder) } else { Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_providerBuilder(__safeDI_entered: __safeDI_SendableEntered<Provider.SafeDIMockConfiguration>) -> Provider {
+		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }
+		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, leaf) } else { Provider(readerBuilder: readerBuilder, leaf: leaf) }
+		        }
+		        @Sendable nonisolated func __safeDI_leaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>, safeDIBuilder: ((@escaping () -> AnyHole) -> Screen)?) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_797A35747F8878B3.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let fill_AnyHoleSendableBuilder { fill_AnyHoleSendableBuilder() } else { AnyHole(__safeDI_holeBuilder(leaf: leaf)) } }) } else { Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder(leaf: leaf)) }
+		        }
+		        @Sendable nonisolated func __safeDI_fill_AnyHoleBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>) -> Screen.SafeDIMockScope_Fill_AnyHole.__safeDI_Builder<AnyHole> {
+		            .init(holeBuilder: { _ in { _ in AnyHole(__safeDI_holeBuilder(leaf: leaf)) } })
+		        }
+		        @Sendable nonisolated func __safeDI_holeBuilder(leaf: __safeDI_SharedLazyValue<Leaf?>) -> Fill {
+		            Fill(leaf: leaf.instance)
+		        }
+		        func __safeDI_providerBuilder_(__safeDI_entered: __safeDI_SendableEntered<Provider.SafeDIMockConfiguration>) -> Provider {
+		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }
+		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, leaf) } else { Provider(readerBuilder: readerBuilder, leaf: leaf) }
+		        }
+		        let hub: Hub = __safeDI_hub(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.hub, nearestOfType: true))
+		        let hubBuilder = Instantiator<Hub> {
+		            __safeDI_hub(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.hubBuilder))
+		        }
+		        return Root(hub: hub, hubBuilder: hubBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Opener {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            leaf: (@Sendable () -> Leaf)? = nil,
+		            _ safeDIBuilder: (@Sendable (Hub, LazilyInstantiated<Leaf>) -> Opener)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leaf: (@Sendable () -> Leaf)? { __safeDI_storage.leaf }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Hub, LazilyInstantiated<Leaf>) -> Opener)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                leaf: (@Sendable () -> Leaf)?,
+		                safeDIBuilder: (@Sendable (Hub, LazilyInstantiated<Leaf>) -> Opener)?
+		            ) {
+		                self.leaf = leaf
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leaf: (@Sendable () -> Leaf)?
+		            let safeDIBuilder: (@Sendable (Hub, LazilyInstantiated<Leaf>) -> Opener)?
+		        }
+		    }
+		}
+
+		extension Reader {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            openerBuilder: Opener.SafeDIMockConfiguration = .init(),
+		            screenBuilder: (@Sendable (@escaping () -> AnyHole) -> Screen)? = nil,
+		            _ safeDIBuilder: (@Sendable (Instantiator<Opener>, SendableInstantiator<Screen>) -> Reader)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                openerBuilder: openerBuilder,
+		                screenBuilder: screenBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var openerBuilder: Opener.SafeDIMockConfiguration { __safeDI_storage.openerBuilder }
+		        var screenBuilder: (@Sendable (@escaping () -> AnyHole) -> Screen)? { __safeDI_storage.screenBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Instantiator<Opener>, SendableInstantiator<Screen>) -> Reader)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                openerBuilder: Opener.SafeDIMockConfiguration,
+		                screenBuilder: (@Sendable (@escaping () -> AnyHole) -> Screen)?,
+		                safeDIBuilder: (@Sendable (Instantiator<Opener>, SendableInstantiator<Screen>) -> Reader)?
+		            ) {
+		                self.openerBuilder = openerBuilder
+		                self.screenBuilder = screenBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let openerBuilder: Opener.SafeDIMockConfiguration
+		            let screenBuilder: (@Sendable (@escaping () -> AnyHole) -> Screen)?
+		            let safeDIBuilder: (@Sendable (Instantiator<Opener>, SendableInstantiator<Screen>) -> Reader)?
+		        }
+		    }
+		}
+
+		extension Provider {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            leaf: (@Sendable () -> Leaf)? = nil,
+		            readerBuilder: Reader.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Leaf) -> Provider)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                readerBuilder: readerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leaf: (@Sendable () -> Leaf)? { __safeDI_storage.leaf }
+		        var readerBuilder: Reader.SafeDIMockConfiguration { __safeDI_storage.readerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Leaf) -> Provider)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                leaf: (@Sendable () -> Leaf)?,
+		                readerBuilder: Reader.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Leaf) -> Provider)?
+		            ) {
+		                self.leaf = leaf
+		                self.readerBuilder = readerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leaf: (@Sendable () -> Leaf)?
+		            let readerBuilder: Reader.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Leaf) -> Provider)?
+		        }
+		    }
+		}
+
+		extension Hub {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            readerBuilder: Reader.SafeDIMockConfiguration = .init(),
+		            providerBuilder: Provider.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Instantiator<Provider>) -> Hub)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                readerBuilder: readerBuilder,
+		                providerBuilder: providerBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var readerBuilder: Reader.SafeDIMockConfiguration { __safeDI_storage.readerBuilder }
+		        var providerBuilder: Provider.SafeDIMockConfiguration { __safeDI_storage.providerBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Instantiator<Provider>) -> Hub)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                readerBuilder: Reader.SafeDIMockConfiguration,
+		                providerBuilder: Provider.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Instantiator<Provider>) -> Hub)?
+		            ) {
+		                self.readerBuilder = readerBuilder
+		                self.providerBuilder = providerBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let readerBuilder: Reader.SafeDIMockConfiguration
+		            let providerBuilder: Provider.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<Reader>, Instantiator<Provider>) -> Hub)?
+		        }
+		    }
+		}
+
+		nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		}
+		nonisolated final class __safeDI_SendablePlace: Sendable {
+		    let slot: Int
+		    let isNearestOfType: Bool
+		    let configured: any Sendable
+		    let above: __safeDI_SendablePlace?
+		    init(slot: Int, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		    var top: __safeDI_SendablePlace?
+		    func place(of slot: Int) -> __safeDI_SendablePlace? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		        var next = top
+		        while let place = next {
+		            if place.isNearestOfType, let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		                return found.configuration
+		            }
+		            next = place.above
+		        }
+		        return nil
+		    }
+		    func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		            return __safeDI_SendableEntered<Handed>(configuration: found.configuration, top: place)
+		        }
+		        if nearestOfType, let configuration = nearest(Handed.self) {
+		            return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		        }
+		        let configuration = handed()
+		        return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		    }
+		    func enteringNearest<Handed: Sendable>(_ handed: @autoclosure () -> Handed) -> __safeDI_SendableEntered<Handed> {
+		        let configuration = handed()
+		        return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: -1, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		    }
+		}
+		#endif
+
+		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
 	}
 
 	// MARK: Private
@@ -3285,6 +4595,40 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		t3,
 		seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
 	]
+	/// `Root` builds `T3`, which builds the seam `T2` and itself again, erased; `T2`'s tree builds `T5`, which receives
+	/// `t2Builder`.
+	private static let seamReceivingOwnBuilderFixture = [
+		seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t3Builder: Instantiator<T3>"]),
+		seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t2Builder: Instantiator<T2>", #"@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: ErasedInstantiator<(), AnyT3>"#]),
+		seamFixtureType(named: "T2", isSeam: true, isFinalClass: true, declarations: [#"@Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<T2, AnyT5>"#]),
+		seamFixtureType(named: "T5", isFinalClass: true, declarations: ["@Forwarded let t2: T2", "@Received let t2Builder: Instantiator<T2>"]),
+		"public final class AnyT3 {\n    public init(_ value: T3) { self.value = value }\n    public let value: T3\n}",
+		"public final class AnyT5 {\n    public init(_ value: T5) { self.value = value }\n    public let value: T5\n}",
+	]
+
+	/// `Root`, which declares `tag` as an `outerWrapper` and builds the seam `Seam`; `Seam` builds `A`, which receives `tag`
+	/// and builds `B` through an instantiator, `Sendable` where `isSendable`; `B` declares `tag` again as an `innerWrapper` and
+	/// builds `C`, which builds `A` again. `Tag` is stamped, so the values show when each `Tag` is created.
+	private static func lazyCycleCallsHoldingBothWrappersFixture(outerWrapper: String, innerWrapper: String, isSendable: Bool) -> [String] {
+		let sendable = isSendable ? ", Sendable" : ""
+		let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+		return [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let tag: \(outerWrapper)<Tag>", "@Instantiated let seam: Seam"]),
+			seamFixtureType(named: "Seam", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let a: A"], conformances: sendable),
+			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received let tag: Tag", "@Instantiated let bBuilder: \(instantiator)<B>"], conformances: sendable),
+			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let tag: \(innerWrapper)<Tag>", "@Instantiated let c: C"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let a: A"]),
+			"""
+			@Instantiable
+			public final class Tag: Instantiable, Sendable {
+			    public init() {}
+
+			    \(DifferentialValueCreationStamp.property(counterNamed: "Stamp"))
+			}
+
+			""" + DifferentialValueCreationStamp.counterDeclaration(named: "Stamp"),
+		]
+	}
 
 	/// `files` named as `executeSafeDIToolTest` names them, after the type each declares.
 	private static func fixtureFiles(_ files: [String]) -> [String: String] {
@@ -3368,22 +4712,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	    @Instantiated let tokenCache: TokenCache
 	}
 	"""
-
-	/// The errors `generate` reports for `modules` under the module-info integration, without their locations, or none
-	/// where it generates every module.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func errorMessages(generating modules: [ModuleFixture], filesToDelete: inout [URL]) async -> [String] {
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			return []
-		} catch {
-			return "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
-		}
-	}
 
 	/// `hubsModule`; `Core`, in package `pkg`, with `coreWhosePublicMockOmitsFilter` as its file `Service.swift`, and
 	/// `Hub.Space` and `Hub.Space.FilterProtocol`, a `public` protocol in an extension of `Hub.Space`, which `Core` declares

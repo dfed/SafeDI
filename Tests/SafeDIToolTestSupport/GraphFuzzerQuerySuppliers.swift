@@ -338,9 +338,54 @@ private final class GeneratedCodeSupplyReader: SyntaxVisitor {
 		} else if let call = expression.as(FunctionCallExprSyntax.self), call.arguments.isEmpty, call.trailingClosure != nil, let map = call.calledExpression.as(MemberAccessExprSyntax.self), map.declName.baseName.text == "map", let tuple = map.base?.as(TupleExprSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first, let erased = Self.valueCast(element.expression) {
 			// An erased rename of an optional value erases it inside `(x as T?).map { AnyT($0) }`.
 			resolve(erased, into: &values, visitedFunctions: &visitedFunctions)
+		} else if let call = expression.as(FunctionCallExprSyntax.self), call.arguments.isEmpty, call.trailingClosure == nil, let reference = call.calledExpression.as(DeclReferenceExprSyntax.self), let maker = function(named: reference.baseName.text, at: Syntax(call)), let label = labelMade(by: maker) {
+			// A builder on a loop of builders is made by a function beside its declaration, `let xBuilder =
+			// __safeDI_make_xBuilder()`, which a builder of the loop calls for a builder like that declaration's.
+			resolve(name: label, at: Syntax(maker), anywhereInBlocks: true, into: &values, visitedFunctions: &visitedFunctions)
+		} else if let call = expression.as(FunctionCallExprSyntax.self), call.arguments.isEmpty, call.trailingClosure == nil, let reference = call.calledExpression.as(DeclReferenceExprSyntax.self), function(named: reference.baseName.text, at: Syntax(call)) == nil, case .parameter = declaration(of: reference.baseName.text, at: Syntax(call)) {
+			// A function that takes `x: @escaping () -> LazilyInstantiated<T>` calls it for a wrapper of its own.
+			resolve(name: reference.baseName.text, at: Syntax(call), into: &values, visitedFunctions: &visitedFunctions)
+		} else if let closure = expression.as(ClosureExprSyntax.self), closure.signature == nil, closure.statements.count == 1, let returned = closure.statements.first?.item.as(ExprSyntax.self) {
+			// Its caller hands it `{ LazilyInstantiated<T> { x } }`, or `{ x }` where it holds the wrapper itself.
+			resolve(returned, into: &values, visitedFunctions: &visitedFunctions)
+		} else if let cast = Self.valueCast(expression) {
+			// A `@Sendable` function captures the closure as `x as @Sendable () -> LazilyInstantiated<T>`.
+			resolve(cast, into: &values, visitedFunctions: &visitedFunctions)
 		} else {
 			unreadable.append("\(fileName): \(expression.trimmedDescription)")
 		}
+	}
+
+	/// The label of the declaration beside `maker`, a function that takes nothing, whose value is a call of it.
+	private func labelMade(by maker: FunctionDeclSyntax) -> String? {
+		guard maker.signature.parameterClause.parameters.isEmpty, let block = maker.parent?.parent?.as(CodeBlockItemListSyntax.self) else { return nil }
+		for item in block {
+			guard let variable = item.item.as(VariableDeclSyntax.self) else { continue }
+			for binding in variable.bindings {
+				if let call = binding.initializer?.value.as(FunctionCallExprSyntax.self), call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == maker.name.text {
+					return binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
+				}
+			}
+		}
+		return nil
+	}
+
+	/// The label of the lazy value that `variable`, declared beside it, creates for every thread, `let x = LazilyInstantiated<T>
+	/// { __safeDI_shared_x.instance }`.
+	private func labelOfValueCreated(by name: String, declaredBy variable: VariableDeclSyntax) -> String? {
+		guard let block = variable.parent?.parent?.as(CodeBlockItemListSyntax.self) else { return nil }
+		for item in block {
+			guard let sibling = item.item.as(VariableDeclSyntax.self) else { continue }
+			for binding in sibling.bindings {
+				if let wrapper = binding.initializer?.value.as(FunctionCallExprSyntax.self), wrapper.arguments.isEmpty,
+				   let created = wrapper.trailingClosure?.statements.first?.item.as(ExprSyntax.self)?.as(MemberAccessExprSyntax.self), created.declName.baseName.text == "instance",
+				   created.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == name
+				{
+					return binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
+				}
+			}
+		}
+		return nil
 	}
 
 	/// The value `expression` casts, `x` of `x as T?`, which the parser leaves an unfolded sequence.
@@ -372,7 +417,10 @@ private final class GeneratedCodeSupplyReader: SyntaxVisitor {
 				values.insert("\(frame.name).\(name)")
 			default:
 				let isAlias = kind == "alias"
-				if let initializer = binding.initializer?.value, isAlias || initializer.is(NilLiteralExprSyntax.self) || initializer.is(DeclReferenceExprSyntax.self) || initializer.is(MemberAccessExprSyntax.self) {
+				if let label = labelOfValueCreated(by: name, declaredBy: variable) {
+					// What creates a lazy value for every thread supplies the declaration that takes the value from it.
+					resolve(name: label, at: Syntax(variable), anywhereInBlocks: true, into: &values, visitedFunctions: &visitedFunctions)
+				} else if let initializer = binding.initializer?.value, isAlias || initializer.is(NilLiteralExprSyntax.self) || initializer.is(DeclReferenceExprSyntax.self) || initializer.is(MemberAccessExprSyntax.self) {
 					// A rename – an alias – reads the declaration of its fulfilling property where it is bound.
 					resolve(initializer, into: &values, visitedFunctions: &visitedFunctions)
 				} else if wrappedFunction(in: binding.initializer?.value, at: Syntax(variable)) != nil, let function = frame.function.as(FunctionDeclSyntax.self), case let places = places(of: function), !places.isEmpty {
@@ -459,17 +507,22 @@ private final class CallCollector: SyntaxVisitor {
 extension GraphFuzzerQuerySupplies {
 	/// The JSON `query graph` exports for `fixture`, a graph in one module, read from its files in a directory of their own.
 	static func export(of fixture: GraphFuzzerFixture) async throws -> String {
+		try await export(ofSwiftFiles: fixture.swiftFileContent, activeCompilationConditions: fixture.activeCompilationConditions)
+	}
+
+	/// The same of a module's files.
+	static func export(ofSwiftFiles swiftFileContent: [String], activeCompilationConditions: [String] = []) async throws -> String {
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "query-graph-").appendingPathComponent("Module")
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		defer {
 			try? FileManager.default.removeItem(at: directory.deletingLastPathComponent())
 		}
-		for (index, content) in fixture.swiftFileContent.enumerated() {
+		for (index, content) in swiftFileContent.enumerated() {
 			try content.write(to: directory.appendingPathComponent("File\(index).swift"), atomically: true, encoding: .utf8)
 		}
 		var arguments = ["--include", directory.path]
-		if !fixture.activeCompilationConditions.isEmpty {
-			arguments += ["--active-compilation-conditions"] + fixture.activeCompilationConditions
+		if !activeCompilationConditions.isEmpty {
+			arguments += ["--active-compilation-conditions"] + activeCompilationConditions
 		}
 		return try await QueryGraph.parse(arguments).graph().json()
 	}

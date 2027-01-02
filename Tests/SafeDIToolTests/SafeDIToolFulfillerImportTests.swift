@@ -145,37 +145,6 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 		])
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_visitsEachGeneratorOnceCollectingFulfillers_whenEveryScreenBuildsEveryScreenOfNextLayer() async throws {
-		// Three screens a layer, each building every screen of the next layer through an `Instantiator`: the places of a
-		// screen share one generator, and the paths to the last layer triple with each layer. The walk that collects the
-		// types a root's tree builds entered a generator again at every place, so it visited 121 generators at four layers
-		// and 9,841 at eight, and 16 layers of four screens took 35 seconds; it visits the root and each screen once.
-		var generatorsVisited = [Int]()
-		for layerCount in [4, 8] {
-			var fixture = [seamFixtureType(named: "Root", isRoot: true, declarations: (0..<3).map { "@Instantiated let screen0x\($0)Builder: Instantiator<Screen0x\($0)>" })]
-			for layer in 0..<layerCount {
-				for screen in 0..<3 {
-					fixture.append(seamFixtureType(named: "Screen\(layer)x\(screen)", isFinalClass: true, declarations: layer + 1 < layerCount
-							? (0..<3).map { "@Instantiated let screen\(layer + 1)x\($0)Builder: Instantiator<Screen\(layer + 1)x\($0)>" }
-							: []))
-				}
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var visited = 0
-			for await work in stream where work.step == .collectingTypesOfATree {
-				visited += work.elementCount
-			}
-			generatorsVisited.append(visited)
-		}
-		#expect(generatorsVisited == [13, 25])
-	}
-
 	@Test(arguments: MultiModuleIntegration.allCases, FulfilledProperty.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_importsModuleOfFulfiller_whateverPropertyTheStringFulfills(integration: MultiModuleIntegration, property: FulfilledProperty) async throws {
@@ -328,11 +297,11 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Feature {
-			        func __safeDI_thing(safeDIOverrides: DefaultThing.SafeDIMockConfiguration) -> AnyThing {
+			        func __safeDI_thing(safeDIOverrides: DefaultThing.SafeDIMockConfiguration) -> DefaultThing {
 			            let clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Clock() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { AnyThing(safeDIBuilder(clock)) } else { AnyThing(DefaultThing(clock: clock)) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(clock) } else { DefaultThing(clock: clock) }
 			        }
-			        let thing: AnyThing = __safeDI_thing(safeDIOverrides: safeDIOverrides.thing)
+			        let thing = AnyThing(__safeDI_thing(safeDIOverrides: safeDIOverrides.thing))
 			        return Feature(thing: thing)
 			    }
 			}
@@ -437,11 +406,11 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Feature {
-			        func __safeDI_thing(safeDIOverrides: DefaultThing.SafeDIMockConfiguration) -> AnyThing {
+			        func __safeDI_thing(safeDIOverrides: DefaultThing.SafeDIMockConfiguration) -> DefaultThing {
 			            let clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Clock() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { AnyThing(safeDIBuilder(clock)) } else { AnyThing(DefaultThing(clock: clock)) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(clock) } else { DefaultThing(clock: clock) }
 			        }
-			        let thing: AnyThing = __safeDI_thing(safeDIOverrides: safeDIOverrides.thing)
+			        let thing = AnyThing(__safeDI_thing(safeDIOverrides: safeDIOverrides.thing))
 			        return Feature(thing: thing)
 			    }
 			}
@@ -1733,7 +1702,7 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let thing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing()) }
+			        let thing: AnyThing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing()) }
 			        return Root(thing: thing)
 			    }
 			}
@@ -2176,7 +2145,7 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        let thing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing.fake()) }
+				        let thing: AnyThing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing.fake()) }
 				        return Root(thing: thing)
 				    }
 				}
@@ -2241,7 +2210,7 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        let thing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing.fake()) }
+				        let thing: AnyThing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing.fake()) }
 				        return Root(thing: thing)
 				    }
 				}
@@ -3008,11 +2977,11 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Feature {
-				        func __safeDI_thing(safeDIOverrides: __safeDI_App_DefaultThing_MockConfiguration) -> AnyThing {
+				        func __safeDI_thing(safeDIOverrides: __safeDI_App_DefaultThing_MockConfiguration) -> DefaultThing {
 				            let clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Clock() }
-				            return AnyThing(DefaultThing.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder))
+				            return DefaultThing.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let thing: AnyThing = __safeDI_thing(safeDIOverrides: safeDIOverrides.thing)
+				        let thing = AnyThing(__safeDI_thing(safeDIOverrides: safeDIOverrides.thing))
 				        return Feature(thing: thing)
 				    }
 				}
@@ -3111,11 +3080,11 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Feature {
-				        func __safeDI_thing(safeDIOverrides: __safeDI_App_DefaultThing_MockConfiguration) -> AnyThing {
+				        func __safeDI_thing(safeDIOverrides: __safeDI_App_DefaultThing_MockConfiguration) -> DefaultThing {
 				            let clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Clock() }
-				            return AnyThing(DefaultThing.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder))
+				            return DefaultThing.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let thing: AnyThing = __safeDI_thing(safeDIOverrides: safeDIOverrides.thing)
+				        let thing = AnyThing(__safeDI_thing(safeDIOverrides: safeDIOverrides.thing))
 				        return Feature(thing: thing)
 				    }
 				}

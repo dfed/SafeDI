@@ -313,13 +313,13 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_screenBuilder(onForward: @escaping OnTap, onTap: @escaping OnTap) -> Screen {
+		            _ = Screen.__safeDI_Screen_09F3399971E0C31B.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Screen"))
+		            return Screen(__safeDI_onForward: onForward, __safeDI_onTap: onTap)
+		        }
 		        func __safeDI_hostBuilder(onTap: @escaping OnTap) -> Host {
-		            func __safeDI_screenBuilder(onForward: @escaping OnTap) -> Screen {
-		                _ = Screen.__safeDI_Screen_09F3399971E0C31B.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Screen"))
-		                return Screen(__safeDI_onForward: onForward, __safeDI_onTap: onTap)
-		            }
 		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screenBuilder(onForward: $0)
+		                __safeDI_screenBuilder(onForward: $0, onTap: onTap)
 		            }
 		            return Host(onTap: onTap, screenBuilder: screenBuilder)
 		        }
@@ -463,15 +463,16 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_config: @autoclosure @escaping () -> Config, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 		        let config = LazilyInstantiated<Config>(__safeDI_config)
-		        let __safeDI_serviceBuilder_owner = __safeDI_serviceBuilder.owner(onForward, config)
-		        @inline(never) func __safeDI_owner() -> ServiceOwner {
-		            let service: any Service = __safeDI_serviceBuilder_owner.service()
+		        @inline(never) func __safeDI_owner(up: __safeDI_ServiceCarrier_ServiceOwner<any Service>) -> ServiceOwner {
+		            let service: any Service = up.service()
 		            return ServiceOwner(onForward: onForward, config: config.instance, service: service)
 		        }
-		        let owner: ServiceOwner = __safeDI_owner()
+		        let owner: ServiceOwner = __safeDI_owner(up: __safeDI_serviceBuilder.owner(onForward, config))
 		        self.init(onForward: onForward, owner: owner)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Screen = Screen
 
 		extension Screen {
 		    public enum __safeDI_Screen_43C302479340C61B {}

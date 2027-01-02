@@ -20,7 +20,7 @@
 
 /// The tables of values the worlds of a module number alike (`TypeFactsWorldIDs`), so that a world's ID of a label, read, type or property is
 /// the module's: one per store of record facts (`TypeFactsRecordFacts.ByRecord`), which the module's type facts hand every
-/// world they build in the driver's serial phase (`TypeFactsModuleSet.Builder`), and which a world built on its own owns
+/// world they build in the driver's serial phase (`TypeFactsModuleSet`), and which a world built on its own owns
 /// alone. Each world borrows the tables while it is built and gives them back with what it added
 /// (`TypeFactsWorldIDs.init(interner:tables:)`, `returningTables()`), and reads the texts through `labelTexts`, which
 /// holds what every world built before it gave without copying it however many worlds come after.
@@ -179,11 +179,6 @@ struct TypeFactsModuleTables: Sendable {
 struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable {
 	init() {}
 
-	init(_ values: [Value]) {
-		firstRun = values
-		endIndex = values.count
-	}
-
 	var startIndex: Int {
 		0
 	}
@@ -216,22 +211,6 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 			laterRunStarts.append(endIndex)
 		}
 		endIndex += values.count
-	}
-
-	/// The same values as one run of exactly their count: for a world whose tables are its own, built on a task of its own
-	/// with tables no other world shares (`MockWorldsSharedGraph.builtTopGraph(ofWorld:from:)`), whose runs, one per
-	/// publication while it was built, and the interner's buffers a run took whole, would otherwise each be a block of their
-	/// own, with their slack, for as long as the world is kept. A caller whose runs other worlds share keeps them.
-	func compacted() -> Self {
-		var values = [Value]()
-		values.reserveCapacity(endIndex)
-		values.append(contentsOf: firstRun)
-		for run in laterRuns {
-			values.append(contentsOf: run)
-		}
-		var compacted = Self()
-		compacted.append(contentsOf: values[...])
-		return compacted
 	}
 
 	private var firstRun = [Value]()

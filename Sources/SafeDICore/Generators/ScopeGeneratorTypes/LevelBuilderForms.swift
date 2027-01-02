@@ -22,12 +22,12 @@ import Foundation
 import SwiftParser
 import SwiftSyntax
 
-/// The forms of the builders a person writes for the levels of one hole type's enums, each computed the first time a
-/// builder struct asks for it, since a level's form is asked for once for every case that holds the level.
+/// The forms of the builders a person writes for the levels of one hole type's enums, all found the first time a builder struct
+/// asks for one, since a level's form is asked for once for every case that holds the level.
 /// `DependencyTreeGenerator.builderForm(ofPlaces:)` reads of its places only the spellings of their wrappers and of the
 /// values they forward, never their order or how many share a spelling, so a level is handed one place per spelling its
 /// places have: reading every place of every level beneath, sorted, made the cost of a seam's enums grow with the
-/// square of its places.
+/// square of its places, and walking down from each level with that of its levels.
 struct LevelBuilderForms {
 	init(enumsOfHoleType: [SeamSignature.ScopeEnum]) {
 		enumsByKey = Dictionary(enumsOfHoleType.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
@@ -35,29 +35,50 @@ struct LevelBuilderForms {
 
 	/// The form of the builder a person writes for the places at and beneath the level of `key`, in that level's family.
 	mutating func form(ofLevel key: SeamSignature.ScopeEnum.Key) -> DependencyTreeGenerator.BuilderForm {
-		if let form = formByKey[key] {
-			return form
-		} else {
-			var placeBySpelling = [PlaceSpelling: Property]()
-			var visitedKeys = Set<SeamSignature.ScopeEnum.Key>()
-			var keysToVisit = [key]
-			while let visitedKey = keysToVisit.popLast() {
-				guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
-				placeBySpelling.merge(ownPlaces(of: scopeEnum), uniquingKeysWith: { first, _ in first })
-				for enumCase in scopeEnum.cases {
-					switch enumCase.kind {
-					case .place:
-						break
-					case let .nested(innerKey, _, _),
-					     let .inner(innerKey, _, _),
-					     let .fill(_, _, innerKey, _, _):
-						keysToVisit.append(innerKey)
+		let forms = formByKey ?? foundForms()
+		formByKey = forms
+		return forms[key] ?? DependencyTreeGenerator.builderForm(ofPlaceProperties: [])
+	}
+
+	/// Reads the levels of the hole type now, so that a copy of these forms reads none again.
+	mutating func readLevels(asking key: SeamSignature.ScopeEnum.Key) {
+		_ = form(ofLevel: key)
+		_ = takesSendableBuilder(atLevel: key)
+	}
+
+	/// The form of each level. A place goes up from its level to each level that holds that one, so a level is read once for each
+	/// spelling of the places at and beneath it, not once more for each level above.
+	private func foundForms() -> [SeamSignature.ScopeEnum.Key: DependencyTreeGenerator.BuilderForm] {
+		var holdersByKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+		var placesByKey = [SeamSignature.ScopeEnum.Key: [PlaceSpelling: Property]]()
+		var placesToHandUp = [(key: SeamSignature.ScopeEnum.Key, spelling: PlaceSpelling, place: Property)]()
+		var steps = 0
+		for scopeEnum in enumsByKey.values {
+			steps += 1 + scopeEnum.cases.count
+			for enumCase in scopeEnum.cases {
+				switch enumCase.kind {
+				case let .place(sites):
+					// Every place of a case spells alike: its spelling is its property's, which one owner level fixes for every
+					// place of a case of the place graph, and one case of the enum for every site it lists.
+					if let place = sites.first?.path.last {
+						placesToHandUp.append((scopeEnum.key, PlaceSpelling(of: place), place))
 					}
+				case let .nested(heldKey, _, _),
+				     let .inner(heldKey, _, _),
+				     let .fill(_, _, heldKey, _, _):
+					holdersByKey[heldKey, default: []].append(scopeEnum.key)
 				}
 			}
-			let form = DependencyTreeGenerator.builderForm(ofPlaceProperties: placeBySpelling.sorted { $0.key < $1.key }.map(\.value))
-			formByKey[key] = form
-			return form
+		}
+		while let (key, spelling, place) = placesToHandUp.popLast() {
+			guard placesByKey[key, default: [:]].updateValue(place, forKey: spelling) == nil else { continue }
+			let holders = holdersByKey[key, default: []]
+			steps += 1 + holders.count
+			placesToHandUp += holders.map { ($0, spelling, place) }
+		}
+		GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
+		return placesByKey.mapValues { places in
+			DependencyTreeGenerator.builderForm(ofPlaceProperties: places.sorted { $0.key < $1.key }.map(\.value))
 		}
 	}
 
@@ -104,6 +125,7 @@ struct LevelBuilderForms {
 					keysToVisit.append(holderKey)
 				}
 			}
+			GenerationWork.record(enumsByKey.count + holdersByKey.values.reduce(0) { $0 + $1.count }, by: .declaringLevelsOfHoleTypes)
 			levelsTakingSendableBuilder = takingKeys
 			return takingKeys.contains(key)
 		}
@@ -128,33 +150,7 @@ struct LevelBuilderForms {
 		}
 	}
 
-	/// One place of each spelling among the places of `scopeEnum`'s own cases, each the property its site's path ends
-	/// with, which a caller reads of another module's seam as that seam's module does.
-	private mutating func ownPlaces(of scopeEnum: SeamSignature.ScopeEnum) -> [PlaceSpelling: Property] {
-		if let places = ownPlacesByKey[scopeEnum.key] {
-			return places
-		} else {
-			var places = [PlaceSpelling: Property]()
-			for enumCase in scopeEnum.cases {
-				switch enumCase.kind {
-				case let .place(sites):
-					// Every place of a case spells alike: its spelling is its property's, which one owner level fixes for every
-					// place of a case of the place graph, and one case of the enum for every site it lists.
-					if let place = sites.first?.path.last {
-						let spelling = PlaceSpelling(of: place)
-						places[spelling] = places[spelling] ?? place
-					}
-				case .nested, .inner, .fill:
-					break
-				}
-			}
-			ownPlacesByKey[scopeEnum.key] = places
-			return places
-		}
-	}
-
 	private let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
-	private var formByKey = [SeamSignature.ScopeEnum.Key: DependencyTreeGenerator.BuilderForm]()
-	private var ownPlacesByKey = [SeamSignature.ScopeEnum.Key: [PlaceSpelling: Property]]()
+	private var formByKey: [SeamSignature.ScopeEnum.Key: DependencyTreeGenerator.BuilderForm]?
 	private var levelsTakingSendableBuilder: Set<SeamSignature.ScopeEnum.Key>?
 }

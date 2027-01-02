@@ -108,6 +108,13 @@ public struct GeneratedImportAccess: Sendable {
 			{
 				declaringModulesByTypeName[typeName, default: []].insert(declaringModule)
 			}
+			// A seam's levels are named through the alias its module declares.
+			if instantiable.typeAliasAttributes != nil,
+			   let moduleName = instantiable.moduleName,
+			   let declaringModule = declaringModule(moduleName: moduleName, sourceFilePath: instantiable.sourceFilePath)
+			{
+				declaringModulesByTypeName[ReservedName.seamTypeAliasName(ofSeamType: instantiable.concreteInstantiable, inModuleNamed: moduleName), default: []].insert(declaringModule)
+			}
 			// A dependency's file that names a type imports the module that declares it.
 			if let sourceFilePath = instantiable.sourceFilePath,
 			   let moduleNames = writtenLevels.dependencyFileModuleNames(ofFileAt: sourceFilePath, declaredIn: instantiable.moduleName)
@@ -244,11 +251,12 @@ public struct GeneratedImportAccess: Sendable {
 		/// `whereActive` where `condition`, the module's mock condition, is active, and `otherwise` elsewhere.
 		case underMockCondition(String, whereActive: Spelling, otherwise: Spelling)
 
-		/// The source of `importStatement`, guarded by `#if canImport`, as this spells it.
-		func source(of importStatement: ImportStatement) -> String {
+		/// The source of `importStatement` and of `typeImports`, those of types of its module by themselves, guarded by
+		/// `#if canImport`, as this spells them.
+		func source(of importStatement: ImportStatement, and typeImports: [ImportStatement]) -> String {
 			"""
 			#if canImport(\(importStatement.moduleName))
-			\(importSource(of: importStatement))
+			\(([importStatement] + typeImports).map(importSource(of:)).joined(separator: "\n"))
 			#endif
 			"""
 		}
@@ -429,6 +437,12 @@ enum WellKnownTypeNames {
 		"NotificationCenter", "FileManager", "JSONEncoder", "JSONDecoder", "URLSession", "URLRequest", "URLComponents",
 		"OperationQueue", "ProcessInfo", "DateFormatter", "NumberFormatter", "ISO8601DateFormatter", "IndexPath", "IndexSet",
 		"CharacterSet", "DispatchQueue",
+	]
+
+	/// Those of Swift’s and Foundation’s types that hold no object of anyone’s.
+	static let holdingNoObject: Set<String> = [
+		"Int", "Bool", "String", "Double", "Void", "Float", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64",
+		"Character", "Substring", "Duration", "Date", "URL", "UUID", "Decimal", "TimeInterval", "Data", "IndexPath", "IndexSet",
 	]
 
 	/// SafeDI's wrappers, which generated declarations name.

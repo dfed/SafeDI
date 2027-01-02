@@ -199,26 +199,21 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 		        widgetBuilder __safeDI_widgetBuilder: (() -> any Widget)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Inner {
-		        let __safeDI_gadgetBuilder_deeper_widgetBuilder = __safeDI_gadgetBuilder.deeper_widgetBuilder(SafeDIMockScope_Gadget.deeper_widgetBuilder_Values())
-		        func __safeDI_deeper() -> Deeper {
-		            func __safeDI_widgetBuilder_Deeper_Screen_Scope_widget(_ scope: Deeper.SafeDIMockScope_Widget.Screen_Scope.widget_Values, __safeDI_deeper_widgetBuilder: SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> any Widget {
-		                func __safeDI_widget() -> DefaultWidget {
-		                    let gadget: any Gadget = __safeDI_deeper_widgetBuilder.gadget(SafeDIMockScope_Gadget.DefaultWidget_Scope.gadget_Values())
-		                    return DefaultWidget(gadget: gadget)
-		                }
-		                let widget: any Widget = __safeDI_widget()
-		                return widget
-		            }
-		            func __safeDI_widgetBuilder_Deeper(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<any Widget> {
-		                .init(screenBuilder: { values in __safeDI_widgetBuilder_Deeper_Screen_Scope(up: up.screenBuilder(values)) })
-		            }
-		            func __safeDI_widgetBuilder_Deeper_Screen_Scope(up: Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<any Widget> {
-		                .init(widget: { scope in __safeDI_widgetBuilder_Deeper_Screen_Scope_widget(scope, __safeDI_deeper_widgetBuilder: up.widget(scope)) })
-		            }
-		            _ = Deeper.__safeDI_Deeper_mock_B7E2C56CDBAB0D93.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Deeper.__safeDI_mock(widgetBuilder: __safeDI_widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder_Deeper(up: __safeDI_gadgetBuilder_deeper_widgetBuilder), safeDIOverrides: safeDIOverrides.deeper)
+		        func __safeDI_widgetBuilder_(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<any Widget> {
+		            .init(screenBuilder: { values in __safeDI_screenBuilder(up: up.screenBuilder(values)) })
 		        }
-		        let deeper: Deeper = __safeDI_deeper()
+		        func __safeDI_screenBuilder(up: Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<any Widget> {
+		            .init(widget: { values in __safeDI_widget(up: up.widget(values)) })
+		        }
+		        func __safeDI_widget(up: SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+		            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.DefaultWidget_Scope.gadget_Values())
+		            return DefaultWidget(gadget: gadget)
+		        }
+		        func __safeDI_deeper(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>, safeDIOverrides: Deeper.SafeDIOverrides) -> Deeper {
+		            _ = Deeper.__safeDI_Deeper_mock_B7E2C56CDBAB0D93.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Deeper.__safeDI_mock(widgetBuilder: __safeDI_widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder_(up: up), safeDIOverrides: safeDIOverrides)
+		        }
+		        let deeper: Deeper = __safeDI_deeper(up: __safeDI_gadgetBuilder.deeper_widgetBuilder(SafeDIMockScope_Gadget.deeper_widgetBuilder_Values()), safeDIOverrides: safeDIOverrides.deeper)
 		        return Inner(deeper: deeper)
 		    }
 		}
@@ -312,32 +307,27 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 		        gadgetBuilder __safeDI_gadgetBuilder: (() -> any Gadget)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Outer {
-		        let __safeDI_thingBuilder_inner_gadgetBuilder = __safeDI_thingBuilder.inner_gadgetBuilder(SafeDIMockScope_Thing.inner_gadgetBuilder_Values())
-		        func __safeDI_inner() -> Inner {
-		            func __safeDI_gadgetBuilder_Inner_DefaultWidget_Scope_gadget(_ scope: Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.gadget_Values, __safeDI_inner_gadgetBuilder: SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>) -> any Gadget {
-		                func __safeDI_gadget() -> DefaultGadget {
-		                    let thing: any Thing = __safeDI_inner_gadgetBuilder.thing(SafeDIMockScope_Thing.DefaultGadget_Scope.thing_Values())
-		                    return DefaultGadget(thing: thing)
-		                }
-		                let gadget: any Gadget = __safeDI_gadget()
-		                return gadget
-		            }
-		            func __safeDI_gadgetBuilder_Inner(up: Inner.SafeDIMockScope_Gadget.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>) -> Inner.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-		                .init(deeper_widgetBuilder: { values in __safeDI_gadgetBuilder_Inner_Deeper(up: up.deeper_widgetBuilder(values)) })
-		            }
-		            func __safeDI_gadgetBuilder_Inner_Deeper(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>>) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>> {
-		                .init(screenBuilder: { values in __safeDI_gadgetBuilder_Inner_Deeper_Screen_Scope(up: up.screenBuilder(values)) })
-		            }
-		            func __safeDI_gadgetBuilder_Inner_Deeper_Screen_Scope(up: Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>>) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>> {
-		                .init(widget: { values in __safeDI_gadgetBuilder_Inner_DefaultWidget_Scope(up: up.widget(values)) })
-		            }
-		            func __safeDI_gadgetBuilder_Inner_DefaultWidget_Scope(up: Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>) -> Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget> {
-		                .init(gadget: { scope in __safeDI_gadgetBuilder_Inner_DefaultWidget_Scope_gadget(scope, __safeDI_inner_gadgetBuilder: up.gadget(scope)) })
-		            }
-		            _ = Inner.__safeDI_Inner_mock_AFEDDAFF5380CF79.self // If this line does not compile, compile the code SafeDI generates for module Inside into Inside: under Bazel, add Inside’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Inner.__safeDI_mock(gadgetBuilder: __safeDI_gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Inner(up: __safeDI_thingBuilder_inner_gadgetBuilder), safeDIOverrides: safeDIOverrides.inner)
+		        func __safeDI_gadgetBuilder_(up: Inner.SafeDIMockScope_Gadget.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>) -> Inner.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(deeper_widgetBuilder: { values in __safeDI_deeper_widgetBuilder(up: up.deeper_widgetBuilder(values)) })
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        func __safeDI_deeper_widgetBuilder(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>>) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(screenBuilder: { values in __safeDI_screenBuilder(up: up.screenBuilder(values)) })
+		        }
+		        func __safeDI_screenBuilder(up: Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>>) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(widget: { values in __safeDI_widget(up: up.widget(values)) })
+		        }
+		        func __safeDI_widget(up: Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>) -> Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { values in __safeDI_gadget(up: up.gadget(values)) })
+		        }
+		        func __safeDI_gadget(up: SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>) -> DefaultGadget {
+		            let thing: any Thing = up.thing(SafeDIMockScope_Thing.DefaultGadget_Scope.thing_Values())
+		            return DefaultGadget(thing: thing)
+		        }
+		        func __safeDI_inner(up: Inner.SafeDIMockScope_Gadget.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>, safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+		            _ = Inner.__safeDI_Inner_mock_AFEDDAFF5380CF79.self // If this line does not compile, compile the code SafeDI generates for module Inside into Inside: under Bazel, add Inside’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Inner.__safeDI_mock(gadgetBuilder: __safeDI_gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_(up: up), safeDIOverrides: safeDIOverrides)
+		        }
+		        let inner: Inner = __safeDI_inner(up: __safeDI_thingBuilder.inner_gadgetBuilder(SafeDIMockScope_Thing.inner_gadgetBuilder_Values()), safeDIOverrides: safeDIOverrides.inner)
 		        return Outer(inner: inner)
 		    }
 		}
@@ -389,37 +379,564 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 		        thingBuilder: (() -> any Thing)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_outer() -> Outer {
-		            func __safeDI_thingBuilder_Outer_DefaultGadget_Scope_thing(_ scope: Outer.SafeDIMockScope_Thing.DefaultGadget_Scope.thing_Values, token: Token?) -> any Thing {
-		                let thing: any Thing = LiveThing(token: token)
-		                return thing
-		            }
-		            func __safeDI_thingBuilder_Outer() -> Outer.SafeDIMockScope_Thing.__safeDI_Builder<any Thing> {
-		                .init(inner_gadgetBuilder: { _ in __safeDI_thingBuilder_Outer_Inner() })
-		            }
-		            func __safeDI_thingBuilder_Outer_Inner() -> Inner.SafeDIMockScope_Gadget.__safeDI_Builder<Outer.SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>> {
-		                .init(deeper_widgetBuilder: { _ in __safeDI_gadgetBuilder_Inner_Deeper() })
-		            }
-		            func __safeDI_gadgetBuilder_Inner_Deeper() -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>> {
-		                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Inner_Deeper_Screen_Scope() })
-		            }
-		            func __safeDI_gadgetBuilder_Inner_Deeper_Screen_Scope() -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>> {
-		                .init(widget: { values in __safeDI_thingBuilder_Outer_Inner_DefaultWidget_Scope(token: values.token) })
-		            }
-		            func __safeDI_thingBuilder_Outer_Inner_DefaultWidget_Scope(token: Token) -> Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>> {
-		                .init(gadget: { _ in __safeDI_thingBuilder_Outer_DefaultGadget_Scope(token: token) })
-		            }
-		            func __safeDI_thingBuilder_Outer_DefaultGadget_Scope(token: Token) -> Outer.SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing> {
-		                .init(thing: { scope in __safeDI_thingBuilder_Outer_DefaultGadget_Scope_thing(scope, token: token) })
-		            }
-		            _ = Outer.__safeDI_Outer_mock_81539147E67FF5F4.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer.__safeDI_mock(thingBuilder: thingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_thingBuilder_Outer(), safeDIOverrides: safeDIOverrides.outer)
+		        func __safeDI_thingBuilder() -> Outer.SafeDIMockScope_Thing.__safeDI_Builder<any Thing> {
+		            .init(inner_gadgetBuilder: { _ in __safeDI_inner_gadgetBuilder(__safeDI_placeBuilder: { token in __safeDI_inner_gadgetBuilder_(token: token) }) })
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        func __safeDI_inner_gadgetBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Gadget.__safeDI_Builder<__safeDI_Built> {
+		            .init(deeper_widgetBuilder: { _ in __safeDI_deeper_widgetBuilder(__safeDI_placeBuilder: { token in __safeDI_deeper_widgetBuilder_(__safeDI_placeBuilder: { __safeDI_placeBuilder(token) }) }) })
+		        }
+		        func __safeDI_deeper_widgetBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token?) -> __safeDI_Built) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<__safeDI_Built> {
+		            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: __safeDI_placeBuilder) })
+		        }
+		        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token?) -> __safeDI_Built) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+		            .init(widget: { values in __safeDI_placeBuilder(values.token) })
+		        }
+		        func __safeDI_deeper_widgetBuilder_<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<__safeDI_Built> {
+		            .init(gadget: { _ in __safeDI_placeBuilder() })
+		        }
+		        func __safeDI_inner_gadgetBuilder_(token: Token?) -> Outer.SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing> {
+		            .init(thing: { _ in LiveThing(token: token) })
+		        }
+		        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+		            _ = Outer.__safeDI_Outer_mock_81539147E67FF5F4.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer.__safeDI_mock(thingBuilder: thingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_thingBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 		        return Root(outer: outer)
 		    }
 		}
 		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesEachCallersValueToSharedFunction_whenFillOfCalledPublicMockReadsCallersLabel() async throws {
+		// `Root` builds `B` and then `A`, each of which builds `Mid`, which calls `Service`'s public mock and fills its
+		// `api` with `LiveApi`, which receives `stamp`. `A` declares `stamp`; `B` does not, so the mock binds one at its
+		// root. The one function both calls of `Mid` share must take `stamp`, so `A`'s fill reads `A`'s `stamp` and the
+		// override of it, not the root's.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.callerReadModules(rootDeclarations: ["@Instantiated public let b: B", "@Instantiated public let a: A"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            stamp: (() -> Stamp)? = nil,
+		            b: B.SafeDIMockConfiguration = .init(),
+		            a: A.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                b: b,
+		                a: a
+		            )
+		        }
+
+		        var stamp: (() -> Stamp)? { __safeDI_storage.stamp }
+		        var b: B.SafeDIMockConfiguration { __safeDI_storage.b }
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: (() -> Stamp)?,
+		                b: B.SafeDIMockConfiguration,
+		                a: A.SafeDIMockConfiguration
+		            ) {
+		                self.stamp = stamp
+		                self.b = b
+		                self.a = a
+		            }
+
+		            let stamp: (() -> Stamp)?
+		            let b: B.SafeDIMockConfiguration
+		            let a: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let stamp = if let safeDIBuilder = safeDIOverrides.stamp { safeDIBuilder() } else { Stamp() }
+		        func __safeDI_mid(stamp: Stamp, safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let service: Service = __safeDI_service(stamp: stamp, safeDIBuilder: safeDIOverrides.service)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { Mid(service: service) }
+		        }
+		        func __safeDI_service(stamp: Stamp, safeDIBuilder: ((@escaping () -> any Api) -> Service)?) -> Service {
+		            _ = Service.__safeDI_Service_mock_F91541E3071A6041.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { LiveApi(stamp: stamp) } }) } else { Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(stamp: stamp)) }
+		        }
+		        func __safeDI_apiBuilder(stamp: Stamp) -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { _ in LiveApi(stamp: stamp) })
+		        }
+		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+		            let mid: Mid = __safeDI_mid(stamp: stamp, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mid) } else { B(mid: mid) }
+		        }
+		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
+		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let stamp = if let safeDIBuilder = safeDIOverrides.stamp { safeDIBuilder() } else { Stamp() }
+		            let mid: Mid = __safeDI_mid(stamp: stamp, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stamp, mid) } else { A(stamp: stamp, mid: mid) }
+		        }
+		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        return Root(b: b, a: a)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Mid {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            service: ((@escaping () -> any Api) -> Service)? = nil,
+		            _ safeDIBuilder: ((Service) -> Mid)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: ((@escaping () -> any Api) -> Service)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Service) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: ((@escaping () -> any Api) -> Service)?,
+		                safeDIBuilder: ((Service) -> Mid)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: ((@escaping () -> any Api) -> Service)?
+		            let safeDIBuilder: ((Service) -> Mid)?
+		        }
+		    }
+		}
+
+		extension B {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            mid: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Mid) -> B)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mid: mid,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Mid) -> B)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mid: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Mid) -> B)?
+		            ) {
+		                self.mid = mid
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let mid: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Mid) -> B)?
+		        }
+		    }
+		}
+
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: (() -> Stamp)? = nil,
+		            mid: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Stamp, Mid) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                mid: mid,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: (() -> Stamp)? { __safeDI_storage.stamp }
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Stamp, Mid) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: (() -> Stamp)?,
+		                mid: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Stamp, Mid) -> A)?
+		            ) {
+		                self.stamp = stamp
+		                self.mid = mid
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: (() -> Stamp)?
+		            let mid: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Stamp, Mid) -> A)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesCallersValueToItsFunction_whenOnlyCallerOfFillReadingCallersLabelDeclaresIt() async throws {
+		// As above with `A` alone: the root binds no `stamp`, so a function that captured it would name nothing.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.callerReadModules(rootDeclarations: ["@Instantiated public let a: A"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a
+		            )
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration
+		            ) {
+		                self.a = a
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_mid(stamp: Stamp, safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let service: Service = __safeDI_service(stamp: stamp, safeDIBuilder: safeDIOverrides.service)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { Mid(service: service) }
+		        }
+		        func __safeDI_service(stamp: Stamp, safeDIBuilder: ((@escaping () -> any Api) -> Service)?) -> Service {
+		            _ = Service.__safeDI_Service_mock_F91541E3071A6041.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { LiveApi(stamp: stamp) } }) } else { Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(stamp: stamp)) }
+		        }
+		        func __safeDI_apiBuilder(stamp: Stamp) -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { _ in LiveApi(stamp: stamp) })
+		        }
+		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let stamp = if let safeDIBuilder = safeDIOverrides.stamp { safeDIBuilder() } else { Stamp() }
+		            let mid: Mid = __safeDI_mid(stamp: stamp, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stamp, mid) } else { A(stamp: stamp, mid: mid) }
+		        }
+		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        return Root(a: a)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Mid {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            service: ((@escaping () -> any Api) -> Service)? = nil,
+		            _ safeDIBuilder: ((Service) -> Mid)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: ((@escaping () -> any Api) -> Service)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Service) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: ((@escaping () -> any Api) -> Service)?,
+		                safeDIBuilder: ((Service) -> Mid)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: ((@escaping () -> any Api) -> Service)?
+		            let safeDIBuilder: ((Service) -> Mid)?
+		        }
+		    }
+		}
+
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: (() -> Stamp)? = nil,
+		            mid: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Stamp, Mid) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                mid: mid,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: (() -> Stamp)? { __safeDI_storage.stamp }
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Stamp, Mid) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: (() -> Stamp)?,
+		                mid: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Stamp, Mid) -> A)?
+		            ) {
+		                self.stamp = stamp
+		                self.mid = mid
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: (() -> Stamp)?
+		            let mid: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Stamp, Mid) -> A)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesEachCallersValueToFill_whenFillOfCalledPublicMockReadsCallersLabelOnlyIfAvailable() async throws {
+		// As the first test, with `LiveApi` receiving `stamp` only if available and `A`, which declares it, built first: the
+		// two calls of `Mid` answer the read apart, `A`'s with its `stamp` and `B`'s with `nil`.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.callerReadModules(rootDeclarations: ["@Instantiated public let a: A", "@Instantiated public let b: B"], stampReceive: "@Received(onlyIfAvailable: true) public let stamp: Stamp?"), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            a: A.SafeDIMockConfiguration = .init(),
+		            b: B.SafeDIMockConfiguration = .init(),
+		            stamp: Stamp? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a: a,
+		                b: b
+		            )
+		            self.stamp = stamp
+		        }
+
+		        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+		        var b: B.SafeDIMockConfiguration { __safeDI_storage.b }
+		        let stamp: Stamp?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a: A.SafeDIMockConfiguration,
+		                b: B.SafeDIMockConfiguration
+		            ) {
+		                self.a = a
+		                self.b = b
+		            }
+
+		            let a: A.SafeDIMockConfiguration
+		            let b: B.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let stamp: Stamp? = safeDIOverrides.stamp
+		        func __safeDI_mid(stamp: Stamp?, safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let service: Service = __safeDI_service(stamp: stamp, safeDIBuilder: safeDIOverrides.service)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { Mid(service: service) }
+		        }
+		        func __safeDI_service(stamp: Stamp?, safeDIBuilder: ((@escaping () -> any Api) -> Service)?) -> Service {
+		            _ = Service.__safeDI_Service_mock_F91541E3071A6041.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { LiveApi(stamp: stamp) } }) } else { Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(stamp: stamp)) }
+		        }
+		        func __safeDI_apiBuilder(stamp: Stamp?) -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { _ in LiveApi(stamp: stamp) })
+		        }
+		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+		            let stamp = if let safeDIBuilder = safeDIOverrides.stamp { safeDIBuilder() } else { Stamp() }
+		            let mid: Mid = __safeDI_mid(stamp: stamp, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stamp, mid) } else { A(stamp: stamp, mid: mid) }
+		        }
+		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+		            let mid: Mid = __safeDI_mid(stamp: stamp, safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mid) } else { B(mid: mid) }
+		        }
+		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
+		        return Root(a: a, b: b)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Mid {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            service: ((@escaping () -> any Api) -> Service)? = nil,
+		            _ safeDIBuilder: ((Service) -> Mid)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var service: ((@escaping () -> any Api) -> Service)? { __safeDI_storage.service }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Service) -> Mid)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: ((@escaping () -> any Api) -> Service)?,
+		                safeDIBuilder: ((Service) -> Mid)?
+		            ) {
+		                self.service = service
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let service: ((@escaping () -> any Api) -> Service)?
+		            let safeDIBuilder: ((Service) -> Mid)?
+		        }
+		    }
+		}
+
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            stamp: (() -> Stamp)? = nil,
+		            mid: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Stamp, Mid) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                stamp: stamp,
+		                mid: mid,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var stamp: (() -> Stamp)? { __safeDI_storage.stamp }
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Stamp, Mid) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                stamp: (() -> Stamp)?,
+		                mid: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Stamp, Mid) -> A)?
+		            ) {
+		                self.stamp = stamp
+		                self.mid = mid
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let stamp: (() -> Stamp)?
+		            let mid: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Stamp, Mid) -> A)?
+		        }
+		    }
+		}
+
+		extension B {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            mid: Mid.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Mid) -> B)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mid: mid,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var mid: Mid.SafeDIMockConfiguration { __safeDI_storage.mid }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Mid) -> B)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mid: Mid.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Mid) -> B)?
+		            ) {
+		                self.mid = mid
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let mid: Mid.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Mid) -> B)?
+		        }
+		    }
+		}
+		#endif
+
 		""")
 	}
 
@@ -444,6 +961,26 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 	private static func fulfillingType(named name: String, fulfilling fulfilledType: String, declarations: [String]) -> String {
 		seamFixtureType(named: name, declarations: declarations, conformances: ", \(fulfilledType)")
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [\(fulfilledType).self])\n")
+	}
+
+	/// `Service`, a public mock of `Feature` whose `api` is a hole, called by `Mid` of `App`, which `A` and `B` build, and
+	/// filled by `LiveApi`, which receives `stamp` by `stampReceive`: `A` declares `stamp`, `B` does not. `Root`, a mocked
+	/// root, has `rootDeclarations`.
+	private static func callerReadModules(rootDeclarations: [String], stampReceive: String = "@Received public let stamp: Stamp") -> [ModuleFixture] {
+		modules([
+			("Feature", [
+				"public protocol Api {}",
+				seamFixtureType(named: "Stamp", isFinalClass: true, declarations: []),
+				publicMockType(named: "Service", declarations: ["@Instantiated public let api: any Api"]),
+			]),
+			("App", [
+				fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: [stampReceive]),
+				seamFixtureType(named: "Mid", declarations: ["@Instantiated public let service: Service"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated public let stamp: Stamp", "@Instantiated public let mid: Mid"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let mid: Mid"]),
+				mockedRoot(declarations: rootDeclarations),
+			]),
+		])
 	}
 
 	/// Each module of `files`, in order, in a package of its own, depending on and importing every module before it.

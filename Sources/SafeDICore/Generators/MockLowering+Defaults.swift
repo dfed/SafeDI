@@ -99,6 +99,11 @@ extension MockLowering {
 			publicValueType.isOptional && publicDefaultExpression != "nil"
 		}
 
+		/// The field's default for a public mock where it is a plain literal, which a configuration compares a value with.
+		var publicDefaultLiteral: PlainLiteral? {
+			PlainLiteral(publicDefaultExpression, for: valueTypeDescription)
+		}
+
 		private static func field(named name: String, typeSource: String, parameterTypeSource: String) -> ConfigurationStorage.Field {
 			ConfigurationStorage.Field(
 				name: name,

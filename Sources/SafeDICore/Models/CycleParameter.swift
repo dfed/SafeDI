@@ -70,7 +70,9 @@ enum CycleParameter {
 
 	/// The forms a declaration of `property` provides to the scopes beneath it.
 	static func forms(providedBy property: Property) -> Set<Property> {
-		var forms: Set<Property> = [property]
+		// Room for the most forms a property provides: a set that grew to them would allocate again.
+		var forms = Set<Property>(minimumCapacity: 4)
+		forms.insert(property)
 		if !property.typeDescription.isOptional {
 			forms.insert(property.asOptionalProperty)
 		}

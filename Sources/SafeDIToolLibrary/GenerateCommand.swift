@@ -27,6 +27,8 @@ public struct Generate: AsyncParsableCommand {
 	public init() {}
 
 	public static let configuration = CommandConfiguration(
+		// Spelled, since deriving the name from the type's prints the type, which costs each run of any command.
+		commandName: "generate",
 		abstract: "Generate SafeDI dependency tree and mock code.",
 	)
 
@@ -74,8 +76,6 @@ public struct Generate: AsyncParsableCommand {
 
 	@Option(help: "The desired output location of the DOT file expressing the dependency trees of the roots and the types with `generateDependencyTree: true` this module declares. A module that declares neither writes an empty graph.") var dotFileOutput: String?
 
-	@Option(help: ArgumentHelp("Where to write, a line per root and seam this run generates, what made the run build its place tree; a line per mock root, whether its body is laid out from records or walked from its tree and why; then how many roots built a tree, and how many mock roots were listed. For measuring the move to per-type facts, not for builds.", visibility: .hidden)) var treeForcersOutput: String?
-
 	@Option(help: "The name of the module this run generates code for: the module that compiles the files the input CSV and '--include' name. Each of those files’ declarations, and the '--module-info-output' file, record it, so a module that reads the file knows which module declares each type. Files reached through a #SafeDIConfiguration’s additionalDirectoriesToInclude belong to another module. Without this option and '--package-name', a run with '--swift-manifest' or '--output-directory' reads the module of each file from the target graph the SafeDIGenerator plugin writes beside its input CSV. Either way, the '--module-info-output' file also records, as modules this one depends on, the module each '--dependent-module-info-file-path' file, and each '--transitive-module-info-file-path' file this run reads, records.") var moduleName: String?
 
 	@Option(help: "The package of the module this run generates code for, as the compiler’s '-package-name' names it, recorded as '--module-name' is. Omit it when the compiler receives no '-package-name'.") var packageName: String?
@@ -115,7 +115,6 @@ public struct Generate: AsyncParsableCommand {
 			("combinedOutput", Self.digested(combinedOutput)),
 			("splitCombinedOutputMocks", Self.digested(splitCombinedOutputMocks)),
 			("dotFileOutput", Self.digested(dotFileOutput)),
-			("treeForcersOutput", Self.digested(treeForcersOutput)),
 			("moduleName", Self.digested(moduleName)),
 			("packageName", Self.digested(packageName)),
 			("moduleInfoPositionsInOwnFile", Self.digested(moduleInfoPositionsInOwnFile)),
@@ -245,6 +244,9 @@ public struct Generate: AsyncParsableCommand {
 		/// everything after it did not: the stored blocks then made a run fail that computing them does not, which no
 		/// generated file and no error shows. The tests read it, never the tool.
 		public var errorOfDiscardedRunThatReadStoredBlocks: (any Error)?
+		/// Whether an earlier run, which read projections, fell short of what the module needs and was discarded, with all it
+		/// parsed and read, for this one. The tests read it, never the tool: the outputs are the same either way.
+		public internal(set) var followsDiscardedRunThatReadProjections = false
 		/// Whether the run returned the warnings of the run that wrote its record in place of generating, because nothing it
 		/// reads changed since (`GenerateSkip`). The tests read it, never the tool: a skip writes nothing.
 		public internal(set) var skippedGeneration = false
@@ -298,8 +300,9 @@ public struct Generate: AsyncParsableCommand {
 		// other build reads the signatures. Warnings come from the inlined trees, which read no signature.
 		// A run that read a module's projection in place of its file, which holds only the declarations other modules can
 		// name, runs again reading the files where it needs more of such a module (`ModuleProjectionInsufficiency`), still
-		// reading the stored blocks, and, like a run that read a stored block, where it throws anything else, since an
-		// error can name a declaration only the file holds.
+		// reading the stored blocks, and, like a run that read a stored block, where it or that second run throws anything
+		// else, since an error can name a declaration only the file holds. Where the selection of the modules beneath needs more, the run
+		// goes on with the files itself, with all it parsed and read (`moduleInfoFilesIncludingThoseBeneath`).
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
 		do {
@@ -310,8 +313,9 @@ public struct Generate: AsyncParsableCommand {
 			do {
 				var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
 				output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
+				output.followsDiscardedRunThatReadProjections = true
 				return output
-			} catch where readStoredSeamSignatures {
+			} catch {
 				return try await generateComputingEverySignature(buildLog: buildLog, afterDiscarding: error, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
 			}
 		} catch where readStoredSeamSignatures || readModuleProjections {
@@ -322,6 +326,7 @@ public struct Generate: AsyncParsableCommand {
 	/// The run that reads no stored block and no projection, after a run that read one threw `error`.
 	private func generateComputingEverySignature(buildLog: BuildLog, afterDiscarding error: any Error, errorOfDiscardedRunThatReadStoredBlocks: inout (any Error)?, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
 		errorOfDiscardedRunThatReadStoredBlocks = error
+		GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
 		var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: false, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
@@ -454,7 +459,10 @@ public struct Generate: AsyncParsableCommand {
 			transitiveModuleInfoListPath: transitiveModuleInfoFilePath,
 			readsProjections: readsModuleProjections
 				&& moduleName != nil
-				&& !(parsed.module.moduleInfo.imports + parsed.module.moduleInfo.mockImports).contains { $0.accessLevel != nil },
+				&& !(parsed.module.moduleInfo.imports + parsed.module.moduleInfo.mockImports).contains { $0.accessLevel != nil }
+				// Every library above one that leaves a place open would open each projection beneath it and then each file, so a
+				// run that a listed file tells it needs the files opens no projection.
+				&& !ModulesBeneathSelection.reachesSeamBeneathThatTakesABuilder(ownModule: parsed.module.moduleInfo, listedFiles: listedModuleInfoFiles.map(\.file)),
 		)
 		let listedReferences = try await referenceResolver.resolvingReferences(in: listedModuleInfoFiles)
 		readModuleProjections = listedReferences.readsProjection
@@ -512,14 +520,32 @@ public struct Generate: AsyncParsableCommand {
 		} else {
 			parsedModuleInfo = initialModule
 		}
-		let (dependentModuleInfoFiles, references, pathsBeneathOpened) = try await moduleInfoFilesIncludingThoseBeneath(
-			listedFiles: listedModuleInfoFiles,
-			listedReferences: listedReferences,
-			listedPaths: listedModuleInfoPaths,
-			ownModule: parsedModuleInfo,
-			referenceResolver: referenceResolver,
-		)
-		readModuleProjections = readModuleProjections || references.readsProjection
+		let dependentModuleInfoFiles: [(file: ModuleInfoFile, path: String)]
+		let references: ResolvedModuleReferences
+		let pathsBeneathOpened: [String]
+		do {
+			(dependentModuleInfoFiles, references, pathsBeneathOpened) = try await moduleInfoFilesIncludingThoseBeneath(
+				listedFiles: listedModuleInfoFiles,
+				listedReferences: listedReferences,
+				listedPaths: listedModuleInfoPaths,
+				ownModule: parsedModuleInfo,
+				referenceResolver: referenceResolver,
+			)
+			readModuleProjections = readModuleProjections || references.readsProjection
+		} catch is ModuleProjectionInsufficiency {
+			// Only the references are resolved again: the module’s sources, the listed files and the heads of the files beneath
+			// stay as they were read.
+			// Whatever the run throws from here on is what a run that reads the files throws.
+			readModuleProjections = false
+			await referenceResolver.readFilesWhole()
+			(dependentModuleInfoFiles, references, pathsBeneathOpened) = try await moduleInfoFilesIncludingThoseBeneath(
+				listedFiles: listedModuleInfoFiles,
+				listedReferences: referenceResolver.resolvingReferences(in: listedModuleInfoFiles),
+				listedPaths: listedModuleInfoPaths,
+				ownModule: parsedModuleInfo,
+				referenceResolver: referenceResolver,
+			)
+		}
 		locatorInputs = DiagnosticLocator.Inputs(moduleInfoFiles: dependentModuleInfoFiles.map(\.file), evaluator: evaluator, inputFilePaths: inputFilePaths)
 		// Each declaration with the module that declares its file, as the build system tells this run, if it does. The
 		// modules whose module info this run reads are ones this module depends on, directly as the build system lists
@@ -717,7 +743,26 @@ public struct Generate: AsyncParsableCommand {
 			comparisonFilePaths: comparisonFilePaths,
 			answeringOnceEach: typeDescriptionToFulfillingInstantiableMap.values.flatMap { [$0.sourceFilePath, $0.mockDeclarationLocation?.filePath] }.compactMap(\.self),
 		)
-		func makeGenerator() -> DependencyTreeGenerator {
+		// Under the target graph a module’s dependencies tell of every module that it can import, and the files the run reads
+		// belong to several modules. Otherwise only the imports tell of a module that doesn’t run SafeDI.
+		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
+		if let moduleName = module.moduleName, membership?.dependencyModuleNames(ofModuleNamed: moduleName) == nil {
+			var importStatementsByModuleName = [moduleName: module.imports + module.mockImports]
+			for moduleInfo in dependentModuleInfo {
+				if let moduleName = moduleInfo.moduleName {
+					importStatementsByModuleName[moduleName] = moduleInfo.imports + moduleInfo.mockImports
+				}
+			}
+			for viewed in viewOnlyDeclarations {
+				importStatementsByModuleName[viewed.moduleName] = viewed.imports + viewed.mockImports
+			}
+			importStatementsOfModule = { [importStatementsByModuleName] moduleName in
+				importStatementsByModuleName[moduleName, default: []]
+			}
+		} else {
+			importStatementsOfModule = nil
+		}
+		func makeGenerator(seams: SeamResolution) -> DependencyTreeGenerator {
 			DependencyTreeGenerator(
 				importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
 				// A dependent module's mock-only declarations reach this module's mocks, so its mock imports do too.
@@ -739,8 +784,9 @@ public struct Generate: AsyncParsableCommand {
 					modulesReadByRunOfModule: { [membership] moduleName in
 						Self.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
 					},
+					importStatementsOfModule: importStatementsOfModule,
 				),
-				seams: seamResolution,
+				seams: seams,
 				plainTypeDeclarations: dependentModuleInfo.flatMap(\.plainTypeDeclarations) + module.plainTypeDeclarations,
 				// The levels the module's own files spell apart from those of its dependencies' files: under the SwiftPM plugin,
 				// the module's files include those of the modules it depends on, whose levels say nothing of its own imports.
@@ -765,15 +811,16 @@ public struct Generate: AsyncParsableCommand {
 				viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
 			)
 		}
-		let generator = makeGenerator()
+		let generator = makeGenerator(seams: seamResolution)
 
 		// The DOT graph, drawn by the call of `generate(_:)` that generates the module's code when the run asks for one.
 		var dotGraph: String?
 		// Every file the run writes one per output, with a checksum of its bytes, where the skip admits the run.
 		var writtenOutputs: [GenerateSkip.WrittenOutput]?
-		var treeForcerLines = [String]()
 		// The signatures of the seams the module generates, from that same call, which its module info carries.
 		var storedSeamSignatures = [StoredSeamSignature]()
+		var storedBodySteps: StoredBodySteps?
+		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var storedPublicMockPlans = [StoredPublicMockPlan]()
 		if manifest != nil || combinedOutput != nil {
 			if !filesWithUnexpectedNodes.isEmpty {
@@ -973,20 +1020,23 @@ public struct Generate: AsyncParsableCommand {
 				// with "freed pointer was not the last allocation" when it frees the child's context (seen in a debug build running
 				// four modules at once). A child task allocates from its own allocator, so the scopes either generator opens are
 				// its own. An error in the trees is thrown first, as one generator threw it before building any mock.
+				let endOfTreesWalk = EndOfTreesWalk()
 				let generated = await Self.generatingTreesAndMocks(
 					treesGenerator: generator,
 					treesRequest: DependencyTreeGenerator.GenerationRequest(
 						generatesDependencyTrees: true,
 						mocks: nil,
 						generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
-						namesNodeRecordRefusals: treeForcersOutput != nil,
+						endOfTreesWalk: endOfTreesWalk,
+						storesBodySteps: moduleInfoDestination != nil,
 					),
-					mocksGenerator: mockRequest.map { _ in makeGenerator() },
+					treesGeneratorReadingSeams: makeGenerator,
+					mocksGenerator: mockRequest.map { _ in makeGenerator(seams: seamResolution) },
 					mocksRequest: DependencyTreeGenerator.GenerationRequest(
 						generatesDependencyTrees: false,
 						mocks: mockRequest,
 						generatesDOTTree: false,
-						namesNodeRecordRefusals: treeForcersOutput != nil,
+						endOfTreesWalk: endOfTreesWalk,
 					),
 				)
 				let results = try generated.trees.get()
@@ -995,13 +1045,14 @@ public struct Generate: AsyncParsableCommand {
 				let mocksResult = mocksGeneration?.mocks
 				let (additionalMocksToGenerate, dependencyTreeDestinationsBySource) = try listChecks.get()
 				dotGraph = results.dotTree
-				treeForcerLines = mocksGeneration.map { results.treeForcers.listingMockRoots(of: $0.treeForcers) }?.lines ?? results.treeForcers.lines
 				storedSeamSignatures = results.storedSeamSignatures
+				storedBodySteps = results.storedBodySteps
+				typesOfCalledSeamsTakingABuilder = results.typesOfCalledSeamsTakingABuilder
 				storedPublicMockPlans = mocksResult?.storedPublicMockPlans ?? []
 
 				// Build a map from source file path → the roots whose extension code it holds.
 				var sourceFileToExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
-				for root in results.generatedRoots {
+				for root in results.generatedRoots where !GeneratedCodeLoss.lostRoots.contains(root.typeDescription.asSource) {
 					if let sourceFilePath = root.sourceFilePath, !root.code.isEmpty {
 						sourceFileToExtensions[sourceFilePath, default: []].append(root)
 					}
@@ -1025,7 +1076,12 @@ public struct Generate: AsyncParsableCommand {
 				// Each mock's code alone, in the order the combined output holds them, with the mocked type's spelling,
 				// which '--split-combined-output-mocks' spreads over its files. The mock configuration has none.
 				var mockParts = [(code: String, typeName: String?, fulfillers: Set<FulfillerImports.Fulfiller>)]()
+				// The types whose code the writes hold, which is checked against the declarations before a file is written.
+				var written: DependencyTreeGenerator.WrittenOutput = [:]
 				func appendWrite(destination: URL?, holdsMockCode: Bool, roots: [DependencyTreeGenerator.GeneratedRoot]) {
+					for root in roots where !root.code.isEmpty {
+						written[holdsMockCode ? .mock : .initializer, default: []].insert(root.typeDescription)
+					}
 					if holdsMockCode, splitCombinedOutputMocks {
 						for root in roots.sorted(by: { $0.code < $1.code }) where !root.code.isEmpty {
 							mockParts.append((code: root.code, typeName: root.typeDescription.asSource, fulfillers: Set(root.fulfillers)))
@@ -1037,6 +1093,15 @@ public struct Generate: AsyncParsableCommand {
 						pieces: roots.map(\.code).sorted(),
 						fulfillers: Set(roots.flatMap(\.fulfillers)),
 					))
+				}
+				// The functions the module declares once at file scope stand before the first root that needs them, in the first file
+				// that holds one.
+				var namesDeclared = Set<String>()
+				func appendDependencyTreeWrite(destination: URL?, roots: [DependencyTreeGenerator.GeneratedRoot]) {
+					appendWrite(destination: destination, holdsMockCode: false, roots: roots)
+					// The roots arrive in the order their generation ended, and stand in the file in the order of their code.
+					let functions = roots.sorted { $0.code < $1.code }.flatMap(\.functionsDeclaredOncePerModule).filter { namesDeclared.insert($0.name).inserted }
+					writes[writes.count - 1].pieces.insert(contentsOf: functions.map(\.code), at: 0)
 				}
 				let separator = "\n\n"
 
@@ -1054,9 +1119,8 @@ public struct Generate: AsyncParsableCommand {
 					).sorted()
 				}
 				for sourceFile in dependencyTreeSourcesInOrder {
-					appendWrite(
+					appendDependencyTreeWrite(
 						destination: dependencyTreeDestinationsBySource[sourceFile],
-						holdsMockCode: false,
 						roots: sourceFileToExtensions[sourceFile, default: []],
 					)
 				}
@@ -1065,7 +1129,7 @@ public struct Generate: AsyncParsableCommand {
 				if let mockResult = mocksResult {
 					var sourceFileToMockExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
 					var typeNameToMockExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
-					for mock in mockResult.generatedRoots {
+					for mock in mockResult.generatedRoots where !GeneratedCodeLoss.lostMocks.contains(mock.typeDescription.asSource) {
 						if let sourceFilePath = mock.sourceFilePath {
 							sourceFileToMockExtensions[sourceFilePath, default: []].append(mock)
 						}
@@ -1094,6 +1158,15 @@ public struct Generate: AsyncParsableCommand {
 								holdsMockCode: true,
 								roots: extensions ?? [],
 							)
+						}
+						// A manifest may list a type in additionalMocksToGenerate and declare no file for its mock, which is then
+						// generated and left out as asked: nothing is missing.
+						let inputsWithOutput = Set(manifest.mockGeneration.map(\.inputFilePath))
+						for mock in mockResult.generatedRoots where !mock.code.isEmpty {
+							let typeName = mock.typeDescription.asSource
+							if additionalMockTypeNames.contains(typeName), !inputsWithOutput.contains(typeName), !typeNamesEmittedBySource.contains(typeName) {
+								written[.mock, default: []].insert(mock.typeDescription)
+							}
 						}
 						// Shared mock-configuration file. Declared even
 						// when empty — the build system expects the
@@ -1126,6 +1199,8 @@ public struct Generate: AsyncParsableCommand {
 						}
 					}
 				}
+
+				try await generator.validateEveryDeclarationIsWritten(mocks: mockRequest, written: written)
 
 				// ---- Emission ----
 				if let combinedOutput, splitCombinedOutputMocks {
@@ -1235,14 +1310,11 @@ public struct Generate: AsyncParsableCommand {
 			}
 			""".write(toPath: dotFileOutput)
 		}
-		if let treeForcersOutput {
-			try treeForcerLines.map { $0 + "\n" }.joined().write(toPath: treeForcersOutput)
-		}
 		// Written last, once every validation passed, so a run that fails publishes no module info for its dependents to
 		// read; and only when its bytes change, so a dependent whose build compares modification times reruns only when
 		// what the file describes changed.
 		if let moduleInfoDestination {
-			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
+			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, bodySteps: storedBodySteps, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
 			try moduleInfoFile.moduleInfoData.writeIfChanged(toPath: moduleInfoDestination.path)
 			if let moduleTypesOutput {
 				try ModuleDeclaredTypes(of: moduleInfoFile).moduleTypesData.writeIfChanged(toPath: moduleTypesOutput)
@@ -1353,9 +1425,19 @@ public struct Generate: AsyncParsableCommand {
 	/// waits for both. Each result is kept apart, so the caller throws the trees' error before the mocks' whichever finishes
 	/// first. A group's child task is allocated apart from the task that runs the trees, which opens task-local scopes while
 	/// the child runs: an `async let`'s child is not, and Swift 6.2 miscompiles that (see the caller).
+	///
+	/// Where the trees throw, the mocks are cancelled, since the caller reads nothing of them: the walk of the mocks' routes,
+	/// which on a large loop takes far longer than finding the trees' error, stops at its next step.
+	///
+	/// Where the trees throw on account of library types that this module can build itself, they are built once more that way
+	/// (`DependencyTreeGenerator.seamsBuildingLibraryTypesInline(insteadOf:)`), by a generator of their own.
+	///
+	/// The mocks' walk of every route starts once the trees' has ended (`EndOfTreesWalk`), or here at the latest, where an
+	/// earlier error left the trees without one.
 	private static func generatingTreesAndMocks(
 		treesGenerator: DependencyTreeGenerator,
 		treesRequest: DependencyTreeGenerator.GenerationRequest,
+		treesGeneratorReadingSeams: (SeamResolution) -> DependencyTreeGenerator,
 		mocksGenerator: DependencyTreeGenerator?,
 		mocksRequest: DependencyTreeGenerator.GenerationRequest,
 	) async -> GeneratedTreesAndMocks {
@@ -1365,7 +1447,22 @@ public struct Generate: AsyncParsableCommand {
 					await result(of: mocksRequest, on: mocksGenerator)
 				}
 			}
-			let trees = await result(of: treesRequest, on: treesGenerator)
+			var trees = await result(of: treesRequest, on: treesGenerator)
+			if case let .failure(error) = trees {
+				do {
+					if let seams = try await treesGenerator.seamsBuildingLibraryTypesInline(insteadOf: error) {
+						trees = await result(of: treesRequest, on: treesGeneratorReadingSeams(seams)).mapError { _ in error }
+					}
+				} catch {
+					trees = .failure(error)
+				}
+			}
+			treesRequest.endOfTreesWalk?.reach()
+			// A test that compares the walk with the fold needs each walk to end (`ValidationWalkObservation.foldComparison`),
+			// one of the exceptions "Observers record and never choose a path" in `.claude/rules/test-design.md` names.
+			if case .failure = trees, ValidationWalkObservation.foldComparison == nil {
+				taskGroup.cancelAll()
+			}
 			return await GeneratedTreesAndMocks(trees: trees, mocks: taskGroup.next())
 		}
 	}
@@ -1438,7 +1535,7 @@ public struct Generate: AsyncParsableCommand {
 			}
 		}
 
-		private static let planningExplanation = "SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #\(SafeDIConfigurationVisitor.macroName) in any clause of its `#if` blocks, so the file most likely changed after that decision; building again lists it."
+		private static let planningExplanation = "SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #\(SafeDIConfigurationVisitor.macroName) in any clause of its `#if` blocks, so the file most likely changed after that decision. SwiftPM decides again when Package.swift or the list of files changes: run `touch Package.swift` in the package you build, then build again."
 	}
 
 	/// A file a manifest tells `generate` to write.
@@ -1635,6 +1732,11 @@ public struct Generate: AsyncParsableCommand {
 			else { return nil }
 			return signatures.stored
 		}
+		/// Reads the steps of the module named `moduleName`, from its file or projection, or from the copy of it in a file above it.
+		func storedBodySteps(ofModuleNamed moduleName: String) -> (@Sendable () throws -> StoredBodySteps)? {
+			guard let steps = moduleInfoView.bodyStepsByModuleName[moduleName] else { return nil }
+			return { try StoredBlockDecodeObservation.reading(.bodySteps) { () throws(BinaryDecodingError) in try steps.decoded } }
+		}
 		/// The seam `seam` of the module named `moduleName`, whose visible declarations are resolved only when the
 		/// generator computes its signature: a module whose seams no tree reaches, or whose module info carries their
 		/// signatures, costs nothing.
@@ -1647,6 +1749,7 @@ public struct Generate: AsyncParsableCommand {
 				// A module info holds the module's declarations as the module read them.
 				declaringModuleMockCondition: readFromModuleInfo ? nil : resolver.mockCondition(ofModuleNamed: moduleName),
 				storedSignatures: readFromModuleInfo ? storedSignatures(of: seam.concreteInstantiable, inModuleNamed: moduleName) : nil,
+				storedBodySteps: readsStoredSeamSignatures && readFromModuleInfo ? storedBodySteps(ofModuleNamed: moduleName) : nil,
 			)
 		}
 		/// The public mock of `publicMock`, of the module named `moduleName`, whose visible declarations are resolved only
@@ -1710,8 +1813,12 @@ public struct Generate: AsyncParsableCommand {
 		// among the modules it depends on, read from the views: never this run's global maps, which hold the seams and
 		// public mocks of the modules this run was given alone.
 		let foreignDeclarationsSeenByModule: [String: SeamResolution.ForeignDeclarations]?
+		// Under the target graph, the global maps hold the seams and public mocks of every module that the graph lists, of which
+		// a module sees those of the modules it depends on.
+		let moduleNamesSeenByModule: (@Sendable (String) -> Set<String>)?
 		if membership?.isTargetGraph == true {
 			foreignDeclarationsSeenByModule = nil
+			moduleNamesSeenByModule = { Generate.visibleModuleNames(from: $0, in: membership) }
 		} else {
 			var seenByModule = [String: SeamResolution.ForeignDeclarations]()
 			// In module name order; a module's seams and public mocks are read once, whichever module sees them first.
@@ -1731,6 +1838,7 @@ public struct Generate: AsyncParsableCommand {
 				seenByModule[moduleName] = SeamResolution.ForeignDeclarations(seams: seenSeams, publicMocks: seenPublicMocks)
 			}
 			foreignDeclarationsSeenByModule = seenByModule
+			moduleNamesSeenByModule = nil
 		}
 		return SeamResolution(
 			currentModule: ModuleIdentity(moduleName: module.moduleName, packageName: module.packageName),
@@ -1739,6 +1847,10 @@ public struct Generate: AsyncParsableCommand {
 			foreignSeams: foreignSeams,
 			foreignPublicMocks: foreignPublicMocks,
 			foreignDeclarationsSeenByModule: foreignDeclarationsSeenByModule,
+			moduleNamesSeenByModule: moduleNamesSeenByModule,
+			moduleNamesBeneath: moduleNamesSeenByModule ?? { moduleName in
+				Generate.moduleNames(reachedFrom: moduleName) { moduleInfoView.identitiesByModuleName[$0]?.dependencyModuleNames ?? (module.moduleName == $0 ? module.dependencyModuleNames : []) }
+			},
 			callersComputeFromTargetGraph: callersComputeFromTargetGraph,
 			callersVisibleInstantiables: callersVisibleInstantiables,
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
@@ -1747,6 +1859,15 @@ public struct Generate: AsyncParsableCommand {
 			carriesUnreadTypeComment: swiftManifest == nil && outputDirectory == nil,
 			// The configuration of the module this run generates, which declares the seams it generates.
 			generatesPlainDependencyTreeInitializers: configuration?.generatePlainDependencyTreeInitializers ?? false,
+			modulesNotListed: membership?.isTargetGraph == true || moduleInfoView.viewOnlyDeclarations.isEmpty ? nil : SeamResolution.ModulesNotListed(
+				declarations: { resolver.declarationsOfEveryModule(beneathModuleNamed: module.moduleName) },
+				requireEveryDeclaration: {
+					if let projectedModuleName = moduleInfoView.projectedSeamTypesTakingNoBuilderByModuleName.keys.min() {
+						throw ModuleProjectionInsufficiency(moduleName: projectedModuleName)
+					}
+				},
+				moduleNamesToList: transitiveModuleInfoFilePath == nil ? moduleInfoView.viewOnlyDeclarations.filter { !$0.instantiables.isEmpty }.map(\.moduleName).sorted() : [],
+			),
 		)
 	}
 
@@ -1866,13 +1987,36 @@ public struct Generate: AsyncParsableCommand {
 			}
 		}
 
+		/// What the run's module would see if its list named every module beneath it. Two modules that the list leaves out may each declare
+		/// a type of one name, which no list could hold. Such a type is what the run's own list says, or else one of those that several
+		/// declarations fulfill; it keeps nothing else from being seen.
+		func declarationsOfEveryModule(beneathModuleNamed moduleName: String?) -> SeamResolution.VisibleDeclarations {
+			let moduleName = moduleName ?? ""
+			let notListed = moduleInfoView.viewOnlyDeclarations
+			let everyPlainTypeDeclaration = notListed.flatMap(\.plainTypeDeclarations) + plainTypeDeclarations
+			var (instantiables, typesOfSeveralDeclarations) = resolveSafeDIFulfilledTypesToldApart(instantiables: toldApart(notListed.flatMap(\.instantiables) + unnormalizedInstantiables, plainTypeDeclarations: everyPlainTypeDeclaration, fromModuleNamed: moduleName))
+			let holdsEveryDeclaration = typesOfSeveralDeclarations.isEmpty
+			if !holdsEveryDeclaration {
+				let listed = resolveSafeDIFulfilledTypesToldApart(instantiables: toldApart(unnormalizedInstantiables, plainTypeDeclarations: plainTypeDeclarations, fromModuleNamed: moduleName)).fulfilledTypes
+				for (type, instantiable) in listed where typesOfSeveralDeclarations.remove(type) != nil {
+					instantiables[type] = instantiable
+				}
+			}
+			return SeamResolution.VisibleDeclarations(instantiables: instantiables, plainTypeDeclarations: everyPlainTypeDeclaration, typesOfSeveralDeclarations: typesOfSeveralDeclarations, holdsEveryDeclaration: holdsEveryDeclaration)
+		}
+
 		/// `instantiables` as the module named `moduleName` resolves them, and `plainTypeDeclarations` that they read.
 		func resolved(_ instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], fromModuleNamed moduleName: String) throws -> [TypeDescription: Instantiable] {
+			try resolveSafeDIFulfilledTypes(instantiables: toldApart(instantiables, plainTypeDeclarations: plainTypeDeclarations, fromModuleNamed: moduleName))
+		}
+
+		/// `instantiables` as the module named `moduleName` names them.
+		private func toldApart(_ instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], fromModuleNamed moduleName: String) -> [Instantiable] {
 			let viewer = ModuleIdentity(moduleName: moduleName, packageName: instantiables.first { $0.moduleName == moduleName }?.packageName)
 			func modulesRead(byRunOfModuleNamed moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead {
 				Generate.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
 			}
-			return try resolveSafeDIFulfilledTypes(instantiables: distinguishingTypesUnnameable(
+			return distinguishingTypesUnnameable(
 				from: viewer,
 				among: normalizingInstantiableTypes(
 					of: instantiables,
@@ -1881,7 +2025,7 @@ public struct Generate: AsyncParsableCommand {
 				),
 				plainTypeDeclarations: plainTypeDeclarations,
 				modulesRead: modulesRead(byRunOfModuleNamed:),
-			))
+			)
 		}
 
 		private let unnormalizedInstantiables: [Instantiable]
@@ -1925,10 +2069,15 @@ public struct Generate: AsyncParsableCommand {
 	/// itself and, transitively, the modules it depends on. The graph lists every module whose files it names
 	/// (`ModuleMembership.dependencyModuleNames(ofModuleNamed:)`).
 	private static func visibleModuleNames(from moduleName: String, in membership: ModuleMembership?) -> Set<String> {
+		moduleNames(reachedFrom: moduleName) { membership?.dependencyModuleNames(ofModuleNamed: $0) ?? [] }
+	}
+
+	/// The module named `moduleName` with every module that `dependencyModuleNames` leads to from it.
+	private static func moduleNames(reachedFrom moduleName: String, dependencyModuleNames: (String) -> [String]) -> Set<String> {
 		var visibleModuleNames: Set<String> = [moduleName]
 		var moduleNamesToVisit = [moduleName]
 		while let visitedModuleName = moduleNamesToVisit.popLast() {
-			for dependencyModuleName in membership?.dependencyModuleNames(ofModuleNamed: visitedModuleName) ?? [] where visibleModuleNames.insert(dependencyModuleName).inserted {
+			for dependencyModuleName in dependencyModuleNames(visitedModuleName) where visibleModuleNames.insert(dependencyModuleName).inserted {
 				moduleNamesToVisit.append(dependencyModuleName)
 			}
 		}
@@ -2662,6 +2811,7 @@ struct UnreadableModuleInfoError: Error, CustomStringConvertible {
 	}
 
 	private static func contents(of url: URL) throws(UnreadableModuleInfoError) -> Data {
+		ModuleInfoOpenObservation.observer?(url.path)
 		do {
 			// safedi-source-rule: allow outsideRead — a module info file, before the module is assembled, which every run makes again, one the generate skip admits included; the generate skip admits no run given module info (`GenerateSkip.isAdmitted(by:manifest:)`).
 			return try Data(contentsOf: url)
@@ -2673,4 +2823,12 @@ struct UnreadableModuleInfoError: Error, CustomStringConvertible {
 			)
 		}
 	}
+}
+
+/// What a test makes `generate` lose of what it generated, to show that a loss is reported: nothing else sets these.
+enum GeneratedCodeLoss {
+	/// The names of the types whose generated initializers are lost.
+	@TaskLocal static var lostRoots = Set<String>()
+	/// The names of the types whose generated mocks are lost.
+	@TaskLocal static var lostMocks = Set<String>()
 }

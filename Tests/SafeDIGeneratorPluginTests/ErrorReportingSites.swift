@@ -42,57 +42,46 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
 			code: "catch let error as any SourceLocatedError",
 		),
-		// Never reported: a run of filled calls' records made in parallel stops at a call whose records refuse it, which
-		// the walk that reads them refuses too.
-		"RefusingFilledCallRecords": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/NodeRecords/NodeRecords+FilledCall.swift",
-			code: "(error as? RefusingFilledCallRecords)?.records ?? []",
+		// Thrown while the bodies of a module's types are made, before any root's code: a fault of SafeDI's in what it reads
+		// of a library, so nothing joins it, and `generate` prints it.
+		"PlaceWithoutFillError": ErrorReportingSite(
+			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
+			code: "catch let error as any SourceLocatedError",
+		),
+		// Thrown at the same place, for every read of the module at once, so nothing joins it, and `generate` prints it.
+		"LibraryValueReadAsOwnTypeError": ErrorReportingSite(
+			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
+			code: "catch let error as any SourceLocatedError",
+		),
+		// The loop that names a module's mock roots catches it, and what it holds is reported once for all of them.
+		"DependencyTreeGenerator.RefusedForFills": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/MockParameters/DependencyTreeGenerator+MockRootsFromParameterFacts.swift",
+			code: "catch let refused as RefusedForFills",
 		),
 		// The macros attach them to the declaration as diagnostics; neither is thrown.
 		"FixableInjectableError": .macroDiagnostic,
 		"FixableInstantiableError": .macroDiagnostic,
-		// Never reported: why a mock root is not one call of its own type's home, which lays the root out instead, and only
-		// a test observes.
-		"MockHomes.OneCallRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/Emission/MockHomes.swift",
-			code: "static func observed(_ outcome: Result<MockHomes.OneCall, MockHomes.OneCallRefusal>, root: TypeDescription) -> MockHomes.OneCall? {",
-		),
-		// Never reported: why a variant of the mock worlds' shared graph has no row, which a world that reaches it answers
-		// by building its records whole, and only a test observes.
-		"MockWorldsRows.NoRowError": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/NodeRecords/MockWorldsRows.swift",
-			code: "let content = switch row.content {",
-		),
-		// A world node records refuse is named in the root's "cannot yet generate" error
-		// (`DependencyTreeGenerator+Errors.swift`).
-		"NodeRecordRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift",
-			code: "return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, world, nil)",
-		),
-		// Never reported: a seam whose places the facts do not read is read from its tree instead, which a test observes as
-		// the tree's reason (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
-		"DependencyTreeGenerator.PlacesNotReadFromFacts": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift",
-			code: "treeFallback = notRead?.reason ?? treeFallback",
-		),
-		// Never reported: why a seam's own root is built as a tree, which only a test that lists the trees observes.
-		"SeamOwnRootTreeReason": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/NodeRecords/TreeFallback.swift",
-			code: "case seamOwnRootTree(SeamOwnRootTreeReason)",
-		),
 		// The `@Instantiable` macro reports it as diagnostics. Generation builds a type only with an initializer that
 		// fulfills its dependencies, so generation never throws it.
 		"Initializer.GenerationError": ErrorReportingSite(
 			path: "Sources/SafeDIMacros/Macros/InstantiableMacro.swift",
 			code: "extension Initializer.GenerationError",
 		),
-		// Thrown by the layout of a per-type plan to say why it keeps the path key's body. It is never reported to the
-		// user: no generator calls `statements(ofPlan:)` yet, and the caller a plan brings catches it and keeps that body.
-		"TypeKeyRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/Emission/TypeKeyBody+VariantCalls.swift",
-			code: "throws(TypeKeyRefusal) -> [GeneratedCode]",
+		// It only ends the walk of one value: what the walk found elsewhere is still reported, and its reason becomes the warning for the root.
+		"LoopValueWalk.Untold": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/TypeBodies/LoopValueWalk.swift",
+			code: "(error as? Untold)?.reason ?? .meetsUnknownCode",
 		),
+		// Thrown where a run that read stored signatures lacks, or can’t read, a library’s steps: `generate` runs again computing both.
+		"MissingBodySteps": .runsAgainWithoutStoredBlocks,
+		"MalformedBodySteps": .runsAgainWithoutStoredBlocks,
 	]
+
+	/// Discarded with the run that read stored blocks.
+	static let runsAgainWithoutStoredBlocks = ErrorReportingSite(
+		path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
+		code: "catch where readStoredSeamSignatures || readModuleProjections",
+	)
 
 	/// Caught by each validation of roots and joined with the errors of the roots validated beside it.
 	static let joinedWithTheErrorsOfOtherRoots = ErrorReportingSite(

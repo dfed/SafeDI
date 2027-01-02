@@ -65,6 +65,30 @@ struct SafeDIToolSeamDeferredParameterBesideReceivedWrapperTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorNamingEachLabelsOwnReceives_whenFillReadsTwentyLabelsOfOneDeferringSeamInTwoForms() async {
+		// As above with twenty values in place of `token`, so the fill of `Gizmo` takes twenty memos of `Inner`’s. The error of
+		// each label names the receives of that label alone.
+		let numbers = Array(10..<30)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			let inner = fixtures["Core"]!["Inner.swift"]
+			let root = fixtures["App"]!["Root.swift"]
+			return numbers.enumerated().map { position, number in
+				let label = "value\(number)"
+				let type = "Value\(number)"
+				return """
+				\(inner):30:1: error: SafeDI cannot generate the dependency tree of `Inner`: its tree receives `\(label)` as `\(label): \(type)` on `Leaf` and `\(label): \(type)` on `GizmoImpl` and `\(label): SendableLazilyInstantiated<\(type)>?` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `\(label)` the same way in every type of the tree, or declare it on `Inner` as the form that provides the others: `@Received let \(label): SendableLazilyInstantiated<\(type)>`.
+				\(inner):\(6 + position):2: note: `Leaf` receives `\(label): \(type)` here.
+				\(root):\(33 + position):2: note: `GizmoImpl` receives `\(label): \(type)` here.
+				\(root):\(8 + position):2: note: `WrapperReader` receives `\(label): SendableLazilyInstantiated<\(type)>?` here.
+				"""
+			}.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.modulesDeferringValues(numbered: numbers), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsParametersShareLabelAtSeam_whenGraphOfPlacePassedUpBySeamReceivingSendableWrapperIsBuiltInOneModule() async {
 		// The graph of the cell above with every module's declarations in one module, which builds `Inner`'s tree whole.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -233,30 +257,6 @@ struct SafeDIToolSeamDeferredParameterBesideReceivedWrapperTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(innerLeaf: "SendableInstantiator<Leaf>", buildsSecondInner: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsTheWalksErrors_whenPlacesComeFromFactsAndOneCaseHoldsHolesOfTwoRoutes() async {
-		// `Outer`'s two routes to `Gizmo`'s place, through `Inner` and `InnerB`, are one case of its places that holds two
-		// holes, one for each route's builder. With the places from facts (`NodeRecordsObservation.assemblesPlacesFromFacts`),
-		// the run reports what the walk's does.
-		await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-				"""
-				\(fixtures["Core"]!["Token.swift"]):16:1: error: SafeDI cannot generate the dependency tree of `Inner`: its tree receives `token` as `token: Token` on `Leaf` and `token: Token` on `GizmoImpl` and `token: SendableLazilyInstantiated<Token>?` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `token` the same way in every type of the tree, or declare it on `Inner` as the form that provides the others: `@Received let token: SendableLazilyInstantiated<Token>`.
-				\(fixtures["Core"]!["Token.swift"]):11:2: note: `Leaf` receives `token: Token` here.
-				\(fixtures["App"]!["WrapperReader.swift"]):14:2: note: `GizmoImpl` receives `token: Token` here.
-				\(fixtures["App"]!["WrapperReader.swift"]):8:2: note: `WrapperReader` receives `token: SendableLazilyInstantiated<Token>?` here.
-				\(fixtures["Core"]!["Token.swift"]):23:1: error: SafeDI cannot generate the dependency tree of `InnerB`: its tree receives `token` as `token: Token` on `Leaf` and `token: Token` on `GizmoImpl` and `token: SendableLazilyInstantiated<Token>?` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `token` the same way in every type of the tree, or declare it on `InnerB` as the form that provides the others: `@Received let token: SendableLazilyInstantiated<Token>`.
-				\(fixtures["Core"]!["Token.swift"]):11:2: note: `Leaf` receives `token: Token` here.
-				\(fixtures["App"]!["WrapperReader.swift"]):14:2: note: `GizmoImpl` receives `token: Token` here.
-				\(fixtures["App"]!["WrapperReader.swift"]):8:2: note: `WrapperReader` receives `token: SendableLazilyInstantiated<Token>?` here.
-				"""
-			}) {
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modules(innerLeaf: "SendableInstantiator<Leaf>", buildsSecondInner: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
 		}
 	}
 
@@ -449,6 +449,95 @@ struct SafeDIToolSeamDeferredParameterBesideReceivedWrapperTests: ~Copyable {
 			public final class Root: Instantiable, @unchecked Sendable {
 				public init(token: \(wrapper)<Token>, outer: Outer) { self.token = token; self.outer = outer }
 				@Instantiated public let token: \(wrapper)<Token>
+				@Instantiated public let outer: Outer
+			}
+			"""], dependencies: ["Core", "Session"]),
+		]
+	}
+
+	/// The modules of `modules()` with a value for each of `numbers` in place of `token`, which each type receives or declares
+	/// in the form in which it does `token` there.
+	private static func modulesDeferringValues(numbered numbers: [Int]) -> [ModuleFixture] {
+		func declarations(_ attribute: String, _ type: (String) -> String) -> String {
+			numbers.map { "\t\(attribute) public let value\($0): \(type("Value\($0)"))" }.joined(separator: "\n")
+		}
+		func parameters(_ type: (String) -> String) -> String {
+			numbers.map { "value\($0): \(type("Value\($0)"))" }.joined(separator: ", ")
+		}
+		func value(_ name: String) -> String {
+			name
+		}
+		func wrapper(_ name: String) -> String {
+			"SendableLazilyInstantiated<\(name)>"
+		}
+		func optionalWrapper(_ name: String) -> String {
+			"SendableLazilyInstantiated<\(name)>?"
+		}
+		let assignments = numbers.map { "self.value\($0) = value\($0)" }.joined(separator: "; ")
+		let values = numbers.map { "@Instantiable\npublic final class Value\($0): Instantiable, Sendable { public init() {} }" }
+		return [
+			ModuleFixture(name: "Core", packageName: "Min", swiftFileContentByFilePath: [
+				"Values.swift": (["import SafeDI"] + values).joined(separator: "\n\n"),
+				"Inner.swift": """
+				import SafeDI
+
+				@Instantiable
+				public final class Leaf: Instantiable, Sendable {
+					public init(\(parameters(value))) { \(assignments) }
+				\(declarations("@Received", value))
+				}
+
+				public protocol Service: Sendable {}
+
+				@Instantiable(generateDependencyTree: true)
+				public final class Inner: Instantiable, @unchecked Sendable {
+					public init(leaf: Leaf, service: any Service) { self.leaf = leaf; self.service = service }
+					@Instantiated public let leaf: Leaf
+					@Instantiated public let service: any Service
+				}
+				""",
+			]),
+			ModuleFixture(name: "Session", packageName: "Min", swiftFileContentByFilePath: ["Outer.swift": """
+			import Core
+			import SafeDI
+
+			public protocol Gizmo: Sendable {}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class ServiceImpl: Instantiable, Service, @unchecked Sendable {
+				public init(gizmo: any Gizmo) { self.gizmo = gizmo }
+				@Instantiated public let gizmo: any Gizmo
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Outer: Instantiable, @unchecked Sendable {
+				public init(\(parameters(wrapper)), inner: Inner) { \(assignments); self.inner = inner }
+			\(declarations("@Received", wrapper))
+				@Instantiated public let inner: Inner
+			}
+			"""], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Min", swiftFileContentByFilePath: ["Root.swift": """
+			import Core
+			import SafeDI
+			import Session
+
+			@Instantiable
+			public final class WrapperReader: Instantiable, @unchecked Sendable {
+				public init(\(parameters(optionalWrapper))) { \(assignments) }
+			\(declarations("@Received(onlyIfAvailable: true)", optionalWrapper))
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Gizmo.self])
+			public final class GizmoImpl: Instantiable, Gizmo, @unchecked Sendable {
+				public init(\(parameters(value)), wrapperReader: WrapperReader) { \(assignments); self.wrapperReader = wrapperReader }
+			\(declarations("@Received", value))
+				@Instantiated public let wrapperReader: WrapperReader
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+				public init(\(parameters(wrapper)), outer: Outer) { \(assignments); self.outer = outer }
+			\(declarations("@Instantiated", wrapper))
 				@Instantiated public let outer: Outer
 			}
 			"""], dependencies: ["Core", "Session"]),

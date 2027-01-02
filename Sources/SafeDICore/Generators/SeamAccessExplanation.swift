@@ -119,7 +119,7 @@ enum SeamAccessExplanation {
 			let compilerRequirement = seamAccessIsRequiredByPublicMock
 				? "if \(name(type)) is narrower than `\(neededLevel.spelledOnGeneratedDeclaration)`, the compiler then requires it to be `\(neededLevel.spelledOnGeneratedDeclaration)`"
 				: "the compiler may then require \(name(seam))’s initializer, and so \(name(seam)), to be narrower"
-			remedies.append("declare `@\(Dependency.Source.receivedRawValue) let \(parameter.label): \(type.asSource)` on \(name(seam)), so that its initializer, which the compiler checks, states how visible \(name(type)) is (\(compilerRequirement))")
+			remedies.append("declare `@\(Dependency.Source.receivedRawValue) let \(parameter.label): \(parameter.typeDescription.asSource)` on \(name(seam)), so that its initializer, which the compiler checks, states how visible \(name(type)) is (\(compilerRequirement))")
 		}
 		remedies += causeRemedies(cause, neededLevel: neededLevel)
 		let parameterLevelText = "`\(parameterLevel.spelledOnGeneratedDeclaration)`"
@@ -132,7 +132,7 @@ enum SeamAccessExplanation {
 		case .ownReceived:
 			remedies.append("receive `\(parameter.label)` with `onlyIfAvailable: true` and an optional type")
 		case let .builder(fulfilledType, seamModuleName, isPassedUp):
-			remedies.append(fulfillRemedy(fulfilling: fulfilledType, seamModuleName: seamModuleName, effect: isPassedUp ? .seamFillsBuilder(seam, isPlural: false) : .seamTreeBuildsIt(seam)))
+			remedies.append(fulfillRemedy(fulfilling: fulfilledType, seamModuleName: seamModuleName, effect: isPassedUp ? .seamFillsBuilder(seam) : .seamTreeBuildsIt(seam)))
 		case .passThrough:
 			if let aliasProperty = receivers.first(where: { $0.aliasProperty != nil })?.aliasProperty, receivers.count == 1 {
 				remedies.append("receive `\(aliasProperty.label)` with `onlyIfAvailable: true` and an optional type")
@@ -308,8 +308,8 @@ enum SeamAccessExplanation {
 	enum FulfillRemedyEffect {
 		/// The seam's tree builds the type.
 		case seamTreeBuildsIt(TypeDescription)
-		/// The seam, which passes the builder up, fills it itself, or, where `isPlural`, the builders it passes up.
-		case seamFillsBuilder(TypeDescription, isPlural: Bool)
+		/// The seam, which passes the builder up, fills it itself.
+		case seamFillsBuilder(TypeDescription)
 	}
 
 	/// What a module must declare so that a seam needs no builder for `fulfilledType`: a fulfilling declaration in module
@@ -320,15 +320,36 @@ enum SeamAccessExplanation {
 		let effectClause = switch effect {
 		case let .seamTreeBuildsIt(seam)?:
 			", so \(name(seam))’s tree builds it"
-		case let .seamFillsBuilder(seam, isPlural)?:
-			", so \(name(seam)) fills the builder\(isPlural ? "s" : "") itself"
+		case let .seamFillsBuilder(seam)?:
+			", so \(name(seam)) fills the builder itself"
 		case nil:
 			""
 		}
 		return "declare an @\(InstantiableVisitor.macroName) type that fulfills \(name(fulfilledType)) in \(module) or a module it lists among its SafeDI dependencies\(effectClause)"
 	}
 
+	/// Where `fulfillingType`, which a caller of a seam fills the seam's place with, must be declared so that the seam's tree
+	/// builds the place itself: module `seamModuleName` or a module it lists. Another type of the caller's module that
+	/// `fulfillingType` instantiates moves along with it (`withTypesItInstantiates`), since the seam's module cannot see it.
+	static func moveRemedy(moving fulfillingType: TypeDescription, withTypesItInstantiates: Bool, toSeamModuleName seamModuleName: String?) -> String {
+		"move \(name(fulfillingType))\(withTypesItInstantiates ? " and the types it instantiates" : "") to \(moduleOrOneItLists(seamModuleName))"
+	}
+
+	/// The same remedy where the caller's types are known by the types they fulfill alone, which are listed in name order.
+	static func moveRemedy(movingTypesThatFulfill fulfilledTypes: Set<TypeDescription>, toSeamModuleName seamModuleName: String?) -> String {
+		let names = fulfilledTypes.map(name).sorted()
+		let list = names.count > 2 ? "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")" : names.joined(separator: " and ")
+		return names.count > 1
+			? "move the types that fulfill \(list), and the types they instantiate, to \(moduleOrOneItLists(seamModuleName))"
+			: "move the type that fulfills \(list), and the types it instantiates, to \(moduleOrOneItLists(seamModuleName))"
+	}
+
 	// MARK: Private
+
+	private static func moduleOrOneItLists(_ moduleName: String?) -> String {
+		let module = moduleName.map { "`\($0)`" }
+		return "\(module.map { "module \($0)" } ?? "this module") or a module that \(module ?? "this module") lists among its SafeDI dependencies"
+	}
 
 	private static func name(_ type: TypeDescription) -> String {
 		"`\(type.asSource)`"

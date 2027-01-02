@@ -1,0 +1,850 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// A calling mock's fill of a hole of another module's public mock builds a leaf that the root builds too only in a body
+/// the fill's tree alone writes, where no override reaches it: the leaf's function is handed a configuration made afresh,
+/// which holds the defaults production's call takes.
+///
+/// `Feature` declares `Panel`, a public mock whose `apiBuilder` is an erased instantiator of `any Api` filled by `LiveApi`,
+/// which `App` declares, and `Gauge`, a second public mock with the same hole, which `LiveApi` builds again through a
+/// builder, so the mock's worlds close a cycle through the hole.
+struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// `LiveApi` holds `part: Instantiator<Part>`, whose configuration is an optional closure, `nil` where unset. The fill's
+	/// body hands the leaf's function `nil`, where the layout before spelled `(() -> Part)?()`, which does not compile.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLeafNilConfiguration_whenFillOnlyLeafTakesOptionalOverrideClosure() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(liveApi: Self.liveApiHoldingPartBuilder, appTypes: [Self.part]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)? = nil,
+		            gauge: Gauge.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                gauge: gauge
+		            )
+		        }
+
+		        var panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)? { __safeDI_storage.panel }
+		        var gauge: Gauge.SafeDIMockConfiguration { __safeDI_storage.gauge }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?,
+		                gauge: Gauge.SafeDIMockConfiguration
+		            ) {
+		                self.panel = panel
+		                self.gauge = gauge
+		            }
+
+		            let panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?
+		            let gauge: Gauge.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        liveApi_ApiBuilder: ErasedInstantiator<Int, any Api>.Builder? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_liveApi_ApiBuilder() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
+		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0) } })
+		        }
+		        func __safeDI_apiBuilder(id: Int) -> LiveApi {
+		            let part = Instantiator<Part>(__safeDI_part)
+		            return LiveApi(id: id, part: part)
+		        }
+		        func __safeDI_part() -> Part {
+		            Part()
+		        }
+		        func __safeDI_panel(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
+		        func __safeDI_apiBuilder_(id: Int, safeDIOverrides: LiveApi.SafeDIMockConfiguration) -> LiveApi {
+		            let part = Instantiator<Part> {
+		                __safeDI_part_(safeDIBuilder: safeDIOverrides.part)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, part) } else { LiveApi(id: id, part: part) }
+		        }
+		        func __safeDI_part_(safeDIBuilder: (() -> Part)?) -> Part {
+		            if let safeDIBuilder { safeDIBuilder() } else { Part() }
+		        }
+		        func __safeDI_gauge(safeDIOverrides: Gauge.SafeDIMockConfiguration) -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder, safeDIOverrides.apiBuilder.safeDIBuilder == nil { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder_(id: $0, safeDIOverrides: safeDIOverrides.apiBuilder)
+		            } }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		        }
+		        let gauge: Gauge = __safeDI_gauge(safeDIOverrides: safeDIOverrides.gauge)
+		        return Root(panel: panel, gauge: gauge)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension LiveApi {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            part: (() -> Part)? = nil,
+		            _ safeDIBuilder: ((Int, Instantiator<Part>) -> LiveApi)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                part: part,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var part: (() -> Part)? { __safeDI_storage.part }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int, Instantiator<Part>) -> LiveApi)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                part: (() -> Part)?,
+		                safeDIBuilder: ((Int, Instantiator<Part>) -> LiveApi)?
+		            ) {
+		                self.part = part
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let part: (() -> Part)?
+		            let safeDIBuilder: ((Int, Instantiator<Part>) -> LiveApi)?
+		        }
+		    }
+		}
+
+		extension Gauge {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            apiBuilder: LiveApi.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                apiBuilder: apiBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var apiBuilder: LiveApi.SafeDIMockConfiguration { __safeDI_storage.apiBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                apiBuilder: LiveApi.SafeDIMockConfiguration,
+		                safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)?
+		            ) {
+		                self.apiBuilder = apiBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let apiBuilder: LiveApi.SafeDIMockConfiguration
+		            let safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)?
+		        }
+		    }
+		}
+		#endif
+
+		"""])
+	}
+
+	/// `LiveApi`'s `dep: Dep` takes a parameter with a default value, so its function on the mock's cycle takes the places
+	/// entered of its configuration. The fill's body hands the leaf places entered made afresh around an empty configuration,
+	/// where the layout before spelled the places entered with no configuration, which does not compile.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLeafPlacesEnteredMadeAfresh_whenFillOnlyLeafTakesPlacesEntered() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(liveApi: Self.liveApiHoldingDependencyWithDefault, appTypes: [Self.dependencyWithDefault]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)? = nil,
+		            gauge: Gauge.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                gauge: gauge
+		            )
+		        }
+
+		        var panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)? { __safeDI_storage.panel }
+		        var gauge: Gauge.SafeDIMockConfiguration { __safeDI_storage.gauge }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?,
+		                gauge: Gauge.SafeDIMockConfiguration
+		            ) {
+		                self.panel = panel
+		                self.gauge = gauge
+		            }
+
+		            let panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?
+		            let gauge: Gauge.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        liveApi_ApiBuilder: ErasedInstantiator<Int, any Api>.Builder? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_liveApi_ApiBuilder() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
+		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0) } })
+		        }
+		        func __safeDI_apiBuilder(id: Int) -> LiveApi {
+		            let dep = Dep()
+		            let gaugeBuilder = Instantiator<Gauge>(__safeDI_gaugeBuilder)
+		            return LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder)
+		        }
+		        func __safeDI_gaugeBuilder() -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder(id: $0)
+		            } }
+		            return Gauge(apiBuilder: apiBuilder)
+		        }
+		        func __safeDI_panel(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
+		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder, __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder).configuration.safeDIBuilder == nil { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder_(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder))
+		            } }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		        }
+		        func __safeDI_apiBuilder_(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> LiveApi {
+		            let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.dep))
+		            let gaugeBuilder = Instantiator<Gauge> {
+		                __safeDI_gauge(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
+		        }
+		        func __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>) -> Dep {
+		            if __safeDI_entered.isLeftOut { Dep() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.tag) } else { Dep(tag: __safeDI_entered.configuration.tag) }
+		        }
+		        let gauge: Gauge = __safeDI_gauge(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.gauge))
+		        return Root(panel: panel, gauge: gauge)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Dep {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            tag: Int = 7,
+		            _ safeDIBuilder: ((Int) -> Dep)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                tag: tag,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var tag: Int { __safeDI_storage.tag }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int) -> Dep)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                tag: Int,
+		                safeDIBuilder: ((Int) -> Dep)?
+		            ) {
+		                self.tag = tag
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let tag: Int
+		            let safeDIBuilder: ((Int) -> Dep)?
+		        }
+		    }
+		}
+
+		extension LiveApi {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            dep: Dep.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Int, Dep, Instantiator<Gauge>) -> LiveApi)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                dep: dep,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var dep: Dep.SafeDIMockConfiguration { __safeDI_storage.dep }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int, Dep, Instantiator<Gauge>) -> LiveApi)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                dep: Dep.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Int, Dep, Instantiator<Gauge>) -> LiveApi)?
+		            ) {
+		                self.dep = dep
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let dep: Dep.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Int, Dep, Instantiator<Gauge>) -> LiveApi)?
+		        }
+		    }
+		}
+
+		extension Gauge {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            apiBuilder: LiveApi.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                apiBuilder: apiBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var apiBuilder: LiveApi.SafeDIMockConfiguration { __safeDI_storage.apiBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                apiBuilder: LiveApi.SafeDIMockConfiguration,
+		                safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)?
+		            ) {
+		                self.apiBuilder = apiBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let apiBuilder: LiveApi.SafeDIMockConfiguration
+		            let safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)?
+		        }
+		    }
+		}
+
+		nonisolated final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
+		    let make: () -> Configuration
+		}
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let isNearestOfType: Bool
+		    let isLeftOut: Bool
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, isNearestOfType: Bool, isLeftOut: Bool, configured: AnyObject, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.isLeftOut = isLeftOut
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+		        self.made = made
+		        self.top = top
+		        self.isLeftOut = isLeftOut
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    let isLeftOut: Bool
+		    var leavingOut: __safeDI_Entered<Configuration> { __safeDI_Entered<Configuration>(made: made, top: top, isLeftOut: true) }
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        var next = top
+		        while let place = next {
+		            if place.isNearestOfType, let found = place.configured as? __safeDI_Made<Handed> {
+		                return place.isLeftOut ? nil : found
+		            }
+		            next = place.above
+		        }
+		        return nil
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: place.isLeftOut && isLeftOut ? __safeDI_Made<Handed>(handed) : found, top: place, isLeftOut: place.isLeftOut)
+		        }
+		        if nearestOfType, let made = nearest(Handed.self) {
+		            return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: true, isLeftOut: false, configured: made, above: top), isLeftOut: false)
+		        }
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: -1, isNearestOfType: true, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
+		    }
+		    func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        __safeDI_Entered<Handed>(made: __safeDI_Made<Handed>(handed), top: top, isLeftOut: isLeftOut)
+		    }
+		}
+		#endif
+
+		"""])
+	}
+
+	/// `Root`'s `mock()` takes `liveApi_ApiBuilder` for the places of `Api` its tree builds inline, which `Gauge`'s instantiator
+	/// calls in place of `LiveApi`. The function of that place tries the builder before it builds `LiveApi`'s `dep`, so that a
+	/// passed builder builds no `Dep`, as 2.4.5 tries it where it makes the instantiator, where the layout before built `dep`
+	/// and then returned the builder's value.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsNoChildOfInlinePlace_whenMockIsPassedBuilderForPlace() async throws {
+		let modules = Self.modules(liveApi: Self.liveApiHoldingDependencyWithDefault, appTypes: [Self.countedDependency, Self.stubApi])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)? = nil,
+		            gauge: Gauge.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                gauge: gauge
+		            )
+		        }
+
+		        var panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)? { __safeDI_storage.panel }
+		        var gauge: Gauge.SafeDIMockConfiguration { __safeDI_storage.gauge }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?,
+		                gauge: Gauge.SafeDIMockConfiguration
+		            ) {
+		                self.panel = panel
+		                self.gauge = gauge
+		            }
+
+		            let panel: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?
+		            let gauge: Gauge.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        liveApi_ApiBuilder: ErasedInstantiator<Int, any Api>.Builder? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_liveApi_ApiBuilder() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
+		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0) } })
+		        }
+		        func __safeDI_apiBuilder(id: Int) -> LiveApi {
+		            let dep = Dep()
+		            let gaugeBuilder = Instantiator<Gauge>(__safeDI_gaugeBuilder)
+		            return LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder)
+		        }
+		        func __safeDI_gaugeBuilder() -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder(id: $0)
+		            } }
+		            return Gauge(apiBuilder: apiBuilder)
+		        }
+		        func __safeDI_panel(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
+		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder, __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder).configuration.safeDIBuilder == nil { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder_(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder))
+		            } }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		        }
+		        func __safeDI_apiBuilder_(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> LiveApi {
+		            let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.dep))
+		            let gaugeBuilder = Instantiator<Gauge> {
+		                __safeDI_gauge(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
+		        }
+		        func __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>) -> Dep {
+		            if __safeDI_entered.isLeftOut { Dep() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.tag) } else { Dep(tag: __safeDI_entered.configuration.tag) }
+		        }
+		        let gauge: Gauge = __safeDI_gauge(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.gauge))
+		        return Root(panel: panel, gauge: gauge)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Dep {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            tag: Int = 7,
+		            _ safeDIBuilder: ((Int) -> Dep)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                tag: tag,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var tag: Int { __safeDI_storage.tag }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int) -> Dep)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                tag: Int,
+		                safeDIBuilder: ((Int) -> Dep)?
+		            ) {
+		                self.tag = tag
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let tag: Int
+		            let safeDIBuilder: ((Int) -> Dep)?
+		        }
+		    }
+		}
+
+		extension LiveApi {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            dep: Dep.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Int, Dep, Instantiator<Gauge>) -> LiveApi)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                dep: dep,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var dep: Dep.SafeDIMockConfiguration { __safeDI_storage.dep }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Int, Dep, Instantiator<Gauge>) -> LiveApi)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                dep: Dep.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Int, Dep, Instantiator<Gauge>) -> LiveApi)?
+		            ) {
+		                self.dep = dep
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let dep: Dep.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Int, Dep, Instantiator<Gauge>) -> LiveApi)?
+		        }
+		    }
+		}
+
+		extension Gauge {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            apiBuilder: LiveApi.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                apiBuilder: apiBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var apiBuilder: LiveApi.SafeDIMockConfiguration { __safeDI_storage.apiBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                apiBuilder: LiveApi.SafeDIMockConfiguration,
+		                safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)?
+		            ) {
+		                self.apiBuilder = apiBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let apiBuilder: LiveApi.SafeDIMockConfiguration
+		            let safeDIBuilder: ((ErasedInstantiator<Int, any Api>) -> Gauge)?
+		        }
+		    }
+		}
+
+		nonisolated final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
+		    let make: () -> Configuration
+		}
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let isNearestOfType: Bool
+		    let isLeftOut: Bool
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, isNearestOfType: Bool, isLeftOut: Bool, configured: AnyObject, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.isLeftOut = isLeftOut
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+		        self.made = made
+		        self.top = top
+		        self.isLeftOut = isLeftOut
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    let isLeftOut: Bool
+		    var leavingOut: __safeDI_Entered<Configuration> { __safeDI_Entered<Configuration>(made: made, top: top, isLeftOut: true) }
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        var next = top
+		        while let place = next {
+		            if place.isNearestOfType, let found = place.configured as? __safeDI_Made<Handed> {
+		                return place.isLeftOut ? nil : found
+		            }
+		            next = place.above
+		        }
+		        return nil
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: place.isLeftOut && isLeftOut ? __safeDI_Made<Handed>(handed) : found, top: place, isLeftOut: place.isLeftOut)
+		        }
+		        if nearestOfType, let made = nearest(Handed.self) {
+		            return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: true, isLeftOut: false, configured: made, above: top), isLeftOut: false)
+		        }
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: -1, isNearestOfType: true, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
+		    }
+		    func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        __safeDI_Entered<Handed>(made: __safeDI_Made<Handed>(handed), top: top, isLeftOut: isLeftOut)
+		    }
+		}
+		#endif
+
+		"""])
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
+			probes: [DifferentialValueProbe("{ let root = Root.mock(liveApi_ApiBuilder: { _ in StubApi() }); let made = Dep.made; _ = root.gauge.apiBuilder.instantiate(1); return Dep.made - made }()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe { let root = Root.mock(liveApi_ApiBuilder: { _ in StubApi() }); let made = Dep.made; _ = root.gauge.apiBuilder.instantiate(1); return Dep.made - made }()
+		Int 0
+
+		""")
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	private static let liveApiHoldingPartBuilder = """
+	@Instantiable(fulfillingAdditionalTypes: [Api.self]) public final class LiveApi: Instantiable, Api {
+		public init(id: Int, part: Instantiator<Part>) { self.id = id; self.part = part }
+		@Forwarded let id: Int
+		@Instantiated let part: Instantiator<Part>
+	}
+	"""
+
+	private static let part = """
+	@Instantiable public final class Part: Instantiable { public init() {} }
+	"""
+
+	private static let liveApiHoldingDependencyWithDefault = """
+	@Instantiable(fulfillingAdditionalTypes: [Api.self]) public final class LiveApi: Instantiable, Api {
+		public init(id: Int, dep: Dep, gaugeBuilder: Instantiator<Gauge>) { self.id = id; self.dep = dep; self.gaugeBuilder = gaugeBuilder }
+		@Forwarded let id: Int
+		@Instantiated let dep: Dep
+		@Instantiated let gaugeBuilder: Instantiator<Gauge>
+	}
+	"""
+
+	private static let dependencyWithDefault = """
+	@Instantiable public final class Dep: Instantiable {
+		public init(tag: Int = 7) { self.tag = tag }
+		let tag: Int
+	}
+	"""
+
+	private static let countedDependency = """
+	@Instantiable public final class Dep: Instantiable {
+		public init(tag: Int = 7) { self.tag = tag; Self.made += 1 }
+		let tag: Int
+		nonisolated(unsafe) static var made = 0
+	}
+	"""
+
+	private static let stubApi = """
+	final class StubApi: Api {}
+	"""
+
+	private static func modules(liveApi: String, appTypes: [String]) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				"""
+				@Instantiable(generateMock: .public) public final class Panel: Instantiable {
+					init(apiBuilder: ErasedInstantiator<Int, any Api>) { self.apiBuilder = apiBuilder }
+					@Instantiated(fulfilledByType: "LiveApi") public let apiBuilder: ErasedInstantiator<Int, any Api>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public) public final class Gauge: Instantiable {
+					public init(apiBuilder: ErasedInstantiator<Int, any Api>) { self.apiBuilder = apiBuilder }
+					@Instantiated(fulfilledByType: "LiveApi") public let apiBuilder: ErasedInstantiator<Int, any Api>
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ([
+				liveApi,
+				"""
+				@Instantiable(generateMock: true) public final class Root: Instantiable {
+					public init(panel: Panel, gauge: Gauge) { self.panel = panel; self.gauge = gauge }
+					@Instantiated let panel: Panel
+					@Instantiated let gauge: Gauge
+				}
+				""",
+			] + appTypes).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+	}
+
+	private func expectGeneratedFiles(_ generatedFiles: [String: String]?, _ expected: [String: String], sourceLocation: SourceLocation = #_sourceLocation) {
+		#expect(generatedFiles == expected, sourceLocation: sourceLocation)
+		if let generatedFiles, generatedFiles != expected {
+			Issue.record(Comment(rawValue: generatedFiles.sorted { $0.key < $1.key }.map { "=== \($0.key)\n\($0.value)" }.joined(separator: "\n")), sourceLocation: sourceLocation)
+		}
+	}
+}

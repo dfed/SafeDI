@@ -45,6 +45,107 @@ struct SafeDIToolGraphFuzzerQuerySupplyTests {
 	}
 
 	@Test
+	func generatedCodeSupplies_readTheDeclaration_whenBuilderOfALoopPassesWhatAFunctionBesideItMakes() {
+		let supplies = GraphFuzzerQuerySupplies(generatedFiles: ["App+SafeDI.swift": """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_rowBuilder(rowBuilder: Instantiator<Row>?) -> Row {
+		            Row(rowBuilder: rowBuilder)
+		        }
+		        func __safeDI_list() -> List {
+		            func __safeDI_make_rowBuilder() -> Instantiator<Row> {
+		                Instantiator<Row> {
+		                    __safeDI_rowBuilder(rowBuilder: __safeDI_make_rowBuilder())
+		                }
+		            }
+		            let rowBuilder = __safeDI_make_rowBuilder()
+		            return List(rowBuilder: rowBuilder)
+		        }
+		        let list: List = __safeDI_list()
+		        self.init(list: list)
+		    }
+		}
+		"""], kindsByLabelByType: [
+			"App": ["list": "instantiated"],
+			"List": ["rowBuilder": "builder"],
+			"Row": ["rowBuilder": "received"],
+		])
+
+		#expect(supplies.unreadable.isEmpty)
+		#expect(supplies.valuesByReceive == ["Row.rowBuilder": ["List.rowBuilder"]])
+	}
+
+	@Test
+	func generatedCodeSupplies_readWhatEachCallsClosureReturns_whenTwoCallersOfAFunctionPassAWrapperAndAValue() {
+		let supplies = GraphFuzzerQuerySupplies(generatedFiles: ["App+SafeDI.swift": """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_badge(profile: @escaping () -> LazilyInstantiated<Profile>) -> Badge {
+		            let currentProfile: Profile = profile().instance // Declared as Badge.currentProfile
+		            return Badge(currentProfile: currentProfile)
+		        }
+		        func __safeDI_home() -> Home {
+		            let profile = Profile()
+		            let badge: Badge = __safeDI_badge(profile: { LazilyInstantiated<Profile> { profile } })
+		            return Home(profile: profile, badge: badge)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_profile() -> Profile {
+		            Profile()
+		        }
+		        func __safeDI_settings() -> Settings {
+		            let profile = LazilyInstantiated<Profile>(__safeDI_profile)
+		            let badgeBuilder = Instantiator<Badge> {
+		                __safeDI_badge(profile: { profile })
+		            }
+		            return Settings(badgeBuilder: badgeBuilder, profile: profile)
+		        }
+		        let settings: Settings = __safeDI_settings()
+		        self.init(home: home, settings: settings)
+		    }
+		}
+		"""], kindsByLabelByType: [
+			"App": ["home": "instantiated", "settings": "instantiated"],
+			"Badge": ["currentProfile": "alias"],
+			"Home": ["badge": "instantiated", "profile": "instantiated"],
+			"Profile": [:],
+			"Settings": ["badgeBuilder": "builder", "profile": "lazy"],
+		])
+
+		#expect(supplies.unreadable.isEmpty)
+		#expect(supplies.valuesByReceive == ["Badge.currentProfile": ["Home.profile", "Settings.profile"]])
+	}
+
+	@Test
+	func generatedCodeSupplies_readTheDeclaration_whenAFunctionTakesWhatCreatesTheLazyValueForEveryThread() {
+		let supplies = GraphFuzzerQuerySupplies(generatedFiles: ["App+SafeDI.swift": """
+		extension App {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_profile() -> Profile {
+		            Profile()
+		        }
+		        let __safeDI_shared_profile = __safeDI_SharedLazyValue<Profile>(__safeDI_profile)
+		        let profile = LazilyInstantiated<Profile> { __safeDI_shared_profile.instance }
+		        @Sendable nonisolated func __safeDI_badgeBuilder(profile: __safeDI_SharedLazyValue<Profile>) -> Badge {
+		            Badge(profile: profile.instance)
+		        }
+		        let badgeBuilder = SendableInstantiator<Badge> {
+		            __safeDI_badgeBuilder(profile: __safeDI_shared_profile)
+		        }
+		        self.init(badgeBuilder: badgeBuilder, profile: profile)
+		    }
+		}
+		"""], kindsByLabelByType: [
+			"App": ["badgeBuilder": "builder", "profile": "lazy"],
+			"Badge": ["profile": "received"],
+			"Profile": [:],
+		])
+
+		#expect(supplies.unreadable.isEmpty)
+		#expect(supplies.valuesByReceive == ["Badge.profile": ["App.profile"]])
+	}
+
+	@Test
 	func differences_listReceive_whenExportNamesAnotherSupplier() throws {
 		let generated = GraphFuzzerQuerySupplies(generatedFiles: ["App+SafeDI.swift": Self.lazyCycleCode], kindsByLabelByType: Self.lazyCycleKinds)
 		let exported = try #require(try GraphFuzzerQuerySupplies(exportedJSON: """

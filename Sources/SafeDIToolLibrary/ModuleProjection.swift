@@ -37,7 +37,8 @@ import SafeDICore
 /// public mock plans the module's run stored. What it leaves out, no declaration of another module can name, so a run of
 /// another module reads only its stored signatures and plans and its nameable declarations, except where it computes a
 /// signature or a plan of the module, or walks the tree of one of the module's seams that takes a builder, or reports an
-/// error; `generate` then runs again reading the module's own file (`ModuleProjectionInsufficiency`).
+/// error; `generate` then reads the module's own file (`ModuleProjectionInsufficiency`), running again from the start
+/// unless the selection of the modules beneath is what asked.
 struct ModuleProjection: Sendable {
 	/// The projection of `file`, whose run stored `seamSignatures`: its `projectedOwnEntry`.
 	init(of file: ModuleInfoFile, seamSignatures: [StoredSeamSignature]) {
@@ -46,7 +47,7 @@ struct ModuleProjection: Sendable {
 			checksum: file.ownEntryChecksum ?? entry.checksum,
 			entry: entry,
 			seamTypesTakingNoBuilder: seamSignatures
-				.filter { $0.signature.map { $0.holes.isEmpty && $0.builders.isEmpty } ?? true }
+				.filter { $0.signature?.takesNoBuilder ?? true }
 				.map(\.seamType)
 				.sorted(),
 		)
@@ -100,7 +101,10 @@ extension ModuleProjection: BinarySchemaMember {
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
-		try self.init(checksum: reader.read(), entry: reader.read(), seamTypesTakingNoBuilder: reader.read())
+		let checksum = try reader.read() as UInt64
+		let entry = try reader.read() as ViewedModule
+		let seamTypesTakingNoBuilder = try reader.read() as [TypeDescription]
+		self.init(checksum: checksum, entry: entry, seamTypesTakingNoBuilder: seamTypesTakingNoBuilder)
 	}
 
 	/// Writes the entry with every position absent, as a module info file writes its seam signatures and public mock plans

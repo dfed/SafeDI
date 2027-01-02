@@ -95,29 +95,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test(arguments: WrapperKind.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootFromNodeRecordsAsTreeWritesIt_whenRootFillsHoleHeldInWrapper(wrapper: WrapperKind) async throws {
-		// The fill of a wrapper's place returns what the seam's builder of the wrapper takes, in place of binding it
-		// (`BuiltPlaceRecord.returnsInsteadOfBindingItsWrapper`): the builder itself for an instantiator, which hands the
-		// fill's function what it forwards.
-		let feature = Self.featureFiles(hostDeclarations: ["@Received let analytics: Analytics", wrapper.declaration])
-		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: Self.fulfillers + [Self.rootInstantiatingAnalytics])
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
-	}
-
-	@Test(arguments: WrapperKind.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWrapperAroundBuilderThatReturnsPlainValue_whenHoleIsHeldInWrapper(wrapper: WrapperKind) async throws {
 		let feature = Self.featureFiles(hostDeclarations: ["@Received let analytics: Analytics", wrapper.declaration])
 		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: Self.fulfillers + [Self.rootInstantiatingAnalytics])
@@ -139,13 +116,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_analytics analytics: Analytics, __safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
-				        @inline(never) func __safeDI_part() -> any Gadget {
-				            __safeDI_gadgetBuilder.part(analytics)
-				        }
-				        let part = LazilyInstantiated<any Gadget>(__safeDI_part)
+				        let part = LazilyInstantiated<any Gadget> { __safeDI_gadgetBuilder.part(analytics) }
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_D5095FC0D69E72CF {}
@@ -168,13 +144,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_analytics analytics: Analytics, __safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
-				        @inline(never) @Sendable nonisolated func __safeDI_part() -> any Gadget {
-				            __safeDI_gadgetSendableBuilder.part()
-				        }
-				        let part = SendableLazilyInstantiated<any Gadget>(__safeDI_part)
+				        let part = SendableLazilyInstantiated<any Gadget> { __safeDI_gadgetSendableBuilder.part() }
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_B4E6E98A41203F72 {}
@@ -202,6 +177,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Host = Host
+
 				extension Host {
 				    public enum __safeDI_Host_2262779BCDF32D4C {}
 				}
@@ -227,6 +204,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_6FE96D89DCEFAEDB {}
@@ -254,6 +233,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Host = Host
+
 				extension Host {
 				    public enum __safeDI_Host_AAFD5C8A3036F849 {}
 				}
@@ -280,6 +261,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Host = Host
+
 				extension Host {
 				    public enum __safeDI_Host_3C8B12418D47A800 {}
 				}
@@ -296,20 +279,16 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				extension Root {
 				    public init() {
-				        func __safeDI_gadgetBuilder_Host_part(_ scope_analytics: Analytics) -> any Gadget {
-				            let analytics = scope_analytics
-				            func __safeDI_part() -> DefaultGadget {
-				                DefaultGadget(analytics: analytics)
-				            }
-				            return __safeDI_part()
-				        }
-				        func __safeDI_gadgetBuilder_Host() -> Host.__safeDI_GadgetCarrier<any Gadget> {
-				            .init(part: { scope_analytics in __safeDI_gadgetBuilder_Host_part(scope_analytics) })
-				        }
 				        let analytics = Analytics()
+				        func __safeDI_gadgetBuilder() -> __safeDI_Feature_Host.__safeDI_GadgetCarrier<any Gadget> {
+				            .init(part: { values_analytics in __safeDI_part(analytics: values_analytics) })
+				        }
+				        func __safeDI_part(analytics: Analytics) -> DefaultGadget {
+				            DefaultGadget(analytics: analytics)
+				        }
 				        func __safeDI_host() -> Host {
 				            _ = Host.__safeDI_Host_D5095FC0D69E72CF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Host(__safeDI_analytics: analytics, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Host())
+				            return Host(__safeDI_analytics: analytics, __safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 				        }
 				        let host: Host = __safeDI_host()
 				        self.init(analytics: analytics, host: host)
@@ -327,18 +306,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
+				        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_GadgetSendableCarrier<any Gadget> {
+				            .init(part: { __safeDI_part() })
+				        }
+				        @Sendable nonisolated func __safeDI_part() -> DefaultGadget {
+				            DefaultGadget(analytics: analytics)
+				        }
 				        func __safeDI_host() -> Host {
 				            _ = Host.__safeDI_Host_B4E6E98A41203F72.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Host_part() -> any Gadget {
-				                @Sendable nonisolated func __safeDI_part() -> DefaultGadget {
-				                    DefaultGadget(analytics: analytics)
-				                }
-				                return __safeDI_part()
-				            }
-				            @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Host() -> Host.__safeDI_GadgetSendableCarrier<any Gadget> {
-				                .init(part: { __safeDI_gadgetSendableBuilder_Host_part() })
-				            }
-				            return Host(__safeDI_analytics: analytics, __safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder_Host())
+				            return Host(__safeDI_analytics: analytics, __safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder())
 				        }
 				        let host: Host = __safeDI_host()
 				        self.init(analytics: analytics, host: host)
@@ -355,19 +331,16 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				extension Root {
 				    public init() {
-				        func __safeDI_panelBuilder_Host_part(analytics: Analytics) -> Instantiator<Panel>.Builder {
-				            func __safeDI_part(name: String) -> DefaultPanel {
-				                DefaultPanel(name: name, analytics: analytics)
-				            }
-				            return { forwarded in __safeDI_part(name: forwarded) }
-				        }
-				        func __safeDI_panelBuilder_Host() -> Host.__safeDI_PanelCarrier<Panel> {
-				            .init(part: { values_analytics in __safeDI_panelBuilder_Host_part(analytics: values_analytics) })
-				        }
 				        let analytics = Analytics()
+				        func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_PanelCarrier<Panel> {
+				            .init(part: { values_analytics in { __safeDI_part(name: $0, analytics: values_analytics) } })
+				        }
+				        func __safeDI_part(name: String, analytics: Analytics) -> DefaultPanel {
+				            DefaultPanel(name: name, analytics: analytics)
+				        }
 				        func __safeDI_host() -> Host {
 				            _ = Host.__safeDI_Host_2262779BCDF32D4C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Host(__safeDI_analytics: analytics, __safeDI_panelBuilder: __safeDI_panelBuilder_Host())
+				            return Host(__safeDI_analytics: analytics, __safeDI_panelBuilder: __safeDI_panelBuilder())
 				        }
 				        let host: Host = __safeDI_host()
 				        self.init(analytics: analytics, host: host)
@@ -385,18 +358,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
+				        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_PanelSendableCarrier<Panel> {
+				            .init(part: { { __safeDI_part(name: $0) } })
+				        }
+				        @Sendable nonisolated func __safeDI_part(name: String) -> DefaultPanel {
+				            DefaultPanel(name: name, analytics: analytics)
+				        }
 				        func __safeDI_host() -> Host {
 				            _ = Host.__safeDI_Host_6FE96D89DCEFAEDB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host_part() -> SendableInstantiator<Panel>.Builder {
-				                @Sendable nonisolated func __safeDI_part(name: String) -> DefaultPanel {
-				                    DefaultPanel(name: name, analytics: analytics)
-				                }
-				                return { forwarded in __safeDI_part(name: forwarded) }
-				            }
-				            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host() -> Host.__safeDI_PanelSendableCarrier<Panel> {
-				                .init(part: { __safeDI_panelSendableBuilder_Host_part() })
-				            }
-				            return Host(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder_Host())
+				            return Host(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder())
 				        }
 				        let host: Host = __safeDI_host()
 				        self.init(analytics: analytics, host: host)
@@ -413,19 +383,16 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				extension Root {
 				    public init() {
-				        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<String, AnyGadget>.Builder {
-				            func __safeDI_part(name: String) -> NamedGadget {
-				                NamedGadget(name: name, analytics: analytics)
-				            }
-				            return { forwarded in AnyGadget(__safeDI_part(name: forwarded)) }
-				        }
-				        func __safeDI_namedGadget_AnyGadgetBuilder_Host() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
-				            .init(part: { values_analytics in __safeDI_namedGadget_AnyGadgetBuilder_Host_part(analytics: values_analytics) })
-				        }
 				        let analytics = Analytics()
+				        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+				            .init(part: { values_analytics in { AnyGadget(__safeDI_part(name: $0, analytics: values_analytics)) } })
+				        }
+				        func __safeDI_part(name: String, analytics: Analytics) -> NamedGadget {
+				            NamedGadget(name: name, analytics: analytics)
+				        }
 				        func __safeDI_host() -> Host {
 				            _ = Host.__safeDI_Host_AAFD5C8A3036F849.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Host(__safeDI_analytics: analytics, __safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder_Host())
+				            return Host(__safeDI_analytics: analytics, __safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder())
 				        }
 				        let host: Host = __safeDI_host()
 				        self.init(analytics: analytics, host: host)
@@ -443,18 +410,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
+				        @Sendable nonisolated func __safeDI_namedGadget_AnyGadgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetSendableCarrier<AnyGadget> {
+				            .init(part: { { AnyGadget(__safeDI_part(name: $0)) } })
+				        }
+				        @Sendable nonisolated func __safeDI_part(name: String) -> NamedGadget {
+				            NamedGadget(name: name, analytics: analytics)
+				        }
 				        func __safeDI_host() -> Host {
 				            _ = Host.__safeDI_Host_3C8B12418D47A800.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @Sendable nonisolated func __safeDI_namedGadget_AnyGadgetSendableBuilder_Host_part() -> SendableErasedInstantiator<String, AnyGadget>.Builder {
-				                @Sendable nonisolated func __safeDI_part(name: String) -> NamedGadget {
-				                    NamedGadget(name: name, analytics: analytics)
-				                }
-				                return { forwarded in AnyGadget(__safeDI_part(name: forwarded)) }
-				            }
-				            @Sendable nonisolated func __safeDI_namedGadget_AnyGadgetSendableBuilder_Host() -> Host.__safeDI_NamedGadget_AnyGadgetSendableCarrier<AnyGadget> {
-				                .init(part: { __safeDI_namedGadget_AnyGadgetSendableBuilder_Host_part() })
-				            }
-				            return Host(__safeDI_analytics: analytics, __safeDI_namedGadget_AnyGadgetSendableBuilder: __safeDI_namedGadget_AnyGadgetSendableBuilder_Host())
+				            return Host(__safeDI_analytics: analytics, __safeDI_namedGadget_AnyGadgetSendableBuilder: __safeDI_namedGadget_AnyGadgetSendableBuilder())
 				        }
 				        let host: Host = __safeDI_host()
 				        self.init(analytics: analytics, host: host)
@@ -516,6 +480,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_B4F72827A3ECE5F3 {}
 		}
@@ -528,18 +494,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_actionGadget_GadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<nonisolated(nonsending) () async -> Void, any Gadget>.Builder {
-			            func __safeDI_part(run: nonisolated(nonsending) @escaping () async -> Void) -> ActionGadget {
-			                ActionGadget(run: run, analytics: analytics)
-			            }
-			            return { forwarded in __safeDI_part(run: forwarded) }
+			        func __safeDI_actionGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_ActionGadget_GadgetCarrier<any Gadget> {
+			            .init(part: { values_analytics in { __safeDI_part(run: $0, analytics: values_analytics) } })
 			        }
-			        func __safeDI_actionGadget_GadgetBuilder_Host() -> Host.__safeDI_ActionGadget_GadgetCarrier<any Gadget> {
-			            .init(part: { values_analytics in __safeDI_actionGadget_GadgetBuilder_Host_part(analytics: values_analytics) })
+			        func __safeDI_part(run: nonisolated(nonsending) @escaping () async -> Void, analytics: Analytics) -> ActionGadget {
+			            ActionGadget(run: run, analytics: analytics)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_B4F72827A3ECE5F3.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_actionGadget_GadgetBuilder: __safeDI_actionGadget_GadgetBuilder_Host())
+			            return Host(__safeDI_actionGadget_GadgetBuilder: __safeDI_actionGadget_GadgetBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -657,6 +620,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_F096C02FA24133CC {}
 		}
@@ -669,27 +634,21 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_pairGadget_GadgetBuilder_Host_erased(analytics: Analytics) -> ErasedInstantiator<(count: Int, name: String), any Gadget>.Builder {
-			            func __safeDI_erased(count: Int, name: String) -> PairGadget {
-			                PairGadget(count: count, name: name, analytics: analytics)
-			            }
-			            return { forwarded in __safeDI_erased(count: forwarded.count, name: forwarded.name) }
+			        func __safeDI_pairGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_PairGadget_GadgetCarrier<any Gadget> {
+			            .init(erased: { values_analytics in { __safeDI_erased(count: $0.count, name: $0.name, analytics: values_analytics) } })
 			        }
-			        func __safeDI_pairPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<PairPanel>.Builder {
-			            func __safeDI_held(count: Int, name: String) -> DefaultPairPanel {
-			                DefaultPairPanel(count: count, name: name, analytics: analytics)
-			            }
-			            return { forwarded in __safeDI_held(count: forwarded.count, name: forwarded.name) }
+			        func __safeDI_erased(count: Int, name: String, analytics: Analytics) -> PairGadget {
+			            PairGadget(count: count, name: name, analytics: analytics)
 			        }
-			        func __safeDI_pairGadget_GadgetBuilder_Host() -> Host.__safeDI_PairGadget_GadgetCarrier<any Gadget> {
-			            .init(erased: { values_analytics in __safeDI_pairGadget_GadgetBuilder_Host_erased(analytics: values_analytics) })
+			        func __safeDI_pairPanelBuilder() -> __safeDI_Feature_Host.__safeDI_PairPanelCarrier<PairPanel> {
+			            .init(held: { values_analytics, values_erased in { __safeDI_held(count: $0.count, name: $0.name, analytics: values_analytics) } })
 			        }
-			        func __safeDI_pairPanelBuilder_Host() -> Host.__safeDI_PairPanelCarrier<PairPanel> {
-			            .init(held: { values_analytics, values_erased in __safeDI_pairPanelBuilder_Host_held(analytics: values_analytics) })
+			        func __safeDI_held(count: Int, name: String, analytics: Analytics) -> DefaultPairPanel {
+			            DefaultPairPanel(count: count, name: name, analytics: analytics)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_F096C02FA24133CC.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_pairGadget_GadgetBuilder: __safeDI_pairGadget_GadgetBuilder_Host(), __safeDI_pairPanelBuilder: __safeDI_pairPanelBuilder_Host())
+			            return Host(__safeDI_pairGadget_GadgetBuilder: __safeDI_pairGadget_GadgetBuilder(), __safeDI_pairPanelBuilder: __safeDI_pairPanelBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -738,6 +697,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_BBBB471B63CC96BB {}
 		}
@@ -750,18 +711,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_defaultGadget_GadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<\(spelling), any Gadget>.Builder {
-			            func __safeDI_part() -> DefaultGadget {
-			                DefaultGadget(analytics: analytics)
-			            }
-			            return { _ in __safeDI_part() }
+			        func __safeDI_defaultGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
+			            .init(part: { values_analytics in { _ in __safeDI_part(analytics: values_analytics) } })
 			        }
-			        func __safeDI_defaultGadget_GadgetBuilder_Host() -> Host.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
-			            .init(part: { values_analytics in __safeDI_defaultGadget_GadgetBuilder_Host_part(analytics: values_analytics) })
+			        func __safeDI_part(analytics: Analytics) -> DefaultGadget {
+			            DefaultGadget(analytics: analytics)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_BBBB471B63CC96BB.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder_Host())
+			            return Host(__safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -817,6 +775,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_F661F6F058163B02 {}
 		}
@@ -829,18 +789,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_emptyPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<EmptyPanel>.Builder {
-			            func __safeDI_held() -> DefaultEmptyPanel {
-			                DefaultEmptyPanel(analytics: analytics)
-			            }
-			            return { _ in __safeDI_held() }
+			        func __safeDI_emptyPanelBuilder() -> __safeDI_Feature_Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
+			            .init(held: { values_analytics in { _ in __safeDI_held(analytics: values_analytics) } })
 			        }
-			        func __safeDI_emptyPanelBuilder_Host() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
-			            .init(held: { values_analytics in __safeDI_emptyPanelBuilder_Host_held(analytics: values_analytics) })
+			        func __safeDI_held(analytics: Analytics) -> DefaultEmptyPanel {
+			            DefaultEmptyPanel(analytics: analytics)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_F661F6F058163B02.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder_Host())
+			            return Host(__safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -871,18 +828,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_panelBuilder_Host_forwarded(analytics: Analytics) -> Instantiator<Panel>.Builder {
-			            func __safeDI_forwarded(name: String) -> DefaultPanel {
-			                DefaultPanel(name: name, analytics: analytics)
-			            }
-			            return { forwarded in __safeDI_forwarded(name: forwarded) }
+			        func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_PanelCarrier<Panel> {
+			            .init(forwarded: { values_analytics in { __safeDI_forwarded(name: $0, analytics: values_analytics) } })
 			        }
-			        func __safeDI_panelBuilder_Host() -> Host.__safeDI_PanelCarrier<Panel> {
-			            .init(forwarded: { values_analytics in __safeDI_panelBuilder_Host_forwarded(analytics: values_analytics) })
+			        func __safeDI_forwarded(name: String, analytics: Analytics) -> DefaultPanel {
+			            DefaultPanel(name: name, analytics: analytics)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_F26543937F780D4F.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder_Host())
+			            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -917,21 +871,18 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_loopingGadget_GadgetSendableBuilder_Host_again() -> SendableErasedInstantiator<String, any Gadget>.Builder {
-		            @Sendable nonisolated func __safeDI_again(name: String) -> LoopingGadget {
-		                let again = SendableErasedInstantiator<String, any Gadget> {
-		                    __safeDI_again(name: $0)
-		                }
-		                return LoopingGadget(name: name, again: again)
-		            }
-		            return { forwarded in __safeDI_again(name: forwarded) }
+		        @Sendable nonisolated func __safeDI_loopingGadget_GadgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_LoopingGadget_GadgetSendableCarrier<any Gadget> {
+		            .init(again: { { __safeDI_again(name: $0) } })
 		        }
-		        @Sendable nonisolated func __safeDI_loopingGadget_GadgetSendableBuilder_Host() -> Host.__safeDI_LoopingGadget_GadgetSendableCarrier<any Gadget> {
-		            .init(again: { __safeDI_loopingGadget_GadgetSendableBuilder_Host_again() })
+		        @Sendable nonisolated func __safeDI_again(name: String) -> LoopingGadget {
+		            let again = SendableErasedInstantiator<String, any Gadget> {
+		                __safeDI_again(name: $0)
+		            }
+		            return LoopingGadget(name: name, again: again)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_21623A769023CF80.self\(seamCallComment(seam: "Host"))
-		            return Host(__safeDI_loopingGadget_GadgetSendableBuilder: __safeDI_loopingGadget_GadgetSendableBuilder_Host())
+		            return Host(__safeDI_loopingGadget_GadgetSendableBuilder: __safeDI_loopingGadget_GadgetSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -944,21 +895,18 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_loopingGadget_GadgetBuilder_Host_again() -> ErasedInstantiator<String, any Gadget>.Builder {
-		            func __safeDI_again(name: String) -> LoopingGadget {
-		                let again = ErasedInstantiator<String, any Gadget> {
-		                    __safeDI_again(name: $0)
-		                }
-		                return LoopingGadget(name: name, again: again)
-		            }
-		            return { forwarded in __safeDI_again(name: forwarded) }
+		        func __safeDI_loopingGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_LoopingGadget_GadgetCarrier<any Gadget> {
+		            .init(again: { { __safeDI_again(name: $0) } })
 		        }
-		        func __safeDI_loopingGadget_GadgetBuilder_Host() -> Host.__safeDI_LoopingGadget_GadgetCarrier<any Gadget> {
-		            .init(again: { __safeDI_loopingGadget_GadgetBuilder_Host_again() })
+		        func __safeDI_again(name: String) -> LoopingGadget {
+		            let again = ErasedInstantiator<String, any Gadget> {
+		                __safeDI_again(name: $0)
+		            }
+		            return LoopingGadget(name: name, again: again)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_EA5802D3C5040509.self\(seamCallComment(seam: "Host"))
-		            return Host(__safeDI_loopingGadget_GadgetBuilder: __safeDI_loopingGadget_GadgetBuilder_Host())
+		            return Host(__safeDI_loopingGadget_GadgetBuilder: __safeDI_loopingGadget_GadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1009,15 +957,18 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder() -> Owner {
-		            let __safeDI_panelSendableBuilder_ownerBuilder = __safeDI_panelSendableBuilder.ownerBuilder()
-		            let held = Instantiator<Panel>(__safeDI_panelSendableBuilder_ownerBuilder.held())
+		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_PanelCarrier_Owner<Panel>) -> Owner {
+		            let held = Instantiator<Panel>(up.held())
 		            return Owner(held: held)
 		        }
-		        let ownerBuilder = SendableInstantiator<Owner>(__safeDI_ownerBuilder)
+		        let ownerBuilder = SendableInstantiator<Owner> {
+		            __safeDI_ownerBuilder(up: __safeDI_panelSendableBuilder.ownerBuilder())
+		        }
 		        self.init(analytics: analytics, ownerBuilder: ownerBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_B82541C017DA7E0A {}
@@ -1032,21 +983,18 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
+			        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_PanelSendableCarrier<Panel> {
+			            .init(ownerBuilder: { __safeDI_ownerBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_ownerBuilder() -> __safeDI_Feature_Host.__safeDI_PanelCarrier_Owner<Panel> {
+			            .init(held: { { __safeDI_held(name: $0) } })
+			        }
+			        @Sendable nonisolated func __safeDI_held(name: String) -> DefaultPanel {
+			            DefaultPanel(name: name, analytics: analytics)
+			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_B82541C017DA7E0A.self\(seamCallComment(seam: "Host"))
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host_Owner_Scope_held() -> Instantiator<Panel>.Builder {
-			                func __safeDI_held(name: String) -> DefaultPanel {
-			                    DefaultPanel(name: name, analytics: analytics)
-			                }
-			                return { forwarded in __safeDI_held(name: forwarded) }
-			            }
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host() -> Host.__safeDI_PanelSendableCarrier<Panel> {
-			                .init(ownerBuilder: { __safeDI_panelBuilder_Host_Owner_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_panelBuilder_Host_Owner_Scope() -> Host.__safeDI_PanelCarrier_Owner<Panel> {
-			                .init(held: { __safeDI_panelSendableBuilder_Host_Owner_Scope_held() })
-			            }
-			            return Host(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder_Host())
+			            return Host(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(analytics: analytics, host: host)
@@ -1112,16 +1060,19 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder() -> Owner {
-		            let __safeDI_panelSendableBuilder_ownerBuilder_Sendable = __safeDI_panelSendableBuilder.ownerBuilder_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_PanelSendableCarrier_Owner<Panel>) -> Owner {
 		            let tally = Tally()
-		            let held = SendableInstantiator<Panel>(__safeDI_panelSendableBuilder_ownerBuilder_Sendable.held())
+		            let held = SendableInstantiator<Panel>(up.held())
 		            return Owner(tally: tally, held: held)
 		        }
-		        let ownerBuilder = SendableInstantiator<Owner>(__safeDI_ownerBuilder)
+		        let ownerBuilder = SendableInstantiator<Owner> {
+		            __safeDI_ownerBuilder(up: __safeDI_panelSendableBuilder.ownerBuilder_Sendable)
+		        }
 		        self.init(analytics: analytics, ownerBuilder: ownerBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_10DBAA62B8BDA9F8 {}
@@ -1136,21 +1087,18 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
+			        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_PanelSendableCarrier<Panel> {
+			            .init(ownerBuilder_Sendable: __safeDI_ownerBuilder_Sendable())
+			        }
+			        @Sendable nonisolated func __safeDI_ownerBuilder_Sendable() -> __safeDI_Feature_Host.__safeDI_PanelSendableCarrier_Owner<Panel> {
+			            .init(held: { { __safeDI_held(name: $0) } })
+			        }
+			        @Sendable nonisolated func __safeDI_held(name: String) -> DefaultPanel {
+			            DefaultPanel(name: name, analytics: analytics)
+			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_10DBAA62B8BDA9F8.self\(seamCallComment(seam: "Host"))
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host_Owner_Scope_held() -> SendableInstantiator<Panel>.Builder {
-			                @Sendable nonisolated func __safeDI_held(name: String) -> DefaultPanel {
-			                    DefaultPanel(name: name, analytics: analytics)
-			                }
-			                return { forwarded in __safeDI_held(name: forwarded) }
-			            }
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host() -> Host.__safeDI_PanelSendableCarrier<Panel> {
-			                .init(ownerBuilder_Sendable: __safeDI_panelSendableBuilder_Host_Owner_Scope())
-			            }
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host_Owner_Scope() -> Host.__safeDI_PanelSendableCarrier_Owner<Panel> {
-			                .init(held: { __safeDI_panelSendableBuilder_Host_Owner_Scope_held() })
-			            }
-			            return Host(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder_Host())
+			            return Host(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(analytics: analytics, host: host)
@@ -1221,6 +1169,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Inner = Inner
+
 		extension Inner {
 		    public enum __safeDI_Inner_5304DA22A233A920 {}
 		}
@@ -1228,9 +1178,9 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		extension Outer {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_PanelCarrier<__safeDI_Built> {
-		        public let inner: Inner.__safeDI_PanelCarrier<__safeDI_Built>
+		        public let inner: __safeDI_Feature_Inner.__safeDI_PanelCarrier<__safeDI_Built>
 
-		        public init(inner: Inner.__safeDI_PanelCarrier<__safeDI_Built>) {
+		        public init(inner: __safeDI_Feature_Inner.__safeDI_PanelCarrier<__safeDI_Built>) {
 		            self.inner = inner
 		        }
 		    }
@@ -1238,14 +1188,16 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>) {
-		        @inline(never) func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_PanelCarrier<Panel>) -> Inner {
 		            _ = Inner.__safeDI_Inner_5304DA22A233A920.self
-		            return Inner(__safeDI_panelBuilder: __safeDI_panelBuilder.inner)
+		            return Inner(__safeDI_panelBuilder: up)
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(up: __safeDI_panelBuilder.inner)
 		        self.init(inner: inner)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Outer = Outer
 
 		extension Outer {
 		    public enum __safeDI_Outer_39BC2731DA822B84 {}
@@ -1259,21 +1211,18 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_panelBuilder_Inner_part() -> Instantiator<Panel>.Builder {
-			            func __safeDI_part(name: String) -> DefaultPanel {
-			                DefaultPanel(name: name)
-			            }
-			            return { forwarded in __safeDI_part(name: forwarded) }
+			        func __safeDI_panelBuilder() -> __safeDI_Feature_Outer.__safeDI_PanelCarrier<Panel> {
+			            .init(inner: __safeDI_inner())
 			        }
-			        func __safeDI_panelBuilder_Outer() -> Outer.__safeDI_PanelCarrier<Panel> {
-			            .init(inner: __safeDI_panelBuilder_Inner())
+			        func __safeDI_inner() -> __safeDI_Feature_Inner.__safeDI_PanelCarrier<Panel> {
+			            .init(part: { { __safeDI_part(name: $0) } })
 			        }
-			        func __safeDI_panelBuilder_Inner() -> Inner.__safeDI_PanelCarrier<Panel> {
-			            .init(part: { __safeDI_panelBuilder_Inner_part() })
+			        func __safeDI_part(name: String) -> DefaultPanel {
+			            DefaultPanel(name: name)
 			        }
 			        func __safeDI_outer() -> Outer {
 			            _ = Outer.__safeDI_Outer_39BC2731DA822B84.self\(seamCallComment(seam: "Outer"))
-			            return Outer(__safeDI_panelBuilder: __safeDI_panelBuilder_Outer())
+			            return Outer(__safeDI_panelBuilder: __safeDI_panelBuilder())
 			        }
 			        let outer: Outer = __safeDI_outer()
 			        self.init(outer: outer)
@@ -1292,7 +1241,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTreesValuesFromNodeRecords_whenSeamFillsInnerSeamsHoleHeldInSendableWrapper() async throws {
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(modules: Self.modulesOfFillInsideSendableWrapper, root: "Host", approvedEntries: [], probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
+		try await FilledCallInlineValueChecks.expectInlineValues(modules: Self.modulesOfFillInsideSendableWrapper, probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
 	}
 
 	/// `Host` fills `Inner`'s hole, held in a `Sendable` wrapper, with `DefaultWidget`, whose own hole `Host` passes up.
@@ -1347,7 +1296,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableScope_Gadget {
-			        nonisolated public struct inner_widgetSendableBuilder_Values: Sendable {}
+			        nonisolated public struct inner_widgetSendableBuilder_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -1363,25 +1312,23 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
-			        @inline(never) func __safeDI_inner() -> Inner {
-			            _ = Inner.__safeDI_Inner_6D43C09429362F02.self\(seamCallComment(seam: "Inner"))
-			            @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder_Inner_widget() -> any Widget {
-			                @inline(never) @Sendable nonisolated func __safeDI_widget() -> DefaultWidget {
-			                    let __safeDI_gadgetSendableBuilder_inner_widgetSendableBuilder = __safeDI_gadgetSendableBuilder.inner_widgetSendableBuilder(SafeDISendableScope_Gadget.inner_widgetSendableBuilder_Values())
-			                    let gadget: any Gadget = __safeDI_gadgetSendableBuilder_inner_widgetSendableBuilder.gadget(SafeDIScope_Gadget.DefaultWidget_Scope.gadget_Values())
-			                    return DefaultWidget(gadget: gadget)
-			                }
-			                return __safeDI_widget()
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder_Inner() -> Inner.__safeDI_WidgetSendableCarrier<any Widget> {
-			                .init(widget: { __safeDI_widgetSendableBuilder_Inner_widget() })
-			            }
-			            return Inner(__safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder_Inner())
+			        @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> __safeDI_Feature_Inner.__safeDI_WidgetSendableCarrier<any Widget> {
+			            .init(widget: { __safeDI_widget(up: up()) })
 			        }
-			        let inner: Inner = __safeDI_inner()
+			        @inline(never) @Sendable nonisolated func __safeDI_widget(up: SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultWidget_Scope.gadget_Values())
+			            return DefaultWidget(gadget: gadget)
+			        }
+			        @inline(never) func __safeDI_inner(up: @escaping @Sendable () -> SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> Inner {
+			            _ = Inner.__safeDI_Inner_6D43C09429362F02.self\(seamCallComment(seam: "Inner"))
+			            return Inner(__safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder(up: up))
+			        }
+			        let inner: Inner = __safeDI_inner(up: { __safeDI_gadgetSendableBuilder.inner_widgetSendableBuilder(SafeDISendableScope_Gadget.inner_widgetSendableBuilder_Values()) })
 			        self.init(inner: inner)
 			    }
 			}
+
+			public typealias __safeDI_Middle_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_961FF0366D8C802E {}
@@ -1479,6 +1426,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_518400D9315C3321 {}
 		}
@@ -1502,6 +1451,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		package typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_85EF4B83F34F4F13 {}
 		}
@@ -1513,18 +1464,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_labeledGadget_GadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<Label, any Gadget>.Builder {
-		            func __safeDI_part(label: Label) -> LabeledGadget {
-		                LabeledGadget(label: label, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_part(label: forwarded) }
+		        func __safeDI_labeledGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_LabeledGadget_GadgetCarrier<any Gadget> {
+		            .init(part: { values_analytics in { __safeDI_part(label: $0, analytics: values_analytics) } })
 		        }
-		        func __safeDI_labeledGadget_GadgetBuilder_Host() -> Host.__safeDI_LabeledGadget_GadgetCarrier<any Gadget> {
-		            .init(part: { values_analytics in __safeDI_labeledGadget_GadgetBuilder_Host_part(analytics: values_analytics) })
+		        func __safeDI_part(label: Label, analytics: Analytics) -> LabeledGadget {
+		            LabeledGadget(label: label, analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_518400D9315C3321.self\(seamCallComment(seam: "Host"))
-		            return Host(__safeDI_labeledGadget_GadgetBuilder: __safeDI_labeledGadget_GadgetBuilder_Host())
+		            return Host(__safeDI_labeledGadget_GadgetBuilder: __safeDI_labeledGadget_GadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1537,18 +1485,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_labeledGadget_GadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<Label, any Gadget>.Builder {
-		            func __safeDI_part(label: Label) -> LabeledGadget {
-		                LabeledGadget(label: label, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_part(label: forwarded) }
+		        func __safeDI_labeledGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_LabeledGadget_GadgetCarrier<any Gadget> {
+		            .init(part: { values_analytics in { __safeDI_part(label: $0, analytics: values_analytics) } })
 		        }
-		        func __safeDI_labeledGadget_GadgetBuilder_Host() -> Host.__safeDI_LabeledGadget_GadgetCarrier<any Gadget> {
-		            .init(part: { values_analytics in __safeDI_labeledGadget_GadgetBuilder_Host_part(analytics: values_analytics) })
+		        func __safeDI_part(label: Label, analytics: Analytics) -> LabeledGadget {
+		            LabeledGadget(label: label, analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_85EF4B83F34F4F13.self\(seamCallComment(seam: "Host"))
-		            return Host(__safeDI_labeledGadget_GadgetBuilder: __safeDI_labeledGadget_GadgetBuilder_Host())
+		            return Host(__safeDI_labeledGadget_GadgetBuilder: __safeDI_labeledGadget_GadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1640,22 +1585,21 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
 		        let __safeDI_gadgetBuilder_again = __safeDI_gadgetBuilder.again
-		        @inline(never) func __safeDI_again_() -> Middle {
+		        @inline(never) func __safeDI_again() -> Middle {
 		            let beneath: Beneath = __safeDI_beneath()
-		            @inline(never) func __safeDI_again() -> any Gadget {
-		                __safeDI_gadgetBuilder_again.again(beneath)
-		            }
-		            let again = LazilyInstantiated<any Gadget>(__safeDI_again)
+		            let again = LazilyInstantiated<any Gadget> { __safeDI_gadgetBuilder_again.again(beneath) }
 		            return Middle(again: again, beneath: beneath)
 		        }
 		        @inline(never) func __safeDI_beneath() -> Beneath {
-		            let again = Instantiator<Middle>(__safeDI_again_)
+		            let again = Instantiator<Middle>(__safeDI_again)
 		            return Beneath(again: again)
 		        }
-		        let again = Instantiator<Middle>(__safeDI_again_)
+		        let again = Instantiator<Middle>(__safeDI_again)
 		        self.init(again: again)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_ADDE20B2EE2EC309 {}
@@ -1891,110 +1835,21 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		        gadgetBuilder __safeDI_gadgetBuilder: Service.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            lazy var configuration: Configuration = make()
-		            let make: () -> Configuration
-		        }
-		        struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		                self.init(made: __safeDI_Made(configuration), top: top)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		                self.made = made
-		                self.top = top
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: found.made, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        let __safeDI_gadgetBuilder_again = __safeDI_gadgetBuilder.again(SafeDIMockScope_Gadget.again_Values())
-		        func __safeDI_again_(__safeDI_entered: __safeDI_Entered<__safeDI_Middle_MockConfiguration>) -> Middle {
-		            let beneath: Beneath = __safeDI_beneath(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Beneath_MockConfiguration()))
-		            func __safeDI_again() -> any Gadget {
-		                __safeDI_gadgetBuilder_again.again(SafeDIMockScope_Gadget.Middle_Scope.again_Values(beneath: beneath))
-		            }
-		            let again = LazilyInstantiated<any Gadget>(__safeDI_again)
+		        func __safeDI_again(up: SafeDIMockScope_Gadget.Middle_Scope.__safeDI_Builder<any Gadget>, __safeDI_entered: __safeDI_Entered<__safeDI_Middle_MockConfiguration>) -> Middle {
+		            let beneath: Beneath = __safeDI_beneath(up: up, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Beneath_MockConfiguration()))
+		            let again = LazilyInstantiated<any Gadget> { up.again(SafeDIMockScope_Gadget.Middle_Scope.again_Values(beneath: beneath)) }
 		            return Middle.__safeDI_init(again: again, beneath: beneath, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_beneath(__safeDI_entered: __safeDI_Entered<__safeDI_Beneath_MockConfiguration>) -> Beneath {
-		            let again = Instantiator<Middle> { __safeDI_again_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Middle_MockConfiguration(), nearestOfType: true)) }
-		            return Beneath.__safeDI_init(again: again, safeDIBuilder: nil)
+		        func __safeDI_beneath(up: SafeDIMockScope_Gadget.Middle_Scope.__safeDI_Builder<any Gadget>, __safeDI_entered: __safeDI_Entered<__safeDI_Beneath_MockConfiguration>) -> Beneath {
+		            let again = Instantiator<Middle> {
+		                __safeDI_again(up: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.again))
+		            }
+		            return Beneath.__safeDI_init(again: again, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let again = Instantiator<Middle> { __safeDI_again_(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.again, nearestOfType: true)) }
+		        let again = Instantiator<Middle> {
+		            __safeDI_again(up: __safeDI_gadgetBuilder.again(SafeDIMockScope_Gadget.again_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.again))
+		        }
 		        return Service(again: again)
 		    }
 		}
@@ -2038,6 +1893,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_73A2F70A927B2DCD {}
 		}
@@ -2050,18 +1907,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_actionPanelBuilder_Host_part(analytics: Analytics) -> Instantiator<ActionPanel>.Builder {
-			            func __safeDI_part(forwardedAction: @escaping () -> Void) -> DefaultActionPanel {
-			                DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
-			            }
-			            return { forwarded in __safeDI_part(forwardedAction: forwarded) }
+			        func __safeDI_actionPanelBuilder() -> __safeDI_Feature_Host.__safeDI_ActionPanelCarrier<ActionPanel> {
+			            .init(part: { values_analytics in { __safeDI_part(forwardedAction: $0, analytics: values_analytics) } })
 			        }
-			        func __safeDI_actionPanelBuilder_Host() -> Host.__safeDI_ActionPanelCarrier<ActionPanel> {
-			            .init(part: { values_analytics in __safeDI_actionPanelBuilder_Host_part(analytics: values_analytics) })
+			        func __safeDI_part(forwardedAction: @escaping () -> Void, analytics: Analytics) -> DefaultActionPanel {
+			            DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_73A2F70A927B2DCD.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_actionPanelBuilder: __safeDI_actionPanelBuilder_Host())
+			            return Host(__safeDI_actionPanelBuilder: __safeDI_actionPanelBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -2106,6 +1960,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_E3684A9F860DB8D5 {}
 		}
@@ -2119,18 +1975,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
+			        @Sendable nonisolated func __safeDI_actionPanelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_ActionPanelSendableCarrier<ActionPanel> {
+			            .init(part: { { __safeDI_part(forwardedAction: $0) } })
+			        }
+			        @Sendable nonisolated func __safeDI_part(forwardedAction: @escaping @Sendable () -> Void) -> DefaultActionPanel {
+			            DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
+			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_E3684A9F860DB8D5.self\(seamCallComment(seam: "Host"))
-			            @Sendable nonisolated func __safeDI_actionPanelSendableBuilder_Host_part() -> SendableInstantiator<ActionPanel>.Builder {
-			                @Sendable nonisolated func __safeDI_part(forwardedAction: @escaping @Sendable () -> Void) -> DefaultActionPanel {
-			                    DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
-			                }
-			                return { forwarded in __safeDI_part(forwardedAction: forwarded) }
-			            }
-			            @Sendable nonisolated func __safeDI_actionPanelSendableBuilder_Host() -> Host.__safeDI_ActionPanelSendableCarrier<ActionPanel> {
-			                .init(part: { __safeDI_actionPanelSendableBuilder_Host_part() })
-			            }
-			            return Host(__safeDI_analytics: analytics, __safeDI_actionPanelSendableBuilder: __safeDI_actionPanelSendableBuilder_Host())
+			            return Host(__safeDI_analytics: analytics, __safeDI_actionPanelSendableBuilder: __safeDI_actionPanelSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(analytics: analytics, host: host)
@@ -2179,6 +2032,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_73A2F70A927B2DCD {}
 		}
@@ -2191,18 +2046,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_actionPanelBuilder_Host_part(analytics: Analytics) -> Instantiator<ActionPanel>.Builder {
-			            func __safeDI_part(forwardedAction: @escaping OnTap) -> DefaultActionPanel {
-			                DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
-			            }
-			            return { forwarded in __safeDI_part(forwardedAction: forwarded) }
+			        func __safeDI_actionPanelBuilder() -> __safeDI_Feature_Host.__safeDI_ActionPanelCarrier<ActionPanel> {
+			            .init(part: { values_analytics in { __safeDI_part(forwardedAction: $0, analytics: values_analytics) } })
 			        }
-			        func __safeDI_actionPanelBuilder_Host() -> Host.__safeDI_ActionPanelCarrier<ActionPanel> {
-			            .init(part: { values_analytics in __safeDI_actionPanelBuilder_Host_part(analytics: values_analytics) })
+			        func __safeDI_part(forwardedAction: @escaping OnTap, analytics: Analytics) -> DefaultActionPanel {
+			            DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_73A2F70A927B2DCD.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_actionPanelBuilder: __safeDI_actionPanelBuilder_Host())
+			            return Host(__safeDI_actionPanelBuilder: __safeDI_actionPanelBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -2248,6 +2100,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_E3684A9F860DB8D5 {}
 		}
@@ -2261,18 +2115,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
+			        @Sendable nonisolated func __safeDI_actionPanelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_ActionPanelSendableCarrier<ActionPanel> {
+			            .init(part: { { __safeDI_part(forwardedAction: $0) } })
+			        }
+			        @Sendable nonisolated func __safeDI_part(forwardedAction: @escaping SendableOnTap) -> DefaultActionPanel {
+			            DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
+			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_E3684A9F860DB8D5.self\(seamCallComment(seam: "Host"))
-			            @Sendable nonisolated func __safeDI_actionPanelSendableBuilder_Host_part() -> SendableInstantiator<ActionPanel>.Builder {
-			                @Sendable nonisolated func __safeDI_part(forwardedAction: @escaping SendableOnTap) -> DefaultActionPanel {
-			                    DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
-			                }
-			                return { forwarded in __safeDI_part(forwardedAction: forwarded) }
-			            }
-			            @Sendable nonisolated func __safeDI_actionPanelSendableBuilder_Host() -> Host.__safeDI_ActionPanelSendableCarrier<ActionPanel> {
-			                .init(part: { __safeDI_actionPanelSendableBuilder_Host_part() })
-			            }
-			            return Host(__safeDI_analytics: analytics, __safeDI_actionPanelSendableBuilder: __safeDI_actionPanelSendableBuilder_Host())
+			            return Host(__safeDI_analytics: analytics, __safeDI_actionPanelSendableBuilder: __safeDI_actionPanelSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(analytics: analytics, host: host)
@@ -2320,6 +2171,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_45E43E6CA8DDC64D {}
 		}
@@ -2332,18 +2185,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_tapGadget_AnyGadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<OnTap, AnyGadget>.Builder {
-			            func __safeDI_part(onTap: @escaping OnTap) -> TapGadget {
-			                TapGadget(onTap: onTap, analytics: analytics)
-			            }
-			            return { forwarded in AnyGadget(__safeDI_part(onTap: forwarded)) }
+			        func __safeDI_tapGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_TapGadget_AnyGadgetCarrier<AnyGadget> {
+			            .init(part: { values_analytics in { AnyGadget(__safeDI_part(onTap: $0, analytics: values_analytics)) } })
 			        }
-			        func __safeDI_tapGadget_AnyGadgetBuilder_Host() -> Host.__safeDI_TapGadget_AnyGadgetCarrier<AnyGadget> {
-			            .init(part: { values_analytics in __safeDI_tapGadget_AnyGadgetBuilder_Host_part(analytics: values_analytics) })
+			        func __safeDI_part(onTap: @escaping OnTap, analytics: Analytics) -> TapGadget {
+			            TapGadget(onTap: onTap, analytics: analytics)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_45E43E6CA8DDC64D.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_tapGadget_AnyGadgetBuilder: __safeDI_tapGadget_AnyGadgetBuilder_Host())
+			            return Host(__safeDI_tapGadget_AnyGadgetBuilder: __safeDI_tapGadget_AnyGadgetBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -2390,6 +2240,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_3C800FD9223104D7 {}
 		}
@@ -2403,18 +2255,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
+			        @Sendable nonisolated func __safeDI_tapGadget_AnyGadgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_TapGadget_AnyGadgetSendableCarrier<AnyGadget> {
+			            .init(part: { { AnyGadget(__safeDI_part(onTap: $0)) } })
+			        }
+			        @Sendable nonisolated func __safeDI_part(onTap: @escaping SendableOnTap) -> TapGadget {
+			            TapGadget(onTap: onTap, analytics: analytics)
+			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_3C800FD9223104D7.self\(seamCallComment(seam: "Host"))
-			            @Sendable nonisolated func __safeDI_tapGadget_AnyGadgetSendableBuilder_Host_part() -> SendableErasedInstantiator<SendableOnTap, AnyGadget>.Builder {
-			                @Sendable nonisolated func __safeDI_part(onTap: @escaping SendableOnTap) -> TapGadget {
-			                    TapGadget(onTap: onTap, analytics: analytics)
-			                }
-			                return { forwarded in AnyGadget(__safeDI_part(onTap: forwarded)) }
-			            }
-			            @Sendable nonisolated func __safeDI_tapGadget_AnyGadgetSendableBuilder_Host() -> Host.__safeDI_TapGadget_AnyGadgetSendableCarrier<AnyGadget> {
-			                .init(part: { __safeDI_tapGadget_AnyGadgetSendableBuilder_Host_part() })
-			            }
-			            return Host(__safeDI_analytics: analytics, __safeDI_tapGadget_AnyGadgetSendableBuilder: __safeDI_tapGadget_AnyGadgetSendableBuilder_Host())
+			            return Host(__safeDI_analytics: analytics, __safeDI_tapGadget_AnyGadgetSendableBuilder: __safeDI_tapGadget_AnyGadgetSendableBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(analytics: analytics, host: host)
@@ -2660,19 +2509,16 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_gadgetBuilder_Host_part() -> any Gadget {
-			            func __safeDI_part() -> DefaultGadget {
-			                let kid = Kid(part: nil)
-			                return DefaultGadget(kid: kid)
-			            }
-			            return __safeDI_part()
+			        func __safeDI_gadgetBuilder() -> __safeDI_Feature_Host.__safeDI_GadgetCarrier<any Gadget> {
+			            .init(part: { __safeDI_part() })
 			        }
-			        func __safeDI_gadgetBuilder_Host() -> Host.__safeDI_GadgetCarrier<any Gadget> {
-			            .init(part: { __safeDI_gadgetBuilder_Host_part() })
+			        func __safeDI_part() -> DefaultGadget {
+			            let kid = Kid(part: nil)
+			            return DefaultGadget(kid: kid)
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_84E665108514B7F7.self\(seamCallComment(seam: "Host"))
-			            return Host(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Host())
+			            return Host(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 			        }
 			        let host: Host = __safeDI_host()
 			        self.init(host: host)
@@ -2753,18 +2599,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part() -> ErasedInstantiator<Label, AnyGadget>.Builder {
-		            func __safeDI_part(label: Feature.Label) -> NamedGadget {
-		                NamedGadget(label: label)
-		            }
-		            return { forwarded in AnyGadget(__safeDI_part(label: forwarded)) }
+		        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		            .init(part: { { AnyGadget(__safeDI_part(label: $0)) } })
 		        }
-		        func __safeDI_namedGadget_AnyGadgetBuilder_Host() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
-		            .init(part: { __safeDI_namedGadget_AnyGadgetBuilder_Host_part() })
+		        func __safeDI_part(label: Feature.Label) -> NamedGadget {
+		            NamedGadget(label: label)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_71934DC459E48C08.self\(seamCallComment(seam: "Host"))
-		            return Host(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder_Host())
+		            return Host(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2777,18 +2620,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part() -> ErasedInstantiator<Feature.Label, AnyGadget>.Builder {
-		            func __safeDI_part(label: Label) -> NamedGadget {
-		                NamedGadget(label: label)
-		            }
-		            return { forwarded in AnyGadget(__safeDI_part(label: forwarded)) }
+		        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		            .init(part: { { AnyGadget(__safeDI_part(label: $0)) } })
 		        }
-		        func __safeDI_namedGadget_AnyGadgetBuilder_Host() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
-		            .init(part: { __safeDI_namedGadget_AnyGadgetBuilder_Host_part() })
+		        func __safeDI_part(label: Label) -> NamedGadget {
+		            NamedGadget(label: label)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_3D06EC7721D023B0.self\(seamCallComment(seam: "Host"))
-		            return Host(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder_Host())
+		            return Host(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2833,6 +2673,34 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 					],
 					middle: [seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let owner: Owner"])],
 				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// The window of `Corner0` is found round the loop in more rounds than `Corner2` is read in, since what `Corner2` calls stays the
+	/// same. Its error is reported all the same.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchOnce_whenOtherLibraryTypesOfTheLoopAreReadInMoreRounds() async {
+		let corners = (0..<4).map { index in
+			let declarationsBeside = [
+				0: ["@Instantiated let window: any Window"],
+				2: [#"@Instantiated(fulfilledByType: "NamedGadget") let gadgetBuilder: ErasedInstantiator<Int, any Gadget>"#],
+			]
+			return seamFixtureType(named: "Corner\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let cornerBuilder: Instantiator<Corner\((index + 1) % 4)>"] + declarationsBeside[index, default: []])
+		}
+		let feature = ["import SafeDI\n\npublic protocol Gadget {}\npublic protocol Window {}", Self.labelDeclaration]
+			+ [seamFixtureType(named: "NamedGadget", declarations: ["@Forwarded let label: Label"], conformances: ", Gadget").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Gadget.self])")]
+			+ corners
+		await assertThrowsMultiModuleError(inModule: "Feature", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Corner2.swift"]):9:5: error: The first generic argument of `gadgetBuilder: ErasedInstantiator<Int, any Gadget>` on `Corner2` must be the @Forwarded properties of `NamedGadget`, which it builds. Declare it as `ErasedInstantiator<Label, any Gadget>`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature)],
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
@@ -2962,18 +2830,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part() -> ErasedInstantiator<Label, AnyGadget>.Builder {
-		            func __safeDI_part(label: Feature.Label) -> NamedGadget {
-		                NamedGadget(label: label)
-		            }
-		            return { forwarded in AnyGadget(__safeDI_part(label: forwarded)) }
+		        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		            .init(part: { { AnyGadget(__safeDI_part(label: $0)) } })
 		        }
-		        func __safeDI_namedGadget_AnyGadgetBuilder_Host() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
-		            .init(part: { __safeDI_namedGadget_AnyGadgetBuilder_Host_part() })
+		        func __safeDI_part(label: Feature.Label) -> NamedGadget {
+		            NamedGadget(label: label)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_71934DC459E48C08.self\(seamCallComment(seam: "Host"))
-		            return Host(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder_Host())
+		            return Host(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -3087,29 +2952,27 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
 			        let __safeDI_trackerBuilder_trackerBuilder_ = __safeDI_trackerBuilder.trackerBuilder_
-			        @inline(never) func __safeDI_trackerBuilder__() -> B {
-			            let __safeDI_trackerBuilder_cBuilder = __safeDI_trackerBuilder_trackerBuilder_.cBuilder
+			        @inline(never) func __safeDI_trackerBuilder_() -> B {
 			            let cBuilder = Instantiator<C> {
-			                __safeDI_cBuilder(__safeDI_trackerBuilder_cBuilder: __safeDI_trackerBuilder_cBuilder)
+			                __safeDI_cBuilder(up: __safeDI_trackerBuilder_trackerBuilder_.cBuilder)
 			            }
 			            return B(cBuilder: cBuilder)
 			        }
-			        @inline(never) func __safeDI_cBuilder(__safeDI_trackerBuilder_cBuilder: __safeDI_TrackerCarrier_C<any Tracker>) -> C {
+			        @inline(never) func __safeDI_cBuilder(up: __safeDI_TrackerCarrier_C<any Tracker>) -> C {
 			            let dBuilder = Instantiator<D>(__safeDI_dBuilder)
-			            @inline(never) func __safeDI_trackerBuilder_() -> any Tracker {
-			                __safeDI_trackerBuilder_cBuilder.trackerBuilder(dBuilder)
-			            }
-			            let trackerBuilder = LazilyInstantiated<any Tracker>(__safeDI_trackerBuilder_)
+			            let trackerBuilder = LazilyInstantiated<any Tracker> { up.trackerBuilder(dBuilder) }
 			            return C(trackerBuilder: trackerBuilder, dBuilder: dBuilder)
 			        }
 			        @inline(never) func __safeDI_dBuilder() -> D {
-			            let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder__)
+			            let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder_)
 			            return D(trackerBuilder_: trackerBuilder_)
 			        }
-			        let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder__)
+			        let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder_)
 			        self.init(trackerBuilder_: trackerBuilder_)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Feature = Feature
 
 			extension Feature {
 			    public enum __safeDI_Feature_099A0C5D8D989C5E {}

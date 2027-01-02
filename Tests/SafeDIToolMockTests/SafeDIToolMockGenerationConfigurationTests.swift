@@ -1461,12 +1461,12 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Top {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
-		            let analytics: EventTracker = analytics // Declared as Mid.analytics
+		        func __safeDI_mid(analytics_above: Analytics, safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let analytics: EventTracker = analytics_above // Declared as Mid.analytics
 		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, child) } else { Mid(analytics: analytics, child: child) }
 		        }
-		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		        let mid: Mid = __safeDI_mid(analytics_above: analytics, safeDIOverrides: safeDIOverrides.mid)
 		        return Top(analytics: analytics, mid: mid)
 		    }
 		}
@@ -1685,16 +1685,183 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    ) -> Screen {
 		        let fileLogger = if let safeDIBuilder = safeDIOverrides.fileLogger { safeDIBuilder() } else { FileLogger() }
 		        let header = if let safeDIBuilder = safeDIOverrides.header { safeDIBuilder(fileLogger) } else { Header(fileLogger: fileLogger) }
-		        func __safeDI_footer() -> Footer {
+		        func __safeDI_footer(safeDIBuilder: ((Logger?) -> Footer)?) -> Footer {
 		            let logger: Logger? = fileLogger // Declared as Footer.logger
-		            return if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(logger) } else { Footer(logger: logger) }
+		            return if let safeDIBuilder { safeDIBuilder(logger) } else { Footer(logger: logger) }
 		        }
-		        let footer: Footer = __safeDI_footer()
+		        let footer: Footer = __safeDI_footer(safeDIBuilder: safeDIOverrides.footer)
 		        return Screen(header: header, footer: footer)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsDependencyWithItsInitializer_whenDependencysMockIsBoundToAnotherGlobalActor() async throws {
+		// `Screen`'s mock runs on the main actor and `Detail`'s on `BackgroundActor`: `Screen`'s mock builds `Detail` with its
+		// initializer, which no actor binds, so its override is a plain closure.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@globalActor
+				public actor BackgroundActor {
+				    public static let shared = BackgroundActor()
+				}
+				""",
+				"""
+				@Instantiable(mockAttributes: "@MainActor", generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(detail: Detail) {
+				        self.detail = detail
+				    }
+
+				    @Instantiated let detail: Detail
+				}
+				""",
+				"""
+				@Instantiable(mockAttributes: "@BackgroundActor", generateMock: true)
+				public final class Detail: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles == [
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            detail: (() -> Detail)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                detail: detail
+			            )
+			        }
+
+			        var detail: (() -> Detail)? { __safeDI_storage.detail }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                detail: (() -> Detail)?
+			            ) {
+			                self.detail = detail
+			            }
+
+			            let detail: (() -> Detail)?
+			        }
+			    }
+
+			    @MainActor static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder() } else { Detail() }
+			        return Screen(detail: detail)
+			    }
+			}
+			#endif
+			""",
+			"Detail+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Detail {
+			    @BackgroundActor static func mock() -> Detail {
+			        Detail()
+			    }
+			}
+			#endif
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsOverrideOfDependencyToGlobalActor_whenBothMocksAreBoundToSameCustomGlobalActor() async throws {
+		// Both mocks run on the project's own `BackgroundActor`, so the closure that overrides `Detail` runs on it too.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@globalActor
+				public actor BackgroundActor {
+				    public static let shared = BackgroundActor()
+				}
+				""",
+				"""
+				@Instantiable(mockAttributes: "@BackgroundActor", generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(detail: Detail) {
+				        self.detail = detail
+				    }
+
+				    @Instantiated let detail: Detail
+				}
+				""",
+				"""
+				@Instantiable(mockAttributes: "@BackgroundActor", generateMock: true)
+				public final class Detail: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles == [
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            detail: (@BackgroundActor () -> Detail)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                detail: detail
+			            )
+			        }
+
+			        var detail: (@BackgroundActor () -> Detail)? { __safeDI_storage.detail }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                detail: (@BackgroundActor () -> Detail)?
+			            ) {
+			                self.detail = detail
+			            }
+
+			            let detail: (@BackgroundActor () -> Detail)?
+			        }
+			    }
+
+			    @BackgroundActor static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder() } else { Detail() }
+			        return Screen(detail: detail)
+			    }
+			}
+			#endif
+			""",
+			"Detail+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Detail {
+			    @BackgroundActor static func mock() -> Detail {
+			        Detail()
+			    }
+			}
+			#endif
+			""",
+		])
 	}
 
 	// MARK: Private

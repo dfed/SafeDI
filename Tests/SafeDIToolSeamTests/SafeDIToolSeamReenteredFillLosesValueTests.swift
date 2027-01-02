@@ -44,16 +44,21 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFieldOfReenteringPlace_whenFillOpeningItsSeamAgainReadsOnlyIfAvailableValueTheSeamsScreenForwards() async {
-		// Inline, the second `Checkout` sits beneath the screen, so its `LivePayments` reads the screen's cart; across
-		// modules the call hands the second `Checkout` the root dispatcher, whose top-level case passes `nil`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LivePayments.swift"]):11:5: error: `LivePayments` receives `cart: Cart?`, which the builder for `CartScreen`’s `payments: any Payments` (`payments` of `paymentsBuilder`) carries from `CartScreen`, and that builder’s fill instantiates `Checkout` again (`retryBuilder`). Inline, `LivePayments` would read `CartScreen`’s `cart` inside that `Checkout`, but the call passes the builder on as module `App` fills it, whose scope there does not carry `cart`, so `LivePayments` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let cart: Cart?` on `Checkout`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Payments` in module `Shared` or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.formB(checkout: Self.formBCheckout), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsSecondCheckoutTheScreensCart_whenFillOpeningItsSeamAgainReadsItOnlyIfAvailable() async throws {
+		// Inline, the second `Checkout` sits beneath the screen, so its `LivePayments` reads the screen’s cart. The fill’s function
+		// takes the cart, so the call that opens `Checkout` again hands on the one its own fill was given.
+		let modules = Self.formB(checkout: Self.formBCheckout)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.formBVisible(checkout: Self.formBCheckout))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsSecondCheckoutTheScreensCart_whenAppHoldsLibraryType() async throws {
+		// The same call in a module that also declares a type of `generateDependencyTree: true`.
+		let modules = addingLibraryType(to: Self.formB(checkout: Self.formBCheckout))
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.formBVisible(checkout: Self.formBCheckout))
 	}
 
 	@Test
@@ -78,43 +83,23 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_paymentsBuilder_Checkout_payments(_ scope_cart: Cart?) -> any Payments {
-			            let cart = scope_cart
-			            func __safeDI_payments() -> LivePayments {
-			                func __safeDI_retryBuilder() -> Checkout {
-			                    _ = Checkout.__safeDI_Checkout_33255AC374F2EE36.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Checkout(__safeDI_cart: cart, __safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
-			                }
-			                let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			            }
-			            let payments: any Payments = __safeDI_payments()
-			            return payments
-			        }
-			        func __safeDI_paymentsBuilder_Checkout_CartScreen_Scope_payments(_ scope_cart: Cart) -> any Payments {
-			            let cart = scope_cart
-			            func __safeDI_payments() -> LivePayments {
-			                func __safeDI_retryBuilder() -> Checkout {
-			                    _ = Checkout.__safeDI_Checkout_33255AC374F2EE36.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Checkout(__safeDI_cart: cart, __safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
-			                }
-			                let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			            }
-			            let payments: any Payments = __safeDI_payments()
-			            return payments
-			        }
-			        func __safeDI_paymentsBuilder_Checkout() -> Checkout.__safeDI_PaymentsCarrier<any Payments> {
-			            .init(payments: { scope_cart in __safeDI_paymentsBuilder_Checkout_payments(scope_cart) }, cartScreenBuilder: { values_cart, values_payments in __safeDI_paymentsBuilder_Checkout_CartScreen_Scope() })
-			        }
-			        func __safeDI_paymentsBuilder_Checkout_CartScreen_Scope() -> Checkout.__safeDI_PaymentsCarrier_CartScreen<any Payments> {
-			            .init(payments: { scope_cart in __safeDI_paymentsBuilder_Checkout_CartScreen_Scope_payments(scope_cart) })
-			        }
-			        func __safeDI_checkout() -> Checkout {
+			        func __safeDI_checkout(cart: Cart?) -> Checkout {
 			            _ = Checkout.__safeDI_Checkout_33255AC374F2EE36.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Checkout(__safeDI_cart: nil, __safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
+			            return Checkout(__safeDI_cart: cart, __safeDI_paymentsBuilder: __safeDI_paymentsBuilder())
 			        }
-			        let checkout: Checkout = __safeDI_checkout()
+			        func __safeDI_paymentsBuilder() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier<any Payments> {
+			            .init(payments: { values_cart in __safeDI_payments(cart: values_cart) }, cartScreenBuilder: { values_cart, values_payments in __safeDI_cartScreenBuilder() })
+			        }
+			        func __safeDI_payments(cart: Cart?) -> LivePayments {
+			            let retryBuilder = Instantiator<Checkout> {
+			                __safeDI_checkout(cart: cart)
+			            }
+			            return LivePayments(cart: cart, retryBuilder: retryBuilder)
+			        }
+			        func __safeDI_cartScreenBuilder() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier_CartScreen<any Payments> {
+			            .init(payments: { values_cart in __safeDI_payments(cart: values_cart) })
+			        }
+			        let checkout: Checkout = __safeDI_checkout(cart: nil)
 			        self.init(checkout: checkout)
 			    }
 			}
@@ -125,15 +110,11 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFieldOfReenteringPlace_whenFillOpeningItsSeamAgainRequiresValueTheSeamsScreenForwards() async {
-		// The required read: the root's cart is passed where inline passes the screen's, another instance.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LivePayments.swift"]):11:5: error: `LivePayments` receives `cart: Cart`, which the builder for `CartScreen`’s `payments: any Payments` (`payments` of `paymentsBuilder`) carries from `CartScreen`, and that builder’s fill instantiates `Checkout` again (`retryBuilder`). Inline, `LivePayments` would read `CartScreen`’s `cart` inside that `Checkout`, but the call passes the builder on as module `App` fills it, whose scope there does not carry `cart`, so `LivePayments` would get another value. Declare `@Received let cart: Cart` on `Checkout`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Payments` in module `Shared` or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.requiredForm(checkout: Self.requiredFormCheckout), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsSecondCheckoutTheScreensCart_whenFillOpeningItsSeamAgainRequiresIt() async throws {
+		// The required read: the second `Checkout` gets the screen’s cart, not the root’s.
+		let modules = Self.requiredForm(checkout: Self.requiredFormCheckout)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.requiredForm(checkout: Self.requiredFormCheckout, visible: true))
 	}
 
 	@Test
@@ -149,27 +130,6 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootsFromNodeRecords_whenSeamCallInsideFillReadsAValueOfTheFillsCase() async throws {
-		// `Checkout`, called again inside the fill of its own place, reads `cart`, a value of that fill's case. Records cannot
-		// tell what such a call refers to of the enclosing call's functions, so they take those references as unknown and lay
-		// the root out as they did before gathering them, rather than leaving it to the tree.
-		let checkout = Self.requiredFormCheckout
-			.replacingOccurrences(of: "public init(payments: any Payments, cartScreenBuilder: Instantiator<CartScreen>) {\n        self.payments = payments", with: "public init(cart: Cart, payments: any Payments, cartScreenBuilder: Instantiator<CartScreen>) {\n        self.cart = cart\n        self.payments = payments")
-			.replacingOccurrences(of: "@Instantiated public let payments: any Payments                    // the app supplies this; no cart here", with: "@Received public let cart: Cart\n    @Instantiated public let payments: any Payments")
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in continuation.yield("\(root): \(fallback.kind)") }) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.requiredForm(checkout: checkout), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var seamWorldRootTrees = [String]()
-		for await fallback in stream where fallback.hasSuffix(": seam-world root tree") {
-			seamWorldRootTrees.append(fallback)
-		}
-		#expect(seamWorldRootTrees == [])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheScreensCart_whenFillRequiresIt_andSeamAndFillAreInOneModule() async throws {
 		// In one module the fill joins the seam's tree, so the read is the inline build's; the error never fires there.
 		let modules = [Self.oneModule(checkout: Self.requiredFormCheckout, livePayments: Self.requiringLivePayments, root: Self.requiringRoot)]
@@ -180,16 +140,11 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFieldOfReenteringPlace_whenCallOpeningSeamAgainPassesOnValueATypeOfTheSeamsTreeReceives() async {
-		// The fill reads nothing itself, but `Tracker`, in `Checkout`'s own tree, receives the cart only if available, which
-		// the call opening `Checkout` again passes from the fill's scope: `nil`, where inline hands it the screen's cart.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LivePayments.swift"]):10:5: error: The call by which `LivePayments` instantiates `Checkout` (`retryBuilder`) passes on `cart: Cart?`, which the builder for `CartScreen`’s `payments: any Payments` (`payments` of `paymentsBuilder`) carries from `CartScreen`, and that builder’s fill instantiates `Checkout` again (`retryBuilder`). Inline, the call would read `CartScreen`’s `cart` inside that `Checkout`, but the call passes the builder on as module `App` fills it, whose scope there does not carry `cart`, so the call would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let cart: Cart?` on `Checkout`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Payments` in module `Shared` or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.formB(checkout: Self.formBCheckoutWithTracker, livePayments: Self.livePaymentsReadingNothing), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsSecondCheckoutsTrackerTheScreensCart_whenFillOpeningTheSeamAgainReadsNothing() async throws {
+		// The fill reads nothing itself, but `Tracker`, in `Checkout`’s own tree, receives the cart only if available.
+		let modules = Self.formB(checkout: Self.formBCheckoutWithTracker, livePayments: Self.livePaymentsReadingNothing)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.formBVisible(checkout: Self.formBCheckoutWithTracker, livePayments: Self.livePaymentsReadingNothing), probe: Self.trackerProbe)
 	}
 
 	@Test
@@ -207,58 +162,46 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFieldOfReenteringPlaceNamingEveryPlace_whenTwoScreensInFilesOfEitherOrderCarryTheValue(cartScreenFileFirst: Bool) async {
-		// Two screens forward a cart and hold a place whose fill opens `Checkout` again: the error names both places, never
-		// the one whose file sorts first.
+	mutating func generate_handsSecondCheckoutTheOpeningScreensCart_whenTwoScreensInFilesOfEitherOrderCarryTheValue(cartScreenFileFirst: Bool) async throws {
+		// Two screens forward a cart and hold a place whose fill opens `Checkout` again: each hands on its own cart.
 		let (cartScreenFile, wishlistScreenFile) = cartScreenFileFirst ? ("A.swift", "B.swift") : ("B.swift", "A.swift")
+		let checkoutFiles = [
+			"Checkout.swift": Self.twoScreenCheckout,
+			cartScreenFile: Self.screen(named: "CartScreen"),
+			wishlistScreenFile: Self.screen(named: "WishlistScreen"),
+		]
 		let modules = [
-			ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContentByFilePath: [
-				"Checkout.swift": Self.twoScreenCheckout,
-				cartScreenFile: Self.screen(named: "CartScreen"),
-				wishlistScreenFile: Self.screen(named: "WishlistScreen"),
-			]),
+			ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContentByFilePath: checkoutFiles),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: ["import SafeDI\nimport Shared\n\n" + Self.livePayments, "import SafeDI\nimport Shared\n\n" + Self.root], dependencies: ["Shared"]),
 		]
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LivePayments.swift"]):11:5: error: `LivePayments` receives `cart: Cart?`, which the builder for `CartScreen`’s `payments: any Payments` (`payments` of `paymentsBuilder`) and `WishlistScreen`’s `payments: any Payments` (`payments` of `paymentsBuilder`) carries from `CartScreen` and `WishlistScreen`, and each of their fills instantiates `Checkout` again (`retryBuilder`). Inline, `LivePayments` would read `CartScreen`’s or `WishlistScreen`’s `cart` inside that `Checkout`, but the call passes the builder on as module `App` fills it, whose scope there does not carry `cart`, so `LivePayments` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let cart: Cart?` on `Checkout`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Payments` in module `Shared` or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+		let visibleModules = [
+			ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContent: ["import SafeDI\n\n" + Self.livePayments], swiftFileContentByFilePath: checkoutFiles),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: ["import SafeDI\nimport Shared\n\n" + Self.root], dependencies: ["Shared"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: visibleModules)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: visibleModules, probe: Self.retryProbe.replacingOccurrences(of: "cartScreenBuilder", with: "wishlistScreenBuilder"))
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsOneFieldOfReenteringPlaceErrorNamingEveryFulfilledType_whenOneFillReadsTheValueForPlacesOfTwoTypes() async {
-		// `LivePayments` fills both `Checkout`'s `payments` and its `ledger`, and reads the cart in each fill: the two findings
-		// differ only in the type their remedy fulfills, so they are one error whose remedy names both types, in name order.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LivePayments.swift"]):11:5: error: `LivePayments` receives `cart: Cart?`, which the builder for `CartScreen`’s `payments: any Payments` (`payments` of `paymentsBuilder`) carries from `CartScreen`, and that builder’s fill instantiates `Checkout` again (`retryBuilder`). Inline, `LivePayments` would read `CartScreen`’s `cart` inside that `Checkout`, but the call passes the builder on as module `App` fills it, whose scope there does not carry `cart`, so `LivePayments` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let cart: Cart?` on `Checkout`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Ledger` in module `Shared` or a module it lists among its SafeDI dependencies and declare an @Instantiable type that fulfills `Payments` in module `Shared` or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.formB(checkout: Self.ledgerCheckout, livePayments: Self.ledgerLivePayments), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsSecondCheckoutTheScreensCart_whenOneFillReadsItForPlacesOfTwoTypes() async throws {
+		// `LivePayments` fills both `Checkout`’s `payments` and its `ledger`, and reads the cart in each fill.
+		let modules = Self.formB(checkout: Self.ledgerCheckout, livePayments: Self.ledgerLivePayments)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.formBVisible(checkout: Self.ledgerCheckout, livePayments: Self.ledgerLivePayments))
 	}
 
 	// MARK: A place built inside a `@Sendable` function
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFieldOfReenteringPlaceNamingOnlyAFulfillingType_whenPlaceIsBuiltInsideSendableFunction() async {
-		// `Owner`'s place is built inside the `@Sendable` function of `ownerBuilder`, which carries none of `Checkout`'s
-		// parameters: although `Checkout` receives the cart, the fill of that place reads the outer caller's, so receiving
-		// it on the seam is not offered. The call opening `Checkout` again passes on the cart `Checkout` receives, which the
-		// same fill reads from the outer caller, so it is reported too.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LivePayments.swift"]):11:5: error: `LivePayments` receives `cart: Cart?`, which the builder for `CartScreen`’s `payments: any Payments` (`payments` of `paymentsBuilder`) carries from `CartScreen`, and that builder’s fill instantiates `Checkout` again (`retryBuilder`). Inline, `LivePayments` would read `CartScreen`’s `cart` inside that `Checkout`, but the call passes the builder on as module `App` fills it, whose scope there does not carry `cart`, so `LivePayments` would get `nil` or another value. SafeDI hands the builder for `Owner`’s `payments: any Payments` (`payments` of `paymentsSendableBuilder`) only what a `@Sendable` function binds, so no value `Checkout` receives reaches it: declare an @Instantiable type that fulfills `Payments` in module `Shared` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["LivePayments.swift"]):12:5: error: The call by which `LivePayments` instantiates `Checkout` (`retryBuilder`) passes on `cart: Cart?`, which the builder for `CartScreen`’s `payments: any Payments` (`payments` of `paymentsBuilder`) carries from `CartScreen`, and that builder’s fill instantiates `Checkout` again (`retryBuilder`). Inline, the call would read `CartScreen`’s `cart` inside that `Checkout`, but the call passes the builder on as module `App` fills it, whose scope there does not carry `cart`, so the call would get `nil` or another value. SafeDI hands the builder for `Owner`’s `payments: any Payments` (`payments` of `paymentsSendableBuilder`) only what a `@Sendable` function binds, so no value `Checkout` receives reaches it: declare an @Instantiable type that fulfills `Payments` in module `Shared` or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.formB(checkout: Self.sendableOwnerCheckout, livePayments: Self.sendableLivePayments), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsSecondCheckoutsOwnerTheScreensCart_whenPlaceIsBuiltInsideSendableFunction() async throws {
+		// `Owner`’s place is built inside the `@Sendable` function of `ownerBuilder`, which carries none of `Checkout`’s
+		// parameters: the fill of that place reads the cart the call that opens `Checkout` again hands on.
+		let modules = Self.formB(checkout: Self.sendableOwnerCheckout, livePayments: Self.sendableLivePayments)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.formBVisible(checkout: Self.sendableOwnerCheckout, livePayments: Self.sendableLivePayments), probe: Self.sendableOwnerProbe)
 	}
 
 	@Test
@@ -276,16 +219,11 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFieldOfReenteringPlace_whenFillOpeningItsSeamAgainReadsValueAnInnerSeamsScreenForwards() async {
-		// The fill fills a place inside `CartItemImpl`, the fill of the inner seam `CartFlow`, whose screen forwards the
-		// cart; the second `Checkout`'s `Receipt` place, outside `CartFlow`, would get `nil`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LivePayments.swift"]):12:5: error: `LivePayments` receives `cart: Cart?`, which the builder for `CartItemImpl`’s `payments: any Payments` (`payments` of `paymentsBuilder`) carries from `CartScreen`, and that builder’s fill instantiates `Checkout` again (`retryBuilder`). Inline, `LivePayments` would read `CartScreen`’s `cart` inside that `Checkout`, but the call passes the builder on as module `App` fills it, whose scope there does not carry `cart`, so `LivePayments` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let cart: Cart?` on `Checkout`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Payments` in module `Shared` or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.formA(checkoutExtra: ""), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsSecondCheckoutsReceiptTheScreensCart_whenFillOpeningItsSeamAgainReadsValueAnInnerSeamsScreenForwards() async throws {
+		// The fill fills a place inside `CartItemImpl`, the fill of the inner seam `CartFlow`, whose screen forwards the cart.
+		let modules = Self.formA(checkoutExtra: "")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.formA(checkoutExtra: "", visible: true), probe: Self.formAProbe)
 	}
 
 	@Test
@@ -322,25 +260,16 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_paymentsBuilder_Checkout_payments(_ scope_cart: Cart) -> any Payments {
-			            let cart = scope_cart
-			            func __safeDI_payments() -> LivePayments {
-			                func __safeDI_retryBuilder() -> Checkout {
-			                    _ = Checkout.__safeDI_Checkout_6D6E4A1CDFCA32AA.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
-			                }
-			                let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			            }
-			            let payments: any Payments = __safeDI_payments()
-			            return payments
-			        }
-			        func __safeDI_paymentsBuilder_Checkout() -> Checkout.__safeDI_PaymentsCarrier<any Payments> {
-			            .init(payments: { scope_cart in __safeDI_paymentsBuilder_Checkout_payments(scope_cart) })
-			        }
 			        func __safeDI_checkout() -> Checkout {
 			            _ = Checkout.__safeDI_Checkout_6D6E4A1CDFCA32AA.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
+			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder())
+			        }
+			        func __safeDI_paymentsBuilder() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier<any Payments> {
+			            .init(payments: { values_cart in __safeDI_payments(cart: values_cart) })
+			        }
+			        func __safeDI_payments(cart: Cart?) -> LivePayments {
+			            let retryBuilder = Instantiator<Checkout>(__safeDI_checkout)
+			            return LivePayments(cart: cart, retryBuilder: retryBuilder)
 			        }
 			        let checkout: Checkout = __safeDI_checkout()
 			        self.init(checkout: checkout)
@@ -375,28 +304,19 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_paymentsBuilder_Checkout_CheckoutScreen_Scope_payments(_ scope_cart: Cart) -> any Payments {
-			            let cart = scope_cart
-			            func __safeDI_payments() -> LivePayments {
-			                func __safeDI_retryBuilder() -> Checkout {
-			                    _ = Checkout.__safeDI_Checkout_719E400D45B54856.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
-			                }
-			                let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			            }
-			            let payments: any Payments = __safeDI_payments()
-			            return payments
-			        }
-			        func __safeDI_paymentsBuilder_Checkout() -> Checkout.__safeDI_PaymentsCarrier<any Payments> {
-			            .init(screen: __safeDI_paymentsBuilder_Checkout_CheckoutScreen_Scope())
-			        }
-			        func __safeDI_paymentsBuilder_Checkout_CheckoutScreen_Scope() -> Checkout.__safeDI_PaymentsCarrier_CheckoutScreen<any Payments> {
-			            .init(payments: { scope_cart in __safeDI_paymentsBuilder_Checkout_CheckoutScreen_Scope_payments(scope_cart) })
-			        }
 			        func __safeDI_checkout() -> Checkout {
 			            _ = Checkout.__safeDI_Checkout_719E400D45B54856.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
+			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder())
+			        }
+			        func __safeDI_paymentsBuilder() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier<any Payments> {
+			            .init(screen: __safeDI_screen())
+			        }
+			        func __safeDI_screen() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier_CheckoutScreen<any Payments> {
+			            .init(payments: { values_cart in __safeDI_payments(cart: values_cart) })
+			        }
+			        func __safeDI_payments(cart: Cart?) -> LivePayments {
+			            let retryBuilder = Instantiator<Checkout>(__safeDI_checkout)
+			            return LivePayments(cart: cart, retryBuilder: retryBuilder)
 			        }
 			        let checkout: Checkout = __safeDI_checkout()
 			        self.init(checkout: checkout)
@@ -428,35 +348,29 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			import Shared
 			#endif
 
+			nonisolated func __safeDI_level_CartFlow_7AD273665C35D8C4<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> __safeDI_Base_CartFlow.__safeDI_CartItemCarrier<__safeDI_Built> {
+			    .init(screenBuilder: __safeDI_level_CartFlow_614FEB32E14C1DCD(__safeDI_placeBuilder: __safeDI_placeBuilder))
+			}
+
+			nonisolated func __safeDI_level_CartFlow_614FEB32E14C1DCD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> __safeDI_Base_CartFlow.__safeDI_CartItemCarrier_CartScreen<__safeDI_Built> {
+			    .init(item: { values_cart in __safeDI_placeBuilder(values_cart) })
+			}
+
 			extension Root {
 			    public init() {
-			        func __safeDI_paymentsBuilder_Checkout_CartItemImpl_Scope_payments(_ scope: Checkout.SafeDIScope_Payments.CartItemImpl_Scope.payments_Values, cart: Cart) -> any Payments {
-			            func __safeDI_payments() -> LivePayments {
-			                func __safeDI_retryBuilder() -> Checkout {
-			                    _ = Checkout.__safeDI_Checkout_700C42C38E35C4CC.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
-			                }
-			                let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			            }
-			            let payments: any Payments = __safeDI_payments()
-			            return payments
-			        }
-			        func __safeDI_paymentsBuilder_Checkout() -> Checkout.SafeDIScope_Payments.__safeDI_Builder<any Payments> {
-			            .init(cartFlow_cartItemBuilder: { _ in __safeDI_paymentsBuilder_Checkout_CartFlow() })
-			        }
-			        func __safeDI_paymentsBuilder_Checkout_CartItemImpl_Scope(cart: Cart) -> Checkout.SafeDIScope_Payments.CartItemImpl_Scope.__safeDI_Builder<any Payments> {
-			            .init(payments: { scope in __safeDI_paymentsBuilder_Checkout_CartItemImpl_Scope_payments(scope, cart: cart) })
-			        }
-			        func __safeDI_paymentsBuilder_Checkout_CartFlow() -> CartFlow.__safeDI_CartItemCarrier<Checkout.SafeDIScope_Payments.CartItemImpl_Scope.__safeDI_Builder<any Payments>> {
-			            .init(screenBuilder: __safeDI_paymentsBuilder_Checkout_CartFlow_CartScreen_Scope())
-			        }
-			        func __safeDI_paymentsBuilder_Checkout_CartFlow_CartScreen_Scope() -> CartFlow.__safeDI_CartItemCarrier_CartScreen<Checkout.SafeDIScope_Payments.CartItemImpl_Scope.__safeDI_Builder<any Payments>> {
-			            .init(item: { values_cart in __safeDI_paymentsBuilder_Checkout_CartItemImpl_Scope(cart: values_cart) })
-			        }
 			        func __safeDI_checkout() -> Checkout {
 			            _ = Checkout.__safeDI_Checkout_700C42C38E35C4CC.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder_Checkout())
+			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder())
+			        }
+			        func __safeDI_paymentsBuilder() -> __safeDI_Shared_Checkout.SafeDIScope_Payments.__safeDI_Builder<any Payments> {
+			            .init(cartFlow_cartItemBuilder: { _ in __safeDI_level_CartFlow_7AD273665C35D8C4(__safeDI_placeBuilder: { cart in __safeDI_cartFlow_cartItemBuilder(cart: cart) }) })
+			        }
+			        func __safeDI_cartFlow_cartItemBuilder(cart: Cart?) -> __safeDI_Shared_Checkout.SafeDIScope_Payments.CartItemImpl_Scope.__safeDI_Builder<any Payments> {
+			            .init(payments: { _ in __safeDI_payments(cart: cart) })
+			        }
+			        func __safeDI_payments(cart: Cart?) -> LivePayments {
+			            let retryBuilder = Instantiator<Checkout>(__safeDI_checkout)
+			            return LivePayments(cart: cart, retryBuilder: retryBuilder)
 			        }
 			        let checkout: Checkout = __safeDI_checkout()
 			        self.init(checkout: checkout)
@@ -487,25 +401,19 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_cart: @autoclosure @escaping () -> Cart?) {
 				        let cart = LazilyInstantiated<Cart?>(__safeDI_cart)
-				        @inline(never) func __safeDI_payments() -> LivePayments {
-				            @inline(never) func __safeDI_retryBuilder() -> Checkout {
-				                _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
-				                return Checkout(__safeDI_cart: cart.instance)
+				        @inline(never) func __safeDI_payments(cart: @escaping () -> LazilyInstantiated<Cart?>) -> LivePayments {
+				            let retryBuilder = Instantiator<Checkout> {
+				                __safeDI_retryBuilder(cart: cart)
 				            }
-				            let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-				            return LivePayments(cart: cart.instance, retryBuilder: retryBuilder)
+				            return LivePayments(cart: cart().instance, retryBuilder: retryBuilder)
 				        }
-				        let payments: any Payments = __safeDI_payments()
-				        @inline(never) func __safeDI_payments_(cart: Cart) -> LivePayments {
-				            @inline(never) func __safeDI_retryBuilder() -> Checkout {
-				                _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
-				                return Checkout(__safeDI_cart: cart)
-				            }
-				            let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-				            return LivePayments(cart: cart, retryBuilder: retryBuilder)
+				        @inline(never) func __safeDI_retryBuilder(cart: @escaping () -> LazilyInstantiated<Cart?>) -> Checkout {
+				            _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
+				            return Checkout(__safeDI_cart: cart().instance)
 				        }
+				        let payments: any Payments = __safeDI_payments(cart: { cart })
 				        @inline(never) func __safeDI_cartScreenBuilder(cart: Cart) -> CartScreen {
-				            let payments: any Payments = __safeDI_payments_(cart: cart)
+				            let payments: any Payments = __safeDI_payments(cart: { LazilyInstantiated<Cart?> { cart } })
 				            return CartScreen(cart: cart, payments: payments)
 				        }
 				        let cartScreenBuilder = Instantiator<CartScreen> {
@@ -656,40 +564,27 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
 			        let cart: Cart? = safeDIOverrides.cart
-			        func __safeDI_checkout() -> Checkout {
-			            func __safeDI_paymentsBuilder_Checkout_payments(_ scope: Checkout.SafeDIMockScope_Payments.payments_Values, cart: Cart?) -> any Payments {
-			                func __safeDI_payments() -> LivePayments {
-			                    func __safeDI_retryBuilder() -> Checkout {
-			                        Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder_Checkout(cart: cart))
-			                    }
-			                    let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                    return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			                }
-			                let payments: any Payments = __safeDI_payments()
-			                return payments
-			            }
-			            func __safeDI_paymentsBuilder_Checkout_CartScreen_Scope_payments(_ scope: Checkout.SafeDIMockScope_Payments.CartScreen_Scope.payments_Values) -> any Payments {
-			                let cart = scope.cart
-			                func __safeDI_payments() -> LivePayments {
-			                    func __safeDI_retryBuilder() -> Checkout {
-			                        Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder_Checkout(cart: cart))
-			                    }
-			                    let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                    return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			                }
-			                let payments: any Payments = __safeDI_payments()
-			                return payments
-			            }
-			            func __safeDI_paymentsBuilder_Checkout(cart: Cart?) -> Checkout.SafeDIMockScope_Payments.__safeDI_Builder<any Payments> {
-			                .init(payments: { scope in __safeDI_paymentsBuilder_Checkout_payments(scope, cart: cart) }, cartScreenBuilder: { _ in __safeDI_paymentsBuilder_Checkout_CartScreen_Scope() })
-			            }
-			            func __safeDI_paymentsBuilder_Checkout_CartScreen_Scope() -> Checkout.SafeDIMockScope_Payments.CartScreen_Scope.__safeDI_Builder<any Payments> {
-			                .init(payments: { scope in __safeDI_paymentsBuilder_Checkout_CartScreen_Scope_payments(scope) })
-			            }
-			            _ = Checkout.__safeDI_Checkout_mock_359E532F0A5DC74B.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder_Checkout(cart: cart), safeDIOverrides: safeDIOverrides.checkout)
+			        func __safeDI_paymentsBuilder(cart: Cart?) -> Checkout.SafeDIMockScope_Payments.__safeDI_Builder<any Payments> {
+			            .init(payments: { _ in __safeDI_payments(cart: cart) }, cartScreenBuilder: { values in __safeDI_cartScreenBuilder() })
 			        }
-			        let checkout: Checkout = __safeDI_checkout()
+			        func __safeDI_payments(cart: Cart?) -> LivePayments {
+			            let retryBuilder = Instantiator<Checkout> {
+			                __safeDI_retryBuilder(cart: cart)
+			            }
+			            return LivePayments(cart: cart, retryBuilder: retryBuilder)
+			        }
+			        func __safeDI_retryBuilder(cart: Cart?) -> Checkout {
+			            _ = Checkout.__safeDI_Checkout_mock_359E532F0A5DC74B.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder(cart: cart))
+			        }
+			        func __safeDI_cartScreenBuilder() -> Checkout.SafeDIMockScope_Payments.CartScreen_Scope.__safeDI_Builder<any Payments> {
+			            .init(payments: { values in __safeDI_payments(cart: values.cart) })
+			        }
+			        func __safeDI_checkout(safeDIOverrides: Checkout.SafeDIOverrides) -> Checkout {
+			            _ = Checkout.__safeDI_Checkout_mock_359E532F0A5DC74B.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder(cart: cart), safeDIOverrides: safeDIOverrides)
+			        }
+			        let checkout: Checkout = __safeDI_checkout(safeDIOverrides: safeDIOverrides.checkout)
 			        return Holder(checkout: checkout)
 			    }
 			}

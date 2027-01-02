@@ -247,7 +247,7 @@ import Testing
 				""",
 				diagnostics: [
 					DiagnosticSpec(
-						message: "`@Forwarded` on a `LazilyInstantiated` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
+						message: "`@Forwarded` on a `LazilyInstantiated` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, which then makes an instance of its own, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
 						line: 2,
 						column: 35,
 						severity: .warning,
@@ -272,7 +272,7 @@ import Testing
 				""",
 				diagnostics: [
 					DiagnosticSpec(
-						message: "`@Forwarded` on a `SendableLazilyInstantiated` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
+						message: "`@Forwarded` on a `SendableLazilyInstantiated` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, which then makes an instance of its own, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
 						line: 2,
 						column: 35,
 						severity: .warning,
@@ -297,7 +297,7 @@ import Testing
 				""",
 				diagnostics: [
 					DiagnosticSpec(
-						message: "`@Forwarded` on a `LazilyInstantiated` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
+						message: "`@Forwarded` on a `LazilyInstantiated` property is deprecated and will be an error in SafeDI 3.0: declare it `@Instantiated` on this type, which then makes an instance of its own, or receive it with `@Received` from an ancestor that declares it, or forward the value it builds.",
 						line: 2,
 						column: 35,
 						severity: .warning,

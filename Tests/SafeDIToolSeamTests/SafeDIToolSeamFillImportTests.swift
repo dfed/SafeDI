@@ -74,18 +74,15 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_trackerBuilder_OuterSeam() -> OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
-		            .init(innerSeam: __safeDI_trackerBuilder_InnerSeam())
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(innerSeam: __safeDI_innerSeam())
 		        }
-		        func __safeDI_trackerBuilder_InnerSeam() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
-		            .init(tracker: {
-		                let tracker: any Tracker = TrackerImpl()
-		                return tracker
-		            })
+		        func __safeDI_innerSeam() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { TrackerImpl() })
 		        }
 		        func __safeDI_outerSeam() -> OuterSeam {
 		            _ = OuterSeam.__safeDI_OuterSeam_68061C5C99C8526F.self\(integration.seamCallComment(type: "OuterSeam", declaringModule: "OuterSeamModule"))
-		            return OuterSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder_OuterSeam())
+		            return OuterSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
 		        let outerSeam: OuterSeam = __safeDI_outerSeam()
 		        self.init(outerSeam: outerSeam)
@@ -128,15 +125,12 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 		extension OuterSeam {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public init() {
-		        @inline(never) func __safeDI_trackerBuilder_InnerSeam() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
-		            .init(tracker: {
-		                let tracker: any Tracker = TrackerImpl()
-		                return tracker
-		            })
+		        @inline(never) func __safeDI_trackerBuilder() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { TrackerImpl() })
 		        }
 		        @inline(never) func __safeDI_innerSeam() -> InnerSeam {
 		            _ = InnerSeam.__safeDI_InnerSeam_AF256D4C74AC7A09.self\(integration.seamCallComment(type: "InnerSeam", declaringModule: "InnerSeamModule"))
-		            return InnerSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder_InnerSeam())
+		            return InnerSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
 		        let innerSeam: InnerSeam = __safeDI_innerSeam()
 		        self.init(innerSeam: innerSeam)
@@ -179,18 +173,15 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_trackerBuilder_OuterSeam() -> OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
-		            .init(innerSeam: __safeDI_trackerBuilder_InnerSeam())
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(innerSeam: __safeDI_innerSeam())
 		        }
-		        func __safeDI_trackerBuilder_InnerSeam() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
-		            .init(tracker: {
-		                let tracker: any Tracker = TrackerImpl()
-		                return tracker
-		            })
+		        func __safeDI_innerSeam() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { TrackerImpl() })
 		        }
 		        func __safeDI_outerSeam() -> OuterSeam {
 		            _ = OuterSeam.__safeDI_OuterSeam_68061C5C99C8526F.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "OuterSeam", declaringModule: "OuterSeamModule"))
-		            return OuterSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder_OuterSeam())
+		            return OuterSeam(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
 		        let outerSeam: OuterSeam = __safeDI_outerSeam()
 		        self.init(outerSeam: outerSeam)

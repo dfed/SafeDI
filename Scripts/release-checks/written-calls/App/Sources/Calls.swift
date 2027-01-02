@@ -59,6 +59,11 @@ func callSeams(user: User, database: Database, logger: Logger, analytics: Analyt
 		gadgetBuilder: { name in Gadget(name: name) },
 	)
 
+	// “Generating a dependency tree per module”: places in one loop take a plain and a `@Sendable` builder, or the
+	// `@Sendable` one alone, which then stands for both.
+	let _: Cottage = Cottage(windowOptionalBuilder: { AppWindow() }, windowOptionalSendableBuilder: { AppWindow() })
+	let _: Cottage = Cottage(windowOptionalSendableBuilder: { AppWindow() })
+
 	// “Adopting SafeDI in a large codebase”: an app target calls a seam that takes a `@Forwarded` property.
 	let _: AppEntry = AppEntry(configuration: LaunchConfiguration(environment: "production"))
 }

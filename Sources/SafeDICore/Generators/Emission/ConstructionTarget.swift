@@ -51,28 +51,6 @@ enum ConstructionTarget: Hashable, Sendable {
 		}
 	}
 
-	/// The line written before the construction, or before the builder function that makes it: a public mock call's guard
-	/// line. `nil` for every other target.
-	var leadingLine: String? {
-		switch self {
-		case let .publicMockCall(_, callGuard):
-			callGuard.spelled
-		case .initializer, .instantiate, .mock, .incorrectlyConfigured:
-			nil
-		}
-	}
-
-	/// Whether the target is a call of another module's public mock, which builds its tree, and records its
-	/// configurations, in the called mock.
-	var isPublicMockCall: Bool {
-		switch self {
-		case .publicMockCall:
-			true
-		case .initializer, .instantiate, .mock, .incorrectlyConfigured:
-			false
-		}
-	}
-
 	/// The construction, with `arguments` spelled as the call's argument list: `callee` called with them.
 	func spelled(passing arguments: String) -> String {
 		switch self {

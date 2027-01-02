@@ -433,10 +433,12 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 			        gaugeBuilder: Instantiator<Gauge>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
-			        func __safeDI_gaugeBuilder() -> Gauge {
-			            if let safeDIBuilder = safeDIOverrides.gaugeBuilder { safeDIBuilder() } else { Gauge() }
+			        func __safeDI_gaugeBuilder(safeDIBuilder: (() -> Gauge)?) -> Gauge {
+			            if let safeDIBuilder { safeDIBuilder() } else { Gauge() }
 			        }
-			        let gaugeBuilder = if let gaugeBuilder { gaugeBuilder } else { Instantiator<Gauge>(__safeDI_gaugeBuilder) }
+			        let gaugeBuilder = if let gaugeBuilder { gaugeBuilder } else { Instantiator<Gauge> {
+			            __safeDI_gaugeBuilder(safeDIBuilder: safeDIOverrides.gaugeBuilder)
+			        } }
 			        return Service(gaugeBuilder: gaugeBuilder)
 			    }
 			}
@@ -1925,10 +1927,10 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
 			        let started = started ?? (Date())
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(date: safeDIOverrides.child.date, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Feature_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(date: safeDIOverrides.date, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Holder(child: child, started: started)
 			    }
 			}
@@ -2118,10 +2120,10 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 			let childOverrideDefault = namesFoundationTypeInDeclarations ? ".init()" : "nil"
 			let childConstruction = if namesFoundationTypeInDeclarations {
 				"""
-				        func __safeDI_child() -> Child {
-				            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(safeDIOverrides.child.date) } else { Child(date: safeDIOverrides.child.date) }
+				        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+				            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.date) } else { Child(date: safeDIOverrides.date) }
 				        }
-				        let child: Child = __safeDI_child()
+				        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 				"""
 			} else {
 				"""
@@ -2455,8 +2457,11 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 		        window: Window,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        _ = Service.__safeDI_Service_mock_3CD7306A9A29A31B.self\(pluginComment)
-		        let service = Service.__safeDI_mock(window: window, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_3CD7306A9A29A31B.self\(pluginComment)
+		            return Service.__safeDI_mock(window: window, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Screen(service: service)
 		    }
 		}
@@ -2558,10 +2563,10 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 	    static func mock(
 	        safeDIOverrides: SafeDIOverrides = .init()
 	    ) -> Root {
-	        func __safeDI_child() -> Child {
-	            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(safeDIOverrides.child.date) } else { Child(date: safeDIOverrides.child.date) }
+	        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+	            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.date) } else { Child(date: safeDIOverrides.date) }
 	        }
-	        let child: Child = __safeDI_child()
+	        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 	        return Root(child: child)
 	    }
 	}

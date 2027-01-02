@@ -153,13 +153,6 @@ jobs:
         env:
           SWITCHES: ${{ inputs.switches }}
         run: .github/scripts/apply-test-switches.sh --check
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" in ci.yml gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       # The whole suite in release mode runs in "Verify Tests on Linux"
       # below, one job per group of test targets, from the bundle this job
       # builds. A filter runs here as one process, and fast mode needs one.
@@ -202,21 +195,40 @@ jobs:
             fast) echo "SWIFT_TEST_ARGUMENTS=$FAST_SWIFT_TEST_ARGUMENTS" >> "$GITHUB_ENV" ;;
             *) echo "Unknown mode '$MODE'."; exit 1 ;;
           esac
+      # The image as "Build Tests on Linux" (ci.yml) identifies it, and the
+      # hash of arguments, compiler and image that its saved build is named by.
+      # Keep both in step with that job's.
+      - name: Hash Build Arguments
+        id: build-arguments
+        if: ${{ inputs.mode == 'release' }}
+        run: |
+          compiler=$(swift --version 2>&1)
+          image=$(.github/scripts/linux-image-identity.sh)
+          hash=$(printf '%s\n%s\n%s' "$RELEASE_SWIFT_TEST_ARGUMENTS" "$compiler" "$image" | sha256sum | cut -c1-16)
+          test "${#hash}" -eq 16
+          echo "Container image: $image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
       # The newest build the warming job saved: this branch's own, when it has
-      # one, and otherwise main's. Before either has saved one the build is
-      # cold: the build "Build Tests on Linux" saves is no start, since
-      # its sources were not stamped and a build from it compiled the
-      # dependencies again too (12 minutes, run 43761135608). This job saves
-      # no build, so one branch's build never becomes another's.
+      # one, and otherwise main's. Without one from this image, the build
+      # "Build Tests on Linux" (ci.yml) saved on main, which has the same
+      # arguments and stamped sources: GitHub evicts the warming job's build
+      # when nothing has read it for long, and two runs of 2026-12-31 then
+      # built from nothing (40 and 56 minutes). Last, a build from another
+      # image, from which swift-syntax compiles again. This job saves no
+      # build, so one branch's build never becomes another's.
       - name: Restore Release Build Directory
         if: ${{ inputs.mode == 'release' && !inputs.clean }}
         uses: actions/cache/restore@v6
         with:
           path: .build
-          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}-
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-${{ github.sha }}-
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-
+            spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
             verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
+            spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
       # A cache is readable only from its own branch and main, and a run is
       # usually dispatched on a scratch ref that is deleted when it ends, so
       # the build above is main's: for a branch that changes SafeDICore, as
@@ -230,20 +242,19 @@ jobs:
       # cache above is at least as new. Sources are stamped by content, so a
       # build from any commit is a correct start, as main's is; an ancestor's
       # is the closest. The artifact's name carries a hash of the compiler's
-      # version and the build's arguments, so a build is a start only for
-      # the compiler and flags that made it. Only a build that a dispatched
-      # run of this workflow in this repository uploaded counts: a pull
+      # version, the container's image and the build's arguments, so a build
+      # is a start only for the compiler, image and flags that made it. Only a
+      # build that a dispatched run of this workflow in this repository uploaded counts: a pull
       # request from a fork can upload an artifact of any name from ci.yml.
       # Nothing here fails the job: whatever goes wrong, the build starts
       # from the cache above.
       - name: Name the Build Directory Artifact
         id: build-artifact
         if: ${{ inputs.mode == 'release' }}
+        env:
+          HASH: ${{ steps.build-arguments.outputs.hash }}
         run: |
-          compiler=$(swift --version 2>&1)
-          hash=$(printf '%s\n%s' "$RELEASE_SWIFT_TEST_ARGUMENTS" "$compiler" | sha256sum | cut -c1-16)
-          test "${#hash}" -eq 16
-          echo "name=verify-release-build-$hash" >> "$GITHUB_OUTPUT"
+          echo "name=verify-release-build-$HASH" >> "$GITHUB_OUTPUT"
       - name: Find an Earlier Verify Run's Build
         id: earlier-build
         if: ${{ inputs.mode == 'release' }}
@@ -344,8 +355,8 @@ jobs:
           mv "$RUNNER_TEMP/earlier-build/unpacked/.build" .build
           rm -rf "$RUNNER_TEMP/earlier-build"
       # The key is the warming job's: a hit is never re-saved, so it holds
-      # the build's arguments and the compiler's version. This job saves no
-      # build: when the key hashed this workflow instead, each branch a run
+      # the build's arguments, the compiler's version and the container's
+      # image. This job saves no build: when the key hashed this workflow instead, each branch a run
       # was dispatched on that had changed the workflow saved a copy of
       # about 500 MB that only it could restore.
       - name: Hash Fast Build Arguments
@@ -353,7 +364,9 @@ jobs:
         if: ${{ inputs.mode == 'fast' }}
         run: |
           compiler=$(swift --version 2>&1)
-          arguments=$(printf '%s\n%s' "$FAST_SWIFT_TEST_ARGUMENTS" "$compiler" | sha256sum | cut -c1-16)
+          image=$(.github/scripts/linux-image-identity.sh)
+          echo "Container image: $image"
+          arguments=$(printf '%s\n%s\n%s' "$FAST_SWIFT_TEST_ARGUMENTS" "$compiler" "$image" | sha256sum | cut -c1-16)
           test "${#arguments}" -eq 16
           echo "hash=$arguments" >> "$GITHUB_OUTPUT"
       - name: Restore Debug Build Directory
@@ -364,6 +377,9 @@ jobs:
           key: verify-debug-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.fast-build-arguments.outputs.hash }}
           restore-keys: |
             verify-debug-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -588,13 +604,6 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" in ci.yml gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -1065,15 +1074,34 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           .github/scripts/stamp-source-times.sh
+      # The image as "Build Tests on Linux" (ci.yml) identifies it, and the
+      # hash of arguments, compiler and image that its saved build is named by.
+      # Keep both in step with that job's.
+      - name: Hash Build Arguments
+        id: build-arguments
+        run: |
+          compiler=$(swift --version 2>&1)
+          image=$(.github/scripts/linux-image-identity.sh)
+          hash=$(printf '%s\n%s\n%s' "$RELEASE_SWIFT_TEST_ARGUMENTS" "$compiler" "$image" | sha256sum | cut -c1-16)
+          test "${#hash}" -eq 16
+          echo "Container image: $image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
       - name: Restore Older Release Build Directory
         id: restore
         uses: actions/cache/restore@v6
         with:
           path: .build
-          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}-
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-${{ github.sha }}-
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-
+            spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
             verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
+            spm-release-v2-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -1084,13 +1112,13 @@ jobs:
           swift build --build-tests $RELEASE_SWIFT_TEST_ARGUMENTS
       # The run's attempt is in the key because a key is saved once: a second
       # attempt at one commit would otherwise fail to save. A run that
-      # restored this commit's own build has nothing new to save.
+      # restored this commit's own build from this image has nothing new to save.
       - name: Save Release Build Directory
-        if: ${{ !contains(steps.restore.outputs.cache-matched-key, format('-{0}-', github.sha)) }}
+        if: ${{ !contains(steps.restore.outputs.cache-matched-key, format('-{0}-{1}-', steps.build-arguments.outputs.image, github.sha)) }}
         uses: actions/cache/save@v6
         with:
           path: .build
-          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.image }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # Deletes every release build "Warm the Release Verify Build Cache" saved
   # for this ref but the newest. A run restores only the newest, by the
@@ -1145,8 +1173,8 @@ jobs:
   # products (swift-syntax's, most of a cold build) are in a cache every branch
   # can restore. SafeDI's own targets rebuild in every run anyway: a checkout
   # gives each source a new modification time. The key changes only with
-  # Package.resolved, the build's arguments or the compiler, so most pushes
-  # find it and stop after the lookup. It runs on Linux beside CI and slows none of CI's jobs. Like
+  # Package.resolved, the build's arguments, the compiler or the image, so
+  # most pushes find it and stop after the lookup. It runs on Linux beside CI and slows none of CI's jobs. Like
   # the job above it reads the repository and nothing else; saving a cache
   # takes no token permission.
   warm-fast-cache:
@@ -1163,7 +1191,9 @@ jobs:
         id: fast-build-arguments
         run: |
           compiler=$(swift --version 2>&1)
-          arguments=$(printf '%s\n%s' "$FAST_SWIFT_TEST_ARGUMENTS" "$compiler" | sha256sum | cut -c1-16)
+          image=$(.github/scripts/linux-image-identity.sh)
+          echo "Container image: $image"
+          arguments=$(printf '%s\n%s\n%s' "$FAST_SWIFT_TEST_ARGUMENTS" "$compiler" "$image" | sha256sum | cut -c1-16)
           test "${#arguments}" -eq 16
           echo "hash=$arguments" >> "$GITHUB_OUTPUT"
       - name: Look Up Debug Build Directory
@@ -1183,6 +1213,10 @@ jobs:
           key: verify-debug-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ steps.fast-build-arguments.outputs.hash }}
           restore-keys: |
             verify-debug-${{ runner.os }}-swift-6.2-
+      # For the reason "Build Tests on Xcode 26" gives (ci.yml).
+      - name: Remove the Restored Build's Library and Macros
+        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        run: .github/scripts/remove-restored-library.sh .build
       - name: Resolve Package Dependencies
         if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
         uses: ./.github/actions/retry

@@ -27,7 +27,7 @@ indirect enum Expression: Hashable, Sendable {
 	/// `expression` wrapped in the eraser of `erasedType`: the type an `erasedToConcreteExistential` property is
 	/// declared as, or the type an erased wrapper builds.
 	case erasure(Expression, as: TypeDescription)
-	/// A construction the type key spells whole: a construction value, or a call after the closures it tries first.
+	/// A construction spelled whole: one written over several lines.
 	case spelledConstruction(String)
 
 	/// How generated code spells the expression.

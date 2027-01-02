@@ -56,10 +56,18 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 
 	/// Expects `app`'s fill of `feature`'s holes to compile and build the values of the graph with every fulfiller in `Feature`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectFillBuildsVisibleBuildsValues(feature: [String], fulfillers: [String], root: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectFillBuildsVisibleBuildsValues(feature: [String], fulfillers: [String], root: String, probe: String = "Root()", sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let modules = Self.modules(feature: feature, app: fulfillers + [root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		try await expectCompiledFillBuildsVisibleBuildsValues(output, feature: feature, fulfillers: fulfillers, root: root, probe: probe, sourceLocation: sourceLocation)
+	}
+
+	/// Expects `output`, generated for `app`'s fill of `feature`'s holes with its compilation's outcome returned, to have
+	/// compiled and to build the values of the graph with every fulfiller in `Feature`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectCompiledFillBuildsVisibleBuildsValues(_ output: MultiModuleTestOutput, feature: [String], fulfillers: [String], root: String, probe: String = "Root()", sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let modules = Self.modules(feature: feature, app: fulfillers + [root])
 		let visibleModules = Self.modules(feature: feature + fulfillers, app: [root])
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		guard compileVerificationIsEnabled else { return }
 		let compilation = try #require(output.compilation, sourceLocation: sourceLocation)
 		#expect(compilation.modules.map(\.exitCode) == output.moduleNames.map { _ in 0 }, sourceLocation: sourceLocation)
@@ -67,7 +75,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		try await expectDifferentialValuesAgree(
 			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules),
 			knownRight: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: visibleOutput, modules: visibleModules),
-			probes: [DifferentialValueProbe("Root()")],
+			probes: [DifferentialValueProbe(probe)],
 			filesToDelete: &filesToDelete,
 			sourceLocation: sourceLocation,
 		)
@@ -130,7 +138,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 	mutating func generate_throwsFillClosesCycleInSeamTree_namingTheNearestFill_whenNestedFillClosesOnItsSeamsPath() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultGizmo.swift"]):9:5: error: SafeDI cannot fill the builder for `RowB`’s `gizmo: any Gizmo` (`gizmo` of `gizmoBuilder`) in `Deep`’s dependency tree: `DefaultGizmo`, which fills it, instantiates `pane: any Pane`, which `Deep`’s tree is building where it builds `gizmo` (Deep -> pane -> PaneB -> rowMaker -> RowB -> gizmo -> DefaultGizmo -> pane). Code generated outside module `Feature` cannot refer to the function `Deep`’s initializer builds `Pane` with, and building it again would hand it other values than `Deep`’s tree holds. Instantiate `Deep` where `DefaultGizmo` builds `Pane` (`@Instantiated let deepBuilder: Instantiator<Deep>`), so the cycle re-enters through the initializer SafeDI generates for `Deep`, or declare an @Instantiable type that fulfills `Gizmo` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultGizmo.swift"]):9:5: error: SafeDI cannot fill the builder for `RowB`’s `gizmo: any Gizmo` (`gizmo` of `gizmoBuilder`) in `Deep`’s dependency tree: `DefaultGizmo`, which fills it, instantiates `pane: any Pane`, which `Deep`’s tree is building where it builds `gizmo` (Deep -> pane -> PaneB -> rowMaker -> RowB -> gizmo -> DefaultGizmo -> pane). Code generated outside module `Feature` cannot refer to the function `Deep`’s initializer builds `Pane` with, and building it again would hand it other values than `Deep`’s tree holds. Instantiate `Deep` where `DefaultGizmo` builds `Pane` (`@Instantiated let deepBuilder: Instantiator<Deep>`), so the cycle re-enters through the initializer SafeDI generates for `Deep`, or move `DefaultGizmo` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Deep.swift"]):7:5: note: `Deep` instantiates `pane: any Pane` here.
 			"""
 		}) {
@@ -150,6 +158,43 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 						Self.rootOfInner,
 					],
 				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// `Screen` and `Panel` build each other as plain values only through `Board`’s place, which `Page` fills, and `Panel`
+	/// also opens `Screen` through a builder, a loop SafeDI accepts. The loop through the fill would never finish building.
+	@Test(arguments: ["Feature", "App"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsCycle_whenOnlyAFillClosesALoopOfPlainValuesInTheLibrarysTree(fillingModule: String, reversed: Bool) async {
+		func type(_ name: String, isSeam: Bool = false, _ declarations: [String], conformances: String = "") -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: conformances)
+		}
+		let page = type("Page", ["@Instantiated public let title: Title", "@Instantiated public let screen: Screen"], conformances: ", Row")
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Row).self])\n")
+		let feature = [
+			type("Title", []),
+			type("Screen", ["@Instantiated public let title: Title", "@Instantiated public let panel: Panel"]),
+			type("Panel", ["@Instantiated public let title: Title", "@Instantiated public let board: Board", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+			type("Home", isSeam: true, ["@Instantiated public let title: Title", "@Instantiated public let screen: Screen"]),
+		]
+		await assertThrowsMultiModuleError(inModule: fillingModule, diagnostics: { fixtures in
+			"""
+			\(fixtures[fillingModule]!["Page.swift"]):\(fillingModule == "Feature" ? (reversed ? 10 : 11) : (reversed ? 11 : 12)):5: error: Dependency cycle: `Screen` -> `Panel` -> `Board` -> `any Row` -> `Screen`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `screen: Screen`, `panel: Panel`, `board: Board`, `row: any Row` to an instantiator.
+			\(fixtures["Feature"]!["Screen.swift"]):3:1: note: `Screen` is part of the cycle
+			\(fixtures["Feature"]!["Panel.swift"]):3:1: note: `Panel` is part of the cycle
+			\(fixtures["Boards"]!["Board.swift"]):1:1: note: `Board` is part of the cycle
+			\(fixtures[fillingModule]!["Page.swift"]):\(fillingModule == "Feature" ? 3 : 4):1: note: `Row` is part of the cycle
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Boards", packageName: "Shop", swiftFileContent: ["public protocol Row {}", type("Board", isSeam: true, ["@Instantiated public let row: any Row"])]),
+					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: (feature + (fillingModule == "Feature" ? [page] : [])).map { "import Boards\n\n" + $0 }, dependencies: ["Boards"]),
+					ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ((fillingModule == "App" ? [page] : []) + [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"])]).map { "import Boards\nimport Feature\n\n" + $0 }, dependencies: ["Boards", "Feature"]),
+				],
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
@@ -204,7 +249,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		// and close the cycle on the same declarations: only re-entering through the seam's initializer stops it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultGadget.swift"]):10:5: error: SafeDI cannot fill the builder for `DefaultWidget`’s `gadget: any Gadget` (`gadget` of `gadgetBuilder`) in `Host`’s dependency tree: `DefaultGadget`, which fills it, instantiates `panel: Panel`, which `Host`’s tree is building where it builds `gadget` (Host -> shell -> Shell -> inner -> Inner -> panel -> Panel -> rowMaker -> Row -> widget -> DefaultWidget -> gadget -> DefaultGadget -> panel). Code generated outside module `Upper` cannot refer to the function `Host`’s initializer builds `Panel` with, and building it again would hand it other values than `Host`’s tree holds. Instantiate `Host` where `DefaultGadget` builds `Panel` (`@Instantiated let hostBuilder: Instantiator<Host>`), so the cycle re-enters through the initializer SafeDI generates for `Host`, or declare an @Instantiable type that fulfills `Gadget` in module `Upper` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultGadget.swift"]):10:5: error: SafeDI cannot fill the builder for `DefaultWidget`’s `gadget: any Gadget` (`gadget` of `gadgetBuilder`) in `Host`’s dependency tree: `DefaultGadget`, which fills it, instantiates `panel: Panel`, which `Host`’s tree is building where it builds `gadget` (Host -> shell -> Shell -> inner -> Inner -> panel -> Panel -> rowMaker -> Row -> widget -> DefaultWidget -> gadget -> DefaultGadget -> panel). Code generated outside module `Upper` cannot refer to the function `Host`’s initializer builds `Panel` with, and building it again would hand it other values than `Host`’s tree holds. Instantiate `Host` where `DefaultGadget` builds `Panel` (`@Instantiated let hostBuilder: Instantiator<Host>`), so the cycle re-enters through the initializer SafeDI generates for `Host`, or move `DefaultGadget` to module `Upper` or a module that `Upper` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Inner.swift"]):7:5: note: `Inner` instantiates `panel: Panel` here.
 			"""
 		}) {
@@ -427,6 +472,345 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		)
 	}
 
+	// MARK: A seam call its own fill builds again under the label a route outside the fills builds it under
+
+	// `Live` fills `Home`'s `api` and instantiates `homeBuilder`, which `Root` instantiates too: the fill builds a builder of
+	// its own, as inline builds it, rather than closing a cycle on `Root`'s.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFillsOwnBuilderOfSeam_whenRootDeclaresBuilderOfSeamUnderFillsLabel() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: ["public protocol Api {}", seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let api: any Api"])],
+			fulfillers: [Self.fulfilling("Live", "Api", ["@Instantiated public let homeBuilder: Instantiator<Home>"])],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let homeBuilder: Instantiator<Home>"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\treturn (root, root.homeBuilder.instantiate())\n}()",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFillsOwnBuilderOfSeam_whenRootDeclaresBuilderOfSeamUnderFillsLabelBesideLoopOfBuilders() async throws {
+		// As above, where `Root` also builds a loop of builders (`Join` and `Join2`, which `Y` enters too), so the world is
+		// built two ways.
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: ["public protocol Api {}", seamFixtureType(named: "Other", isSeam: true, declarations: ["@Instantiated public let api: any Api"])],
+			fulfillers: [
+				Self.fulfilling("A", "Api", ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+				seamFixtureType(named: "Y", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>"]),
+				seamFixtureType(named: "Join", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>"]),
+				seamFixtureType(named: "Join2", declarations: ["@Instantiated public let joinBuilder: Instantiator<Join>"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let joinBuilder: Instantiator<Join>", "@Instantiated public let yBuilder: Instantiator<Y>", "@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = root.otherBuilder.instantiate()\n\treturn (root, other, root.joinBuilder.instantiate().join2Builder.instantiate(), root.yBuilder.instantiate())\n}()",
+		)
+	}
+
+	// MARK: A seam call built only inside another seam's fill whose own fill is that fill's type
+
+	// `F0` fills both `Inner`'s and `S`'s `p0`, and builds `S`: `S`'s fill is built afresh beneath `S`'s call, as inline
+	// builds it, rather than closing on the `F0` of `Inner`'s fill, whose function `S`'s dispatcher does not name.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFillOfSeamCallInsideAnotherSeamsFill_whenOneTypeFillsBothSeamsHoles() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: [
+				"public protocol P0 {}",
+				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let p0: any P0"]),
+				seamFixtureType(named: "S", isSeam: true, declarations: ["@Instantiated public let p0: any P0"]),
+			],
+			fulfillers: [Self.fulfilling("F0", "P0", ["@Instantiated public let sBuilder: Instantiator<S>"])],
+			root: Self.rootOfInner,
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet s = (root.inner.p0 as! F0).sBuilder.instantiate()\n\treturn (root, s, (s.p0 as! F0).sBuilder.instantiate())\n}()",
+		)
+	}
+
+	// `Live` fills `Home`'s `api` and, through a loop of builders (`Join` and `Join2`), builds `Other`, whose own fill is
+	// `Live` again, which enters the loop once more. `Y` builds the loop's `Join2` too.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFill_whenSeamCallInsideAnotherSeamsFillIsBuiltAgainByItsOwnFillThroughLoopOfBuilders() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "Other", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+			],
+			fulfillers: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let joinBuilder: Instantiator<Join>", "@Instantiated public let yBuilder: Instantiator<Y>"]),
+				seamFixtureType(named: "Y", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>"]),
+				seamFixtureType(named: "Join", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>", "@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "Join2", declarations: ["@Instantiated public let joinBuilder: Instantiator<Join>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"]),
+		)
+	}
+
+	// MARK: A seam call inside another seam's fill, of a seam a route outside the fills calls too
+
+	// `Live` fills both `Home`'s and `Other`'s `api` and builds `Other`, which `Root` builds too: `Other`'s call inside
+	// `Home`'s fill names the fill function `Root`'s call of `Other` declares at the root's top, as 2.4.5 declares each
+	// call's fill once there, rather than declaring carriers of its own that the fill's shared body cannot reach.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenRootBuildsBuilderOfThatSeamUnderFillsLabel() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeAndOtherFeature,
+			fulfillers: [Self.fulfilling("Live", "Api", ["@Instantiated public let otherBuilder: Instantiator<Other>"])],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = root.otherBuilder.instantiate()\n\treturn (root, other, (root.home.api as! Live).otherBuilder.instantiate(), (other.api as! Live).otherBuilder.instantiate())\n}()",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenRootBuildsThatSeamUnderAnotherLabel() async throws {
+		// As above, where `Live` builds `Other` through `B`, under a label `Root` does not build it under.
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeAndOtherFeature,
+			fulfillers: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let other: Other"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = (root.home.api as! Live).bBuilder.instantiate().otherBuilder.instantiate()\n\treturn (root, other, (other.api as! Live).bBuilder.instantiate(), (root.other.api as! Live).bBuilder.instantiate())\n}()",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenFillBuildsThatSeamAsConstantUnderLabelRootBuildsItUnder() async throws {
+		// As above, where `B` builds `Other` as a constant under the label `Root` builds it under: the walk copies no call
+		// of `Other` beneath the fills, as it copies a builder of it, and the call inside `Home`'s fill builds what inline does.
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeAndOtherFeature,
+			fulfillers: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated public let other: Other"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let other: Other"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = (root.home.api as! Live).bBuilder.instantiate().other\n\treturn (root, other, (other.api as! Live).bBuilder.instantiate(), (root.other.api as! Live).bBuilder.instantiate())\n}()",
+		)
+	}
+
+	// `Live` fills both `Home`'s and `Other`'s `api` and builds `Other`, which `Root` builds too, and `Live2` fills `Home`'s
+	// `api2` and builds `Other` as well: `Other`'s call inside `Live2` lays out a fill of `Other` of its own, so the root
+	// keeps `Other`'s fill functions where each call declares them, and `Other`'s call inside `Home`'s `api` fill builds its
+	// fill afresh, as the call inside `Live2` does, rather than naming a fill function nothing around it declares.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenAnotherFillOfThatSeamsCallerBuildsThatSeamToo() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: [
+				"public protocol Api {}",
+				"public protocol Api2 {}",
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let api: any Api", "@Instantiated public let api2: any Api2"]),
+				seamFixtureType(named: "Other", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+			],
+			fulfillers: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+				Self.fulfilling("Live2", "Api2", ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let other: Other", "@Instantiated public let otherBuilder: Instantiator<Other>"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = (root.home.api as! Live).otherBuilder.instantiate()\n\treturn (root, other, (other.api as! Live).otherBuilder.instantiate(), (root.home.api2 as! Live2).otherBuilder.instantiate(), root.otherBuilder.instantiate())\n}()",
+		)
+	}
+
+	// MARK: A fill of a seam call inside another seam's fill closing a cycle on that fill's tree
+
+	// `Live` fills both `Home`'s and `Other`'s `api`, and builds `Mid`, which builds `Other`: inside `Home`'s fill, `Other`'s
+	// fill builds `Mid` again, which closes the cycle on the `Mid` that `Home`'s fill builds. The fill is declared where
+	// `Other`'s call is, in reach of that `Mid`'s function, rather than once at the root's top, out of its reach.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresFillWhereItsCallIs_whenFillClosesCycleOnPlaceOfEnclosingFill() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modules(feature: Self.homeAndOtherFeature, app: Self.midBuildingOther + [Self.rootOfHome]),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_api() })
+		        }
+		        func __safeDI_api() -> Live {
+		            let mid: Mid = __safeDI_mid()
+		            return Live(mid: mid)
+		        }
+		        func __safeDI_mid() -> Mid {
+		            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+		            return Mid(otherBuilder: otherBuilder)
+		        }
+		        func __safeDI_otherBuilder() -> Other {
+		            _ = Other.__safeDI_Other_D0DF39ED60BA8025.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Other(__safeDI_apiBuilder: __safeDI_apiBuilder_())
+		        }
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_Other.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_api() })
+		        }
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_59C182C3751C58E0.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(home: home)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenItsFillClosesCycleOnPlaceOfEnclosingFill() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeAndOtherFeature,
+			fulfillers: Self.midBuildingOther,
+			root: Self.rootOfHome,
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet other = (root.home.api as! Live).mid.otherBuilder.instantiate()\n\treturn (root, other, (other.api as! Live).mid.otherBuilder.instantiate())\n}()",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenItsFillClosesCycleOnLoopOfBuildersOfEnclosingFill() async throws {
+		// As above, where `Live` builds `Other` through a loop of builders, `Join` and `Join2`, which `Other`'s fill closes on.
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeAndOtherFeature,
+			fulfillers: [
+				Self.fulfilling("Live", "Api", ["@Instantiated public let joinBuilder: Instantiator<Join>"]),
+				seamFixtureType(named: "Join", declarations: ["@Instantiated public let join2Builder: Instantiator<Join2>", "@Instantiated public let otherBuilder: Instantiator<Other>"]),
+				seamFixtureType(named: "Join2", declarations: ["@Instantiated public let joinBuilder: Instantiator<Join>"]),
+			],
+			root: Self.rootOfHome,
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet join = (root.home.api as! Live).joinBuilder.instantiate()\n\tlet other = join.otherBuilder.instantiate()\n\treturn (root, join, join.join2Builder.instantiate().joinBuilder.instantiate(), other, (other.api as! Live).joinBuilder.instantiate().otherBuilder.instantiate())\n}()",
+		)
+	}
+
+	// `Live` fills `Home`'s, `Other`'s and `Third`'s `api`, and builds `Other` and `Third`: inside `Other`'s fill, `Third`'s
+	// fill is `Live` again, the node of `Other`'s fill, which reads nothing from above. `Third`'s fill calls `Home`'s fill
+	// function, which builds what its own tree would, as 2.4.5's fills of every call of the three seams call one shared body.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_callsEnclosingCallsFillFunction_whenFillClosesCycleOnFillOfEnclosingCall() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modules(feature: Self.homeOtherAndThirdFeature, app: [Self.liveBuildingOtherAndThird, Self.rootOfHome]),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_api() })
+		        }
+		        func __safeDI_api() -> Live {
+		            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+		            let thirdBuilder = Instantiator<Third>(__safeDI_thirdBuilder)
+		            return Live(otherBuilder: otherBuilder, thirdBuilder: thirdBuilder)
+		        }
+		        func __safeDI_otherBuilder() -> Other {
+		            _ = Other.__safeDI_Other_D0DF39ED60BA8025.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Other(__safeDI_apiBuilder: __safeDI_apiBuilder_())
+		        }
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_Other.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_api() })
+		        }
+		        func __safeDI_thirdBuilder() -> Third {
+		            _ = Third.__safeDI_Third_F166B17DEFB41F94.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Third(__safeDI_apiBuilder: __safeDI_apiBuilder_3())
+		        }
+		        func __safeDI_apiBuilder_3() -> __safeDI_Feature_Third.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_api() })
+		        }
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_59C182C3751C58E0.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(home: home)
+		    }
+		}
+		"""])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamCallInsideAnotherSeamsFill_whenItsFillClosesCycleOnFillOfEnclosingCall(rootBuildsThird: Bool) async throws {
+		// Where `Root` builds `Third` too, the call of `Third` inside `Other`'s fill names the fill function `Root`'s call of
+		// `Third` declares, and builds no cycle on `Other`'s fill.
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: Self.homeOtherAndThirdFeature,
+			fulfillers: [Self.liveBuildingOtherAndThird],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"] + (rootBuildsThird ? ["@Instantiated public let thirdBuilder: Instantiator<Third>"] : [])),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\tlet live = root.home.api as! Live\n\tlet other = live.otherBuilder.instantiate()\n\tlet third = live.thirdBuilder.instantiate()\n\treturn (root, other, third, (other.api as! Live).thirdBuilder.instantiate(), (third.api as! Live).otherBuilder.instantiate())\n}()",
+		)
+	}
+
+	private static let homeOtherAndThirdFeature = homeAndOtherFeature + [
+		seamFixtureType(named: "Third", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+	]
+	private static let liveBuildingOtherAndThird = fulfilling("Live", "Api", ["@Instantiated public let otherBuilder: Instantiator<Other>", "@Instantiated public let thirdBuilder: Instantiator<Third>"])
+
+	private static let midBuildingOther = [
+		fulfilling("Live", "Api", ["@Instantiated public let mid: Mid"]),
+		seamFixtureType(named: "Mid", declarations: ["@Instantiated public let otherBuilder: Instantiator<Other>"]),
+	]
+	private static let rootOfHome = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"])
+
+	// MARK: A fill's shared body holding a call that re-enters its own call's levels
+
+	// `Impl` fills both of `HoleSeam`'s holes and builds `HoleSeam`, which `Root` calls and `HoleBoth`'s tree calls again,
+	// naming its fills apart there: the root keeps `HoleSeam`'s dispatcher where each call declares it, so the fills' shared
+	// bodies, whose call of `HoleSeam` names that dispatcher, are kept beside it, as 2.4.5 writes them.
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsFillsSharedBodyBesideItsCallsDispatcher_whenFillBuildsTheSeamAgainAndAnotherSeamCallsIt() async throws {
+		try await expectFillBuildsVisibleBuildsValues(
+			feature: [
+				"public protocol Service {}",
+				seamFixtureType(named: "HoleSeam", isSeam: true, declarations: ["@Instantiated public let service: any Service", "@Instantiated public let other: any Service"]),
+				seamFixtureType(named: "HoleBoth", isSeam: true, declarations: ["@Instantiated public let holeSeam: HoleSeam"]),
+			],
+			fulfillers: [Self.fulfilling("Impl", "Service", ["@Instantiated public let holeSeamBuilder: Instantiator<HoleSeam>"])],
+			root: seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let holeSeam: HoleSeam", "@Instantiated public let holeBoth: HoleBoth"]),
+			probe: "{ () -> Any in\n\tlet root = Root()\n\treturn (root, (root.holeSeam.service as! Impl).holeSeamBuilder.instantiate(), (root.holeBoth.holeSeam.other as! Impl).holeSeamBuilder.instantiate())\n}()",
+		)
+	}
+
+	private static let homeAndOtherFeature = [
+		"public protocol Api {}",
+		seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+		seamFixtureType(named: "Other", isSeam: true, declarations: ["@Instantiated public let api: any Api"]),
+	]
+
 	private static let signedInFeature = [
 		"public protocol Router {}",
 		seamFixtureType(named: "AScreen", declarations: ["@Received public let signedIn: SignedIn"]),
@@ -440,6 +824,175 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		seamFixtureType(named: "SignedIn", isSeam: true, declarations: ["@Instantiated public let aBuilder: Instantiator<AScreen>", "@Instantiated public let router: any Router"]),
 	]
 	private static let rootOfSignedIn = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let signedIn: SignedIn"])
+
+	// MARK: A fill that builds the seam it fills again
+
+	// `Seam` instantiates `relay`, whose `Relay` instantiates the hole `widget` and receives `seamBuilder`, so `Seam`
+	// passes its own builder up to `Relay`; `App` fills `widget` with `DefaultWidget`, which instantiates `seamBuilder`.
+	// The fill builds `Seam` again inside its own body.
+	private static let feature = protocols + [
+		seamFixtureType(named: "Value", declarations: []),
+		seamFixtureType(named: "Relay", declarations: ["@Instantiated public let value: Value", "@Instantiated public let widget: any Widget", "@Received let seamBuilder: Instantiator<Seam>"]),
+		seamFixtureType(named: "Seam", isSeam: true, declarations: ["@Instantiated public let relay: Relay", "@Received(onlyIfAvailable: true) public let value: Value?"]),
+	]
+	private static let fillBuildingSeam = fulfilling("DefaultWidget", "Widget", ["@Instantiated public let seamBuilder: Instantiator<Seam>"])
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_rebindsSeamsOwnBuilderInsideCallMadeAgain_whenFillBuildsTheSeamItFills() async throws {
+		// `Root` declares `value` too, so the call outside the fill and the one inside it pass a value, each its nearest.
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let value: Value", "@Instantiated public let seamBuilder: Instantiator<Seam>"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: Self.feature, app: [Self.fillBuildingSeam, root]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		import struct Feature.Value
+		#endif
+
+		extension Root {
+		    public init() {
+		        let value = Value()
+		        func __safeDI_seamBuilder(value: Value?, seamBuilder: Instantiator<Seam>) -> Seam {
+		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder())
+		        }
+		        func __safeDI_widgetBuilder() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier<any Widget> {
+		            .init(relay: { values_value, values_seamBuilder in __safeDI_relay() })
+		        }
+		        func __safeDI_relay() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		            .init(widget: { values_value in __safeDI_widget(value: values_value) })
+		        }
+		        func __safeDI_widget(value: Value?) -> DefaultWidget {
+		            func __safeDI_make_seamBuilder_() -> Instantiator<Seam> {
+		                Instantiator<Seam> {
+		                    __safeDI_seamBuilder(value: value, seamBuilder: __safeDI_make_seamBuilder_())
+		                }
+		            }
+		            let seamBuilder = __safeDI_make_seamBuilder_()
+		            return DefaultWidget(seamBuilder: seamBuilder)
+		        }
+		        func __safeDI_make_seamBuilder() -> Instantiator<Seam> {
+		            Instantiator<Seam> {
+		                __safeDI_seamBuilder(value: value, seamBuilder: __safeDI_make_seamBuilder())
+		            }
+		        }
+		        let seamBuilder = __safeDI_make_seamBuilder()
+		        self.init(value: value, seamBuilder: seamBuilder)
+		    }
+		}
+		"""])
+		try await expectCompiledFillBuildsVisibleBuildsValues(output, feature: Self.feature, fulfillers: [Self.fillBuildingSeam], root: root)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesValueFillBinds_whenFillBuildsTheSeamItFillsAndSeamReceivesValueOnlyIfAvailable() async throws {
+		// Only `Relay` declares `value`, which the fill binds of its case: the call outside the fill passes `nil`, the one
+		// inside it the fill's `value`.
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let seamBuilder: Instantiator<Seam>"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: Self.feature, app: [Self.fillBuildingSeam, root]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		import struct Feature.Value
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_seamBuilder(value: Value?, seamBuilder: Instantiator<Seam>) -> Seam {
+		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder())
+		        }
+		        func __safeDI_widgetBuilder() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier<any Widget> {
+		            .init(relay: { values_value, values_seamBuilder in __safeDI_relay() })
+		        }
+		        func __safeDI_relay() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		            .init(widget: { values_value in __safeDI_widget(value: values_value) })
+		        }
+		        func __safeDI_widget(value: Value?) -> DefaultWidget {
+		            func __safeDI_make_seamBuilder_() -> Instantiator<Seam> {
+		                Instantiator<Seam> {
+		                    __safeDI_seamBuilder(value: value, seamBuilder: __safeDI_make_seamBuilder_())
+		                }
+		            }
+		            let seamBuilder = __safeDI_make_seamBuilder_()
+		            return DefaultWidget(seamBuilder: seamBuilder)
+		        }
+		        func __safeDI_make_seamBuilder() -> Instantiator<Seam> {
+		            Instantiator<Seam> {
+		                __safeDI_seamBuilder(value: nil, seamBuilder: __safeDI_make_seamBuilder())
+		            }
+		        }
+		        let seamBuilder = __safeDI_make_seamBuilder()
+		        self.init(seamBuilder: seamBuilder)
+		    }
+		}
+		"""])
+		try await expectCompiledFillBuildsVisibleBuildsValues(output, feature: Self.feature, fulfillers: [Self.fillBuildingSeam], root: root)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_rebindsSeamsOwnBuilderAndPassesValueEnclosingFillBinds_whenNestedFillBuildsTheEnclosingSeamAgain() async throws {
+		// `DefaultWidget` builds `Inner`, whose hole `gadget` `DefaultGadget` fills by building `Seam` again: the call made
+		// again inside the nested fill reads the `value` the enclosing fill binds.
+		let feature = Self.feature + [seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let gadget: any Gadget"])]
+		let fulfillers = [
+			Self.fulfilling("DefaultWidget", "Widget", ["@Instantiated public let inner: Inner"]),
+			Self.fulfilling("DefaultGadget", "Gadget", ["@Instantiated public let seamBuilder: Instantiator<Seam>"]),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let seamBuilder: Instantiator<Seam>"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, app: fulfillers + [root]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		import struct Feature.Value
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_seamBuilder(value: Value?, seamBuilder: Instantiator<Seam>) -> Seam {
+		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder())
+		        }
+		        func __safeDI_widgetBuilder() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier<any Widget> {
+		            .init(relay: { values_value, values_seamBuilder in __safeDI_relay() })
+		        }
+		        func __safeDI_relay() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		            .init(widget: { values_value in __safeDI_widget(value: values_value) })
+		        }
+		        func __safeDI_widget(value: Value?) -> DefaultWidget {
+		            let inner: Inner = __safeDI_inner(value: value)
+		            return DefaultWidget(inner: inner)
+		        }
+		        func __safeDI_inner(value: Value?) -> Inner {
+		            _ = Inner.__safeDI_Inner_972C5D0DA685DBB1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Inner(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(value: value))
+		        }
+		        func __safeDI_gadgetBuilder(value: Value?) -> __safeDI_Feature_Inner.__safeDI_GadgetCarrier<any Gadget> {
+		            .init(gadget: { __safeDI_gadget(value: value) })
+		        }
+		        func __safeDI_gadget(value: Value?) -> DefaultGadget {
+		            func __safeDI_make_seamBuilder_() -> Instantiator<Seam> {
+		                Instantiator<Seam> {
+		                    __safeDI_seamBuilder(value: value, seamBuilder: __safeDI_make_seamBuilder_())
+		                }
+		            }
+		            let seamBuilder = __safeDI_make_seamBuilder_()
+		            return DefaultGadget(seamBuilder: seamBuilder)
+		        }
+		        func __safeDI_make_seamBuilder() -> Instantiator<Seam> {
+		            Instantiator<Seam> {
+		                __safeDI_seamBuilder(value: nil, seamBuilder: __safeDI_make_seamBuilder())
+		            }
+		        }
+		        let seamBuilder = __safeDI_make_seamBuilder()
+		        self.init(seamBuilder: seamBuilder)
+		    }
+		}
+		"""])
+		try await expectCompiledFillBuildsVisibleBuildsValues(output, feature: feature, fulfillers: fulfillers, root: root)
+	}
 
 	private var filesToDelete: [URL]
 }

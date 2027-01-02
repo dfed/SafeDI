@@ -32,7 +32,7 @@ extension MockLowering {
 	}
 
 	/// The names the mock root's level binds into it, which name its nodes apart.
-	struct RootLevelNamesTaken: Equatable {
+	struct RootLevelNamesTaken {
 		/// The parameters of `mock()` that keep their labels, which the level's property nodes are named apart from.
 		let parametersKeepingTheirLabels: [Property]
 		/// The labels of the flat received parameters of `mock()`.
@@ -42,7 +42,7 @@ extension MockLowering {
 		/// The labels `mock()` takes and the names of the wrappers it binds.
 		let rootLabels: Set<String>
 		/// The names the builder functions `mock()` takes declare.
-		let namesDeclaredInBuilderFunctions: Set<String>
+		let namesDeclaredInBuilderFunctions: NamesBoundInMockTree
 	}
 
 	/// The names the mock root's level binds: what its nodes read, and what the root's own bindings are named apart from.
@@ -65,6 +65,9 @@ extension MockLowering {
 		let receiverBindingLines: [String]
 		/// The properties `receiverBindingLines` bind.
 		let receivesBoundAgain: [Property]
+		/// The names of what `mock()` takes, offers or wraps that nothing it builds reads (`RootReads.namesUnreadByRoot`). The
+		/// mock binds no override, and no wrapper around one, under such a name, since the compiler warns of a value nothing reads.
+		var namesOfValuesUnread = Set<String>()
 	}
 
 	/// The name each node of one level, `nodes` in generation order, is bound under, `nil` for a node that is no property
@@ -94,7 +97,7 @@ extension MockLowering {
 				let instantiatedType = parameter.typeDescription.asInstantiatedType
 				return (label: parameter.label, suffixTypes: [instantiatedType.simplified, instantiatedType, parameter.typeDescription])
 			},
-			reservedNames: seenLabels.subtracting(collidingLabels).union(parameterLabels),
+			reservedNames: NamesBoundInMockTree(seenLabels.subtracting(collidingLabels).union(parameterLabels)),
 		)
 		let nameByProperty = Dictionary(zip(collidingProperties, names), uniquingKeysWith: { first, _ in first })
 		return propertyNodes.map { property in property.map { nameByProperty[$0] ?? $0.label } }
@@ -117,12 +120,13 @@ extension MockLowering {
 		// The root binds each override of what its tree receives only if available under its name before the tree, as it
 		// binds its property nodes (`MockRootTopLevelNames.rootBindingNames`).
 		let redeclaredNames = propertyNodeNames.union(namesTaken.flatReceivedLabels).union(namesTaken.overrideNames)
-		var takenNames = propertyNodeNames.union(namesTaken.rootLabels).union(aliases.map(\.property.label)).union(namesTaken.namesDeclaredInBuilderFunctions)
+		var takenNames = namesTaken.namesDeclaredInBuilderFunctions.joined(forQuestions: aliases.count).union(propertyNodeNames).union(namesTaken.rootLabels).union(aliases.map(\.property.label))
 		for alias in aliases where redeclaredNames.contains(alias.property.label) {
 			var name = "\(alias.property.label)_\(alias.property.typeDescription.simplified.asIdentifier)".spelledAsJoinedIdentifier
-			while !takenNames.insert(name).inserted {
+			while takenNames.contains(name) {
 				name = "\(name)_".spelledAsJoinedIdentifier
 			}
+			takenNames.insert(name)
 			bindingNames[alias.index] = name
 		}
 		return bindingNames
@@ -135,8 +139,10 @@ extension MockLowering {
 extension MockLowering {
 	/// The mocked type's `@Instantiated` dependencies the mock cannot build, each a parameter of `mock()`.
 	static func mockedTypeUncoveredProperties(of instantiable: Instantiable, signature: RootSignature) -> [Property] {
-		instantiable.dependencies.compactMap { dependency -> Property? in
-			guard case .instantiated = dependency.source, signature.uncoveredProperties.contains(dependency.property) else { return nil }
+		// Read once: `mock()` can take as many values as the type has dependencies, and each read makes the whole set.
+		let uncoveredProperties = signature.uncoveredProperties
+		return instantiable.dependencies.compactMap { dependency -> Property? in
+			guard case .instantiated = dependency.source, uncoveredProperties.contains(dependency.property) else { return nil }
 			return dependency.property
 		}
 	}
@@ -151,34 +157,6 @@ extension MockLowering {
 		// such a dependency's instance is passed the wrapper `mock()` makes of the instance it takes.
 		routeReceives(of: mockedTypeUncoveredProperties, toParametersNamed: signature.uncoveredParameterNamesByLabelAndType, in: &renames)
 		return renames
-	}
-
-	/// The nodes of the mock root's level in `world`, the mock root's world, in the order the mock's body builds them, as the
-	/// walk reads them off the root's generator's children (`ScopeGenerator.mockLevelNode`): each of the root's
-	/// declarations by its edge's build position. A dependency promoted to the root again, from a tree that receives it, is
-	/// an edge to a property the root already lists: the walk builds it once, under the first
-	/// (`orderedPropertiesToGenerate`). A fill is no child of the root's level.
-	/// `declaration` is the root's declaration in `world`, its root where `nil`: in the mock worlds' rows graph, a declaration
-	/// of the root's type that builds the root's children (`MockWorldsCandidacies.rowsDeclaration(of:)`).
-	static func rootLevelNodes(ofWorld world: some NodeRecordVariantFacts & NodeRecordEdgeFacts, at declaration: DeclarationID? = nil) -> [LevelNode] {
-		let root = declaration ?? world.rootDeclaration
-		let edges = world.edges(from: root)
-		let edgeFacts = world.edgeFacts(from: root)
-		let edgeIndices = edges.indices.sorted { (edgeFacts[$0].buildPosition, $0) < (edgeFacts[$1].buildPosition, $1) }
-		var listedProperties = Set<Property>()
-		return edgeIndices.map { edgeIndex -> LevelNode in
-			let child = edges[edgeIndex]
-			guard !edgeFacts[edgeIndex].isFill, let property = world.property(of: child), listedProperties.insert(property).inserted else { return .other }
-			// A hole's site binds what the mock's builder returns, as the tree's node does (`mockLevelNode`): no property node.
-			// Only a public mock's tree is built with holes (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`).
-			if case .hole = world.kind(of: child) {
-				return .other
-			} else if case .alias = world.kind(of: child) {
-				return .alias(property)
-			} else {
-				return .property(property, isUnavailableDependency: world.scope(of: child).isUnavailableDependency)
-			}
-		}
 	}
 
 	/// The properties the nodes of one level build or rename, as the walk's nodes hold them: no node instantiated only if
@@ -233,9 +211,14 @@ extension MockLowering {
 		var rootReceivesBoundAgain = [Property]()
 		for dependency in instantiable.dependencies where dependency.source.isReceived {
 			guard let names = signature.renamesByLabelAndType[dependency.property.label],
-			      let name = names[dependency.property.typeDescription] ?? names[dependency.property.asUnwrappedProperty.typeDescription],
-			      !rootLevelBindingNames.contains(dependency.property.label)
+			      let name = names[dependency.property.typeDescription] ?? names[dependency.property.asUnwrappedProperty.typeDescription]
 			else { continue }
+			guard !rootLevelBindingNames.contains(dependency.property.label) else {
+				// The override may be of the property itself, where an alias beneath names it, though the mocked type receives its
+				// optional form.
+				rootRenames[dependency.property.label, default: [:]].merge([dependency.property.typeDescription: name]) { named, _ in named }
+				continue
+			}
 			rootReceiverBindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.asSource) = \(name)")
 			rootReceivesBoundAgain.append(dependency.property)
 			rootRenames[dependency.property.label]?[dependency.property.typeDescription] = nil

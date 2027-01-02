@@ -147,7 +147,6 @@ final class ConstructionInterner: Sendable {
 
 	fileprivate init(
 		typeClass: ChunkedTable<TypeClassID>,
-		typeAlike: ChunkedTable<TypeAlikeID>,
 		labelClass: ChunkedTable<LabelClassID>,
 		propertyClass: ChunkedTable<PropertyClassID>,
 		propertyValidatedForDependencyCycles: ChunkedTable<PropertyID>,
@@ -157,7 +156,6 @@ final class ConstructionInterner: Sendable {
 	) {
 		self.values = values
 		self.typeClass = typeClass
-		self.typeAlike = typeAlike
 		self.labelClass = labelClass
 		self.propertyClass = propertyClass
 		self.propertyValidatedForDependencyCycles = propertyValidatedForDependencyCycles
@@ -165,14 +163,15 @@ final class ConstructionInterner: Sendable {
 		self.propertyIsLazilyInstantiated = propertyIsLazilyInstantiated
 	}
 
+	/// How many types, labels and properties the snapshot holds: of two snapshots of one builder, the one with more was taken
+	/// later and answers every ID of the other (`Builder.internedCount`).
+	var internedCount: Int {
+		typeClass.count + labelClass.count + propertyClass.count
+	}
+
 	/// The class of `type`.
 	func classID(of type: TypeID) -> TypeClassID {
 		typeClass[Int(type.raw)]
-	}
-
-	/// The class of `type` with its spelling's bytes.
-	func alikeID(of type: TypeID) -> TypeAlikeID {
-		typeAlike[Int(type.raw)]
 	}
 
 	/// The class of `label`.
@@ -236,7 +235,6 @@ final class ConstructionInterner: Sendable {
 
 	private let values: Values
 	private let typeClass: ChunkedTable<TypeClassID>
-	private let typeAlike: ChunkedTable<TypeAlikeID>
 	private let labelClass: ChunkedTable<LabelClassID>
 	private let propertyClass: ChunkedTable<PropertyClassID>
 	private let propertyValidatedForDependencyCycles: ChunkedTable<PropertyID>
@@ -254,7 +252,7 @@ final class ConstructionInterner: Sendable {
 				return id
 			} else {
 				let classID = classID(of: type)
-				let alikeKey = AlikeKey(classID: classID, spelling: Array(type.asSource.utf8))
+				let alikeKey = Array(type.asSource.utf8) + withUnsafeBytes(of: classID.raw, Array.init)
 				let alikeID = typeAlikeIDByKey[alikeKey] ?? TypeAlikeID(typeAlikeIDByKey.count)
 				typeAlikeIDByKey[alikeKey] = alikeID
 				let id = TypeID(typeClass.count)
@@ -288,13 +286,13 @@ final class ConstructionInterner: Sendable {
 		mutating func intern(_ property: Property) -> PropertyID {
 			let label = intern(label: property.label)
 			let type = intern(property.typeDescription)
-			let exactKey = PropertyExactKey(label: label, type: type)
+			let exactKey = RowPair(first: label.raw, second: type.raw)
 			if let id = propertyIDByExactKey[exactKey] {
 				return id
 			} else {
 				let validatedForDependencyCycles = property.typeDescription.lazilyInstantiatedInstanceType.map { _ in intern(property.asValidatedForDependencyCycles) }
 				let lazilyInstantiatedInstance = property.asLazilyInstantiatedInstanceProperty.map { intern($0) }
-				let classKey = PropertyClassKey(label: labelClass[Int(label.raw)], type: typeClass[Int(type.raw)])
+				let classKey = RowPair(first: labelClass[Int(label.raw)].raw, second: typeClass[Int(type.raw)].raw)
 				let classID = propertyClassIDByKey[classKey] ?? PropertyClassID(propertyClassIDByKey.count)
 				propertyClassIDByKey[classKey] = classID
 				let id = PropertyID(propertyClass.count)
@@ -358,7 +356,6 @@ final class ConstructionInterner: Sendable {
 		func snapshot() -> ConstructionInterner {
 			ConstructionInterner(
 				typeClass: typeClass,
-				typeAlike: typeAlike,
 				labelClass: labelClass,
 				propertyClass: propertyClass,
 				propertyValidatedForDependencyCycles: propertyValidatedForDependencyCycles,
@@ -366,16 +363,6 @@ final class ConstructionInterner: Sendable {
 				propertyIsLazilyInstantiated: propertyIsLazilyInstantiated,
 				values: values,
 			)
-		}
-
-		private struct PropertyExactKey: Hashable {
-			let label: LabelID
-			let type: TypeID
-		}
-
-		private struct PropertyClassKey: Hashable {
-			let label: LabelClassID
-			let type: TypeClassID
 		}
 
 		/// A type's structure, its names by their bytes and its children by their exact IDs.
@@ -395,6 +382,7 @@ final class ConstructionInterner: Sendable {
 			case tuple([ExactTupleElement])
 			case closure(arguments: [TypeID], isAsync: Bool, doesThrow: Bool, thrownType: TypeID?, returnType: TypeID)
 			case variadic(TypeID)
+			case hidden(TypeID)
 			case unknown([UInt8])
 		}
 
@@ -430,11 +418,6 @@ final class ConstructionInterner: Sendable {
 			let type: TypeClassID
 		}
 
-		private struct AlikeKey: Hashable {
-			let classID: TypeClassID
-			let spelling: [UInt8]
-		}
-
 		private mutating func exactKey(of type: TypeDescription) -> ExactKey {
 			switch type {
 			case let .void(spelling):
@@ -467,6 +450,8 @@ final class ConstructionInterner: Sendable {
 				.closure(arguments: arguments.map { intern($0) }, isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType.map { intern($0) }, returnType: intern(returnType))
 			case let .variadic(variadicType):
 				.variadic(intern(variadicType))
+			case let .hidden(hiddenType):
+				.hidden(intern(hiddenType))
 			case let .unknown(text):
 				.unknown(Array(text.utf8))
 			}
@@ -478,6 +463,8 @@ final class ConstructionInterner: Sendable {
 			switch type {
 			case let .any(constraint):
 				return classID(of: constraint)
+			case let .hidden(hiddenType):
+				return classID(of: hiddenType)
 			case .void:
 				key = .void
 			case let .simple(name, generics):
@@ -526,14 +513,17 @@ final class ConstructionInterner: Sendable {
 
 		private var typeIDByExactKey = [ExactKey: TypeID]()
 		private var typeClassIDByKey = [ClassKey: TypeClassID]()
-		private var typeAlikeIDByKey = [AlikeKey: TypeAlikeID]()
+		/// By the bytes of the type's spelling and, after them, the four bytes of its class's ID.
+		private var typeAlikeIDByKey = [[UInt8]: TypeAlikeID]()
 		private var labelIDByBytes = [[UInt8]: LabelID]()
 		private var labelClassIDByLabel = [String: LabelClassID]()
 		private var typeClass = ChunkedTable<TypeClassID>()
 		private var typeAlike = ChunkedTable<TypeAlikeID>()
 		private var labelClass = ChunkedTable<LabelClassID>()
-		private var propertyIDByExactKey = [PropertyExactKey: PropertyID]()
-		private var propertyClassIDByKey = [PropertyClassKey: PropertyClassID]()
+		/// By the property's label and type, each by its exact ID.
+		private var propertyIDByExactKey = [RowPair: PropertyID]()
+		/// By the property's label and type, each by its class.
+		private var propertyClassIDByKey = [RowPair: PropertyClassID]()
 		private var propertyClass = ChunkedTable<PropertyClassID>()
 		private var propertyValidatedForDependencyCycles = ChunkedTable<PropertyID>()
 		private var propertyLazilyInstantiatedInstance = ChunkedTable<PropertyID>()

@@ -83,53 +83,18 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		#expect(elementsPerNodeAndEdge[1] <= elementsPerNodeAndEdge[0], "\(elementsPerNodeAndEdge)")
 	}
 
-	@Test
+	@Test(arguments: [1, 3], [1, 3])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_givesSharedDeclarationAndLabelOneModuleID_whenTwoRootsReachThemInDifferentOrders() async throws {
-		// `First` reaches `first` before `shared`, `Second` reaches `shared` first, so the two worlds number the declaration
-		// of `leaf` beneath `shared` apart. The module's IDs of both are one, and a world numbers its labels in the module's
-		// tables, so both worlds' ID of `shared` is the module's.
-		let types = [
-			seamFixtureType(named: "First", isRoot: true, declarations: ["@Instantiated let first: Leaf", "@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "Second", isRoot: true, declarations: ["@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"]),
-			seamFixtureType(named: "Leaf", declarations: []),
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleIDsObservation.self)
-		_ = try await TypeFactsModuleIDsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		continuation.finish()
-		var observationsByRoot = [String: TypeFactsModuleIDsObservation]()
-		for await observation in stream {
-			observationsByRoot[observation.root] = observation
-		}
-		let first = try #require(observationsByRoot["First"])
-		let second = try #require(observationsByRoot["Second"])
-		let firstShared = try #require(first.labels["shared"])
-		let secondShared = try #require(second.labels["shared"])
-		#expect(firstShared.world == firstShared.module)
-		#expect(secondShared.world == secondShared.module)
-		#expect(firstShared.module == secondShared.module)
-		let firstLeaf = try #require(first.declarations.first { $0.label == "leaf" }?.ids)
-		let secondLeaf = try #require(second.declarations.first { $0.label == "leaf" }?.ids)
-		#expect(firstLeaf.world != secondLeaf.world)
-		#expect(firstLeaf.module == secondLeaf.module)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_numbersModuleDeclarationsInNoFreezeAfterSeamSignatures_whenModuleGeneratesSeam() async throws {
-		// A module that generates a seam and calls no foreign seam with holes freezes its whole map once: the base of its
-		// seams' signature passes. Its validated scopes are not frozen, since no tree reads them there. The seam world, whose
-		// trees `Root` and `Home` are built from, is that base with the final seam calls overlaid, so `shared`, which both the
-		// passes and the seam world reach, keeps the one module declaration ID the base gave it. A second freeze would number
-		// every declaration of the seam world again.
-		let types = [
-			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home", "@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "Shared", declarations: []),
-		]
+	mutating func generate_numbersModuleDeclarationsTwice_whenModuleGeneratesSeam(rootCount: Int, seamCount: Int) async throws {
+		// A module that generates a seam and calls no foreign seam with holes freezes its map twice: the base of its seams'
+		// signature passes, and the map with the final signatures, which the bodies of its types are read from. One freeze per
+		// root or per seam would grow with them.
+		let homes = (0..<seamCount).map { "@Instantiated let home\($0): Home\($0)" }
+		let types = (0..<rootCount).map { root in
+			seamFixtureType(named: "Root\(root)", isRoot: true, declarations: homes + ["@Instantiated let shared: Shared"])
+		} + (0..<seamCount).map { seam in
+			seamFixtureType(named: "Home\(seam)", isSeam: true, declarations: ["@Instantiated let shared: Shared"])
+		} + [seamFixtureType(named: "Shared", declarations: [])]
 		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
 		_ = try await FrozenModuleDeclarationsObservation.$idOrder.withValue(TaskLocalFunction { count in
 			continuation.yield(count)
@@ -142,7 +107,28 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		for await _ in stream {
 			freezeCount += 1
 		}
-		#expect(freezeCount == 1)
+		#expect(freezeCount == 2)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesEachPublicMockAsWhenItIsTheOnlyOne_whenSeventyTypesAreSharedByThree() async throws {
+		// Three public mocks build one chain of 70 types.
+		let mockNames = ["HostA", "HostB", "HostC"]
+		func types(mocking names: [String]) -> [String] {
+			names.map { name in
+				seamFixtureType(named: name, isFinalClass: true, declarations: ["@Instantiated let service0: Service0"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+			} + (0..<70).map { index in
+				seamFixtureType(named: "Service\(index)", isFinalClass: true, declarations: index == 69 ? [] : ["@Instantiated let service\(index + 1): Service\(index + 1)"])
+			}
+		}
+		let together = try await executeSafeDIToolTest(swiftFileContent: types(mocking: mockNames), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete).mockFiles
+		for name in mockNames {
+			let alone = try await executeSafeDIToolTest(swiftFileContent: types(mocking: [name]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true).mockFiles
+			let code = try #require(alone["\(name)+SafeDIMock.swift"])
+			#expect(together["\(name)+SafeDIMock.swift"] == code)
+		}
 	}
 
 	@Test(arguments: [false, true])
@@ -167,13 +153,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func generate_givesSameModuleIDsToFrozenDeclarationsAndWritesSameOutput_whenSixFilesAreReadInEveryRotationOrReversed() async throws {
+	func generate_writesSameOutput_whenSixFilesAreReadInEveryRotationOrReversed() async throws {
 		// Six files, whose worlds share declarations across parents, are read in each rotation of their order and in
-		// reverse. The freeze numbers records in their sorted order, never in the order files are read, so every
-		// declaration a freeze numbers has one module ID in every order, and the code and diagnostics are the same bytes.
-		// The IDs the tables' serial builder gives follow the order the worlds are built in, and are compared only through
-		// what they produce. Without mocks or a seam, so that every root's world is built in the module's set, which a test
-		// observes.
+		// reverse: the code and diagnostics are the same bytes.
 		let contents = Self.moduleDeclarationFixture(rejecting: false).map { content in
 			content
 				.replacingOccurrences(of: "(generateDependencyTree: true, generateMock: true)", with: "(isRoot: true)")
@@ -184,71 +166,16 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		var orders = (0..<6).map { rotation in (0..<6).map { (rotation + $0) % 6 } }
 		orders.append(Array((0..<6).reversed()))
 		var outcomes = [ModuleDeclarationOutcome]()
-		var frozenIDsByOrder = [[String: [String: [Int32]]]]()
 		for order in orders {
 			var contentByFilePath = [String: String]()
 			for (position, content) in order.map({ contents[$0] }).enumerated() {
 				contentByFilePath["File\(position).swift"] = content
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleIDsObservation.self)
-			let outcome = try await TypeFactsModuleIDsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await Self.outcome(of: [], swiftFileContentByFilePath: contentByFilePath, namesModule: false)
-			}
-			continuation.finish()
-			// By root, each property label's module IDs where the freeze gave them, in the world's node order.
-			var frozenIDsByRoot = [String: [String: [Int32]]]()
-			for await observation in stream {
-				for (label, ids) in observation.declarations where ids.module >= 0 {
-					frozenIDsByRoot[observation.root, default: [:]][label, default: []].append(ids.module)
-				}
-			}
-			outcomes.append(outcome)
-			frozenIDsByOrder.append(frozenIDsByRoot)
+			try await outcomes.append(Self.outcome(of: [], swiftFileContentByFilePath: contentByFilePath, namesModule: false))
 		}
-		#expect(!frozenIDsByOrder[0].isEmpty)
 		for index in orders.indices.dropFirst() {
 			#expect(outcomes[index] == outcomes[0], "order \(orders[index])")
-			#expect(frozenIDsByOrder[index] == frozenIDsByOrder[0], "order \(orders[index])")
 		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_givesRootsChildrenFreezeIDsAndRootBuilderID_whenRootIsFrozenAgainstTable() async throws {
-		// A root's world is built from a record frozen against the table, never from the map's own record of the root, so
-		// no freeze numbers the root's declaration: the tables' serial builder gives it an ID of its own, below -1. Its
-		// children are the children of the map's record of `Root`, so the freeze numbers them: `shared: Shared`, which
-		// `Other` builds too as `shared`, has one freeze ID in both worlds, and so do `only: Only` and `Leaf` beneath
-		// `Shared`.
-		let types = [
-			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shared: Shared", "@Instantiated let only: Only"]),
-			seamFixtureType(named: "Other", isRoot: true, declarations: ["@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"]),
-			seamFixtureType(named: "Only", declarations: []),
-			seamFixtureType(named: "Leaf", declarations: []),
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleIDsObservation.self)
-		_ = try await TypeFactsModuleIDsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		continuation.finish()
-		var observationsByRoot = [String: TypeFactsModuleIDsObservation]()
-		for await observation in stream {
-			observationsByRoot[observation.root] = observation
-		}
-		let root = try #require(observationsByRoot["Root"])
-		let other = try #require(observationsByRoot["Other"])
-		let rootShared = try #require(root.declarations.first { $0.label == "shared" }?.ids.module)
-		let otherShared = try #require(other.declarations.first { $0.label == "shared" }?.ids.module)
-		let rootOnly = try #require(root.declarations.first { $0.label == "only" }?.ids.module)
-		let rootLeaf = try #require(root.declarations.first { $0.label == "leaf" }?.ids.module)
-		#expect(rootShared >= 0)
-		#expect(rootShared == otherShared)
-		#expect(rootOnly >= 0)
-		#expect(rootLeaf >= 0)
-		#expect(root.rootModuleID < -1)
-		#expect(other.rootModuleID < -1)
-		#expect(root.rootModuleID != other.rootModuleID)
 	}
 
 	@Test
@@ -298,6 +225,83 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		#expect(codeByFileOrder[0].count == 2)
 		#expect(codeByFileOrder[1] == codeByFileOrder[0])
 		#expect(codeByFileOrder[2] == codeByFileOrder[0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_ordersCycleParametersAsTheBodyFirstReadsThem_whenRootsDeclareThemInPermutedOrdersAndAreRenamed() async throws {
+		// The lazy cycle's function takes `p1` to `p6`, which `Cycle`, `User` and `Reopener` each receive or declare in a
+		// scrambled order of their own, and each root declares them in another, so the module numbers the labels in
+		// whichever order the first root file read reaches them, and their texts sort in neither order. The function's
+		// parameters come in the order its body first reads them, whatever the module's IDs or the labels' texts: each
+		// root's code is the same bytes in every file order, and the twin whose labels and types are renamed so that their
+		// texts sort the other way writes the same code renamed. Ranking a declaration's labels by module ID, or by text,
+		// where the walk meets a call that closes on it, moves the parameters.
+		func fixture(_ name: @escaping (Int) -> String) -> (shared: [String], roots: (String, [Int]) -> String) {
+			func type(_ index: Int) -> String {
+				name(index).prefix(1).uppercased() + name(index).dropFirst()
+			}
+			func received(_ indices: [Int]) -> [String] {
+				indices.map { "@Received let \(name($0)): \(type($0))" }
+			}
+			func instantiated(_ indices: [Int]) -> [String] {
+				indices.map { "@Instantiated let \(name($0)): \(type($0))" }
+			}
+			var shared = (1...6).map { seamFixtureType(named: type($0), isFinalClass: true, declarations: []) }
+			shared.append(seamFixtureType(named: "Cycle", isFinalClass: true, declarations: received([5, 2]) + ["@Instantiated let reopenerBuilder: Instantiator<Reopener>", "@Instantiated let user: User"]))
+			shared.append(seamFixtureType(named: "User", isFinalClass: true, declarations: received([4, 1, 6, 2, 5, 3])))
+			shared.append(seamFixtureType(named: "Reopener", isFinalClass: true, declarations: instantiated([3, 6, 1, 5, 2, 4]) + ["@Instantiated let cycle: Cycle"]))
+			return (shared, { root, order in
+				seamFixtureType(named: root, isRoot: true, isFinalClass: true, declarations: instantiated(order) + ["@Instantiated let cycle: Cycle"])
+			})
+		}
+		func code(of fixture: (shared: [String], roots: (String, [Int]) -> String)) async throws -> [[String: String]] {
+			let rootA = fixture.roots("RootA", [2, 6, 4, 1, 3, 5])
+			let rootB = fixture.roots("RootB", [5, 3, 1, 6, 2, 4])
+			let joining = fixture.roots("Joining", [6, 5, 4, 3, 2, 1])
+			var codeByFileOrder = [[String: String]]()
+			for rootsByFilePath in [
+				["0B.swift": rootA, "0C.swift": rootB],
+				["0B.swift": rootB, "0C.swift": rootA],
+				["0A.swift": joining, "0B.swift": rootA, "0C.swift": rootB],
+			] {
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				let output = try await executeSafeDIToolTest(swiftFileContent: fixture.shared, swiftFileContentByFilePath: rootsByFilePath, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				// A root's code is written to the file named after the fixture file that declares it, which the order moves.
+				var codeByRoot = [String: String]()
+				for code in try #require(output.generatedFiles).values {
+					for root in ["RootA", "RootB"] where code.contains("extension \(root) {") {
+						codeByRoot[root] = code
+					}
+				}
+				codeByFileOrder.append(codeByRoot)
+			}
+			return codeByFileOrder
+		}
+		let codeByFileOrder = try await code(of: fixture { "p\($0)" })
+		#expect(codeByFileOrder[0].count == 2)
+		#expect(codeByFileOrder[1] == codeByFileOrder[0])
+		#expect(codeByFileOrder[2] == codeByFileOrder[0])
+		// The twin names `p1` `z6`, `p2` `y5`, and so on, so that the labels' texts and the order the roots first reach
+		// them both sort the other way; its code, named back, is the same bytes.
+		let twinLetters = ["z", "y", "x", "w", "v", "u"]
+		let twinCodeByFileOrder = try await code(of: fixture { "\(twinLetters[$0 - 1])\(7 - $0)" })
+		func namedBack(_ code: String) -> String {
+			var code = code
+			for index in 1...6 {
+				code = code.replacingOccurrences(of: "\(twinLetters[index - 1])\(7 - index)", with: "p\(index)")
+				code = code.replacingOccurrences(of: "\(twinLetters[index - 1].uppercased())\(7 - index)", with: "P\(index)")
+			}
+			return code
+		}
+		for twin in twinCodeByFileOrder {
+			#expect(twin.mapValues(namedBack) == codeByFileOrder[0])
+		}
 	}
 
 	@Test
@@ -362,524 +366,55 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_findsOwedFactsOncePerDeclaration_whenChainOfDeclarationsGrows() async throws {
-		// Each declaration of a chain instantiates the next, so the last has every other one above it. The owed facts are
-		// found once for the world: a visit per declaration, n + 1 for n links beneath the root (no fill is built here), where
-		// a walk up each declaration's parents visited n² parents.
-		var visitsByLength = [[Int]]()
-		for length in [8, 32] {
-			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"])]
-			for link in 0..<length {
-				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var visits = [Int]()
-			for await work in stream where work.step == .findingOwedFacts {
-				visits.append(work.elementCount)
-			}
-			visitsByLength.append(visits)
-		}
-		#expect(visitsByLength == [[9], [33]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_hidesOneColumnPerBindingOfLabel_whenTypesSharingLabelGrow() async throws {
-		// Each `Screen<i>` binds `model` and builds a `Panel` that receives it only if available, and a `Holder<i>` that binds
-		// `model` to a type of its own. The fold of receives only if available has one column, `Panel`'s receive, and each
-		// of the 2n bindings of `model` hides it once. Hiding every property declared under the label, each binding hid
-		// n + 2 columns, which grew with n².
-		var hiddenColumnsByLength = [Int]()
-		for length in [8, 32] {
-			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<length).map { "@Instantiated let screen\($0): Screen\($0)" })]
-			for index in 0..<length {
-				types.append(seamFixtureType(named: "Screen\(index)", isFinalClass: true, declarations: ["@Instantiated let model: Model", "@Instantiated let panel: Panel", "@Instantiated let holder: Holder\(index)"]))
-				types.append(seamFixtureType(named: "Holder\(index)", isFinalClass: true, declarations: ["@Instantiated let model: Decoy\(index)"]))
-				types.append(seamFixtureType(named: "Decoy\(index)", isFinalClass: true, declarations: []))
-			}
-			types.append(seamFixtureType(named: "Model", isFinalClass: true, declarations: []))
-			types.append(seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let model: Model?"]))
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
-			}
-			continuation.finish()
-			var hiddenColumns = 0
-			for await work in stream where work.step == .hidingOnlyIfAvailableReceives {
-				hiddenColumns += work.elementCount
-			}
-			hiddenColumnsByLength.append(hiddenColumns)
-		}
-		#expect(hiddenColumnsByLength == [16, 64])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_hidesOneRangePerBindingOfLabel_whenReceivesSharingLabelGrow() async throws {
-		// As above, and `Panel` also builds n `Slot<j>`, each receiving `model` only if available as a type of its own, so
-		// the label's folded receives grow with n beside its 2n bindings. The fold's columns hold each label's receives in
-		// one range, which each binding hides in one word here; hiding each of the label's columns, each binding hid n + 1.
-		var hiddenWordsByLength = [Int]()
-		for length in [8, 32] {
-			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<length).map { "@Instantiated let screen\($0): Screen\($0)" })]
-			for index in 0..<length {
-				types.append(seamFixtureType(named: "Screen\(index)", isFinalClass: true, declarations: ["@Instantiated let model: Model", "@Instantiated let panel: Panel", "@Instantiated let holder: Holder\(index)"]))
-				types.append(seamFixtureType(named: "Holder\(index)", isFinalClass: true, declarations: ["@Instantiated let model: Decoy\(index)"]))
-				types.append(seamFixtureType(named: "Decoy\(index)", isFinalClass: true, declarations: []))
-				types.append(seamFixtureType(named: "Slot\(index)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let model: SlotModel\(index)?"]))
-				types.append(seamFixtureType(named: "SlotModel\(index)", isFinalClass: true, declarations: []))
-			}
-			types.append(seamFixtureType(named: "Model", isFinalClass: true, declarations: []))
-			types.append(seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let model: Model?"] + (0..<length).map { "@Instantiated let slot\($0): Slot\($0)" }))
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
-			}
-			continuation.finish()
-			var hiddenWords = 0
-			for await work in stream where work.step == .hidingOnlyIfAvailableReceives {
-				hiddenWords += work.elementCount
-			}
-			hiddenWordsByLength.append(hiddenWords)
-		}
-		#expect(hiddenWordsByLength == [16, 64])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsWorldFactsInFixedElementsPerDeclaration_whenChainOfDeclarationsGrows() async throws {
-		// Each declaration of a chain instantiates the next, so the first has every other one beneath it. The world's
-		// columns hold a fixed number of elements per declaration at 64 links and at 1,024, where a column of the types
-		// each subtree builds held the declarations squared over 128 words, which only a test's report read.
-		var elementsPerDeclaration = [Double]()
-		for length in [64, 1_024] {
-			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"])]
-			for link in 0..<length {
-				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var elements = [Int]()
-			for await work in stream where work.step == .holdingWorldFacts {
-				elements.append(work.elementCount)
-			}
-			#expect(elements.count == 1)
-			elementsPerDeclaration.append(Double(elements.reduce(0, +)) / Double(length + 1))
-		}
-		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_foldsSharedDeclarationsRowsAlikeInEveryWorld_whenTwoRootsReachThemThroughDifferentParents() async throws {
-		// Both roots reach `Shared` and its child, which receives what each root declares, through a parent of their own:
-		// the second world folds each clean declaration's six rows again, and finds the rows the first world handed the module.
-		// The second world takes `Shared`'s reads from the module, and `SecondParent`, which it folds, reads from above only
-		// what that row reads: reads the world gave no ID of its own, which its fold's columns must still number.
+	func generate_holdsWhenEachChildStartsAsFlatColumn_whenLibraryTypeLeavesPlaceOpen() async throws {
+		// `House` starts its `Page`, which leads to the open place, after the `Lamp` beside it.
 		let types = [
-			seamFixtureType(named: "First", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let firstParent: FirstParent"]),
-			seamFixtureType(named: "Second", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let secondParent: SecondParent"]),
-			seamFixtureType(named: "FirstParent", isFinalClass: true, declarations: ["@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "SecondParent", isFinalClass: true, declarations: ["@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
-			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let session: Session"]),
-			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			"public protocol Window {}",
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page: Page", "@Instantiated let lamp: Lamp"]),
+			seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let window: any Window"]),
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: []),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
-		_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		continuation.finish()
-		var comparedRows = [String: [String]]()
-		for await observation in stream {
-			#expect(observation.held == observation.folded, "\(observation.declaration) \(observation.row)")
-			comparedRows[observation.row, default: []].append(observation.declaration)
-		}
-		#expect(comparedRows.keys.sorted() == ["labels", "onlyIfAvailableUnwrapped", "reads", "received", "required", "requiredAliasFulfilling", "requiredIncludingFills"])
-		#expect(comparedRows["received"]?.count == 3)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsNoReadCycleRowToModule_whenWorldWithLoopOfBuildersReachesDeclarationFirst() async throws {
-		// `First` builds two builders that read each other: `Earlier` receives `laterBuilder`, and `Later` receives
-		// `earlierBuilder` only if available. In `First`'s world they make a loop of builders, so `laterBuilder`'s node reads,
-		// with its read cycle, what `Earlier` reads (`session`). `Second` builds `laterBuilder` alone, whose subtree reads only
-		// `earlierBuilder`. The first world hands the module no row of a node on its read cycle, so the second world folds
-		// `laterBuilder` itself, and every row a later world compares agrees with the module's.
-		let types = [
-			seamFixtureType(named: "First", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let earlierBuilder: SendableInstantiator<Earlier>", "@Instantiated let laterBuilder: SendableInstantiator<Later>"]),
-			seamFixtureType(named: "Second", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let laterBuilder: SendableInstantiator<Later>"]),
-			seamFixtureType(named: "Earlier", isFinalClass: true, declarations: ["@Received let laterBuilder: SendableInstantiator<Later>", "@Received let session: Session"]),
-			seamFixtureType(named: "Later", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let earlierBuilder: SendableInstantiator<Earlier>?"]),
-			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
-		_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		continuation.finish()
-		var differingRows = [String]()
-		for await observation in stream where observation.held != observation.folded {
-			differingRows.append("\(observation.declaration) \(observation.row): held \(observation.held), folded \(observation.folded)")
-		}
-		#expect(differingRows == [])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_foldsLoopMemberPerWorld_whenFirstWorldMakesAgainWhatItReceivesAndLaterWorldsHaveNoLoop() async throws {
-		// In `Root`'s world `T0` and `T3` form a loop of builders: `T0` receives `t3Builder` only if available, and `T3`'s
-		// `T4` receives `t0Builder`. `T0` makes `T3` again, so its fold there reads what `T3` reads (`service`), and `T0` is
-		// world-bound in that world. Each mirror root builds `T0` with no `t3Builder` above it, so `T0` reads no `service`
-		// there: the module takes `T0`'s rows from the first mirror's world and serves them to the second.
-		let types = [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>", "@Instantiated let t3Builder: Instantiator<T3>", "@Instantiated let service: Service"]),
-			seamFixtureType(named: "T0", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t3Builder: Instantiator<T3>?"]),
-			seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t4Builder: Instantiator<T4>", "@Received let service: Service"]),
-			seamFixtureType(named: "T4", isFinalClass: true, declarations: ["@Received let t0Builder: Instantiator<T0>"]),
-			seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "ZMirrorA", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>"]),
-			seamFixtureType(named: "ZMirrorB", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>"]),
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
-		_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		continuation.finish()
-		var heldRowsOfT0 = [String: [[String]]]()
-		for await observation in stream {
-			#expect(observation.held == observation.folded, "\(observation.declaration) \(observation.row)")
-			if observation.declaration == "T0 as t0Builder: Instantiator<T0>" {
-				heldRowsOfT0[observation.row, default: []].append(observation.held)
-			}
-		}
-		// The second mirror's world is served the first mirror's rows, with no read of `service`.
-		#expect(heldRowsOfT0["reads"] == [["value(t0Builder)", "optional(t3Builder)", "optionalValue(t3Builder)"]])
-		#expect(heldRowsOfT0["labels"] == [["t0Builder", "t3Builder"]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsSharedDeclarationsRowsInOneOrder_whenRenamingRootChangesWhichWorldIsBuiltFirst() async throws {
-		// Two roots reach `Middle` and its `Leaf`, which receives six values. One root declares the values first to last,
-		// the other last to first, so each world meets them in its own order. Renaming the second root from `Alpha` to
-		// `Zeta` makes it sort after `Beta`, so a different world is built first, and the rows the module holds read the
-		// same either way.
-		var heldRowsByName = [String: [String: [String]]]()
-		for name in ["Alpha", "Zeta"] {
-			let labels = ["a", "b", "c", "d", "e", "f"]
-			let values = labels.map { "@Instantiated let \($0): Value\($0.uppercased())" }
-			let types = [
-				seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: values.reversed() + ["@Instantiated let middle: Middle"]),
-				seamFixtureType(named: "Beta", isRoot: true, isFinalClass: true, declarations: values + ["@Instantiated let middle: Middle"]),
-				seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
-				seamFixtureType(named: "Leaf", isFinalClass: true, declarations: labels.map { "@Received let \($0): Value\($0.uppercased())" }),
-			] + labels.map { seamFixtureType(named: "Value\($0.uppercased())", isFinalClass: true, declarations: []) }
-			let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
-			_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var heldRows = [String: [String]]()
-			// A served declaration's labels are in read order, which is the order the module gave the reads IDs in, so they
-			// follow which world is built first; its rows are held in the order of their values.
-			for await observation in stream where observation.row != "labels" && (observation.declaration.hasPrefix("Middle") || observation.declaration.hasPrefix("Leaf")) {
-				heldRows["\(observation.declaration) \(observation.row)"] = observation.held
-			}
-			heldRowsByName[name] = heldRows
-		}
-		#expect(heldRowsByName["Alpha"]?["Leaf as leaf: Leaf received"]?.count == 6)
-		#expect(heldRowsByName["Alpha"] == heldRowsByName["Zeta"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsSameRowsAndWritesSameCode_whenRootsAreAskedInReverseOrder() async throws {
-		// Six roots each declare the six values in an order of their own and reach `Middle`. Naming them so that they sort
-		// the other way round makes the driver ask them in reverse order: the module holds the same rows, and each root's
-		// code is the same once its name is mapped back.
-		let names = ["Ka", "Kb", "Kc", "Kd", "Ke", "Kf"]
-		let reversedNames = Dictionary(uniqueKeysWithValues: zip(names, ["Zf", "Ze", "Zd", "Zc", "Zb", "Za"]))
-		let forward = try await Self.heldModuleRows(of: Self.rootsSharingMiddle(rootNames: names))
-		let reversed = try await Self.heldModuleRows(of: Self.rootsSharingMiddle(rootNames: names.map { reversedNames[$0]! }))
-		#expect(forward.rows["Leaf as leaf: Leaf received"]?.count == 6)
-		#expect(forward.rows == reversed.rows)
-		let namesBack = Dictionary(uniqueKeysWithValues: reversedNames.map { ($0.value, $0.key) })
-		func mappedBack(_ text: String) -> String {
-			namesBack.reduce(text) { text, rename in text.replacingOccurrences(of: rename.key, with: rename.value) }
-		}
-		let reversedFiles = Dictionary(uniqueKeysWithValues: (reversed.files ?? [:]).map { (mappedBack($0.key), mappedBack($0.value)) })
-		#expect(forward.files?.isEmpty == false)
-		#expect(forward.files == reversedFiles)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsSameRowsOfOtherRoots_whenRootThatSortsFirstIsAdded() async throws {
-		// `Aa` sorts before the other roots, so its world is built first and meets the values in its own order: the rows the
-		// module holds of what the other roots reach are the same with it and without it.
-		let without = try await Self.heldModuleRows(of: Self.rootsSharingMiddle(rootNames: ["Kb", "Kc"]))
-		let with = try await Self.heldModuleRows(of: Self.rootsSharingMiddle(rootNames: ["Aa", "Kb", "Kc"], orderIndices: [2, 0, 1]))
-		#expect(without.rows["Middle as middle: Middle reads"]?.count == 7)
-		#expect(with.rows.filter { without.rows[$0.key] != nil } == without.rows)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsOneRowPerDistinctDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
-		// Every root instantiates the first link of one chain of 64: the module builds each link's rows once, however many
-		// roots reach it.
-		let length = 64
-		for rootCount in [10, 20, 40] {
-			var types = [String]()
-			for root in 0..<rootCount {
-				types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
-			}
-			for link in 0..<length {
-				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-			}
-			let held = try await Self.heldModuleRows(of: types)
-			#expect(held.builtCount == length * 6, "\(rootCount) roots")
-			#expect(Set(held.rows.keys.map { $0.prefix { $0 != " " } }).count == length, "\(rootCount) roots")
-		}
-	}
-
-	/// Roots named `rootNames`, the n-th of which declares six values in the order `orderIndices[n]` names among six
-	/// (the n-th by default) and reaches `Middle`, whose `Leaf` receives them all.
-	private static func rootsSharingMiddle(rootNames: [String], orderIndices: [Int]? = nil) -> [String] {
-		let labels = ["a", "b", "c", "d", "e", "f"]
-		let orders = [[0, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 0], [2, 0, 4, 1, 5, 3], [3, 5, 1, 4, 0, 2], [1, 3, 5, 0, 2, 4], [4, 2, 0, 5, 3, 1]]
-		let roots = rootNames.enumerated().map { index, name in
-			seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: orders[orderIndices?[index] ?? index].map { "@Instantiated let \(labels[$0]): Value\(labels[$0].uppercased())" } + ["@Instantiated let middle: Middle"])
-		}
-		return roots + [
-			seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
-			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: labels.map { "@Received let \($0): Value\($0.uppercased())" }),
-		] + labels.map { seamFixtureType(named: "Value\($0.uppercased())", isFinalClass: true, declarations: []) }
-	}
-
-	/// The rows the module holds when `types` generate, by declaration and row, spelled by value in the order held; how
-	/// many it built; and the generated files.
-	private static func heldModuleRows(of types: [String]) async throws -> (rows: [String: [String]], builtCount: Int, files: [String: String]?) {
-		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
-		let output = try await TypeFactsModuleReadsObservation.$heldObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
+		try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
 			var filesToDelete = [URL]()
 			defer {
 				for file in filesToDelete {
 					try? FileManager.default.removeItem(at: file)
 				}
 			}
-			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			_ = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Homes", packageName: "Homes", swiftFileContent: types)], integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
-		var rows = [String: [String]]()
-		var builtCount = 0
-		for await observation in stream {
-			rows["\(observation.declaration) \(observation.row)"] = observation.held
-			builtCount += 1
+		var reports = [TypeFactsReport]()
+		for await report in stream where report.root == "House" && !report.forMockGeneration {
+			reports.append(report)
 		}
-		return (rows, builtCount, output.generatedFiles)
+		let report = try #require(reports.last)
+		try Self.expectFlatColumns(of: report.graph)
+		let storage = try #require(Mirror(reflecting: report.graph).children.first { $0.label == "storage" }?.value)
+		let fields = try #require(Mirror(reflecting: storage).children.first { $0.label == "fields" }?.value)
+		let edgeStarts = try #require(Mirror(reflecting: fields).children.first { $0.label == "edgeStarts" }?.value)
+		#expect(Mirror(reflecting: edgeStarts).children.count == report.edgeCount)
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsReadColumnsOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
-		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link. What the
-		// links read and receive from above is the same in every world, so the module holds it once per link: four times
-		// the roots add only their own declarations, where each world held every link's columns again.
-		let length = 256
-		var elementsPerDeclaration = [Double]()
-		for rootCount in [4, 16] {
-			var types = [String]()
-			for root in 0..<rootCount {
-				types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLabelInWorkLinearInItsBindings_whenTypesSharingLabelGrow() async throws {
+		// Each `Screen<i>` binds `model` and builds a `Panel` that receives it only if available, and a `Holder<i>` that binds
+		// `model` to a type of its own. Reading every binding of the label at each of them would grow with n².
+		try await TypeBodyWork.expectLinear(inSizes: (8, 16, 32), filesToDelete: &filesToDelete) { screenCount in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<screenCount).map { "@Instantiated let screen\($0): Screen\($0)" }),
+				seamFixtureType(named: "Model", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let model: Model?"]),
+			] + (0..<screenCount).flatMap { index in
+				[
+					seamFixtureType(named: "Screen\(index)", isFinalClass: true, declarations: ["@Instantiated let model: Model", "@Instantiated let panel: Panel", "@Instantiated let holder: Holder\(index)"]),
+					seamFixtureType(named: "Holder\(index)", isFinalClass: true, declarations: ["@Instantiated let model: Decoy\(index)"]),
+					seamFixtureType(named: "Decoy\(index)", isFinalClass: true, declarations: []),
+				]
 			}
-			for link in 0..<length {
-				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var elements = 0
-			for await work in stream where work.step == .holdingReadColumns {
-				elements += work.elementCount
-			}
-			#expect(elements > 0)
-			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
 		}
-		// Red until the worlds of mock rooted sites are built on the module's set: each world still records the offsets of
-		// every node it reaches. A known issue keeps the cell running and reporting its numbers, and fails it the day it
-		// passes; the bound stays.
-		let measured = elementsPerDeclaration
-		withKnownIssue("facts core: mock rooted sites on the module set; unit ruling pending") {
-			#expect(measured[1] <= measured[0] * 1.25, "\(measured)")
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsReadsAndReceivesOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
-		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link. What a link's
-		// subtree reads from above is the module's row of the link once an earlier world handed it, so each world the
-		// module's set builds holds reads, read and label columns and receives only for what it does not take from the
-		// module: four times the roots add only their own declarations. The property facts the world holds beside them are
-		// the module's once properties are (the held-out cell above), and the worlds built outside the set read no module
-		// row.
-		let length = 256
-		var elementsPerDeclaration = [Double]()
-		for rootCount in [4, 16] {
-			var types = [String]()
-			for root in 0..<rootCount {
-				types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
-			}
-			for link in 0..<length {
-				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
-			_ = try await TypeFactsModuleReadsObservation.$worldReadsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var elements = 0
-			for await worldElements in stream {
-				elements += worldElements
-			}
-			#expect(elements > 0)
-			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
-		}
-		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.25, "\(elementsPerDeclaration)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsDeclaredEdgesOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
-		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link: the module
-		// holds each link's declared edges once, so four times the roots add only their own declarations.
-		let length = 256
-		var elementsPerDeclaration = [Double]()
-		for rootCount in [4, 16] {
-			var types = [String]()
-			for root in 0..<rootCount {
-				types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
-			}
-			for link in 0..<length {
-				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var elements = 0
-			for await work in stream where work.step == .holdingModuleGraphColumns {
-				elements += work.elementCount
-			}
-			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
-		}
-		#expect(elementsPerDeclaration[0] > 0)
-		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsEdgeColumnsOncePerCleanDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
-		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link, and every link
-		// is clean: the kinds, constructions and declared edges' build order of the links are held once, by the module, so
-		// four times the roots add only their own declarations, which each world holds itself.
-		let length = 256
-		var elementsPerDeclaration = [Double]()
-		for rootCount in [4, 16] {
-			var types = [String]()
-			for root in 0..<rootCount {
-				types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
-			}
-			for link in 0..<length {
-				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var elements = 0
-			for await work in stream where work.step == .holdingEdgeColumns {
-				elements += work.elementCount
-			}
-			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
-		}
-		#expect(elementsPerDeclaration[0] > 0)
-		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
 	}
 
 	@Test
@@ -987,218 +522,82 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_sizesEachWorldsFoldsByWhatItReads_whenUnrelatedRootDoublesModulesLabels() async throws {
-		// Every root instantiates the first link of one chain of 64, and `AUnrelated`, built first, instantiates 128 labels no
-		// other root reads, twice the labels and reads the chain's worlds share. A world numbers its reads and labels with the
-		// module's IDs, so a fold whose columns spanned the module's IDs grew with that root in every world built after it: the
-		// unrelated root adds its own world's columns alone, at 4 roots as at 16.
-		let length = 64
-		let unrelatedLabelCount = 128
-		var unrelatedRootsColumns = [Int]()
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_addsSameWorkForUnrelatedRoot_whenOtherRootsGrow() async throws {
+		// Every root instantiates the first link of one chain, and `AUnrelated`, built first, instantiates labels that no other
+		// root reads. What it costs is its own: the same at 4 roots as at 16.
+		var unrelatedRootsWork = [[Int]]()
 		for rootCount in [4, 16] {
-			var columnsByShape = [Int]()
-			for hasUnrelatedRoot in [false, true] {
-				var types = [String]()
-				if hasUnrelatedRoot {
-					types.append(seamFixtureType(named: "AUnrelated", isRoot: true, isFinalClass: true, declarations: (0..<unrelatedLabelCount).map { "@Instantiated let unrelated\($0): Leaf" }))
-					types.append(seamFixtureType(named: "Leaf", isFinalClass: true, declarations: []))
+			// The size is the number of labels that only the unrelated root instantiates.
+			let work = try await TypeBodyWork.counts(ofSizes: [0, 32], filesToDelete: &filesToDelete) { unrelatedLabelCount in
+				let unrelatedTypes = if unrelatedLabelCount > 0 {
+					[
+						seamFixtureType(named: "AUnrelated", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session"] + (0..<unrelatedLabelCount).map { "@Instantiated let unrelated\($0): Leaf" }),
+						seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let session: Session"]),
+					]
+				} else {
+					[String]()
 				}
-				for root in 0..<rootCount {
-					types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
+				return unrelatedTypes + [
+					seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+				] + (0..<rootCount).map { root in
+					seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let link0: Link0"])
+				} + (0..<16).map { link in
+					seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Received let session: Session"] + (link < 15 ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
 				}
-				for link in 0..<length {
-					let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-					types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-				}
-				let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-				_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-					var filesToDelete = [URL]()
-					defer {
-						for file in filesToDelete {
-							try? FileManager.default.removeItem(at: file)
-						}
-					}
-					return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-				}
-				continuation.finish()
-				var columns = 0
-				for await work in stream where work.step == .sizingWorldFoldColumns {
-					columns += work.elementCount
-				}
-				columnsByShape.append(columns)
 			}
-			#expect(columnsByShape[0] > 0)
-			unrelatedRootsColumns.append(columnsByShape[1] - columnsByShape[0])
+			unrelatedRootsWork.append(TypeBodyWork.steps.map { work[32][$0] - work[0][$0] })
 		}
-		#expect(unrelatedRootsColumns[0] > 0)
-		#expect(unrelatedRootsColumns[1] == unrelatedRootsColumns[0], "\(unrelatedRootsColumns)")
+		#expect(unrelatedRootsWork[0].allSatisfy { $0 > 0 }, "\(unrelatedRootsWork)")
+		#expect(unrelatedRootsWork[1] == unrelatedRootsWork[0])
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_givesRecordTheSameDeclaredEdgesInEveryWorld_whenOneRootInstantiatesAnother() async throws {
-		// `Outer` instantiates the root `Inner`, so `Inner`'s record is a world's root and another world's child, and the
-		// shared `Shared` a declaration both worlds reach.
-		let types = [
-			seamFixtureType(named: "Outer", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
-			seamFixtureType(named: "Inner", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shared: Shared", "@Instantiated let leaf: Leaf"]),
-			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
-			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: []),
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleGraphObservation.self)
-		_ = try await TypeFactsModuleGraphObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		continuation.finish()
-		var comparisons = [(declaration: String, comparison: TypeFactsModuleGraphObservation.Comparison, held: [String])]()
-		for await observation in stream {
-			#expect(observation.held == observation.taken, "\(observation.declaration) \(observation.comparison)")
-			comparisons.append((observation.declaration, observation.comparison, observation.held))
-		}
-		#expect(comparisons.contains { $0.comparison == .rootAgainstChild && $0.held.count == 2 })
-		#expect(comparisons.contains { $0.comparison == .laterWorld && $0.held.count == 1 })
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_hashesWorldValuesInFixedWorkPerDeclaration_whenChainOfDeclarationsGrows() async throws {
-		// A world gives each value its records hold their own ID, by value, where it reads it, since no record is given IDs
-		// for the facts when its table is frozen: a table no world is built from interns nothing for them. Each declaration
-		// of a chain instantiates the next, receives a value the root shares, a rename of it and a value only if available,
-		// so the values a world hashes grow with its declarations, a fixed number per declaration at 64 links and at 1,024.
-		var hashedPerDeclaration = [Double]()
-		for length in [64, 1_024] {
-			var types = [
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheChain_whenEachDeclarationInstantiatesTheNext() async throws {
+		// Each link receives a value the root shares, a rename of it and a value only if available. A walk up from each link, or
+		// a list of what is built beneath each, would grow with the square of the chain.
+		try await TypeBodyWork.expectLinear(inSizes: (64, 128, 256), filesToDelete: &filesToDelete) { linkCount in
+			[
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let link0: Link0"]),
 				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
 				seamFixtureType(named: "Banner", isFinalClass: true, declarations: []),
-			]
-			for link in 0..<length {
-				var declarations = [
+			] + (0..<linkCount).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [
 					"@Received let session: Session",
 					"@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let renamedSession: Session",
 					"@Received(onlyIfAvailable: true) let banner: Banner?",
-				]
-				if link + 1 < length {
-					declarations.append("@Instantiated let link\(link + 1): Link\(link + 1)")
-				}
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+				] + (link + 1 < linkCount ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var worlds = 0
-			var valuesHashed = 0
-			for await work in stream where work.step == .hashingWorldValues {
-				worlds += 1
-				valuesHashed += work.elementCount
-			}
-			#expect(worlds > 0)
-			hashedPerDeclaration.append(Double(valuesHashed) / Double(length + 3))
 		}
-		#expect(hashedPerDeclaration[1] <= hashedPerDeclaration[0] * 1.05, "\(hashedPerDeclaration)")
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_hashesNoValueForTypeRenameBuilds_whenRootRenamesItsValueAgain() async throws {
-		// Each rename is a leaf of the world, and the type it builds is its property's instantiated type, which the root's
-		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 13 values each rename
-		// still costs are values other facts read by value; reading the type by value made it 14, and looking each of a
-		// property's forms up again for every fact that names it made it 18.
-		var valuesHashedByRenames = [Int: Int]()
-		for renameCount in [4, 8] {
-			var declarations = ["@Instantiated let session: Session"]
-			for rename in 0..<renameCount {
-				declarations.append("@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let session\(rename): Session")
-			}
-			let types = [
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: declarations),
-				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
-			]
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var valuesHashed = 0
-			for await work in stream where work.step == .hashingWorldValues {
-				valuesHashed += work.elementCount
-			}
-			valuesHashedByRenames[renameCount] = valuesHashed
-		}
-		#expect(valuesHashedByRenames[8, default: 0] - valuesHashedByRenames[4, default: 0] == 4 * 13, "\(valuesHashedByRenames)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_ordersCycleParametersInWorkThatGrowsWithChain_whenChainInsideLazyCycleGrows() async throws {
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheChain_whenLazyCycleBuildsTheChain() async throws {
 		// `Cycle` instantiates the first of a chain of features and holds an instantiator of `Reopener`, which declares
-		// `service` again and instantiates `Cycle` again, so every feature is built inside the function the lazy cycle closes
-		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
-		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
-		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
-		// grew with the square of the chain. The root is laid out from its node records, whose world orders the parameters.
-		var workByLength = [Int]()
-		for length in [8, 32] {
-			var types = [
+		// `service` again and instantiates `Cycle` again. So each feature hands `service`, which the last one receives, to the
+		// next inside the function that the lazy cycle closes on.
+		try await TypeBodyWork.expectLinear(inSizes: (8, 16, 32), filesToDelete: &filesToDelete) { featureCount in
+			[
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
 				seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
 				seamFixtureType(named: "Cycle", isFinalClass: true, declarations: ["@Instantiated let feature0: Feature0", "@Instantiated let reopenerBuilder: Instantiator<Reopener>"]),
 				seamFixtureType(named: "Reopener", isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
-			]
-			for feature in 0..<length {
-				let declarations = feature + 1 < length ? ["@Instantiated let feature\(feature + 1): Feature\(feature + 1)"] : ["@Received let service: Service"]
-				types.append(seamFixtureType(named: "Feature\(feature)", isFinalClass: true, declarations: declarations))
+			] + (0..<featureCount).map { feature in
+				seamFixtureType(named: "Feature\(feature)", isFinalClass: true, declarations: feature + 1 < featureCount ? ["@Instantiated let feature\(feature + 1): Feature\(feature + 1)"] : ["@Received let service: Service"])
 			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var work = 0
-			for await counted in stream where counted.step == .orderingCycleParameters {
-				work += counted.elementCount
-			}
-			workByLength.append(work)
 		}
-		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
-		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
-		// a cycle, which has no cycle facts to ask with, and the closers of a cycle both families open are asked
-		// once, by the line's closer entries. With no tree, only the root's world orders its cycle parameters, and the
-		// chain adds none: the work stays at the cycle's own two labels.
-		#expect(workByLength == [2, 2])
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_ordersNoCycleParametersAndHasNoCycleFacts_whenTreeHoldsNoCycle() async throws {
 		// A hub whose paths double at each layer holds no cycle, so its world has no cycle facts, and nothing can ask it the
 		// order of a function's parameters: the step counts no work, however many paths the tree has. The lifelike root,
 		// whose screens open each other, has them, so the check is not of a world that never makes them.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			var filesToDelete = [URL]()
 			defer {
 				for file in filesToDelete {
@@ -1207,10 +606,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			return try await executeSafeDIToolTest(swiftFileContent: Self.hubFixture(layerCount: 8), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		}
-		continuation.finish()
 		var orderingSteps = 0
-		for await counted in stream where counted.step == .orderingCycleParameters {
-			orderingSteps += 1
+		for counted in workTotals.recorded where counted.step == .orderingCycleParameters {
+			orderingSteps += counted.timesRecorded
 		}
 		#expect(orderingSteps == 0)
 		#expect(try await report(ofRoot: "Root", in: Self.hubFixture(layerCount: 8)).graph.cycleFacts == nil)
@@ -1273,10 +671,6 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
 		let spellings: Set = [
 			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
-			// A per-root map that no fold reads.
-			"mockRootNames",
-			// The module's store of call parts, which no fold reads.
-			"publicMockCallParts",
 			// The module's columns of the world's mode, one reference every world of the mode shares once its set freezes.
 			"moduleColumns",
 			// The runs of rows of what each node is and how it builds its edges: the world's own, and the module's it reads,

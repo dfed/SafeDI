@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A call of another module’s seam declares the dispatchers of the seam’s tree. Each that captures nothing of the call is
-/// declared once, at the top of the root that holds the call, before its first statement (`RootFunctionHoisting`). Every
+/// declared once, at the top of the root that holds the call, before its first statement. Every
 /// cell compiles.
 struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 	// MARK: Initialization
@@ -61,46 +61,35 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
-		        }
-		        func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(
-		                api: { scope_id, scope_model in
-		                    let id = scope_id
-		                    let model = scope_model
-		                    let api: any Api = Impl(id: id, model: model)
-		                    return api
-		                },
-		                detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		            )
-		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl(id: id, model: model)
-		                return api
-		            })
-		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
-		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		            .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
-		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+		        }
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
+		        }
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
+		        }
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
+		        }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
 		        let home: Home = __safeDI_home()
-		        func __safeDI_homeBuilder() -> Home {
-		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
-		        }
-		        let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+		        let homeBuilder = Instantiator<Home>(__safeDI_home)
 		        self.init(home: home, homeBuilder: homeBuilder)
 		    }
 		}
@@ -126,50 +115,43 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(
-		                api: { scope_id, scope_model in
-		                    let id = scope_id
-		                    let model = scope_model
-		                    let api: any Api = Impl(id: id, model: model)
-		                    return api
-		                },
-		                detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		            )
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl(id: id, model: model)
-		                return api
-		            })
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		            .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
 		        }
-		        func __safeDI_apiBuilder_Outer() -> Outer.__safeDI_ApiCarrier<any Api> {
-		            .init(home: __safeDI_apiBuilder_Home())
-		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Outer() -> Outer.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(home_Sendable: __safeDI_apiSendableBuilder_Home())
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let home: Home = __safeDI_home()
+		        func __safeDI_apiBuilder_() -> __safeDI_Seam_Outer.__safeDI_ApiCarrier<any Api> {
+		            .init(home: __safeDI_apiBuilder())
+		        }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> __safeDI_Seam_Outer.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(home_Sendable: __safeDI_apiSendableBuilder())
+		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_B4AA1274DF97DFE3.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_apiBuilder: __safeDI_apiBuilder_Outer(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Outer())
+		            return Outer(__safeDI_apiBuilder: __safeDI_apiBuilder_(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(home: home, outer: outer)
@@ -202,39 +184,32 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension FirstRoot {
 		    public init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(
-		                api: { scope_id, scope_model in
-		                    let id = scope_id
-		                    let model = scope_model
-		                    let api: any Api = Impl(id: id, model: model)
-		                    return api
-		                },
-		                detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		            )
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl(id: id, model: model)
-		                return api
-		            })
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		            .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -243,41 +218,33 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 
 		extension SecondRoot {
 		    public init() {
-		        func __safeDI_apiBuilder_Outer() -> Outer.__safeDI_ApiCarrier<any Api> {
-		            .init(home: __safeDI_apiBuilder_Home())
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Outer.__safeDI_ApiCarrier<any Api> {
+		            .init(home: __safeDI_home())
 		        }
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
+		        func __safeDI_home() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(
-		                api: { scope_id, scope_model in
-		                    let id = scope_id
-		                    let model = scope_model
-		                    let api: any Api = Impl(id: id, model: model)
-		                    return api
-		                },
-		                detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		            )
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl(id: id, model: model)
-		                return api
-		            })
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Outer() -> Outer.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(home_Sendable: __safeDI_apiSendableBuilder_Home())
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Outer.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(home_Sendable: __safeDI_home_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
+		        @Sendable nonisolated func __safeDI_home_Sendable() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		            .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_B4AA1274DF97DFE3.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_apiBuilder: __safeDI_apiBuilder_Outer(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Outer())
+		            return Outer(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -304,39 +271,29 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
+		        @Sendable nonisolated func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(
-		                api: { scope_id, scope_model in
-		                    let id = scope_id
-		                    let model = scope_model
-		                    let api: any Api = Impl(id: id, model: model)
-		                    return api
-		                },
-		                detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		            )
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl(id: id, model: model)
-		                return api
-		            })
+		        @Sendable nonisolated func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		            .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder(id: values_id, model: values_model) })
 		        }
 		        @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
 		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let homeBuilder = SendableInstantiator<Home>(__safeDI_homeBuilder)
 		        self.init(homeBuilder: homeBuilder)
@@ -365,44 +322,43 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(
-		                api: { scope_id, scope_model in
-		                    let id = scope_id
-		                    let model = scope_model
-		                    let api: any Api = Impl(id: id, model: model)
-		                    return api
-		                },
-		                detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		            )
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl(id: id, model: model)
-		                return api
-		            })
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		            .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let home: Home = __safeDI_home()
+		        @Sendable nonisolated func __safeDI_apiBuilder_() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder_())
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder_() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder_(id: values_id, model: values_model) })
+		        }
 		        @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
 		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let homeBuilder = SendableInstantiator<Home>(__safeDI_homeBuilder)
 		        self.init(home: home, homeBuilder: homeBuilder)
@@ -442,43 +398,36 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
-		        }
-		        func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(
-		                api: { scope_id, scope_model in
-		                    let id = scope_id
-		                    let model = scope_model
-		                    let api: any Api = Impl(id: id, model: model)
-		                    return api
-		                },
-		                detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		            )
-		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl(id: id, model: model)
-		                return api
-		            })
-		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
-		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		            .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
-		        }
 		        func __safeDI_tabBuilder() -> Tab {
-		            func __safeDI_home() -> Home {
-		                _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
-		            }
 		            let home: Home = __safeDI_home()
 		            return Tab(home: home)
+		        }
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+		        }
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
+		        }
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
+		        }
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
+		        }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
 		        }
 		        let tabBuilder = Instantiator<Tab>(__safeDI_tabBuilder)
 		        func __safeDI_shelf() -> Shelf {
@@ -526,44 +475,37 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
 		        func __safeDI_tabBuilder() -> Tab {
-		            func __safeDI_home() -> Home {
-		                _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                    .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
-		                }
-		                func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		                    .init(
-		                        api: { scope_id, scope_model in
-		                            let id = scope_id
-		                            let model = scope_model
-		                            let api: any Api = Impl(id: id, model: model, token: token)
-		                            return api
-		                        },
-		                        detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		                    )
-		                }
-		                @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		                    .init(api: {
-		                        let api: any Api = Impl(id: id, model: model, token: token)
-		                        return api
-		                    })
-		                }
-		                @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		                    .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
-		                }
-		                @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		                    .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
-		                }
-		                return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
-		            }
 		            let home: Home = __safeDI_home()
 		            return Tab(home: home)
+		        }
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+		        }
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
+		        }
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model, token: token) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
+		        }
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model, token: token) })
+		        }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model, token: token) })
 		        }
 		        let tabBuilder = Instantiator<Tab>(__safeDI_tabBuilder)
 		        func __safeDI_shelf() -> Shelf {
@@ -613,44 +555,37 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
 		        func __safeDI_tabBuilder(token: Token) -> Tab {
-		            func __safeDI_home() -> Home {
-		                _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                    .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
-		                }
-		                func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		                    .init(
-		                        api: { scope_id, scope_model in
-		                            let id = scope_id
-		                            let model = scope_model
-		                            let api: any Api = Impl(id: id, model: model, token: token)
-		                            return api
-		                        },
-		                        detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		                    )
-		                }
-		                @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		                    .init(api: {
-		                        let api: any Api = Impl(id: id, model: model, token: token)
-		                        return api
-		                    })
-		                }
-		                @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		                    .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
-		                }
-		                @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		                    .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
-		                }
-		                return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
-		            }
-		            let home: Home = __safeDI_home()
+		            let home: Home = __safeDI_home(token: token)
 		            return Tab(home: home)
+		        }
+		        func __safeDI_home(token: Token) -> Home {
+		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(token: token), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder(token: token))
+		        }
+		        func __safeDI_apiBuilder(token: Token) -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder(token: token))
+		        }
+		        func __safeDI_screenBuilder(token: Token) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model, token: token) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model, token: token) })
+		        }
+		        func __safeDI_detailBuilder(id: Int, model: Model, token: Token) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model, token: token) })
+		        }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder(token: Token) -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder(token: token) })
+		        }
+		        @Sendable nonisolated func __safeDI_workBuilder(token: Token) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model, token: token) })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model, token: Token) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model, token: token) })
 		        }
 		        let tabBuilder = Instantiator<Tab> {
 		            __safeDI_tabBuilder(token: token)
@@ -710,62 +645,202 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public init() {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
+		        }
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
+		        }
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
+		        }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(workBuilder: { __safeDI_workBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
+		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: { Impl(id: id, model: model) })
+		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
-		            }
-		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		                .init(
-		                    api: { scope_id, scope_model in
-		                        let id = scope_id
-		                        let model = scope_model
-		                        let api: any Api = Impl(id: id, model: model)
-		                        return api
-		                    },
-		                    detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
-		                )
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		                .init(api: {
-		                    let api: any Api = Impl(id: id, model: model)
-		                    return api
-		                })
-		            }
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		                .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		                .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
-		            }
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let home: Home = __safeDI_home()
+		        func __safeDI_other(id: Int, model: Model) -> Home_Detail_Scope {
+		            _ = Home_Detail_Scope.__safeDI_Home_Detail_Scope_A27E9650D62B9DBD.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home_Detail_Scope(__safeDI_id: id, __safeDI_model: model, __safeDI_apiBuilder: __safeDI_apiBuilder_())
+		        }
+		        func __safeDI_apiBuilder_() -> __safeDI_Seam_Home_0Detail_0Scope.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) })
+		        }
 		        func __safeDI_holderBuilder(id: Int) -> Holder {
 		            let model = Model(id: id)
-		            func __safeDI_other() -> Home_Detail_Scope {
-		                _ = Home_Detail_Scope.__safeDI_Home_Detail_Scope_A27E9650D62B9DBD.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Home_Detail_Scope() -> Home_Detail_Scope.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: { scope_id, scope_model in
-		                        let id = scope_id
-		                        let model = scope_model
-		                        let api: any Api = Impl(id: id, model: model)
-		                        return api
-		                    })
-		                }
-		                return Home_Detail_Scope(__safeDI_id: id, __safeDI_model: model, __safeDI_apiBuilder: __safeDI_apiBuilder_Home_Detail_Scope())
-		            }
-		            let other: Home_Detail_Scope = __safeDI_other()
+		            let other: Home_Detail_Scope = __safeDI_other(id: id, model: model)
 		            return Holder(id: id, model: model, other: other)
 		        }
 		        let holderBuilder = Instantiator<Holder> {
 		            __safeDI_holderBuilder(id: $0)
 		        }
 		        self.init(home: home, holderBuilder: holderBuilder)
+		    }
+		}
+		""")
+	}
+
+	/// `Home`'s two fills of `Service`, one beneath `Owner` and one beneath `Stager`, each build `Relay`, whose
+	/// `Handed` dispatcher calls `Home`'s. The root calls `Home` itself, through `Both` and through each fill's `Relay`. All of
+	/// these calls give `Home`'s levels the same facts, so each dispatcher is declared once, `Relay`'s too, not once per call
+	/// or per fill.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresEachDispatcherOnce_whenTwoFillsOfTheCallBuildTheSeamThatHoldsIt() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": """
+				import SafeDI
+				public protocol Service: Sendable {}
+				open class Handed: Instantiable, @unchecked Sendable { public init() {} }
+				@Instantiable public final class Owner: Instantiable, Sendable {
+				    public init(service: any Service) { self.service = service }
+				    @Instantiated public let service: any Service
+				}
+				@Instantiable public final class StageOwner: Instantiable, Sendable {
+				    public init(service: any Service) { self.service = service }
+				    @Instantiated public let service: any Service
+				}
+				@Instantiable(generateDependencyTree: true) public final class Stager: Instantiable, Sendable {
+				    public init(stageOwnerBuilder: SendableInstantiator<StageOwner>) { self.stageOwnerBuilder = stageOwnerBuilder }
+				    @Instantiated public let stageOwnerBuilder: SendableInstantiator<StageOwner>
+				}
+				@Instantiable public final class HandedHolder: Instantiable, Sendable {
+				    public init(handedBuilder: SendableInstantiator<Handed>) { self.handedBuilder = handedBuilder }
+				    @Instantiated public let handedBuilder: SendableInstantiator<Handed>
+				}
+				@Instantiable(generateDependencyTree: true) public final class Home: Instantiable, Sendable {
+				    public init(ownerBuilder: SendableInstantiator<Owner>, handedHolderBuilder: SendableInstantiator<HandedHolder>, handedLater: SendableErasedInstantiator<Void, Handed>, stagerBuilder: SendableInstantiator<Stager>) {
+				        self.ownerBuilder = ownerBuilder
+				        self.handedHolderBuilder = handedHolderBuilder
+				        self.handedLater = handedLater
+				        self.stagerBuilder = stagerBuilder
+				    }
+				    @Instantiated public let ownerBuilder: SendableInstantiator<Owner>
+				    @Instantiated public let handedHolderBuilder: SendableInstantiator<HandedHolder>
+				    @Instantiated(fulfilledByType: "Handed") public let handedLater: SendableErasedInstantiator<Void, Handed>
+				    @Instantiated public let stagerBuilder: SendableInstantiator<Stager>
+				}
+				@Instantiable(generateDependencyTree: true) public final class Relay: Instantiable, Sendable {
+				    public init(homeBuilder: SendableInstantiator<Home>) { self.homeBuilder = homeBuilder }
+				    @Instantiated public let homeBuilder: SendableInstantiator<Home>
+				}
+				@Instantiable(generateDependencyTree: true) public final class Both: Instantiable, Sendable {
+				    public init(homeBuilder: SendableInstantiator<Home>) { self.homeBuilder = homeBuilder }
+				    @Instantiated public let homeBuilder: SendableInstantiator<Home>
+				}
+				@Instantiable public final class Logger: Instantiable, Sendable { public init() {} }
+				"""]),
+				ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: ["Root.swift": """
+				import Feature
+				import SafeDI
+				@Instantiable(fulfillingAdditionalTypes: [Service.self]) public final class LiveService: Instantiable, Sendable, Service {
+				    public init(homeBuilder: SendableInstantiator<Home>, relayBuilder: SendableInstantiator<Relay>, logger: Logger) {
+				        self.homeBuilder = homeBuilder
+				        self.relayBuilder = relayBuilder
+				        self.logger = logger
+				    }
+				    @Instantiated public let homeBuilder: SendableInstantiator<Home>
+				    @Instantiated public let relayBuilder: SendableInstantiator<Relay>
+				    @Received public let logger: Logger
+				}
+				@Instantiable(fulfillingAdditionalTypes: [Handed.self], conformsElsewhere: true) public final class LiveHanded: Handed, @unchecked Sendable {
+				    public override init() { super.init() }
+				}
+				@Instantiable(isRoot: true) public final class Root: Instantiable, Sendable {
+				    public init(both: Both, logger: Logger, home: Home) { self.both = both; self.logger = logger; self.home = home }
+				    @Instantiated public let both: Both
+				    @Instantiated public let logger: Logger
+				    @Instantiated public let home: Home
+				}
+				"""], dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        let logger = Logger()
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> __safeDI_Feature_Both.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable() -> __safeDI_Feature_Home.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(ownerBuilder: { __safeDI_ownerBuilder() }, stagerBuilder_Sendable: __safeDI_stagerBuilder_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_ownerBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_Owner<any Service> {
+		            .init(service: { __safeDI_service() })
+		        }
+		        @Sendable nonisolated func __safeDI_service() -> LiveService {
+		            let homeBuilder = SendableInstantiator<Home>(__safeDI_homeBuilder)
+		            let relayBuilder = SendableInstantiator<Relay>(__safeDI_relayBuilder)
+		            return LiveService(homeBuilder: homeBuilder, relayBuilder: relayBuilder, logger: logger)
+		        }
+		        @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
+		            _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_homeBuilder_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
+		            _ = Relay.__safeDI_Relay_5E085CDD152B9573.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
+		        }
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_() -> __safeDI_Feature_Relay.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_stagerBuilder_Sendable() -> __safeDI_Feature_Stager.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(stageOwnerBuilder: { __safeDI_stageOwnerBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_stageOwnerBuilder() -> __safeDI_Feature_Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
+		            .init(service: { __safeDI_service() })
+		        }
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder() -> __safeDI_Feature_Home.__safeDI_HandedSendableCarrier<Handed> {
+		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable(), handedLater: { { _ in __safeDI_handedBuilder() } })
+		        }
+		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable() -> __safeDI_Feature_Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
+		            .init(handedBuilder: { { _ in __safeDI_handedBuilder() } })
+		        }
+		        @Sendable nonisolated func __safeDI_handedBuilder() -> LiveHanded {
+		            LiveHanded()
+		        }
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder_() -> __safeDI_Feature_Relay.__safeDI_HandedSendableCarrier<Handed> {
+		            .init(homeBuilder_Sendable: __safeDI_handedSendableBuilder())
+		        }
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder_3() -> __safeDI_Feature_Both.__safeDI_HandedSendableCarrier<Handed> {
+		            .init(homeBuilder_Sendable: __safeDI_handedSendableBuilder())
+		        }
+		        func __safeDI_both() -> Both {
+		            _ = Both.__safeDI_Both_1450CC43745B6E63.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Both(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_3(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
+		        }
+		        let both: Both = __safeDI_both()
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_homeBuilder_Sendable())
+		        }
+		        let home: Home = __safeDI_home()
+		        self.init(both: both, logger: logger, home: home)
 		    }
 		}
 		""")
@@ -812,13 +887,11 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		)
 	}
 
-	/// `Top` calls `Home` through `Both`, and the root calls `Home` itself. Each call's `Stager` and `Deep` dispatchers
-	/// call the fills of their own call, which `Top`'s call names apart from the root's, so each call keeps its
-	/// dispatchers: declared once at the root's top, the root's call's dispatchers would call `Top`'s fills in `Top`'s
-	/// call, and `Top`'s fills would be declared and never called.
+	/// `Top` calls `Home` through `Both`, and the root calls `Home` itself. Both calls give `Home`'s levels the same facts
+	/// and the same fills, so the `Stager` and `Deep` dispatchers are declared once and both calls use them.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsEachCallsDispatchersInItsCall_whenTwoCallsOfOneLevelCallFillsOfTwoNames() async throws {
+	mutating func generate_declaresEachDispatcherOnce_whenRootAndAnotherSeamCallOneSeam() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Session", packageName: "pkg", swiftFileContentByFilePath: ["Deep.swift": """
@@ -882,7 +955,6 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 
-		let rootPath = try #require(output.modules["App"]).fixtures["Root.swift"]
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
@@ -894,72 +966,42 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		import Session
 		#endif
 
+		nonisolated func __safeDI_level_Deep_396FA7496A01CBD4<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Session_Deep.__safeDI_DeepServiceCarrier<__safeDI_Built> {
+		    .init(deepService: { __safeDI_placeBuilder() })
+		}
+
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Stager_StageOwner_Scope_service(_ scope_analytics: Analytics) -> any Service {
-		            return __safeDI_fillBody_A29A969974526AED(analytics: scope_analytics)
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> __safeDI_Feature_Home.SafeDISendableScope_Service.__safeDI_Builder<any Service> {
+		            .init(stagerBuilder_Sendable: { _ in __safeDI_stagerBuilder_Sendable() }, deepBuilder_deepServiceBuilder: { _ in __safeDI_level_Deep_396FA7496A01CBD4(__safeDI_placeBuilder: { __safeDI_deepBuilder_deepServiceBuilder() }) })
 		        }
-		        @Sendable nonisolated func __safeDI_fillBody_A29A969974526AED(analytics: Analytics) -> any Service {
-		            func __safeDI_service() -> LiveService {
-		                let stats: Analytics = analytics // Declared as LiveService.stats
-		                return LiveService(stats: stats)
-		            }
-		            let service: any Service = __safeDI_service()
-		            return service
+		        @Sendable nonisolated func __safeDI_stagerBuilder_Sendable() -> __safeDI_Feature_Stager.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(ownerBuilder: { __safeDI_ownerBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Home_DeepImpl_Scope_service(_ scope: Home.SafeDIScope_Service.DeepImpl_Scope.service_Values) -> any Service {
-		            return __safeDI_fillBody_A29A969974526AED(analytics: scope.analytics)
+		        @Sendable nonisolated func __safeDI_ownerBuilder() -> __safeDI_Feature_Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
+		            .init(service: { values_analytics in __safeDI_service(analytics: values_analytics) })
 		        }
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_StageOwner_Stager_StageOwner_Scope_service(_ scope_analytics: Analytics) -> any Service {
-		            return __safeDI_fillBody_A29A969974526AED(analytics: scope_analytics)
+		        @Sendable nonisolated func __safeDI_service(analytics: Analytics) -> LiveService {
+		            let stats: Analytics = analytics // Declared as LiveService.stats
+		            return LiveService(stats: stats)
 		        }
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_DeepImpl_Home_DeepImpl_Scope_service(_ scope: Home.SafeDIScope_Service.DeepImpl_Scope.service_Values) -> any Service {
-		            return __safeDI_fillBody_A29A969974526AED(analytics: scope.analytics)
+		        @Sendable nonisolated func __safeDI_deepBuilder_deepServiceBuilder() -> __safeDI_Feature_Home.SafeDIScope_Service.DeepImpl_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { values in __safeDI_service(analytics: values.analytics) })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_BA1C0D484BB01770.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Home() -> Home.SafeDISendableScope_Service.__safeDI_Builder<any Service> {
-		                .init(stagerBuilder_Sendable: { _ in __safeDI_serviceSendableBuilder_Stager() }, deepBuilder_deepServiceBuilder: { _ in __safeDI_serviceBuilder_Home_Deep() })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Stager() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
-		                .init(ownerBuilder: { __safeDI_serviceBuilder_Stager_StageOwner_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Stager_StageOwner_Scope() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
-		                .init(service: { scope_analytics in __safeDI_serviceSendableBuilder_Stager_StageOwner_Scope_service(scope_analytics) })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Home_DeepImpl_Scope() -> Home.SafeDIScope_Service.DeepImpl_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceSendableBuilder_Home_DeepImpl_Scope_service(scope) })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Home_Deep() -> Deep.__safeDI_DeepServiceCarrier<Home.SafeDIScope_Service.DeepImpl_Scope.__safeDI_Builder<any Service>> {
-		                .init(deepService: { __safeDI_serviceBuilder_Home_DeepImpl_Scope() })
-		            }
-		            return Home(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Home())
+		            return Home(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
 		        }
 		        let home: Home = __safeDI_home()
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_() -> __safeDI_Feature_Top.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(both_Sendable: __safeDI_both_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_both_Sendable() -> __safeDI_Feature_Both.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(homeBuilder_Sendable: __safeDI_serviceSendableBuilder())
+		        }
 		        func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_7975D2135DE32E42.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Top() -> Top.__safeDI_ServiceSendableCarrier<any Service> {
-		                .init(both_Sendable: __safeDI_serviceSendableBuilder_Both())
-		            }
-		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Both() -> Both.__safeDI_ServiceSendableCarrier<any Service> {
-		                .init(homeBuilder_Sendable: __safeDI_serviceSendableBuilder_Home())
-		            }
-		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Home() -> Home.SafeDISendableScope_Service.__safeDI_Builder<any Service> {
-		                .init(stagerBuilder_Sendable: { _ in __safeDI_serviceSendableBuilder_Stager() }, deepBuilder_deepServiceBuilder: { _ in __safeDI_serviceBuilder_Home_Deep() })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceSendableBuilder_Stager() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
-		                .init(ownerBuilder: { __safeDI_serviceBuilder_Stager_StageOwner_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Stager_StageOwner_Scope() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
-		                .init(service: { scope_analytics in __safeDI_serviceSendableBuilder_StageOwner_Stager_StageOwner_Scope_service(scope_analytics) })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Home_DeepImpl_Scope() -> Home.SafeDIScope_Service.DeepImpl_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceSendableBuilder_DeepImpl_Home_DeepImpl_Scope_service(scope) })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Home_Deep() -> Deep.__safeDI_DeepServiceCarrier<Home.SafeDIScope_Service.DeepImpl_Scope.__safeDI_Builder<any Service>> {
-		                .init(deepService: { __safeDI_serviceBuilder_Home_DeepImpl_Scope() })
-		            }
-		            return Top(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Top())
+		            return Top(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
 		        }
 		        let top: Top = __safeDI_top()
 		        self.init(home: home, top: top)
