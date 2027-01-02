@@ -1220,8 +1220,8 @@ enum GraphFuzzerReleaseAcceptance {
 	/// the type of a value where another doesn’t.
 	private static func wordingAlikeForEveryUnusedValue(_ message: String) -> String {
 		message
-			.replacing("initialization of immutable value '", with: "immutable value '")
-			.replacing("' was never used; consider replacing with assignment to '_' or removing it", with: "' was never used; consider replacing with '_' or removing it")
+			.replacingOccurrences(of: "initialization of immutable value '", with: "immutable value '")
+			.replacingOccurrences(of: "' was never used; consider replacing with assignment to '_' or removing it", with: "' was never used; consider replacing with '_' or removing it")
 	}
 
 	/// A tool warning's message: without the location before `warning: ` where a release's executable printed it, and
