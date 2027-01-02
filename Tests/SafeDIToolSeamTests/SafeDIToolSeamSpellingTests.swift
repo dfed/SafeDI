@@ -261,13 +261,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			extension List {
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
 			    public init(\(parameter)) {
-			        self.init(__safeDI_onSelect: onSelect)
+			        self.init(__safeDI_onSelect: .init { onSelect })
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
-			    public init(__safeDI_onSelect: @autoclosure @escaping () -> \(deferredType)) {
-			        let onSelect = LazilyInstantiated<\(forwarded.dropFirst("onSelect: ".count))>(__safeDI_onSelect)
+			    public init(__safeDI_onSelect onSelect: LazilyInstantiated<\(deferredType)>) {
 			        let row = Row(onSelect: onSelect.instance)
 			        self.init(row: row)
 			    }

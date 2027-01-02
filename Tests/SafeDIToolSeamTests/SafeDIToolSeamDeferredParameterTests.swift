@@ -1394,7 +1394,6 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		// `sendable` – in `Feature`, and `Root` in `App`. `Feature` and `App` compute one guard name and one spelling of
 		// each deferred parameter, under either flow.
 		let sendablePrefix = sendable ? "Sendable" : ""
-		let sendableAttribute = sendable ? "@Sendable " : ""
 		let sendableFunctionAttribute = sendable ? "@Sendable nonisolated " : ""
 		let output = try await executeSafeDIToolMultiModuleTest(modules: [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
@@ -1412,9 +1411,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_user user: User, __safeDI_database: @autoclosure @escaping \(sendableAttribute)() -> Database, __safeDI_logger: @autoclosure @escaping \(sendableAttribute)() -> Logger?) {
-		        let database = \(sendablePrefix)LazilyInstantiated<Database>(__safeDI_database)
-		        let logger = \(sendablePrefix)LazilyInstantiated<Logger?>(__safeDI_logger)
+		    public init(__safeDI_user user: User, __safeDI_database database: \(sendablePrefix)LazilyInstantiated<Database>, __safeDI_logger logger: \(sendablePrefix)LazilyInstantiated<Logger?>) {
 		        @inline(never) \(sendableFunctionAttribute)func __safeDI_cacheBuilder() -> Cache {
 		            Cache(database: database.instance, logger: logger.instance)
 		        }
@@ -1652,7 +1649,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		let aliasType = erased ? "AnyAuth?" : "(any Auth)?"
 		let files = Self.ownAliasFixture(alias: alias, aliasType: aliasType, detailReceive: "@Received(onlyIfAvailable: true) let token: \(aliasType)")
 		let output = try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let binding = erased ? "(__safeDI_token_() as Secret?).map { AnyAuth($0) }" : "__safeDI_token_()"
+		let binding = erased ? "(__safeDI_token_.instance as Secret?).map { AnyAuth($0) }" : "__safeDI_token_.instance"
 		#expect(output.dependencyTreeFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -1674,7 +1671,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			extension Screen {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
+			    public init(__safeDI_token __safeDI_token_: LazilyInstantiated<Secret?>) {
 			        let token: \(aliasType) = \(binding) // Declared as Screen.token
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(token: token)

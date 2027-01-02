@@ -220,7 +220,7 @@ struct SafeDIToolSeamPlainInitializerOptInTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "Caller")
-		#expect(failure.standardError.contains("incorrect argument label in call (have 'user:', expected '__safeDI_user:')"), "Unexpected compiler output \(failure.standardError)")
+		#expect(failure.standardError.contains("no exact matches in call to initializer"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	@Test

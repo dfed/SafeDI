@@ -621,14 +621,13 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 			#expect(output.modules["App"]?.generatedFiles == [
 				fileName: Self.file(importing: Self.importBlock([
 					Self.importLine(module: "Core", spelled: "public import Core"),
-					Self.importLine(module: "SafeDI", spelled: "import SafeDI"),
+					Self.importLine(module: "SafeDI", spelled: "public import SafeDI"),
 				]), bodies: [
 					"""
 					extension Session {
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_token: @autoclosure @escaping () -> Token) {
-					        let token = LazilyInstantiated<Token>(__safeDI_token)
+					    public init(__safeDI_token token: LazilyInstantiated<Token>) {
 					        let vault = Vault(token: token.instance)
 					        self.init(vault: vault)
 					    }
@@ -1039,8 +1038,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 					extension Session {
 					    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 					    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-					    public init(__safeDI_\(label): @autoclosure @escaping () -> \(typeName)) {
-					        let \(label) = LazilyInstantiated<\(typeName)>(__safeDI_\(label))
+					    public init(__safeDI_\(label) \(label): LazilyInstantiated<\(typeName)>) {
 					        let vault = Vault(\(label): \(label).instance)
 					        self.init(vault: vault)
 					    }
@@ -2343,8 +2341,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 	extension Feed {
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 	    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-	    public init(__safeDI_url: @autoclosure @escaping () -> URL) {
-	        let url = LazilyInstantiated<URL>(__safeDI_url)
+	    public init(__safeDI_url url: LazilyInstantiated<URL>) {
 	        let loader = Loader(url: url.instance)
 	        self.init(loader: loader)
 	    }
@@ -2359,8 +2356,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 	extension Shelf {
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 	    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-	    package init(__safeDI_directory: @autoclosure @escaping () -> URL) {
-	        let directory = LazilyInstantiated<URL>(__safeDI_directory)
+	    package init(__safeDI_directory directory: LazilyInstantiated<URL>) {
 	        let cache = Cache(directory: directory.instance)
 	        self.init(cache: cache)
 	    }
@@ -2397,8 +2393,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 		extension Screen {
 		\(unreadTypeComment)    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_window: @autoclosure @escaping () -> Window) {
-		        let window = LazilyInstantiated<Window>(__safeDI_window)
+		    public init(__safeDI_window window: LazilyInstantiated<Window>) {
 		        @inline(never) func __safeDI_session() -> Session {
 		            _ = Session.__safeDI_Session_48814468D463AD3C.self\(pluginComment)
 		            return Session(__safeDI_window: window.instance)
@@ -2487,9 +2482,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 		extension Session {
 		\(unreadTypeComment)    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_url: @autoclosure @escaping () -> Foundation.URL, __safeDI_window: @autoclosure @escaping () -> Window) {
-		        let url = LazilyInstantiated<Foundation.URL>(__safeDI_url)
-		        let window = LazilyInstantiated<Window>(__safeDI_window)
+		    public init(__safeDI_url url: LazilyInstantiated<Foundation.URL>, __safeDI_window window: LazilyInstantiated<Window>) {
 		        let vault = Vault(window: window.instance)
 		        let loader = Loader(url: url.instance)
 		        self.init(vault: vault, loader: loader)

@@ -3061,12 +3061,12 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		        let database = Database()
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_699FBEB932A6412E.self\(integration.seamCallComment(type: "Screen", declaringModule: "Feature"))
-		            return Screen(__safeDI_database: database)
+		            return Screen(__safeDI_database: .init { database })
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        func __safeDI_panel() -> Panel {
 		            _ = Panel.__safeDI_Panel_699FBEB932A6412E.self\(integration.seamCallComment(type: "Panel", declaringModule: "Feature"))
-		            return Panel(__safeDI_database: database)
+		            return Panel(__safeDI_database: .init { database })
 		        }
 		        let panel: Panel = __safeDI_panel()
 		        self.init(database: database, screen: screen, panel: panel)
@@ -3441,12 +3441,12 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		        let database = Database()
 		        func __safeDI_dashboard() -> Dashboard {
 		            _ = Dashboard.__safeDI_Dashboard_699FBEB932A6412E.self\(integration.seamCallComment(type: "Dashboard", declaringModule: "Analytics"))
-		            return Dashboard(__safeDI_database: database)
+		            return Dashboard(__safeDI_database: .init { database })
 		        }
 		        let dashboard: Dashboard = __safeDI_dashboard()
 		        func __safeDI_vault() -> Vault {
 		            _ = Vault.__safeDI_Vault_699FBEB932A6412E.self\(integration.seamCallComment(type: "Vault", declaringModule: "Storage"))
-		            return Vault(__safeDI_database: database)
+		            return Vault(__safeDI_database: .init { database })
 		        }
 		        let vault: Vault = __safeDI_vault()
 		        self.init(database: database, dashboard: dashboard, vault: vault)
