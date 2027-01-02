@@ -797,7 +797,7 @@ enum SeamHoles {
 	/// payload struct: a deferred parameter's field is handed as its memo, whose instance is the value.
 	static func argumentRead(of field: SeamSignature.Hole.Field, inPayloadNamed payloadName: String, bindingMemo: Bool) -> String {
 		let name = argumentName(of: field, inPayloadNamed: payloadName)
-		return field.isDeferredParameter && !bindingMemo ? "\(name).\(Dependency.lazilyInstantiatedInstancePropertyName)" : name
+		return field.wrapperTypeHanded != nil && !bindingMemo ? "\(name).\(Dependency.lazilyInstantiatedInstancePropertyName)" : name
 	}
 }
 

@@ -236,7 +236,7 @@ final class SeamFactsNode: SeamShapingNode {
 				cycleParameters: parameters.map { parameter in
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
 				} + valuesTaken(by: variant).filter { !labelsBound.contains($0.property.label) }.map { value in
-					DependencyTreeGenerator.LevelCycleParameter(property: value.property, receivingType: value.declaration.type, declarationLocation: value.declaration.location)
+					DependencyTreeGenerator.LevelCycleParameter(property: value.property, receivingType: value.declaration.type, declarationLocation: value.declaration.location, deferral: value.isHandedLazily ? .handedLazily : .none)
 				},
 				reboundProperties: reboundProperties,
 				onlyIfAvailableUnwrappedReceivedProperties: reboundProperties.isEmpty ? [] : world.receives.onlyIfAvailableUnwrappedIncludingFills(inRow: Int(declaration), properties: world.propertyTable),

@@ -999,8 +999,9 @@ struct TypeBodies: Sendable {
 			// it (`TypeBody.Level.forwarded`).
 			for field in isSendable ? [] : member.scopeEnum.cases[member.position].values?.fields ?? [] {
 				use.fields.append(Int32(body.reads.count))
-				var read = read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency)
+				var read = read(field.memoProperty ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency)
 				read.isHandedToPlace = true
+				read.isHandedLazily = field.deferral == .handedLazily
 				body.reads.append(read)
 			}
 			return use
@@ -5017,7 +5018,7 @@ struct TypeBodies: Sendable {
 	/// Whether SafeDI knows that what `member` is handed for `field`, whose type the library of the member’s level spells, is
 	/// `Sendable`: a `Sendable` wrapper, or a type whose own declaration says so.
 	private func isKnownToBeSendable(_ field: SeamSignature.Hole.Field, takenBy member: TypeBody.LevelStep, readingFrom sendableDeclarations: inout SendableDeclarations) -> Bool {
-		let type = field.memoType ?? field.property.typeDescription
+		let type = field.wrapperTypeHanded ?? field.property.typeDescription
 		let propertyType = Property(label: field.property.label, typeDescription: type).propertyType
 		return if let instantiable = instantiables[type.unwrapped], propertyType.isConstant {
 			instantiables[member.scopeEnum.key.seamType].map { sendableDeclarations.contains(instantiable, as: type.unwrapped, mentionedBy: $0) } ?? false
