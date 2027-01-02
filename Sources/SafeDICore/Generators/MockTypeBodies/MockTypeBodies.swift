@@ -224,12 +224,12 @@ struct MockTypeBodies: Sendable {
 	private static func closuresOfValues(takenBy signature: MockLowering.RootSignature, amongClosuresOfTakenValues closures: [Property: TypeBodies.ClosuresOfTakenValue]) -> [ClosureOfValue] {
 		signature.uncoveredRootParameters.compactMap { parameter in
 			guard !parameter.isSendableAutoclosure, let closure = closures[parameter.property]?.plain else { return nil }
-			return ClosureOfValue(closure: closure, name: MockLowering.sendableAutoclosureLocalName(of: parameter.label), source: .value(name: parameter.label, type: parameter.property.typeDescription))
+			return ClosureOfValue(closure: closure, name: signature.closureName(of: parameter.label), source: .value(name: parameter.label, type: parameter.property.typeDescription))
 		} + signature.passedUpBuilders.flatMap { builder in
 			builder.places.map { place in
 				ClosureOfValue(
 					closure: closure(of: place.property, isSendable: builder.family.isSendable),
-					name: MockLowering.sendableAutoclosureLocalName(of: place.label),
+					name: signature.closureName(of: place.label),
 					source: .builder(name: builder.internalName, wrapper: place.property.propertyType.isConstant ? nil : place.property.typeDescription.asSource),
 				)
 			}
@@ -317,7 +317,7 @@ struct MockTypeBodies: Sendable {
 		for parameter in signature.uncoveredRootParameters where parameter.isSendableAutoclosure {
 			// The locals `mock()` reads each closure, and the value of one its own type instantiates, into
 			// (`MockLowering.rootAutoclosureBindings(of:signature:)`).
-			bind(Self.closure(of: parameter.property), as: MockLowering.sendableAutoclosureLocalName(of: parameter.label), from: .takenForTypesBeneath)
+			bind(Self.closure(of: parameter.property), as: signature.closureName(of: parameter.label), from: .takenForTypesBeneath)
 			if instantiatedByType.contains(parameter.property) {
 				bind(parameter.property, as: parameter.label, from: originOfTaken(parameter.property))
 			}
@@ -332,7 +332,7 @@ struct MockTypeBodies: Sendable {
 		let sendablyBuilt = signature.uncoveredRootParameters.filter(\.isSendableAutoclosure) + signature.passedUpBuilders.filter(\.family.isSendable).flatMap(\.places)
 		for parameter in sendablyBuilt {
 			guard let plain = closuresOfTakenValues[parameter.property]?.plain, positionByValue[plain] == nil else { continue }
-			bind(plain, as: MockLowering.sendableAutoclosureLocalName(of: parameter.label), from: .takenForTypesBeneath)
+			bind(plain, as: signature.closureName(of: parameter.label), from: .takenForTypesBeneath)
 		}
 		for builder in signature.seamMockBuilders {
 			for place in builder.fillPlaces {
