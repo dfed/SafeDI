@@ -436,8 +436,45 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		#expect(output.modules["App"]?.warnings.map(\.message) == ["SafeDI didn’t check every value that `Root` hands to library types of other modules, because the types beneath `Root` lead through more library places than SafeDI follows. A type beneath `Root` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `Root` and compares the optional values beneath it with the ones you expect."])
 	}
 
+	/// The user’s own avatar opens the feed again. No type may find a user within that user’s own tree, and a single module gives the card there
+	/// none, but it would get the user of the root.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeInTreeOfValueWouldGetAnotherOneFromFurtherOut(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, integration)):\(reversed ? 8 : 7):2: error: SafeDI cannot build `UserCard` as the types above it say: on some way to `UserCard` through a library type of another module, none of them makes `user: User?` for it, but it would get one from further out. One way to fix this is to move `UserCard` to module `Feeds`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedInAvatarOfUser(cardModule: "App").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The two roots share nothing but libraries. SafeDI can’t follow the cards beneath `TableRoot`, which takes nothing away from what it says of `Root`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsOfOneRootAlone_whenItsValuesTakeTooManyStepsToFollow(reversed: Bool) async throws {
+		let app = Self.feedBesideRootWithTable(badgeModule: "Feed")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.warnings.map(\.message) == ["SafeDI didn’t check every value that `TableRoot` hands to library types of other modules, because the types beneath `TableRoot` lead through more library places than SafeDI follows. A type beneath `TableRoot` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `TableRoot` and compares the optional values beneath it with the ones you expect."])
+		try await compareWithOneModule(app, reversed: reversed)
+	}
+
+	/// A root that SafeDI can’t follow to the end hides no wrong value of another one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorOfOneRoot_whenValuesOfAnotherTakeTooManyStepsToFollow(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.feedBesideRootWithTable(badgeModule: "App").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The first of the apps above as its error asks for it, and a feed whose cards get a badge of the app’s on every way.
-	@Test(arguments: [feedWithWelcomeBanner(badgeModule: "Feed"), feedWithCards(badgeModule: "Profiles"), feedWithCards(badgeModule: "App"), towerOfRoomsWithLamps(ventModule: "Up")], [false, true])
+	@Test(arguments: [feedWithWelcomeBanner(badgeModule: "Feed"), feedWithCards(badgeModule: "Profiles"), feedWithCards(badgeModule: "App"), towerOfRoomsWithLamps(ventModule: "Up"), feedInAvatarOfUser(cardModule: "Feeds")], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryTypeNearestValue_whenTypeIsMovedAsErrorSays(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		try await compareWithOneModule(app, reversed: reversed)
@@ -566,6 +603,44 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		import Lists
 		\(badgeModule == "App" ? badge : "")
 		\(type("Root", isRoot: true, ["@Instantiated let feedFeature: FeedFeature"]))
+		""")
+	}
+
+	/// The feed without its table of cards, and a second root with a table whose cards stand in more ways than SafeDI follows.
+	private static func feedBesideRootWithTable(badgeModule: String) -> LibraryOwnTreeApp {
+		let cards = ["ace", "king", "queen", "jack", "ten", "nine", "eight", "seven"]
+		let feed = feedWithWelcomeBanner(badgeModule: badgeModule)
+		return app("\(feed.name), beside a root with a table of cards", """
+		\(feed.text)
+		\(SafeDIToolLibraryLoopValuesFollowedTests.table(holding: cards))
+		\(type("TableRoot", isRoot: true, cards.map { "@Instantiated let \($0): Card" } + ["@Instantiated let table: Table"]))
+		""")
+	}
+
+	/// The card of a feed shows a user if there is one, and opens a page with a user of its own, whose avatar opens the feed again.
+	private static func feedInAvatarOfUser(cardModule: String) -> LibraryOwnTreeApp {
+		let card = type("UserCard", conformance: "Card", fulfilling: "(any Card)", ["@Received(onlyIfAvailable: true) let user: User?", "@Instantiated let profilePageBuilder: SendableInstantiator<ProfilePage>"])
+		return app("a user’s avatar opens the feed again, the card in \(cardModule)", """
+		// module: Users package: shop
+		public protocol Avatar: Sendable {}
+		\(type("User", isLibraryType: true, ["@Instantiated let avatar: any Avatar"]))
+		// module: Feeds package: shop
+		import Users
+		public protocol Card: Sendable {}
+		\(type("Feed", isLibraryType: true, ["@Instantiated let card: any Card"]))
+		\(type("ProfilePage", isLibraryType: true, ["@Instantiated let user: User"]))
+		\(cardModule == "Feeds" ? card : "")
+		// module: Avatars package: shop
+		import Users
+		import Feeds
+		\(type("FeedAvatar", conformance: "Avatar", fulfilling: "(any Avatar)", ["@Instantiated let feedBuilder: SendableInstantiator<Feed>"]))
+		\(type("Home", isLibraryType: true, ["@Instantiated let feed: Feed", "@Instantiated let profilePageBuilder: Instantiator<ProfilePage>"]))
+		// module: App package: shop
+		import Users
+		import Feeds
+		import Avatars
+		\(cardModule == "App" ? card : "")
+		\(type("Root", isRoot: true, ["@Instantiated let user: User", "@Instantiated let home: Home"]))
 		""")
 	}
 
