@@ -1296,7 +1296,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        let session = Session()
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_1E2B55CC1D77755A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen(__safeDI_session: session)
+		            return Screen(__safeDI_session: .init { session })
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(session: session, screen: screen)
@@ -1319,21 +1319,21 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			WrappedSeamCall(declaration: "@Instantiated let screen: Instantiator<Screen>", lines: """
 			        func __safeDI_screen() -> Screen {
 			            GUARD
-			            return Screen(__safeDI_session: session)
+			            return Screen(__safeDI_session: .init { session })
 			        }
 			        let screen = Instantiator<Screen>(__safeDI_screen)
 			"""),
 			WrappedSeamCall(declaration: "@Instantiated let screen: SendableInstantiator<Screen>", lines: """
 			        @Sendable nonisolated func __safeDI_screen() -> Screen {
 			            GUARD
-			            return Screen(__safeDI_session: session)
+			            return Screen(__safeDI_session: .init { session })
 			        }
 			        let screen = SendableInstantiator<Screen>(__safeDI_screen)
 			"""),
 			WrappedSeamCall(declaration: #"@Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let screen: ErasedInstantiator<Void, AnyScreen>"#, lines: """
 			        func __safeDI_screen() -> Screen {
 			            GUARD
-			            return Screen(__safeDI_session: session)
+			            return Screen(__safeDI_session: .init { session })
 			        }
 			        let screen = ErasedInstantiator<Void, AnyScreen> {
 			            AnyScreen(__safeDI_screen())
@@ -1342,7 +1342,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			WrappedSeamCall(declaration: #"@Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let screen: SendableErasedInstantiator<Void, AnyScreen>"#, lines: """
 			        @Sendable nonisolated func __safeDI_screen() -> Screen {
 			            GUARD
-			            return Screen(__safeDI_session: session)
+			            return Screen(__safeDI_session: .init { session })
 			        }
 			        let screen = SendableErasedInstantiator<Void, AnyScreen> {
 			            AnyScreen(__safeDI_screen())
@@ -1351,14 +1351,14 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			WrappedSeamCall(declaration: "@Instantiated let screen: LazilyInstantiated<Screen>", lines: """
 			        func __safeDI_screen() -> Screen {
 			            GUARD
-			            return Screen(__safeDI_session: session)
+			            return Screen(__safeDI_session: .init { session })
 			        }
 			        let screen = LazilyInstantiated<Screen>(__safeDI_screen)
 			"""),
 			WrappedSeamCall(declaration: "@Instantiated let screen: SendableLazilyInstantiated<Screen>", lines: """
 			        @Sendable nonisolated func __safeDI_screen() -> Screen {
 			            GUARD
-			            return Screen(__safeDI_session: session)
+			            return Screen(__safeDI_session: .init { session })
 			        }
 			        let screen = SendableLazilyInstantiated<Screen>(__safeDI_screen)
 			"""),
@@ -2649,7 +2649,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        let token = Token()
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_F046DCFB1718557F.self
-		            return Screen(__safeDI_token: token)
+		            return Screen(__safeDI_token: .init { token })
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(token: token, screen: screen)
@@ -2661,7 +2661,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    public init() {
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_F046DCFB1718557F.self
-		            return Screen(__safeDI_token: nil)
+		            return Screen(__safeDI_token: .init { nil })
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(screen: screen)
@@ -2725,7 +2725,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        }
 		        func __safeDI_s1Builder(token: Token, x1: X1) -> S1 {
 		            _ = S1.__safeDI_S1_D5164CF5F6C535C2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return S1(__safeDI_token: token, __safeDI_x0: x0, __safeDI_x1: x1)
+		            return S1(__safeDI_token: token, __safeDI_x0: .init { x0 }, __safeDI_x1: .init { x1 })
 		        }
 		        func __safeDI_p0() -> P0 {
 		            let x1 = X1()

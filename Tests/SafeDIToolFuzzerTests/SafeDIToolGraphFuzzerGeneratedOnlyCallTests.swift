@@ -146,11 +146,11 @@ struct SafeDIToolGraphFuzzerGeneratedOnlyCallTests {
 	private static let featureSeam = """
 	extension Feature {
 	    public convenience init(session: Session) {
-	        self.init(__safeDI_session: session)
+	        self.init(__safeDI_session: .init { session })
 	    }
 
-	    public convenience init(__safeDI_session session: @autoclosure @escaping () -> Session) {
-	        self.init(session: session())
+	    public convenience init(__safeDI_session session: LazilyInstantiated<Session>) {
+	        self.init(session: session.instance)
 	    }
 	}
 

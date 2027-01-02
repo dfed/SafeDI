@@ -813,8 +813,7 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_db: @autoclosure @escaping () -> Db, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let db = LazilyInstantiated<Db>(__safeDI_db)
+		    public init(__safeDI_db db: LazilyInstantiated<Db>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let k = K(db: db.instance)
 		        @inline(never) func __safeDI_inner(up: __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 		            _ = Inner.__safeDI_Inner_FCE996E4E101DCD3.self // If this line does not compile, compile the code SafeDI generates for module InnerMod into InnerMod: under Bazel, add InnerMod’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -956,7 +955,7 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_B6D9BD662693F0E4.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F(__safeDI_db: db, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return F(__safeDI_db: .init { db }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f: F = __safeDI_f()
 		        self.init(db: db, f: f)
@@ -1046,7 +1045,7 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_B6D9BD662693F0E4.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F(__safeDI_db: db, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return F(__safeDI_db: .init { db }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f: F = __safeDI_f()
 		        self.init(db: db, f: f)
