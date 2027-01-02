@@ -90,6 +90,12 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		try await expectChecksHold(for: Self.app(holding: library, reversed: reversed), named: library.testDescription)
 	}
 
+	@Test(arguments: PlaceInMock.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachPlaceWhatTheTestPasses_whenMockBindsAnotherNameSpelledLikeOneForItsLabel(_ place: PlaceInMock, reversed: Bool) async throws {
+		try await expectChecksHold(for: Self.libraryMocked(with: place, reversed: reversed), named: place.rawValue)
+	}
+
 	// MARK: Private
 
 	/// Expects each of the checks of `app` to hold in the code generated for it.
@@ -169,6 +175,32 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case .sharer: ["ledger"]
 		case .takers: ["serviceBuilder", "`service builder`"]
 		}
+	}
+
+	/// Where the mock of a library type, which takes a builder for each place that nothing in the library fills, binds another
+	/// name spelled like the one for a place’s label.
+	enum PlaceInMock: String, CaseIterable {
+		/// The builder the mock takes for the place has its label.
+		case ownBuilder
+		case ownBuilderOfLazyValue
+		case ownBuilderOfPlainValue
+		case ownBuilderOfSendablePlace
+		/// The builder the mock takes for another place has the place’s label.
+		case builderOfAnotherPlace
+		/// The same, where the place is in a library type that the mocked one holds, and no type is built again.
+		case builderOfAnotherPlaceBeneath
+		/// The same, where another library declares that library type.
+		case builderOfAnotherPlaceInAnotherLibrary
+		/// What the functions of a loop’s types take is named so.
+		case placesEntered
+		/// A type beneath builds a child of its own under the label.
+		case functionOfChild
+		/// A public mock makes a builder that is called with forwarded values and asks at each call for a test’s override.
+		case forwardedValuesOfPublicMock
+		/// A type beneath holds a place of the label that stays empty unless the test fills it.
+		case optionalPlaceBeneath
+		/// The same, where the mocked type’s own place of the label holds the value itself, and a builder opens the type beneath.
+		case optionalPlaceBeneathPlainPlace
 	}
 
 	/// A library type that hands its places `values` values, of which it forwards the second, the fourth and the fifth, and
@@ -439,6 +471,139 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	private static func type(_ name: String, isSeam: Bool, isRoot: Bool, fulfilling fulfilled: String?, isSendable: Bool = false, declaring declarations: [String], reversed: Bool) -> String {
 		seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: "\(fulfilled.map { ", \($0)" } ?? "")\(isSendable ? ", @unchecked Sendable" : "")")
 			.replacingOccurrences(of: "@Instantiable\n", with: fulfilled.map { "@Instantiable(fulfillingAdditionalTypes: [\($0).self])\n" } ?? "@Instantiable\n")
+	}
+
+	/// A library whose mock the checks are made on, with a test’s own value in every place: of the mocked type, of each type
+	/// beneath it and, where a loop builds the mocked type again, of the second round.
+	private static func libraryMocked(with place: PlaceInMock, reversed: Bool) -> App {
+		func type(_ name: String, isSeam: Bool = false, isSendable: Bool = false, _ declarations: String...) -> String {
+			self.type(name, isSeam: isSeam, isRoot: false, fulfilling: nil, isSendable: isSendable, declaring: declarations, reversed: reversed)
+		}
+		func erased(_ value: String, as label: String, isSendable: Bool = false) -> String {
+			#"@Instantiated(fulfilledByType: "\#(value)") public let \#(label): \#(isSendable ? "Sendable" : "")ErasedInstantiator<(), any \#(value)>"#
+		}
+		func mocked(_ type: String) -> String {
+			type.replacingOccurrences(of: "(generateDependencyTree: true)", with: "(generateDependencyTree: true, generateMock: true)")
+		}
+		let values = [
+			"public protocol Footer: AnyObject, Sendable {}",
+			"public protocol Header: AnyObject, Sendable {}",
+			"public protocol Entered: AnyObject, Sendable {}",
+			"final class TestFooter: Footer {}",
+			"final class TestHeader: Header {}",
+			"final class TestEntered: Entered {}",
+		]
+		let next = "@Instantiated public let nextBuilder: Instantiator<Screen>"
+		func app(ofLibrary library: [String]? = nil, _ types: [String], mock: String, checks: [String]) -> App {
+			let protocols = values.filter { $0.hasPrefix("public") }
+			let classes = values.filter { !$0.hasPrefix("public") }
+			return App(modules: library.map { [("Library", protocols + $0), ("Feature", classes + types)] } ?? [("Feature", values + types)], setUp: ["let screen = Screen.mock(\(mock))"], checks: checks)
+		}
+		func inBothRounds(_ checks: String...) -> [String] {
+			["screen", "screen.nextBuilder.instantiate()"].flatMap { round in checks.map { "\(round).\($0)" } }
+		}
+		let footerDetail = type("Detail", isSeam: true, erased("Footer", as: "footerBuilder"))
+		let screenHoldingDetail = mocked(type("Screen", isSeam: true, "@Instantiated public let footer: any Footer", "@Instantiated public let detail: Detail"))
+		return switch place {
+		case .ownBuilder:
+			app(
+				[mocked(type("Screen", isSeam: true, erased("Footer", as: "footerBuilder"), next))],
+				mock: "footerBuilder: { TestFooter() }",
+				checks: inBothRounds("footerBuilder.instantiate() is TestFooter"),
+			)
+		case .ownBuilderOfLazyValue:
+			app(
+				[mocked(type("Screen", isSeam: true, "@Instantiated public let footerBuilder: LazilyInstantiated<any Footer>", next))],
+				mock: "footerBuilder: { TestFooter() }",
+				checks: inBothRounds("footerBuilder.instance is TestFooter"),
+			)
+		case .ownBuilderOfPlainValue:
+			app(
+				[mocked(type("Screen", isSeam: true, "@Instantiated public let footerBuilder: any Footer", next))],
+				mock: "footerBuilder: { TestFooter() }",
+				checks: inBothRounds("footerBuilder is TestFooter"),
+			)
+		case .ownBuilderOfSendablePlace:
+			app(
+				[mocked(type("Screen", isSeam: true, isSendable: true, erased("Footer", as: "footerSendableBuilder", isSendable: true), "@Instantiated public let nextBuilder: SendableInstantiator<Screen>"))],
+				mock: "footerSendableBuilder: { TestFooter() }",
+				checks: inBothRounds("footerSendableBuilder.instantiate() is TestFooter"),
+			)
+		case .builderOfAnotherPlace:
+			app(
+				[mocked(type("Screen", isSeam: true, erased("Footer", as: "bottom"), erased("Header", as: "footerBuilder"), next))],
+				mock: "footerBuilder: { TestFooter() }, headerBuilder: { TestHeader() }",
+				checks: inBothRounds("bottom.instantiate() is TestFooter", "footerBuilder.instantiate() is TestHeader"),
+			)
+		case .builderOfAnotherPlaceBeneath:
+			app(
+				[footerDetail, screenHoldingDetail],
+				mock: "footerBuilder: { TestFooter() }",
+				checks: ["screen.footer is TestFooter", "screen.detail.footerBuilder.instantiate() is TestFooter"],
+			)
+		case .builderOfAnotherPlaceInAnotherLibrary:
+			app(
+				ofLibrary: [footerDetail],
+				[screenHoldingDetail],
+				mock: "footerBuilder: { TestFooter() }",
+				checks: ["screen.footer is TestFooter", "screen.detail.footerBuilder.instantiate() is TestFooter"],
+			)
+		case .placesEntered:
+			app(
+				[mocked(type("Screen", isSeam: true, "@Instantiated public let entered: any Entered", next))],
+				mock: "enteredBuilder: { TestEntered() }",
+				checks: inBothRounds("entered is TestEntered"),
+			)
+		case .functionOfChild:
+			app(
+				[
+					type("Box", "@Instantiated public let header: any Header"),
+					type("Room", "@Instantiated public let headerBuilder: Instantiator<Box>"),
+					mocked(type("Screen", isSeam: true, erased("Header", as: "headerBuilder"), "@Instantiated public let room: Room")),
+				],
+				mock: "headerBuilder: { TestHeader() }",
+				checks: ["screen.headerBuilder.instantiate() is TestHeader", "screen.room.headerBuilder.instantiate().header is TestHeader"],
+			)
+		case .forwardedValuesOfPublicMock:
+			app(
+				[
+					type("Hall", isSendable: true, "@Forwarded public let id: String", "@Received public let screenBuilder: SendableInstantiator<Screen>")
+						.replacingOccurrences(of: "public init(", with: #"public init(title: String = "hall", "#),
+					type("Screen", isSendable: true, "@Received public let forwarded: SendableInstantiator<Hall>"),
+				].map { $0.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n") },
+				mock: "",
+				checks: [
+					#"screen.forwarded.instantiate("east").id == "east""#,
+					#"screen.forwarded.instantiate("east").screenBuilder.instantiate().forwarded.instantiate("west").id == "west""#,
+				],
+			)
+		case .optionalPlaceBeneath:
+			app(
+				[
+					type("Room", "@Instantiated(onlyIfAvailable: true) public let header: (any Header)?"),
+					mocked(type("Screen", isSeam: true, "@Instantiated public let header: LazilyInstantiated<any Header>", "@Instantiated public let room: Room")),
+				],
+				mock: "headerBuilder: { TestHeader() }",
+				checks: [
+					"screen.header.instance is TestHeader",
+					"screen.room.header == nil",
+					"Screen.mock(headerBuilder: { TestHeader() }, safeDIOverrides: .init(header: TestHeader())).room.header is TestHeader",
+				],
+			)
+		case .optionalPlaceBeneathPlainPlace:
+			app(
+				[
+					type("Room", "@Instantiated(onlyIfAvailable: true) public let header: (any Header)?"),
+					mocked(type("Screen", isSeam: true, "@Instantiated public let header: any Header", "@Instantiated public let roomBuilder: Instantiator<Room>")),
+				],
+				mock: "headerBuilder: { TestHeader() }",
+				checks: [
+					"screen.header is TestHeader",
+					"screen.roomBuilder.instantiate().header == nil",
+					"Screen.mock(headerBuilder: { TestHeader() }, safeDIOverrides: .init(header: TestHeader())).roomBuilder.instantiate().header is TestHeader",
+				],
+			)
+		}
 	}
 
 	/// An app that gives a value the label `inventedLabel` where the code would invent a name spelled like it.
