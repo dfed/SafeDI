@@ -199,6 +199,8 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case forwardedValuesOfPublicMock
 		/// A type beneath holds a place of the label that stays empty unless the test fills it.
 		case optionalPlaceBeneath
+		/// The same, where the mocked type’s own place of the label holds the value itself, and a builder opens the type beneath.
+		case optionalPlaceBeneathPlainPlace
 	}
 
 	/// A library type that hands its places `values` values, of which it forwards the second, the fourth and the fifth, and
@@ -586,6 +588,19 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 					"screen.header.instance is TestHeader",
 					"screen.room.header == nil",
 					"Screen.mock(headerBuilder: { TestHeader() }, safeDIOverrides: .init(header: TestHeader())).room.header is TestHeader",
+				],
+			)
+		case .optionalPlaceBeneathPlainPlace:
+			app(
+				[
+					type("Room", "@Instantiated(onlyIfAvailable: true) public let header: (any Header)?"),
+					mocked(type("Screen", isSeam: true, "@Instantiated public let header: any Header", "@Instantiated public let roomBuilder: Instantiator<Room>")),
+				],
+				mock: "headerBuilder: { TestHeader() }",
+				checks: [
+					"screen.header is TestHeader",
+					"screen.roomBuilder.instantiate().header == nil",
+					"Screen.mock(headerBuilder: { TestHeader() }, safeDIOverrides: .init(header: TestHeader())).roomBuilder.instantiate().header is TestHeader",
 				],
 			)
 		}
