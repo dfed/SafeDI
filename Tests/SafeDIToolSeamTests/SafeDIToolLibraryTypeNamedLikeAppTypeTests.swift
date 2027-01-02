@@ -353,6 +353,14 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: { Self.text(Self.textOfHome(isOneModule: $0), libraryWritesAny: libraryWritesAny) }, probe: "Root()")
 	}
 
+	/// The app’s `Shop`, a library type of its own module, receives the value as the app’s class and opens the library’s loop, whose own parameter has
+	/// the library’s type. Nothing fills the loop’s `rug`, so the root’s call of `Shop` tells of the loop’s levels too, and no type reads them there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenRootOpensLibraryTypeOfItsModuleThatOpensLoopWithEmptyPlace(libraryWritesAny: Bool) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.text(Self.textOfShopWithEmptyPlace(isOneModule: $0), libraryWritesAny: libraryWritesAny) }, probe: "Root()")
+	}
+
 	/// The library hands on the app’s own value, but the root’s cards stand in more ways than SafeDI follows, so nothing shows that the value is the
 	/// app’s everywhere. The code that reads it from the app is made again without that, and the error stands.
 	@Test(arguments: [HandsValueOn.insideItsOwnLoop, nil], [false, true])
@@ -923,6 +931,27 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 			@Instantiated public let den: \(den)
 			@Instantiated public let shop: Shop
 		}
+		"""
+	}
+
+	/// A `Screen` of `Plans` that opens itself and has a `rug` that nothing fills, opened by the app’s `Shop`, which the root opens.
+	private static func textOfShopWithEmptyPlace(isOneModule: Bool) -> String {
+		let protocolName = isOneModule ? "Denning" : "Den"
+		let den = isOneModule ? "any Denning" : "Den"
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.type
+		return """
+		// module: Plans package: shop
+		public protocol \(protocolName): Sendable {}
+		public protocol Badge: Sendable {}
+		public protocol Rug: Sendable {}
+		\(type("Door", false, false, nil, nil, ["@Received let den: any \(protocolName)"]))
+		\(type("Screen", true, false, nil, nil, ["@Instantiated let door: Door", "@Instantiated let badge: any Badge", "@Instantiated(onlyIfAvailable: true) let rug: (any Rug)?", "@Instantiated let screenBuilder: Instantiator<Screen>"]))
+		// module: App package: shop
+		import Plans
+		\(declarationOfDen(.class, isOneModule: isOneModule))
+		\(type("Sticker", false, false, "Badge", "(any Badge)", ["@Received let den: \(den)"]))
+		\(type("Shop", true, false, nil, nil, ["@Received let den: \(den)", "@Instantiated let screenBuilder: Instantiator<Screen>"]))
+		\(type("Root", false, true, nil, nil, ["@Instantiated let den: \(den)", "@Instantiated let shop: Shop"]))
 		"""
 	}
 
