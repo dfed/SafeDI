@@ -1769,6 +1769,7 @@ public struct Generate: AsyncParsableCommand {
 				callComment: resolver.readsModuleInfo(ofModuleNamed: moduleName) ? .moduleInfo(declaringModuleName: moduleName) : .plugin,
 				declaringModuleMockCondition: resolver.mockCondition(ofModuleNamed: moduleName),
 				storedPlans: storedPlans,
+				moduleNamesRead: { resolver.moduleNamesRead(byRunOfModuleNamed: moduleName) },
 			)
 		}
 		for seam in seamInstantiables {
@@ -1925,6 +1926,13 @@ public struct Generate: AsyncParsableCommand {
 		/// the files the target graph lists.
 		func readsModuleInfo(ofModuleNamed moduleName: String) -> Bool {
 			moduleInfoView.identitiesByModuleName[moduleName] != nil && moduleInfoView.declarationsByModuleName[moduleName] != nil
+		}
+
+		/// The modules whose declarations `visibleDeclarations(ofModuleNamed:)` takes from module info, the module named `moduleName`
+		/// among them: none for a module read from the files the target graph lists.
+		func moduleNamesRead(byRunOfModuleNamed moduleName: String) -> Set<String> {
+			guard readsModuleInfo(ofModuleNamed: moduleName), let identity = moduleInfoView.identitiesByModuleName[moduleName] else { return [] }
+			return Set((identity.dependencyModuleNames + [moduleName]).filter { moduleInfoView.declarationsByModuleName[$0] != nil })
 		}
 
 		/// The condition the module named `moduleName` guards its mocks with.

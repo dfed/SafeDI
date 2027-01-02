@@ -4098,7 +4098,7 @@ public struct SeamResolution: Sendable {
 	/// A type another module declares with `generateMock: .public`, whose `mock()` that module's run of `generate`
 	/// generated, and which a mock tree of this module calls where it cannot build the type's tree itself.
 	public struct ForeignPublicMock: Sendable {
-		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition, storedPlans: StoredPublicMockPlans? = nil) {
+		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition, storedPlans: StoredPublicMockPlans? = nil, moduleNamesRead: @escaping @Sendable () -> Set<String> = { [] }) {
 			self.declaringModule = declaringModule
 			self.visibleDeclarations = {
 				GenerationWork.record(1, by: .resolvingWhatAPublicMocksModuleSees)
@@ -4107,6 +4107,7 @@ public struct SeamResolution: Sendable {
 			self.callComment = callComment
 			self.declaringModuleMockCondition = declaringModuleMockCondition
 			self.storedPlans = storedPlans
+			self.moduleNamesRead = moduleNamesRead
 		}
 
 		/// The module that declares the type, whose name is known: a type whose module is unknown is built inline.
@@ -4125,6 +4126,9 @@ public struct SeamResolution: Sendable {
 		/// read the module's files, under the SwiftPM plugin's target graph. Every public mock of one module holds the
 		/// same.
 		public let storedPlans: StoredPublicMockPlans?
+		/// The modules whose declarations the declaring module's run read from module info, its own among them: every declaration of
+		/// theirs that it can name is one it sees. None under the target graph, where only `visibleDeclarations` tells.
+		public let moduleNamesRead: @Sendable () -> Set<String>
 	}
 
 	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, moduleNamesBeneath: @escaping @Sendable (_ moduleName: String) -> Set<String> = { [$0] }, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false, modulesNotListed: ModulesNotListed? = nil) {

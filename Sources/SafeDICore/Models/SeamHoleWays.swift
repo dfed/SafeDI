@@ -1012,8 +1012,11 @@ extension SeamSignature.Hole {
 		for declaration in cycleReentryDeclarations where labels?.contains(declaration.property.label) != false {
 			facts[index(of: declaration.property.label)].cycleReentryDeclarations.append(declaration)
 		}
-		for declaration in reenteringCallDeclarations where labels?.contains(declaration.property.label) != false {
-			facts[index(of: declaration.property.label)].reenteringCallDeclarations.append(declaration)
+		// Looked through in place: a way tells of few of the many labels that the calls of a large loop bind, and each declaration
+		// taken out of the list is copied.
+		let reenteringCallDeclarations = reenteringCallDeclarations
+		for position in reenteringCallDeclarations.indices where labels?.contains(reenteringCallDeclarations[position].property.label) != false {
+			facts[index(of: reenteringCallDeclarations[position].property.label)].reenteringCallDeclarations.append(reenteringCallDeclarations[position])
 		}
 		for (label, fields) in listsOfLabels.byLabel(reenteringPlaceFields) where labels?.contains(label) != false {
 			facts[index(of: label)].reenteringPlaceFields = fields
