@@ -317,7 +317,7 @@ public struct Generate: AsyncParsableCommand {
 				output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
 				output.followsDiscardedRunThatReadProjections = followsDiscardedRunThatReadProjections
 				if reading.modulesNotListed, let gap {
-					output.warnings.insert(Self.warning(ofModulesReadWithoutBeingListed: gap.moduleNamesToList), at: 0)
+					output.warnings.insert(warning(ofModulesReadWithoutBeingListed: gap.moduleNamesToList), at: 0)
 				}
 				return output
 			} catch is ModuleProjectionInsufficiency where reading.moduleProjections {
@@ -359,13 +359,14 @@ public struct Generate: AsyncParsableCommand {
 
 	/// The warning of a run that read `moduleNames`, which its module doesn't list, to fill a library's place. It says why the module
 	/// generates its code twice, and it's the only word of such a list: a library takes a second type that fits its place from a module that
-	/// isn't listed, where a list of every module stops with an error that names both.
-	private static func warning(ofModulesReadWithoutBeingListed moduleNames: [String]) -> SourceDiagnostic {
+	/// isn't listed, where a list of every module stops with an error that names both. It names its own module where the run knows the name,
+	/// since it has no location, and Xcode shows it without the target it comes from.
+	private func warning(ofModulesReadWithoutBeingListed moduleNames: [String]) -> SourceDiagnostic {
 		let modules = "\(moduleNames.count == 1 ? "module" : "modules") \(moduleNames.map { "`\($0)`" }.joined(separator: ", "))"
 		return SourceDiagnostic(
 			severity: .warning,
 			location: nil,
-			message: "This module doesn’t list \(modules), so SafeDI ran twice to fill a place on the way through \(moduleNames.count == 1 ? "it" : "them"). List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
+			message: "\(moduleName.map { "Module `\($0)`" } ?? "This module") doesn’t list \(modules), so SafeDI ran twice to fill a place on the way through \(moduleNames.count == 1 ? "it" : "them"). List every module beneath \(moduleName.map { "`\($0)`" } ?? "this one") among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
 		)
 	}
 

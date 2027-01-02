@@ -315,7 +315,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let listed = try await executeSafeDIToolMultiModuleTest(modules: Self.oneSeamModules(appDependencies: ["Feature", "Mid"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.oneSeamModules(appDependencies: ["Mid"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
-		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: This module doesn’t list module `Feature`, so SafeDI ran twice to fill a place on the way through it. List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: Module `App` doesn’t list module `Feature`, so SafeDI ran twice to fill a place on the way through it. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
 	}
 
 	@Test
@@ -325,7 +325,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let listed = try await executeSafeDIToolMultiModuleTest(modules: Self.deepOwnerModules(appFulfillers: [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"])], appDependencies: ["Deep", "Feature"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.deepOwnerModules(appFulfillers: [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"])]), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
-		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: This module doesn’t list module `Deep`, so SafeDI ran twice to fill a place on the way through it. List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: Module `App` doesn’t list module `Deep`, so SafeDI ran twice to fill a place on the way through it. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
 	}
 
 	@Test
@@ -420,7 +420,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let listed = try await executeSafeDIToolMultiModuleTest(modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Deep", "Feature", "Mid", "Outer"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Deep", "Feature", "Outer"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
-		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: This module doesn’t list module `Mid`, so SafeDI ran twice to fill a place on the way through it. List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: Module `App` doesn’t list module `Mid`, so SafeDI ran twice to fill a place on the way through it. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
 	}
 
 	@Test
@@ -430,7 +430,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let listed = try await executeSafeDIToolMultiModuleTest(modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Deep", "Feature", "Mid", "Outer"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.fulfillingTypeInMidModules(midDeclarations: [Self.defaultUserService], appDependencies: ["Outer"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
-		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: This module doesn’t list modules `Mid`, `Feature`, `Deep`, so SafeDI ran twice to fill a place on the way through them. List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == ["warning: Module `App` doesn’t list modules `Mid`, `Feature`, `Deep`, so SafeDI ran twice to fill a place on the way through them. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."])
 	}
 
 	@Test

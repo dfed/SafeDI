@@ -79,7 +79,7 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: unlisted.modules(isListed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == unlisted.code(handing: "DefaultUserService()"))
 		#expect(output.modules["App"]?.warnings.map(\.formatted) == [
-			"warning: This module doesn’t list module `\(unlisted.ownerOfPlace.moduleName)`, so SafeDI ran twice to fill a place on the way through it. List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
+			"warning: Module `App` doesn’t list module `\(unlisted.ownerOfPlace.moduleName)`, so SafeDI ran twice to fill a place on the way through it. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
 		])
 	}
 
@@ -102,7 +102,7 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules(listing: []), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
 		#expect(output.modules["App"]?.warnings.map(\.formatted) == [
-			"warning: This module doesn’t list modules `Feature`, `Users`, so SafeDI ran twice to fill a place on the way through them. List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
+			"warning: Module `App` doesn’t list modules `Feature`, `Users`, so SafeDI ran twice to fill a place on the way through them. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
 		])
 	}
 

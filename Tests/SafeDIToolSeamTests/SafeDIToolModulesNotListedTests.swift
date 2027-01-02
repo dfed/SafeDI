@@ -53,6 +53,19 @@ struct SafeDIToolModulesNotListedTests: ~Copyable {
 		#expect(short.modules["App"]?.warnings.map(\.formatted) == [gap.warning])
 	}
 
+	/// A SafeDITool run by hand may not say which module it runs for.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsOfThisModule_whenRunOfAppThatLeavesOutModuleDoesNotNameIt() async throws {
+		let modules = Gap.ownerOfOptionalPlace.modules(leavesOut: true).map { module in
+			module.name == "App" ? ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContent: module.swiftFileContent, dependencies: module.dependencies, omitsModuleName: true) : module
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == [
+			"warning: This module doesn’t list module `Feature`, so SafeDI ran twice to fill a place on the way through it. List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
+		])
+	}
+
 	/// `SaleBanner` needs a `price` that nothing makes, so the app doesn't build with a list of every module either.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -247,7 +260,7 @@ struct SafeDIToolModulesNotListedTests: ~Copyable {
 	private static let banner = "@Instantiated let banner: any Banner"
 
 	private static func warning(naming modules: String, pronoun: String) -> String {
-		"warning: This module doesn’t list \(modules), so SafeDI ran twice to fill a place on the way through \(pronoun). List every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."
+		"warning: Module `App` doesn’t list \(modules), so SafeDI ran twice to fill a place on the way through \(pronoun). List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build."
 	}
 
 	private static func type(named name: String, isSeam: Bool = false, isRoot: Bool = false, declarations: [String], conformances: String = "") -> String {
