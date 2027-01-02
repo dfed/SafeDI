@@ -164,23 +164,27 @@ public enum FulfillerImports {
 		/// The word the type is imported by itself with (`import class Module.Type`), or `nil` where the file needs the
 		/// module alone.
 		fileprivate let importKind: String?
-
-		/// Whether `importStatement` makes the type visible: it imports the whole module, or, through any module, since one
-		/// can re-export the type, that outermost type. A read file's import can spell the module in backticks.
-		fileprivate func isMadeVisible(by importStatement: ImportStatement) -> Bool {
-			if importStatement.type.isEmpty {
-				importStatement.moduleName.spelledWithoutBackticks == moduleName
-			} else {
-				isMadeVisibleByImportOfItsType && importStatement.type.spelledWithoutBackticks == outermostTypeName
-			}
-		}
 	}
 
 	/// The fulfillers among `fulfillers` that no import among `importStatements` makes visible, in other modules than the
 	/// one named `emittingModuleName`, which alone can need the module's own files read.
 	static func fulfillers(among fulfillers: Set<Fulfiller>, notMadeVisibleBy importStatements: [ImportStatement], emittingModuleName: String?) -> [Fulfiller] {
-		fulfillers.filter { fulfiller in
-			fulfiller.importKind == nil && fulfiller.moduleName != emittingModuleName && !importStatements.contains(where: fulfiller.isMadeVisible(by:))
+		let fulfillers = fulfillers.filter { $0.importKind == nil && $0.moduleName != emittingModuleName }
+		guard !fulfillers.isEmpty else { return [] }
+		// An import makes the type visible that imports the whole module, or, through any module, since one can re-export the
+		// type, that outermost type. A read file's import can spell either in backticks. Gathered once, since a file can both
+		// import and name as many modules as the project has.
+		var moduleNames = Set<String>()
+		var typeNames = Set<String>()
+		for importStatement in importStatements {
+			if importStatement.type.isEmpty {
+				moduleNames.insert(importStatement.moduleName.spelledWithoutBackticks)
+			} else {
+				typeNames.insert(importStatement.type.spelledWithoutBackticks)
+			}
+		}
+		return fulfillers.filter { fulfiller in
+			!moduleNames.contains(fulfiller.moduleName) && !(fulfiller.isMadeVisibleByImportOfItsType && typeNames.contains(fulfiller.outermostTypeName))
 		}
 	}
 

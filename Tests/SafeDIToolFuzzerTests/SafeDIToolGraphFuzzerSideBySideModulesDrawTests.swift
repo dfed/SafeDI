@@ -37,6 +37,9 @@ struct SafeDIToolGraphFuzzerSideBySideModulesDrawTests {
 			#expect(sideBySide.map(\.dependencies) == features.map { _ in ["Base"] }, "Seed \(draw.seed)")
 			let stacked = GraphFuzzerSideBySideModulesDraw.modules(of: draw, layout: .stacked).filter { features.contains($0.name) }
 			#expect(stacked.map(\.dependencies) == features.indices.map { ["Base"] + features[..<$0] }, "Seed \(draw.seed)")
+			let withoutImports = GraphFuzzerSideBySideModulesDraw.modules(of: draw, layout: .stackedWithoutImports).filter { features.contains($0.name) }
+			#expect(withoutImports.map(\.dependencies) == stacked.map(\.dependencies), "Seed \(draw.seed)")
+			#expect(withoutImports.map { $0.swiftFileContentByFilePath.values.map { content in content.split(separator: "\n").filter { $0.hasPrefix("import ") } } } == features.map { _ in [["import Base", "import SafeDI"]] }, "Seed \(draw.seed)")
 			let mixed = GraphFuzzerSideBySideModulesDraw.modules(of: draw, layout: .mixed).filter { features.contains($0.name) }
 			#expect(mixed.map(\.dependencies) == draw.earlierFeaturesSeen.map { ["Base"] + $0.map { features[$0] } }, "Seed \(draw.seed)")
 		}
@@ -170,7 +173,7 @@ struct SafeDIToolGraphFuzzerSideBySideModulesDrawTests {
 	private static func openFaults(in layout: GraphFuzzerSideBySideModulesDraw.Layout) -> [UInt64: Fault] {
 		switch layout {
 		case .sideBySide: [14: .refused, 35: .refused, 43: .refused, 51: .refused, 53: .refused]
-		case .stacked: [14: .refused, 27: .refused, 35: .refused, 39: .refused, 43: .refused, 51: .refused, 53: .refused]
+		case .stacked, .stackedWithoutImports: [14: .refused, 27: .refused, 35: .refused, 39: .refused, 43: .refused, 51: .refused, 53: .refused]
 		case .mixed: [1: .refused, 7: .doesNotCompile, 14: .refused, 35: .refused, 39: .refused, 43: .refused, 51: .refused, 53: .refused]
 		}
 	}

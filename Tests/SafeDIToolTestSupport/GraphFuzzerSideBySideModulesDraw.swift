@@ -14,8 +14,8 @@
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Which modules the features see (`Layout`): every seed is judged side by side, where a feature sees no other one, stacked,
-///   where each feature sees all the ones built before it, and mixed, where it sees the drawn ones of those
-///   (`earlierFeaturesSeen`). Which end is built first is drawn: a feature sees the ones that it opens, or the ones that open it.
+///   where each feature sees all the ones built before it, stacked without imports, where its file imports none of them, and
+///   mixed, where it sees the drawn ones of those (`earlierFeaturesSeen`). Which end is built first is drawn: a feature sees the ones that it opens, or the ones that open it.
 /// - How many features there are: drawn, two to four.
 /// - The names of the rooms’ types, of the doors and of the labels: drawn, each on its own.
 /// - How a room holds each door (`Builder`): drawn, one by one. A lazy one and one by value only lead to a later
@@ -49,6 +49,9 @@ enum GraphFuzzerSideBySideModulesDraw {
 	enum Layout: CaseIterable, Equatable {
 		case sideBySide
 		case stacked
+		/// The modules of `stacked`, in which no feature’s file imports another feature: a room names its doors’ protocols, which
+		/// `Base` declares, and no feature.
+		case stackedWithoutImports
 		case mixed
 	}
 
@@ -173,7 +176,7 @@ enum GraphFuzzerSideBySideModulesDraw {
 			let place = isLastRoomBuiltFirst ? order.count - room : room - 1
 			return switch layout {
 			case .sideBySide: []
-			case .stacked: Array(order[..<place])
+			case .stacked, .stackedWithoutImports: Array(order[..<place])
 			case .mixed: earlierFeaturesSeen[place].map { order[$0] }
 			}
 		}
@@ -377,8 +380,8 @@ enum GraphFuzzerSideBySideModulesDraw {
 		func existential(_ name: String, isIsolated: Bool = false) -> String {
 			"\(isIsolated && draw.addition?.isOnMainActor == true ? "@MainActor " : "")public protocol \(prefix)\(name): AnyObject, Sendable {}\n"
 		}
-		func module(_ name: String, _ content: [String], dependencies: [String]) -> ModuleFixture {
-			let imports = (dependencies + ["SafeDI"]).sorted().map { "import \($0)\n" }.joined()
+		func module(_ name: String, _ content: [String], dependencies: [String], importsOnlyBase: Bool = false) -> ModuleFixture {
+			let imports = ((importsOnlyBase ? ["Base"] : dependencies) + ["SafeDI"]).sorted().map { "import \($0)\n" }.joined()
 			return ModuleFixture(name: name, packageName: "\(name.lowercased())package", swiftFileContentByFilePath: ["\(name).swift": ([imports] + content).joined(separator: "\n")], dependencies: dependencies)
 		}
 		let receivedNumber = Member(attribute: "@Received", label: "number", type: "Int")
@@ -416,7 +419,7 @@ enum GraphFuzzerSideBySideModulesDraw {
 		let features = draw.roomsInBuildOrder.compactMap { number -> ModuleFixture? in
 			let room = rooms[number - 1]
 			guard let sharing = draw.addition?.roomSharingFeature else {
-				return module("Feature\(number)", room.content, dependencies: room.dependencies)
+				return module("Feature\(number)", room.content, dependencies: room.dependencies, importsOnlyBase: layout == .stackedWithoutImports)
 			}
 			guard number != sharing + 1 else {
 				return nil
@@ -428,7 +431,7 @@ enum GraphFuzzerSideBySideModulesDraw {
 			for dependency in seen.map({ $0 == "Feature\(sharing + 1)" ? "Feature\(sharing)" : $0 }) where dependency != "Feature\(number)" && !dependencies.contains(dependency) {
 				dependencies.append(dependency)
 			}
-			return module("Feature\(number)", room.content + (isShared ? rooms[sharing].content : []), dependencies: dependencies)
+			return module("Feature\(number)", room.content + (isShared ? rooms[sharing].content : []), dependencies: dependencies, importsOnlyBase: layout == .stackedWithoutImports)
 		}
 		let pane = switch draw.window {
 		case .none, .optionalAndOpen: [String]()
