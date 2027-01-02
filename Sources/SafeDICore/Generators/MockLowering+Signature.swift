@@ -619,10 +619,14 @@ extension ScopeGenerator {
 		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
 		// An override that a type binds beneath another declaration of its label, which hides `mock()`'s binding of the
 		// label there, is bound under a name apart, which the type binds the label from, as 2.4.5 binds it from the override
-		// there (read review A-19: `T7`'s `v2: Q?`, beneath `T5`'s `v2: Instantiator<T6>`). Its field keeps the label.
-		let namesTaken = forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(flatReceivedNames).union(builderLabels).union(onlyIfAvailableOverrides.map(\.name))
+		// there (read review A-19: `T7`'s `v2: Q?`, beneath `T5`'s `v2: Instantiator<T6>`). Its field keeps the label. So is one
+		// of the label of a place the mocked type holds, whose value `mock()` binds under it (“invalid redeclaration of
+		// 'header'”, Swift 6.2).
+		let propertiesOfMockedType = Set(MockLowering.mockedTypeUncoveredProperties(of: instantiable, signature: signature))
+		let labelsOfPlacesOfMockedType = Set(passedUpBuilders.flatMap(\.places).filter { propertiesOfMockedType.contains($0.property) }.map(\.label))
+		let namesTaken = forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(flatReceivedNames).union(builderLabels).union(onlyIfAvailableOverrides.map(\.name)).union(labelsOfPlacesOfMockedType)
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
-			signature.unavailableDependencyOverrideNames[override.receivedProperty] = if parameters.treeNames.unavailableDependencyPropertiesHiddenBeneath.contains(override.receivedProperty) {
+			signature.unavailableDependencyOverrideNames[override.receivedProperty] = if parameters.treeNames.unavailableDependencyPropertiesHiddenBeneath.contains(override.receivedProperty) || labelsOfPlacesOfMockedType.contains(override.name) {
 				ScopeGenerator.namesApart(preferredNames: [override.name], typeDescriptions: [override.typeDescription], namesInScope: namesTaken, reservedNames: namesDeclaredInBuilderFunctions, hiddenEntries: [0])[0]
 			} else {
 				override.name

@@ -193,6 +193,8 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case placesEntered
 		/// A type beneath builds a child of its own under the label.
 		case functionOfChild
+		/// A type beneath holds a place of the label that stays empty unless the test fills it.
+		case optionalPlaceBeneath
 	}
 
 	/// A library type that hands its places `values` values, of which it forwards the second, the fourth and the fifth, and
@@ -547,6 +549,19 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				],
 				mock: "headerBuilder: { TestHeader() }",
 				checks: ["screen.headerBuilder.instantiate() is TestHeader", "screen.room.headerBuilder.instantiate().header is TestHeader"],
+			)
+		case .optionalPlaceBeneath:
+			app(
+				[
+					type("Room", "@Instantiated(onlyIfAvailable: true) public let header: (any Header)?"),
+					mocked(type("Screen", isSeam: true, "@Instantiated public let header: LazilyInstantiated<any Header>", "@Instantiated public let room: Room")),
+				],
+				mock: "headerBuilder: { TestHeader() }",
+				checks: [
+					"screen.header.instance is TestHeader",
+					"screen.room.header == nil",
+					"Screen.mock(headerBuilder: { TestHeader() }, safeDIOverrides: .init(header: TestHeader())).room.header is TestHeader",
+				],
 			)
 		}
 	}
