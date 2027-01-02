@@ -107,6 +107,51 @@ extension MockLowering {
 		/// rename in its tree reads as the wrapper's instance (`ScopeGenerator.MockRootParameters.publicMockWrapperParameterByInstance`).
 		var instancesReadThroughWrapperParameters = Set<Property>()
 
+		/// The name of the closure of each value `mock()` takes, or of each place a builder builds, by the label of the parameter,
+		/// where the name such a closure is given (`MockLowering.sendableAutoclosureLocalName(of:)`) is another’s in `mock()`.
+		var closureNamesApart = [String: String]()
+
+		/// The name `mock()` binds the closure of the parameter labeled `label` under.
+		func closureName(of label: String) -> String {
+			closureNamesApart[label] ?? MockLowering.sendableAutoclosureLocalName(of: label)
+		}
+
+		/// The names `mock()` binds its builders, their adapters and the locals of its autoclosure parameters under, which no
+		/// function of a type takes: a call of the one would reach the other (“argument passed to call that takes no arguments”,
+		/// Swift 6.2).
+		var namesBoundBeforeTypes: Set<String> {
+			namesOfBuilders.union(uncoveredRootParameters.filter(\.isSendableAutoclosure).map { closureName(of: $0.label) })
+		}
+
+		/// The names that a generated mock’s code gives to what stands around the types it builds, which no closure of a value that
+		/// `mock()` takes is named.
+		private static let namesBoundInMocks: Set<String> = [
+			ReservedName.mockEnteredPlacesParameterName, ReservedName.mockEnteredSendablePlacesName, ReservedName.mockIsBeneathPublicMockParameterName, ReservedName.mockForwardedValuesName,
+			ReservedName.mockConfigurationLeftOutName, ReservedName.mockEnteredTypeName, ReservedName.mockEnteredSendableTypeName, ReservedName.mockEnteredPlaceTypeName,
+			ReservedName.mockEnteredSendablePlaceTypeName, ReservedName.mockEnteredConfiguredTypeName, ReservedName.mockEnteredSendableConfiguredTypeName, ReservedName.mockEnteredMadeTypeName,
+			ReservedName.levelPlaceBuilderParameterName, ReservedName.levelSentToActorName, ReservedName.selfParameterName, ReservedName.noScopeParameterName,
+		]
+
+		private var namesOfBuilders: Set<String> {
+			Set(seamMockBuilders.flatMap { [$0.internalName] + $0.adapters.map(\.name) })
+		}
+
+		/// `closureNamesApart`, once every other name is given: a builder is bound as `__safeDI_footerBuilder` where its label is a
+		/// name of the tree, which is also the name for the closure of a place labeled `footerBuilder` (“invalid redeclaration of
+		/// '__safeDI_footerBuilder'”, Swift 6.2). The closure is the one named apart, whatever the order of the properties.
+		var namingClosuresApart: [String: String] {
+			let labels = Set(uncoveredRootParameters.map(\.label) + passedUpBuilders.flatMap(\.places).map(\.label)).sorted()
+			var boundNames = Self.namesBoundInMocks
+			boundNames.formUnion(namesOfBuilders)
+			boundNames.formUnion(lazilyInstantiatedBindings.map(\.name))
+			var names = GeneratedNameAllocator(reserving: boundNames.union(labels.map(MockLowering.sendableAutoclosureLocalName(of:))))
+			return labels.reduce(into: [:]) { namesApart, label in
+				let name = MockLowering.sendableAutoclosureLocalName(of: label)
+				guard boundNames.contains(name) || MockTypeCodeForm.isNameOfOverrides(name) else { return }
+				namesApart[label] = names.claim(name)
+			}
+		}
+
 		/// A builder `mock()` takes for every builder of one hole type and family its tree's calls pass up
 		/// (`MockRootParameters.SeamMockBuilder`).
 		struct PassedUpBuilder {
@@ -273,7 +318,7 @@ extension MockLowering {
 		var uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding] {
 			var bindings = [Property: MockPlaceBuilderBinding]()
 			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
-				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
+				let localName = closureName(of: parameter.label)
 				bindings[parameter.property] = MockPlaceBuilderBinding(
 					property: Property(label: parameter.label, typeDescription: parameter.property.typeDescription),
 					text: ScopeGenerator.SendableAutoclosureParameter(name: parameter.label, localName: localName).binding,
@@ -357,7 +402,7 @@ extension MockLowering {
 		/// it declares: the types that instantiate its value call the local (`ScopeGenerator.SendableAutoclosureParameter`).
 		var autoclosureLocals: [(line: String, declaration: Property)] {
 			uncoveredRootParameters.filter(\.isSendableAutoclosure).map { parameter in
-				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
+				let localName = closureName(of: parameter.label)
 				return (line: "let \(localName) = \(parameter.label)", declaration: Property(label: localName, typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true)))
 			}
 		}
@@ -583,10 +628,14 @@ extension ScopeGenerator {
 		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
 		// An override that a type binds beneath another declaration of its label, which hides `mock()`'s binding of the
 		// label there, is bound under a name apart, which the type binds the label from, as 2.4.5 binds it from the override
-		// there (read review A-19: `T7`'s `v2: Q?`, beneath `T5`'s `v2: Instantiator<T6>`). Its field keeps the label.
-		let namesTaken = forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(flatReceivedNames).union(builderLabels).union(onlyIfAvailableOverrides.map(\.name))
+		// there (read review A-19: `T7`'s `v2: Q?`, beneath `T5`'s `v2: Instantiator<T6>`). Its field keeps the label. So is one
+		// of the label of a place the mocked type holds, whose value `mock()` binds under it (“invalid redeclaration of
+		// 'header'”, Swift 6.2).
+		let propertiesOfMockedType = Set(MockLowering.mockedTypeUncoveredProperties(of: instantiable, signature: signature))
+		let labelsOfPlacesOfMockedType = Set(passedUpBuilders.flatMap(\.places).filter { propertiesOfMockedType.contains($0.property) }.map(\.label))
+		let namesTaken = forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(flatReceivedNames).union(builderLabels).union(onlyIfAvailableOverrides.map(\.name)).union(labelsOfPlacesOfMockedType)
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
-			signature.unavailableDependencyOverrideNames[override.receivedProperty] = if parameters.treeNames.unavailableDependencyPropertiesHiddenBeneath.contains(override.receivedProperty) {
+			signature.unavailableDependencyOverrideNames[override.receivedProperty] = if parameters.treeNames.unavailableDependencyPropertiesHiddenBeneath.contains(override.receivedProperty) || labelsOfPlacesOfMockedType.contains(override.name) {
 				ScopeGenerator.namesApart(preferredNames: [override.name], typeDescriptions: [override.typeDescription], namesInScope: namesTaken, reservedNames: namesDeclaredInBuilderFunctions, hiddenEntries: [0])[0]
 			} else {
 				override.name
@@ -617,6 +666,7 @@ extension ScopeGenerator {
 				signature.wrapperNamesBesideForwardedValues[wrapper.property] = name
 			}
 		}
+		signature.closureNamesApart = signature.namingClosuresApart
 		// A type beneath can’t receive the instance of a wrapper that the mocked type forwards.
 		// The overrides' bindings, and the receives of parameters and overrides named apart, are
 		// `mock()`'s and the walk's (`lowerMockRootWithTree(of:context:)`).
