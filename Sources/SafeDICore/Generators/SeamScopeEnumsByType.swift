@@ -1131,16 +1131,12 @@ extension DependencyTreeGenerator {
 	/// A build declares what its type forwards, its children and the parameters of its function, and each is asked for here in
 	/// every form it takes at any place. So where this says no, no build binds a receive again. It can say yes where a receive
 	/// is never beneath the declaration that it can't be read from.
-	static func mayBindReceivesAgain(in tree: TypeFactsTree, of world: TypeFactsGraph, mockedType: Instantiable, rootFields: [Property], namesApartAtRoot: PublicMockRootLevel.NamesApart, cycleParameters: SeamPlacesCycleParameters) -> Bool {
+	static func mayBindReceivesAgain(in tree: TypeFactsTree, of world: TypeFactsGraph, rootFields: [Property], namesApartAtRoot: PublicMockRootLevel.NamesApart, cycleParameters: SeamPlacesCycleParameters) -> Bool {
 		guard namesApartAtRoot.labels.isEmpty else { return true }
 		var forms = FormsInTree(declarations: rootFields)
-		let root = world.declaration(of: tree.rootVariant)
-		for child in world.edges(from: root) {
-			if let property = world.graph.nodes[Int(child)].property {
-				forms.declare(mockRootBinding(ofChild: property, of: mockedType))
-			}
-		}
-		for declaration in tree.declarations where declaration != root {
+		// A child that the mock’s root binds unwrapped (`mockRootBinding(ofChild:of:)`) is asked for as it is declared: the binding provides
+		// every form that the declared optional does.
+		for declaration in tree.declarations where declaration != world.declaration(of: tree.rootVariant) {
 			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			let node = world.graph.nodes[Int(declaration)]
 			if let property = node.property {

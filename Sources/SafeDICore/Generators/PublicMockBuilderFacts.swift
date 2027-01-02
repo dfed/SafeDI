@@ -96,7 +96,7 @@ extension DependencyTreeGenerator {
 		// Few mocks bind a receive again, and following every way to each type to find out which ones took most of the time of a
 		// mock over a loop.
 		let receivesBoundAgainByType: [TypeDescription: [Property]]
-		if Self.mayBindReceivesAgain(in: tree, of: world, mockedType: instantiable, rootFields: rootFields, namesApartAtRoot: rootLevel.namesApart, cycleParameters: cycleParameters) {
+		if Self.mayBindReceivesAgain(in: tree, of: world, rootFields: rootFields, namesApartAtRoot: rootLevel.namesApart, cycleParameters: cycleParameters) {
 			var siteWalk = SeamSiteWalk(view: factsView)
 			receivesBoundAgainByType = Self.receivesBoundAgainOfAnyBuild(
 				inTreeRootedAt: SeamFactsNode.root(of: factsView, walk: &siteWalk, cycleParameters: cycleParameters),
