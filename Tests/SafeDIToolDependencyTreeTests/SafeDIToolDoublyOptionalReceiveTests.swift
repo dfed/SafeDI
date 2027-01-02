@@ -342,7 +342,7 @@ struct SafeDIToolDoublyOptionalReceiveTests: ~Copyable {
 	mutating func generate_throwsHiddenReceive_whenDoublyOptionalReceiverStandsBeneathDoubleOptionalAndPlainValue() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Panel.swift"]):7:5: error: @Received property `db: Db??` is hidden in chain: Root -> Hall -> Panel. `Hall` declares `db: Db` with the same label, so the types below `Hall` receive `db: Db` instead. Give `db: Db` on `Hall` a different label to fix.
+			\(fixtures["Panel.swift"]):7:5: error: @Received property `db: Db??` is hidden in chain: Root -> Hall -> Panel. `Hall` declares `db: Db` with the same label, so the types below `Hall` receive `db: Db` instead. Spell the type of `db` as `Db?` wherever it is declared or received as `Db??` to fix.
 			\(fixtures["Hall.swift"]):8:5: note: `db: Db` is declared here
 			"""
 		}) {
@@ -360,13 +360,73 @@ struct SafeDIToolDoublyOptionalReceiveTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHiddenReceive_whenDoublyOptionalReceiverStandsBeneathDoubleOptionalAndLazyValue() async {
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Panel.swift"]):7:5: error: @Received property `db: Db??` is hidden in chain: Root -> Hall -> Panel. `Hall` declares `db: LazilyInstantiated<Db>` with the same label, so the types below `Hall` receive `db: LazilyInstantiated<Db>` instead. Spell the type of `db` as `Db?` wherever it is declared or received as `Db??` to fix.
+			\(fixtures["Hall.swift"]):8:5: note: `db: LazilyInstantiated<Db>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Db", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Panel", declarations: ["@Received(onlyIfAvailable: true) let db: Db??"]),
+					seamFixtureType(named: "Page", declarations: ["@Forwarded let db: Db??", "@Instantiated let panel: Panel"]),
+					seamFixtureType(named: "Hall", declarations: ["@Instantiated let db: LazilyInstantiated<Db>", "@Instantiated let panel: Panel"]),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let pageBuilder: Instantiator<Page>"]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// The error’s way out, in the graph of the test above: each `Panel` gets what its parent holds.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsOverEachValue_whenDoubleOptionalsOfHiddenReceiveAreSpelledWithOneOptional() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Db", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Panel", declarations: ["@Received(onlyIfAvailable: true) let db: Db?"]),
+				seamFixtureType(named: "Page", declarations: ["@Forwarded let db: Db?", "@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Hall", declarations: ["@Instantiated let db: Db", "@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let pageBuilder: Instantiator<Page>"]),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public init() {
+		        func __safeDI_hall() -> Hall {
+		            let db = Db()
+		            let panel = Panel(db: db)
+		            return Hall(db: db, panel: panel)
+		        }
+		        let hall: Hall = __safeDI_hall()
+		        func __safeDI_pageBuilder(db: Db?) -> Page {
+		            let panel = Panel(db: db)
+		            return Page(db: db, panel: panel)
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(db: $0)
+		        }
+		        self.init(hall: hall, pageBuilder: pageBuilder)
+		    }
+		}
+		"""])
+	}
+
 	/// What fills the `slot` may hold a `Panel`, which SafeDI can’t know where a module list leaves out the type that fills it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsHiddenReceive_whenTypeBeneathForwardedDoubleOptionalIsUnknown() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Panel.swift"]):7:5: error: @Received property `db: Db??` is hidden in chain: Root -> Hall -> Panel. `Hall` declares `db: Db` with the same label, so the types below `Hall` receive `db: Db` instead. Give `db: Db` on `Hall` a different label to fix.
+			\(fixtures["Panel.swift"]):7:5: error: @Received property `db: Db??` is hidden in chain: Root -> Hall -> Panel. `Hall` declares `db: Db` with the same label, so the types below `Hall` receive `db: Db` instead. Spell the type of `db` as `Db?` wherever it is declared or received as `Db??` to fix.
 			\(fixtures["Hall.swift"]):8:5: note: `db: Db` is declared here
 			"""
 		}) {

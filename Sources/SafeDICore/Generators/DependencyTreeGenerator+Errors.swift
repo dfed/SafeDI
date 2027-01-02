@@ -2123,6 +2123,15 @@ extension DependencyTreeGenerator {
 			let parentStack: [TypeDescription]
 			let root: TypeDescription
 
+			/// `Db?`, where the receive is of `Db??` and the closest declaration is of `Db` or makes one lazily. Another label for
+			/// that declaration would take its value from the receive, while the type spelled with one optional everywhere gets it.
+			private var typeWithOneOptional: TypeDescription? {
+				guard let type = property.typeDescription.beneathSeveralOptionals,
+				      type == hidingDeclaration.property.typeDescription || type == hidingDeclaration.lazilyInstantiatedInstanceProperty?.typeDescription
+				else { return nil }
+				return .optional(type)
+			}
+
 			/// An `error:` line that names each hiding declaration, since Xcode drops notes from build-tool output, and
 			/// a `note:` at each hiding declaration so command-line builds can navigate to it.
 			var sourceDiagnostics: [SourceDiagnostic] {
@@ -2131,7 +2140,9 @@ extension DependencyTreeGenerator {
 				let declaringType = hidingDeclaration.declaringType.asSource
 				let hidingDeclarations = [hidingDeclaration] + enclosingHidingDeclarations
 				var message = "@\(Dependency.Source.receivedRawValue) property `\(property.asSource)` is hidden in chain: \(chain.map(\.asSource).joined(separator: " -> ")). `\(declaringType)` declares `\(hidingProperty)` with the same label, so the types below `\(declaringType)` receive `\(hidingProperty)` instead"
-				if enclosingHidingDeclarations.isEmpty {
+				if let typeWithOneOptional {
+					message += ". Spell the type of `\(property.label)` as `\(typeWithOneOptional.asSource)` wherever it is declared or received as `\(property.typeDescription.asSource)` to fix."
+				} else if enclosingHidingDeclarations.isEmpty {
 					message += ". Give `\(hidingProperty)` on `\(declaringType)` a different label to fix."
 				} else {
 					let enclosing = enclosingHidingDeclarations.map { "`\($0.declaringType.asSource)` declares `\($0.property.asSource)`" }
