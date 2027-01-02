@@ -3364,38 +3364,54 @@ struct TypeBodies: Sendable {
 
 	/// Answers with `nil`, in each mock's root, what a type instantiates only if available and nothing in the module builds,
 	/// where another type receives the override of that value: the type declares a value of its own, which an app leaves
-	/// `nil`, and hides from what it builds what the mock hands on under the label. Only an override that some type beneath the
-	/// mock reads under a rename (`overridesReadUnderRename()`) reaches those, as the mock binds it under a name of its own.
-	/// The override stands in for the type’s own value only where no other type receives it, where the mocked type
-	/// instantiates the value only if available too, or where the mock also makes the value for a type that requires it, so
-	/// that the override again has a name of its own. A type that needs the label in another form, itself or beneath it,
-	/// doesn’t count as one that receives it. All of this is as in 2.4.6.
+	/// `nil`, and hides from what it builds what the mock hands on under the label. Where the mock takes the same value for a
+	/// type that requires and instantiates it, an app declares what fulfills it, and the type gets that value instead. Only
+	/// an override that some type beneath the mock reads under a rename (`overridesReadUnderRename()`) reaches those, as the
+	/// mock binds it under a name of its own. The override stands in for the type’s own value only where no other type
+	/// receives it, where the mocked type instantiates the value only if available too, or where the mock also makes the
+	/// value for a type that requires it, so that the override again has a name of its own. A type that needs the label in
+	/// another form, itself or beneath it, doesn’t count as one that receives it. All of this is as in 2.4.6.
 	///
 	/// The work grows with the roots' items and reads, what their calls hand and their types’ dependencies.
 	private mutating func leaveOutOverridesOfDeclaredValues() {
 		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
 			let body = bodies[root]
-			GenerationWork.record(body.items.count, by: .answeringReadsFromAbove)
+			GenerationWork.record(body.items.count + body.forwarded.count, by: .answeringReadsFromAbove)
+			let receivedFromAbove = overridesReceivedFromAbove(fromRoot: body)
+			bodies[root].namesOfOverridesReceived = Set(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)).isOverride && receivedFromAbove.contains(body.forwarded[$0].instanceOrValue) }.map { body.name(ofForwarded: $0) })
 			let made = Set(body.items.lazy.filter { $0.origin == .madeForTypesBeneath }.map(\.property.instanceOrValue))
-			let received = overridesReceived(fromRoot: body).subtracting(made)
+			let received = receivedFromAbove.subtracting(valuesInstantiatedOnlyIfAvailable(by: body)).subtracting(made)
 			guard !received.isEmpty else { continue }
+			let positionsOfValuesTaken = Dictionary(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)) == .takenForInstantiatingType }.map { (body.forwarded[$0], Int32($0)) }, uniquingKeysWith: { first, _ in first })
 			for (call, called) in body.calls.enumerated() {
 				for (row, answer) in called.answers.enumerated() where body.origin(of: answer) == .overrideOfOnlyIfAvailable {
 					let held = bodies[Int(called.body)].rows[row]
 					let value = values[Int(held.value)]
 					let property = value.property.instanceOrValue
 					guard isUnprovided(held), received.contains(property), !value.passesUnprovided || !body.overridesReadUnderRename.contains(property) else { continue }
-					bodies[root].calls[call].answers[row] = .nothing
-					bodies[root].calls[call].forms[row] = []
+					// What `mock()` takes for a type that requires the value and instantiates it stands for one that an app declares,
+					// which this type gets too. A `@Sendable` function may not be able to capture it.
+					if !called.isInSendableFunction, !bodies[Int(called.body)].isSendable, let position = positionsOfValuesTaken[property], let form = Self.form(of: value, givenByForwarded: position, in: body) {
+						bodies[root].calls[call].answers[row] = .forwarded(position)
+						bodies[root].calls[call].forms[row] = form
+					} else {
+						bodies[root].calls[call].answers[row] = .nothing
+						bodies[root].calls[call].forms[row] = []
+					}
 				}
 			}
 		}
 	}
 
-	/// The values that a type receives only if available and an override of the mock whose root is `root` gives, but for the
-	/// reads of `isUnprovided(_:)` and what the mocked type instantiates itself. The work grows with the root's reads, what its own calls hand and the mocked type's
-	/// dependencies.
+	/// What `overridesReceivedFromAbove(fromRoot:)` finds, but for what the mocked type instantiates itself.
 	func overridesReceived(fromRoot root: TypeBody) -> Set<Property> {
+		overridesReceivedFromAbove(fromRoot: root).subtracting(valuesInstantiatedOnlyIfAvailable(by: root))
+	}
+
+	/// The values that a type receives only if available and an override of the mock whose root is `root` gives, but for the
+	/// reads of `isUnprovided(_:)`. The work grows with the root's reads, what its own calls hand and the mocked type's
+	/// dependencies.
+	private func overridesReceivedFromAbove(fromRoot root: TypeBody) -> Set<Property> {
 		GenerationWork.record(root.scope.instantiable.dependencies.count + root.reads.count + root.calls.reduce(0) { $0 + $1.answers.count }, by: .answeringReadsFromAbove)
 		let readByRoot = root.reads.lazy.filter { !$0.isUnprovided && root.origin(of: $0.answer)?.isOverride == true }.map { values[Int($0.value)].property.instanceOrValue }
 		let readBeneath = root.calls.lazy.flatMap { call in
@@ -3404,7 +3420,11 @@ struct TypeBodies: Sendable {
 			}.map { row, _ in values[Int(row.value)].property.instanceOrValue }
 		}
 		return root.overridesReceivedByRoot.union(readByRoot).union(readBeneath)
-			.subtracting(root.scope.instantiable.dependencies.lazy.filter(\.isInstantiatedOnlyIfAvailable).map(\.property.instanceOrValue))
+	}
+
+	/// What the mocked type of `root` instantiates only if available.
+	private func valuesInstantiatedOnlyIfAvailable(by root: TypeBody) -> [Property] {
+		root.scope.instantiable.dependencies.filter(\.isInstantiatedOnlyIfAvailable).map(\.property.instanceOrValue)
 	}
 
 	/// Whether each type that reads `row` instantiates its value only if available, where nothing in the module builds it, or

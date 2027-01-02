@@ -236,8 +236,13 @@ extension ScopeGenerator {
 		bindingLines += signature.overridesBound(among: overridesBoundBeforeNodes, leavingOut: layout.bindings.namesOfValuesUnread).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
 		}
+		// An override that a type receives from above is `nil` there in an app while nothing sets it. One that only stands in for
+		// what types instantiate gives what the mock makes of the same for a type that requires it.
+		let expressionsOfValuesMade = unavailableDependencyOverrides.isEmpty ? [:] : signature.expressionsOfValuesMadeWhereInstantiated
 		bindingLines += unavailableDependencyOverrides.map { override in
-			"\(bodyIndent)let \(signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
+			let name = signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name
+			let valueMade = layout.bindings.namesOfOverridesReceived.contains(name) ? nil : expressionsOfValuesMade[override.receivedProperty.asUnwrappedProperty]
+			return "\(bodyIndent)let \(name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)\(valueMade.map { " ?? \($0)" } ?? "")"
 		}
 		let wrapperNamesUnread = layout.bindings.namesOfValuesUnread.intersection(signature.wrapperNamesBesideForwardedValues.values)
 		bindingLines += signature.lazilyInstantiatedBindingLines(leavingOut: unreadNames.union(wrapperNamesUnread), indent: bodyIndent)

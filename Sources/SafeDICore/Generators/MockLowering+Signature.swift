@@ -196,6 +196,17 @@ extension MockLowering {
 			}
 		}
 
+		/// By each value that a type requires and instantiates though nothing the module sees fulfills it, what gives the value
+		/// in the mock: the parameter of `mock()`, or a call of the builder it takes. An app that holds the type declares
+		/// what fulfills the value, so a type that instantiates the same only if available gets one there too, and never `nil`.
+		var expressionsOfValuesMadeWhereInstantiated: [Property: String] {
+			Dictionary(
+				uncoveredRootParameters.map { ($0.property, $0.isSendableAutoclosure ? "\($0.label)()" : $0.label) }
+					+ seamMockBuilders.filter { !$0.isOptional }.flatMap { builder in builder.places.map { ($0.property, "\(builder.internalName)()") } },
+				uniquingKeysWith: { first, _ in first },
+			)
+		}
+
 		// The properties of the places the builders build, which `mock()` takes no parameter of.
 		var placeProperties: [Property] {
 			passedUpBuilders.flatMap { $0.places.map(\.property) }

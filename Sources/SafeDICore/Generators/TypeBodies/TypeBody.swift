@@ -1491,6 +1491,9 @@ struct TypeBody: Sendable {
 	/// The body’s places that a public mock would hand `nil` though a type around the body reads the builder for them, which
 	/// no mock that reaches the body may.
 	var placesLostInFill = [PlaceLostInFill]()
+	/// For a mock’s root, the names of the overrides that the mocked type or a type beneath it receives from above, and does not
+	/// only instantiate if available (`TypeBodies.leaveOutOverridesOfDeclaredValues()`).
+	var namesOfOverridesReceived = Set<String>()
 	/// For a mock’s root, by the name of a value that the mock takes or offers, who gets `nil` in its place, as in
 	/// every app (`TypeBodies.noteReadersPassedNil(byAnswers:andReads:)`): the mocked type by its name, and then the
 	/// properties it builds by their labels.

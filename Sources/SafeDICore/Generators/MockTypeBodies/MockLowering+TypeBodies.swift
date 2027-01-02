@@ -46,6 +46,7 @@ extension MockLowering {
 		}
 		var bindings = bindings
 		bindings.namesOfValuesUnread = reads.namesUnreadByRoot
+		bindings.namesOfOverridesReceived = module.bodies[module.roots[position]].namesOfOverridesReceived
 		bindings.readersPassedNilByName = module.bodies[module.roots[position]].readersPassedNilByName
 		return (
 			(

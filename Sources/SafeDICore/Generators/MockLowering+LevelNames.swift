@@ -68,6 +68,8 @@ extension MockLowering {
 		/// The names of what `mock()` takes, offers or wraps that nothing it builds reads (`RootReads.namesUnreadByRoot`). The
 		/// mock binds no override, and no wrapper around one, under such a name, since the compiler warns of a value nothing reads.
 		var namesOfValuesUnread = Set<String>()
+		/// The names of the overrides that some type receives from above (`TypeBody.namesOfOverridesReceived`).
+		var namesOfOverridesReceived = Set<String>()
 		/// By the name of a value that `mock()` takes or offers, who gets `nil` in its place
 		/// (`TypeBody.readersPassedNilByName`).
 		var readersPassedNilByName = [String: [String]]()
