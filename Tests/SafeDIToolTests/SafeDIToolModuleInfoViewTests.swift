@@ -562,7 +562,7 @@ struct SafeDIToolModuleInfoViewTests: ~Copyable {
 			        let feedScreen: FeedScreen = __safeDI_feedScreen()
 			        func __safeDI_session() -> Session {
 			            _ = Session.__safeDI_Session_029593DA1BB2FBD5.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Session(__safeDI_token: .init { nil })
+			            return Session(__safeDI_token: nil)
 			        }
 			        let session: Session = __safeDI_session()
 			        self.init(feedScreen: feedScreen, session: session)
