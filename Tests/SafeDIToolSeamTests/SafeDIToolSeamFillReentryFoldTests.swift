@@ -418,11 +418,12 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 	}
 
 	/// `Live` declares the `cache` that the `First` it builds takes, and the `Second` it builds has one of its own. One of the
-	/// two has the place `open`, which the app fills with a type that reads `cache` or reads nothing.
-	@Test(arguments: [("First", false), ("First", true), ("Second", false), ("Second", true)], [false, true])
+	/// two has the place `open`, which the app fills with a type that reads `cache` or reads nothing. `Third` closes the loop on both of
+	/// them, or on `First` alone, so that the loop has one way round.
+	@Test(arguments: [("First", false), ("First", true), ("Second", false), ("Second", true)].flatMap { place in [false, true].map { (owner: place.0, isFilledByReaderOfCache: place.1, hasOneWayRound: $0) } }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsSameValuesAsOneModule_whenLibrarysFillEntersItsLoopAtTypesThatTakeDifferentValuesAndLeavesPlaceOpen(place: (owner: String, isFilledByReaderOfCache: Bool), reversed: Bool) async throws {
-		let app = Self.appFillingPlaceInLoopOfLibrarysFill(placeOwner: place.owner, fillReadsCache: place.isFilledByReaderOfCache)
+	mutating func generate_buildsSameValuesAsOneModule_whenLibrarysFillEntersItsLoopAtTypesThatTakeDifferentValuesAndLeavesPlaceOpen(place: (owner: String, isFilledByReaderOfCache: Bool, hasOneWayRound: Bool), reversed: Bool) async throws {
+		let app = Self.appFillingPlaceInLoopOfLibrarysFill(placeOwner: place.owner, fillReadsCache: place.isFilledByReaderOfCache, hasOneWayRound: place.hasOneWayRound)
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
@@ -549,7 +550,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	private static func appFillingPlaceInLoopOfLibrarysFill(placeOwner: String, fillReadsCache: Bool) -> LibraryOwnTreeApp {
+	private static func appFillingPlaceInLoopOfLibrarysFill(placeOwner: String, fillReadsCache: Bool, hasOneWayRound: Bool) -> LibraryOwnTreeApp {
 		let place = "@Instantiated public let open: any Open"
 		func type(_ name: String, arguments: String? = nil, conformances: String = "", _ declarations: [String] = []) -> String {
 			seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: conformances)
@@ -571,7 +572,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 			\(type("First", ["@Instantiated public let reader: Reader", "@Instantiated public let secondBuilder: Instantiator<Second>"] + (placeOwner == "First" ? [place] : [])))
 			\(type("Second", ["@Instantiated public let cache: Cache", "@Instantiated public let thirdBuilder: Instantiator<Third>"] + (placeOwner == "Second" ? [place] : [])))
 			\(type("Reader", ["@Received public let cache: Cache"]))
-			\(type("Third", ["@Instantiated public let secondBuilder: Instantiator<Second>", "@Instantiated public let firstBuilder: Instantiator<First>", "@Instantiated public let homeBuilder: Instantiator<Home>"]))
+			\(type("Third", (hasOneWayRound ? [] : ["@Instantiated public let secondBuilder: Instantiator<Second>"]) + ["@Instantiated public let firstBuilder: Instantiator<First>", "@Instantiated public let homeBuilder: Instantiator<Home>"]))
 			\(type("Mall", arguments: "generateDependencyTree: true", ["@Instantiated public let home: Home"]))
 			// module: App package: Shop
 			import Core

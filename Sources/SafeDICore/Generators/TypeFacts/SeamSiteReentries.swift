@@ -24,8 +24,8 @@
 // place a cycle closes on (`TypeFactsCycleFunctionParameters.Place`), each site's own read along its route.
 
 /// A place a cycle of a seam's tree may close on: a declaration beneath the members of its cycle group built above it
-/// that its place keeps (`TypeFactsVariantCycleParameters.placeMembers(of:in:)`), outermost first. The members kept are
-/// every one a call beneath can close on, so they decide which calls beneath close a cycle on the declaration itself.
+/// that a call beneath it may close on (`TypeFactsVariantCycleParameters.closableMembers(of:in:in:)`), outermost first. They are
+/// every one that a call beneath closes on, so they decide which calls beneath close a cycle on the declaration itself.
 struct SeamCycleReentryScope: Hashable {
 	let declaration: DeclarationID
 	let membersAbove: [DeclarationID]
@@ -1299,7 +1299,7 @@ extension SeamAssembledPlaces {
 				let membersAbove = wayByGroup[group]?.members ?? []
 				found = if frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property, !everyWayRound(to: declaration, passesOneOf: membersAbove, cycles: cycles, memo: memo) {
 					declarationsBetween(
-						closedOn: SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: membersAbove, in: world)),
+						closedOn: SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.closableMembers(of: declaration, in: membersAbove, in: world)),
 						closedOnProperty: closedOnProperty,
 						cycles: cycles,
 						memo: &memo,
@@ -1336,7 +1336,7 @@ extension SeamAssembledPlaces {
 		let world = drafts.world
 		let declaration = world.declaration(of: variant)
 		guard let cycles = variantCycleParameters, cycles.cycleGroups[Int(declaration)] >= 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { return [] }
-		let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: declarationsAbove.compactMap(\.self), in: world))
+		let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.closableMembers(of: declaration, in: declarationsAbove.compactMap(\.self), in: world))
 		return declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
 	}
 
@@ -1689,8 +1689,8 @@ extension SeamAssembledPlaces {
 			if !cycles.parametersByPlace.isEmpty {
 				// The parameters of its function at this place, each declared, as far as a fill's reader is told, by the first
 				// type in the function's body that receives it, then as the function's own.
-				let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: path, in: world))
-				let parameters = cycles.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: scope.membersAbove))
+				let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.closableMembers(of: declaration, in: path, in: world))
+				let parameters = cycles.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: cycles.placeMembers(of: declaration, in: path, in: world)))
 				for parameter in parameters {
 					declare(parameter.parameter.property, by: parameter.receiver.type, at: parameter.receiver.declarationLocation)
 				}

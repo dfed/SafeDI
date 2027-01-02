@@ -418,6 +418,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.buildingTypeFactsGraphs: Unit(of: .world, asserting: .noInteraction),
 		.passingOptionalReads: Unit(of: .world, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
+		.findingTypesOfLoopThatFunctionMeets: Unit(of: .world, asserting: .noInteraction),
 		.mergingLabelsOfLoopBodies: Unit(of: .world, asserting: .noInteraction),
 		.readingMentionedDeclarations: Unit(of: .module, asserting: .flatInRoots),
 		.findingEntriesOfGroupsJoinedByTwins: Unit(of: .world, asserting: .noInteraction),

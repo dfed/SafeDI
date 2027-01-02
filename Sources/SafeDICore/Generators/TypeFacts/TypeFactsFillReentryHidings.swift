@@ -115,7 +115,7 @@ extension TypeFactsGraph {
 			for (declaration, group) in cycleGroups.enumerated() {
 				declarationsByCycleGroup[group, default: []].append(DeclarationID(declaration))
 			}
-			closableCycles = solved.closableCycles
+			placeMembers = solved.placeMembers
 			for (place, _) in solved.places {
 				placesByDeclaration[place.declaration, default: []].append((place, variantParameters.parameters(atPlace: place)))
 			}
@@ -126,7 +126,7 @@ extension TypeFactsGraph {
 		fileprivate private(set) var cycleGroups = [Int32]()
 		/// The declarations of each of `cycleGroups`, in order.
 		fileprivate private(set) var declarationsByCycleGroup = [Int32: [DeclarationID]]()
-		fileprivate private(set) var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles()
+		fileprivate private(set) var placeMembers = TypeFactsCyclePlaceMembers()
 		private var isSolved = false
 	}
 
@@ -583,7 +583,7 @@ extension TypeFactsGraph {
 		/// The parameters the function of the declaration of `state` takes where a walk enters the state's cycle at it, as
 		/// the tree declares them at the function's level of the path: each where the body first receives its label, taken by
 		/// the function's type (`SeamSignature.Hole.UncarriedDeclaration.parameterTakingType`). Which place of the function a
-		/// path builds follows the members of its group above it (`TypeFactsGraph.componentMembers(of:in:cycleGroups:closableCycles:)`),
+		/// path builds follows the members of its group above it (`TypeFactsCyclePlaceMembers`),
 		/// so where the places take different parameters the walk reads those of the place the members above the step that
 		/// enters name, which each path of the walk keeps (`placeEntered(atDeclaration:after:)`).
 		func entryParameters(of state: Int) -> EntryParameters {
@@ -760,15 +760,24 @@ extension TypeFactsGraph {
 			let allSimple = setsAboveReentry.allSatisfy { isSimpleByComponent[$0] }
 			/// The place of the function of `declaration`, whose places take different parameters, that a step into its cycle
 			/// builds after `membersOnPath`, the declarations on a cycle on the path to it inside the innermost fill, outermost first, where
-			/// the members of its group above name one, or several taking the same parameters; `nil` where they do not. The
-			/// members a place keeps are read innermost first (`componentMembers(of:in:cycleGroups:closableCycles:)`), so those on
-			/// the path inside the fill come last whatever is above the call. Above the call, where no member of the group can be,
-			/// there is nothing more; elsewhere any members can.
+			/// the members of its group above name one, or several taking the same parameters; `nil` where they do not. Above the
+			/// call, where no member of the group can be, a place keeps what `membersOnPath` gives it alone. Elsewhere any members
+			/// can stand, and a member inside the fill can hide one above the call from the place. So a place fits where some of
+			/// the members it keeps, standing above the call, and `membersOnPath` beneath them give it those members again.
 			func placeEntered(atDeclaration declaration: DeclarationID, after membersOnPath: [DeclarationID]) -> (place: TypeFactsCycleFunctionParameters.Place, parameters: [TypeFactsVariantCycleParameters.Parameter])? {
-				let keptInsideFill = componentMembers(of: declaration, in: membersOnPath, cycleGroups: states.cycleParameters.cycleGroups, closableCycles: states.cycleParameters.closableCycles)
+				var placeMembers = states.cycleParameters.placeMembers
+				func membersKept(beneath membersAboveCall: some Sequence<DeclarationID>) -> [DeclarationID] {
+					placeMembers.members(above: declaration, on: membersAboveCall + membersOnPath, in: self)
+				}
 				let isMemberAboveCall = isMemberOfGroupAboveCall(states.cycleParameters.cycleGroups[Int(declaration)])
+				let keptInsideFill = membersKept(beneath: [])
 				let candidates = states.cycleParameters.placesByDeclaration[declaration, default: []].filter {
-					isMemberAboveCall ? $0.place.componentMembersAbove.suffix(keptInsideFill.count).elementsEqual(keptInsideFill) : $0.place.componentMembersAbove == keptInsideFill
+					let members = $0.place.componentMembersAbove
+					return if isMemberAboveCall {
+						(0...members.count).contains { membersKept(beneath: members.prefix($0)) == members }
+					} else {
+						members == keptInsideFill
+					}
 				}
 				guard let first = candidates.first, !candidates.contains(where: { $0.parameters.map(\.identity) != first.parameters.map(\.identity) }) else { return nil }
 				return first

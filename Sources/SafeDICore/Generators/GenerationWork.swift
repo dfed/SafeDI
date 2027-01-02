@@ -471,10 +471,14 @@ public struct GenerationWork: Sendable {
 		case findingMockRootCycleErrorSites
 		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
 		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
-		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
+		/// keeps only the members above it that its body meets, and a body visits each state once, so layers
 		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
+		/// Finding which types of a loop above a function its body meets (`TypeFactsCyclePlaceMembers`): each type and each call of
+		/// the loop, read once for each list of types that some function keeps, and each type on the list that a place is found
+		/// beneath, once for each place.
+		case findingTypesOfLoopThatFunctionMeets
 		/// Merging the labels declared above each state of the body of a function a cycle closes on, over every way to it: each
 		/// label merged. Only labels that some type receives are among them, so a loop whose types each declare a label of their
 		/// own merges none.

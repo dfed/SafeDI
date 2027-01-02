@@ -137,9 +137,104 @@ struct SafeDIToolPublicMockLoopEnteredTwiceTests: ~Copyable {
 		#expect(printed == "attic Sendable, Sendable, Sendable | hall plain, plain, plain\n")
 	}
 
+	/// `Hall` receives nothing and only opens `Lobby` again, whose room receives `seal`. So the builder’s level beneath `Hall`
+	/// tells the value that `Hall`’s function is handed for it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReleasedBuilderValueBehindTypeThatOnlyLeadsBack_whenTypeFurtherRoundTheLoopReceivesIt() async throws {
+		let fixtureFiles = ["App.swift": Self.lobbyFixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			running: #"""
+			let seal = Seal()
+			let told = Told()
+			let lobby = Lobby.__safeDI_mock(
+			    engineBuilder: .init(
+			        hallBuilder: { _ in .init(lobbyBuilder: { values in .init(__safeDI_noScope: { told.seals.append(values.seal); return Engine() }) }) },
+			        roomBuilder: { _ in .init(__safeDI_noScope: { Engine() }) }
+			    ),
+			    seal: seal
+			)
+			let room = lobby.hallBuilder.instantiate().lobbyBuilder.instantiate().roomBuilder.instantiate()
+			print("room's seal \(room.seal === seal) | told \(told.seals.map { $0 === seal })")
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == "room's seal true | told [true]\n")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private static let lobbyFixture = """
+	@Instantiable
+	public final class Seal: Instantiable {
+	    public init() {}
+	}
+
+	public final class Engine {
+	    public init() {}
+	}
+
+	final class Told {
+	    var seals = [Seal]()
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Lobby: Instantiable {
+	    public init(hallBuilder: Instantiator<Hall>, roomBuilder: Instantiator<Room>) {
+	        self.hallBuilder = hallBuilder
+	        self.roomBuilder = roomBuilder
+	    }
+
+	    @Instantiated public let hallBuilder: Instantiator<Hall>
+
+	    @Instantiated public let roomBuilder: Instantiator<Room>
+	}
+
+	@Instantiable
+	public final class Hall: Instantiable {
+	    public init(lobbyBuilder: Instantiator<Lobby>) {
+	        self.lobbyBuilder = lobbyBuilder
+	    }
+
+	    @Instantiated public let lobbyBuilder: Instantiator<Lobby>
+	}
+
+	@Instantiable
+	public final class Room: Instantiable {
+	    public init(seal: Seal, lobbyBuilder: Instantiator<Lobby>, closetBuilder: Instantiator<Closet>, engine: Engine) {
+	        self.seal = seal
+	        self.lobbyBuilder = lobbyBuilder
+	        self.closetBuilder = closetBuilder
+	        self.engine = engine
+	    }
+
+	    @Received public let seal: Seal
+
+	    @Instantiated public let lobbyBuilder: Instantiator<Lobby>
+
+	    @Instantiated public let closetBuilder: Instantiator<Closet>
+
+	    @Instantiated public let engine: Engine
+	}
+
+	@Instantiable
+	public final class Closet: Instantiable {
+	    public init(seal: Seal, roomBuilder: Instantiator<Room>) {
+	        self.seal = seal
+	        self.roomBuilder = roomBuilder
+	    }
+
+	    @Instantiated public let seal: Seal
+
+	    @Instantiated public let roomBuilder: Instantiator<Room>
+	}
+	"""
 
 	/// `Door` enters the loop of `Attic` and `Hall` at the first through a `SendableLazilyInstantiated` and at the second directly.
 	/// Nothing in the module builds the `Pane` each attic needs.

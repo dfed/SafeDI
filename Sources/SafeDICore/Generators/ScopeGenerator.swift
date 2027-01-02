@@ -463,6 +463,12 @@ actor ScopeGenerator: Sendable {
 	/// the order Tarjan's algorithm finishes them, visiting nodes and arrows in index order. The search keeps its own stack,
 	/// since a scope can have as many children receiving one another in turn as the module has types.
 	nonisolated static func stronglyConnectedComponents(of arrows: [Set<Int>]) -> [Int] {
+		stronglyConnectedComponents(of: arrows.map { $0.sorted() }, leavingOut: { _ in false })
+	}
+
+	/// The strongly connected component of each node of the graph `arrows` describes, as above, visiting each node's arrows in
+	/// their order, without the nodes that `isLeftOut` names: no search enters one, and each reads as of the first component.
+	nonisolated static func stronglyConnectedComponents(of arrows: [[Int]], leavingOut isLeftOut: (Int) -> Bool) -> [Int] {
 		var indexByNode = [Int?](repeatedly: nil, count: arrows.count)
 		var lowLinkByNode = [Int](repeatedly: 0, count: arrows.count)
 		var isOnStack = [Bool](repeatedly: false, count: arrows.count)
@@ -470,8 +476,7 @@ actor ScopeGenerator: Sendable {
 		var stack = [Int]()
 		var nextIndex = 0
 		var componentCount = 0
-		let sortedArrows = arrows.map { $0.sorted() }
-		for startNode in arrows.indices where indexByNode[startNode] == nil {
+		for startNode in arrows.indices where indexByNode[startNode] == nil && !isLeftOut(startNode) {
 			var path = [(node: startNode, nextArrowPosition: 0)]
 			indexByNode[startNode] = nextIndex
 			lowLinkByNode[startNode] = nextIndex
@@ -479,14 +484,14 @@ actor ScopeGenerator: Sendable {
 			stack.append(startNode)
 			isOnStack[startNode] = true
 			while let (node, arrowPosition) = path.last {
-				if arrowPosition < sortedArrows[node].count {
+				if arrowPosition < arrows[node].count {
 					path[path.count - 1].nextArrowPosition += 1
-					let target = sortedArrows[node][arrowPosition]
+					let target = arrows[node][arrowPosition]
 					if let targetIndex = indexByNode[target] {
 						if isOnStack[target] {
 							lowLinkByNode[node] = min(lowLinkByNode[node], targetIndex)
 						}
-					} else {
+					} else if !isLeftOut(target) {
 						indexByNode[target] = nextIndex
 						lowLinkByNode[target] = nextIndex
 						nextIndex += 1
