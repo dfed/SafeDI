@@ -70,6 +70,7 @@ struct SafeDIToolPublicMockFormsAskedForTests: ~Copyable {
 		case valueTakenBySendableFunction
 	}
 
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func walkingWork(of otherForm: OtherForm, label: String) async throws -> Int {
 		let workTotals = GenerationWorkTotals()
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
