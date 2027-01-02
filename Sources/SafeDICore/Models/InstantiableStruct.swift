@@ -410,6 +410,41 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		return instantiable
 	}
 
+	/// Returns a copy of this Instantiable whose receives labeled by one of `labels`, and what its initializers take for them,
+	/// spell `Db?` in place of `Db??`. See `readReceivesOfSeveralOptionalsAsOptional()`.
+	/// A `nil` handed to those that `labelsWhoseNilIsNotAvailable` holds stays `nil`.
+	func readingAsOptional(receivesLabeled labels: Set<String>, whoseNilIsNotAvailable labelsWhoseNilIsNotAvailable: Set<String>) -> Instantiable {
+		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
+			labels.contains(argument.innerLabel) ? argument.withUpdatedTypeDescription(argument.typeDescription.withOneOptionalOfSeveral) : argument
+		}
+		func withOneOptional(_ property: Property) -> Property {
+			property.withUpdatedTypeDescription(property.typeDescription.withOneOptionalOfSeveral)
+		}
+		var instantiable = self
+		instantiable.dependencies = dependencies.map { dependency in
+			guard labels.contains(dependency.property.label) else { return dependency }
+			let source: Dependency.Source = switch dependency.source {
+			case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):
+				.aliased(fulfillingProperty: withOneOptional(fulfillingProperty), erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable)
+			case .received, .instantiated, .forwarded:
+				dependency.source
+			}
+			return Dependency(
+				property: withOneOptional(dependency.property),
+				source: source,
+				declarationLocation: dependency.declarationLocation,
+				identifierRange: dependency.identifierRange,
+				typeAnnotationRange: dependency.typeAnnotationRange,
+				bareAttributeRange: dependency.bareAttributeRange,
+			)
+		}
+		instantiable.initializer = initializer?.mapArguments(replacedArgument)
+		instantiable.mockInitializer = mockInitializer?.mapArguments(replacedArgument)
+		instantiable.labelsReadAsOptional = labels
+		instantiable.labelsWhoseNilIsNotAvailable = labelsWhoseNilIsNotAvailable
+		return instantiable
+	}
+
 	/// Returns a copy of this Instantiable with each type a member of the declaration spells (`typesMembersSpell`) replaced
 	/// by what `replacement` returns for it, or kept where that is `nil`, and each dependency that instantiates a type
 	/// `instantiations` holds fulfilled by the type it holds there.
@@ -623,6 +658,21 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		}
 	}
 
+	/// The labels of the receives only if available that this run reads as `Db?` although the declaration spells `Db??`
+	/// (`readReceivesOfSeveralOptionalsAsOptional()`). `nil` where there are none. Never recorded in a file, as
+	/// `declaredName` isn’t.
+	private(set) var labelsReadAsOptional: Set<String>? {
+		get { rarelySetFields?.fields.labelsReadAsOptional }
+		set { updateRarelySetFields { $0.labelsReadAsOptional = newValue } }
+	}
+
+	/// Of `labelsReadAsOptional`, those of values that the run declares nowhere as optional: a `nil` handed to one says that the
+	/// value isn’t available, which the type’s `Db??` holds as `nil`, never as `.some(nil)`. Never recorded in a file either.
+	private(set) var labelsWhoseNilIsNotAvailable: Set<String>? {
+		get { rarelySetFields?.fields.labelsWhoseNilIsNotAvailable }
+		set { updateRarelySetFields { $0.labelsWhoseNilIsNotAvailable = newValue } }
+	}
+
 	/// The path to the source file that declared this Instantiable, as the build system supplied it.
 	/// `scan` rewrites it to a project-relative form so cached module info matches manifest entries;
 	/// `declarationLocation.filePath` keeps the path exactly as parsed for diagnostics.
@@ -738,6 +788,8 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var fulfillersToldApart: [TypeDescription]?
 		var isFulfillerToldApart = false
 		var typeAliasAttributes: String?
+		var labelsReadAsOptional: Set<String>?
+		var labelsWhoseNilIsNotAvailable: Set<String>?
 	}
 
 	/// `RarelySetFields` behind a reference, compared and hashed by its fields, so an `Instantiable` equals another

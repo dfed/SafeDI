@@ -202,6 +202,7 @@ struct MockParameterFacts {
 				let read = Set(receives.received.columns(inRow: child).lazy.filter { passedNil[child]?.contains($0) != true }.map { facts.unwrapped[Int($0)] })
 				return receives.onlyIfAvailableUnwrapped.columns(inRow: child).filter { !unwrappedPassedNil.contains($0) || read.contains($0) }
 			},
+			onlyIfAvailableUnwrappedAsWritten: receives.onlyIfAvailableUnwrappedAsWritten.map { asWritten in rows { asWritten.columns(inRow: $0) } },
 			requiredAliasFulfilling: rows { receives.requiredAliasFulfilling.columns(inRow: $0) },
 		)
 		let order = SiblingOrder.order(

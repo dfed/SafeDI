@@ -1430,7 +1430,7 @@ struct RootCode {
 		let parameters = (body.forwarded + rows + form.parameters(ofBody: function.body)).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		let instantiable = body.scope.instantiable
 		var arguments = body.arguments.map { argument in
-			Self.constructionArgument(argument) { read in
+			Self.constructionArgument(argument, of: body) { read in
 				source(ofRead: body.reads[Int(read)], in: index)
 			}
 		}
@@ -1461,17 +1461,23 @@ struct RootCode {
 		return Self.function(named: functionNames[index], prefix: localPrefix(ofFunction: index), taking: parameters, returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
 	}
 
-	/// How a call spells `argument`, each read of its body handed what `source` finds. A closure that `mock()` takes for a
+	/// How a call spells `argument` of `body`, each read of the body handed what `source` finds. A closure that `mock()` takes for a
 	/// public mock's places is wrapped where the mock is called, and handed as it is to a closure in place of the call.
-	private static func constructionArgument(_ argument: TypeBody.ConstructionArgument, reading source: (_ read: Int32) -> Source) -> TypeConstruction.Argument {
+	private static func constructionArgument(_ argument: TypeBody.ConstructionArgument, of body: TypeBody, reading source: (_ read: Int32) -> Source) -> TypeConstruction.Argument {
 		switch argument {
 		case let .read(label, read):
-			TypeConstruction.Argument(label: label, value: source(read).value)
+			let source = source(read)
+			return TypeConstruction.Argument(label: label, value: body.reads[Int(read)].keepsNil && source.form.contains(.mayBeNil) ? keepingNil(source.value) : source.value)
 		case let .levelWithoutScope(label, read):
-			TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(source(read).value))", valueInItsPlace: source(read).value)
+			return TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(source(read).value))", valueInItsPlace: source(read).value)
 		case let .bound(label, value):
-			TypeConstruction.Argument(label: label, value: value)
+			return TypeConstruction.Argument(label: label, value: value)
 		}
+	}
+
+	/// What hands `value`, a `Db?`, to a `Db??` so that its `nil` stays `nil`: Swift makes `.some(nil)` of it on its own.
+	static func keepingNil(_ value: String) -> String {
+		"\(value).map { $0 }"
 	}
 
 	/// The call that builds what the one place of `builder` holds, a builder of the library call `function` makes, from the
@@ -2110,7 +2116,7 @@ struct RootCode {
 			.initializer(instantiable.concreteInstantiable)
 		}
 		let arguments = body.arguments.map { argument in
-			Self.constructionArgument(argument, reading: source)
+			Self.constructionArgument(argument, of: body, reading: source)
 		}
 		return TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
 	}

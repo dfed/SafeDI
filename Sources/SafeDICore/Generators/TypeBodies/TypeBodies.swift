@@ -1260,12 +1260,15 @@ struct TypeBodies: Sendable {
 			case .aliased, .forwarded:
 				nil
 			}
+			let keepsNil = instantiable.labelsWhoseNilIsNotAvailable?.contains(dependency.property.label) == true
 			guard let onlyIfAvailable, let position = dependencyByLabel[dependency.property.label] else {
-				body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.source.spelled))
+				body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: keepsNil ? RootCode.keepingNil(argument.source.spelled) : argument.source.spelled))
 				continue
 			}
 			body.arguments.append(.read(label: argument.label.spelledAsArgumentLabel, read: Int32(body.reads.count)))
-			body.reads.append(read(dependency.property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: position))
+			var read = read(dependency.property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: position)
+			read.keepsNil = keepsNil
+			body.reads.append(read)
 		}
 	}
 

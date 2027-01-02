@@ -395,6 +395,9 @@ struct TypeBody: Sendable {
 		var isReceivedByCalledMock = false
 		/// Whether the type reads the value only to hand it to the builder of a place, which may read it and may not.
 		var isHandedToPlace = false
+		/// Whether the type takes the value as a `Db??` in which a `nil` that it is handed stays `nil`
+		/// (`Instantiable.labelsWhoseNilIsNotAvailable`).
+		var keepsNil = false
 	}
 
 	/// A call of a type's body, for the item it builds.
