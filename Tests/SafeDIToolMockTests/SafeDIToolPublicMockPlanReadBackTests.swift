@@ -487,6 +487,62 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
 	}
 
+	/// `Gates` and `Porches` are built without `DEBUG`, so `Halls` works their mocks’ plans out anew. `Pole`, which fills the post of
+	/// `Porch`, opens `Gate` again, whose `lamp` the builder of the post isn’t handed. So `Glass`, which fills the window that `Pier`
+	/// holds beneath `Pole`, gets no lamp in the later rounds, and the file of `Halls` says so. Left out of the file, `App` built
+	/// `Glass` with the lamp of `Home` in every round.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_throwsError_whenFillReceivesWhatAMockWithoutStoredPlanBuildsAroundALaterRound() async {
+		let modules = [
+			ModuleFixture(name: "Porches", packageName: "porches", swiftFileContentByFilePath: ["Porches.swift": """
+			import SafeDI
+
+			public protocol Post: AnyObject, Sendable {}
+			public protocol Window: AnyObject, Sendable {}
+
+			\(Self.type("Lamp", properties: []))
+
+			\(Self.type("Porch", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let post: any Post"]))
+
+			\(Self.type("Pier", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+			"""]),
+			ModuleFixture(name: "Gates", packageName: "gates", swiftFileContentByFilePath: ["Gates.swift": """
+			import Porches
+			import SafeDI
+
+			\(Self.type("Gate", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let lamp: Lamp", "@Instantiated public let porch: Porch"]))
+			"""], dependencies: ["Porches"]),
+			ModuleFixture(name: "Halls", packageName: "halls", swiftFileContentByFilePath: ["Halls.swift": """
+			import Gates
+			import Porches
+			import SafeDI
+
+			\(Self.type("Pole", attribute: "(fulfillingAdditionalTypes: [(any Post).self])", conformances: "Post, ", initializerAccess: "", properties: ["@Instantiated public let pier: Pier", "@Instantiated public let gateBuilder: Instantiator<Gate>"]))
+
+			\(Self.type("Hall", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let porch: Porch"]))
+			"""], dependencies: ["Gates", "Porches"], activeCompilationConditions: ["DEBUG"]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Gates
+			import Halls
+			import Porches
+			import SafeDI
+
+			\(Self.type("Glass", attribute: "(fulfillingAdditionalTypes: [(any Window).self])", conformances: "Window, ", properties: ["@Received public let lamp: Lamp"]))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let lamp: Lamp", "@Instantiated public let hall: Hall"]))
+			"""], dependencies: ["Gates", "Halls", "Porches"], activeCompilationConditions: ["DEBUG"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):12:5: error: `Glass` receives `lamp: Lamp`, which `Gate` builds where it calls `Porch`, but `Gate` passes the builder for `Porch`’s `post: any Post` (`post` of `postBuilder`) on from its own caller, which cannot hand it `Gate`’s values. Declare `@Received let lamp: Lamp` on `Porch`, so SafeDI hands it to the builder, or move the type that fulfills `Post`, and the types it instantiates, to module `Gates` or a module that `Gates` lists among its SafeDI dependencies, so `Gate` fills the builder itself.
+			\(fixtures["Gates"]!["Gates.swift"]):11:5: note: `Gate` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `Page` opens each pane itself and through `Side`, which it builds first, so the plan is told of the longer way first and the file
 	/// of the shorter. The place in a pane lies beneath the builders that both declare, and `Side` lacks the `side` that `Page` hands
 	/// on: the file names `Side` beside the types on its own way. With no plan stored, `App` worked the mock out again.
