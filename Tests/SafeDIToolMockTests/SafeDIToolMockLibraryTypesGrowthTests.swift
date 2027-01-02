@@ -223,6 +223,42 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 		#expect(steps == [440, 584, 728, 872])
 	}
 
+	/// A mocked screen holds 8, 16 and 32 places that the test fills, and a room beneath it holds an optional place of each of
+	/// their labels, whose override is bound apart from the label. All of them are named apart from the names of `mock()` at
+	/// once, so each more label adds the same steps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_namesOverridesApartInStepsGrowingWithLabels_whenMockedTypeHoldsPlacesOfTheirLabels() async throws {
+		var steps = [Int]()
+		for count in [8, 16, 32] {
+			let workTotals = GenerationWorkTotals()
+			var filesMade = [URL]()
+			defer { filesToDelete += filesMade }
+			func declaring(_ declaration: (Int) -> String, separator: String = "\n    ") -> String {
+				(0..<count).map(declaration).joined(separator: separator)
+			}
+			let types = """
+			\(declaring({ "public protocol Header\($0): AnyObject {}" }, separator: "\n"))
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(\(declaring({ "header\($0): (any Header\($0))?" }, separator: ", "))) { \(declaring({ "self.header\($0) = header\($0)" }, separator: "; ")) }
+			    \(declaring { "@Instantiated(onlyIfAvailable: true) public let header\($0): (any Header\($0))?" })
+			}
+			@Instantiable(generateDependencyTree: true, generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(\(declaring({ "header\($0): any Header\($0)" }, separator: ", ")), roomBuilder: Instantiator<Room>) { \(declaring({ "self.header\($0) = header\($0)" }, separator: "; ")); self.roomBuilder = roomBuilder }
+			    \(declaring { "@Instantiated public let header\($0): any Header\($0)" })
+			    @Instantiated public let roomBuilder: Instantiator<Room>
+			}
+			"""
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [types])], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
+		}
+		#expect(steps == [105, 185, 345])
+	}
+
 	// MARK: Private
 
 	/// The mock of `Orchard` offers `leaf: Orchard`, which only `Bough` reads, beneath the builder `leaf` that `Picker`
