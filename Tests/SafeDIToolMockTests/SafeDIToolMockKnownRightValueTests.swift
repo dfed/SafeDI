@@ -573,7 +573,7 @@ enum KnownRightMockRow: String, CaseIterable {
 				    }
 
 				    @Instantiated let childBase: B3ChildBase
-				    @Instantiated let childSub: B3ChildSub
+				    @Received let childSub: B3ChildSub
 				    \(stamp)
 				}
 				""",

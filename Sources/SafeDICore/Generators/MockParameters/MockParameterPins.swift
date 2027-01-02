@@ -36,7 +36,7 @@ struct MockParameterPins {
 	init(graph: OrderedGraph<TypeFactsDeclaration>, roots: [Int], edgeIsFill: [Bool], receives receivesFromAbove: TypeFactsReceives, properties: [Property], declaredProperties: (TypeFactsDeclaration) -> [Property]) {
 		let nodes = graph.nodes
 		let reads = nodes.map { node in
-			node.key.leaf == .none ? DependencyTreeGenerator.mockRootPinReads(of: node.scope) : (required: [], onlyIfAvailable: [], declaredLabels: [])
+			node.key.leaf == .none ? DependencyTreeGenerator.mockRootPinReads(of: node.scope) : (required: [], onlyIfAvailable: [], declaredProperties: [], declaredLabels: [])
 		}
 
 		// The required read sets and the receives only if available of each label, each once.
@@ -72,7 +72,11 @@ struct MockParameterPins {
 		let requiredByLabel = Self.numberByLabel(&required, own: &ownRequired, label: \.label)
 		let receivesByLabel = Self.numberByLabel(&receives, own: &ownReceives, label: \.property.label)
 		let pins = Pins(required: required, receives: receives, receivesByLabel: receivesByLabel)
-		let pinnableLabels = Set(required.indices.lazy.filter { pins.pinsAny(Int32($0)) }.map { required[$0].label })
+		// The labels that some declaration hides a receive only if available of, whichever forms the mock binds of them.
+		let labelsHiddenByDeclarations = Set(Set(reads.lazy.flatMap(\.declaredProperties)).lazy.filter { property in
+			pins.hidesAny(of: receivesByLabel[property.label] ?? 0..<0, declaring: property)
+		}.map(\.label))
+		let pinnableLabels = labelsHiddenByDeclarations.union(required.indices.lazy.filter { pins.pinsAny(Int32($0)) }.map { required[$0].label })
 		ownRequired = ownRequired.map { $0.filter(pins.pinsAny) }
 		ownReceives = ownReceives.map { $0.filter { pinnableLabels.contains(receives[Int($0)].property.label) } }
 
@@ -168,6 +172,7 @@ struct MockParameterPins {
 		for root in pinnableLabels.isEmpty ? [] : roots {
 			guard rootLevels[root] == nil else { continue }
 			let labels = Self.labelsBoundInSeveralForms(byRootAt: root, among: pinnableLabels, graph: graph, receives: receivesFromAbove, properties: properties)
+				.union(labelsHiddenByDeclarations)
 			guard !labels.isEmpty else { continue }
 			/// What `node` receives only if available, of the labels the root binds in several forms.
 			func received(by node: Int) -> [Int32] {
@@ -191,9 +196,13 @@ struct MockParameterPins {
 				let beneathOwnLabel = Set(beneathOwnLabelRows?.columns(inRow: child) ?? [])
 				for column in receivedByChild {
 					let property = properties[Int(column)]
-					// A receive of a label the root declares reads no declaration of the mock's in the trees of the root's own
-					// children.
-					if unpinned.contains(property) || (!isPromoted && nodes[child].key.leaf == .none && reads[root].declaredLabels.contains(property.label)) {
+					// A receive of a label the root declares reads the root's own declaration in the trees of the root's own children, or
+					// nothing.
+					if !isPromoted, nodes[child].key.leaf == .none, reads[root].declaredLabels.contains(property.label) {
+						if Self.formsThatHide(property).isDisjoint(with: declaredByRoot), !beneathOwnLabel.contains(column) {
+							level.passedNilByChild[child, default: []].insert(column)
+						}
+					} else if unpinned.contains(property) {
 						if Self.formsThatHide(property).isDisjoint(with: declaredByRoot) {
 							read.insert(property)
 						}
@@ -436,6 +445,7 @@ struct MockParameterPins {
 					}
 				}
 			}
+			self.receivesByPropertyRead = receivesByPropertyRead
 			GenerationWork.record(leftByRequired.reduce(receives.count) { $0 + $1.count }, by: .workingOutMockParameters)
 			receivesOfLabelByRequired = required.map { receivesByLabel[$0.label] ?? 0..<0 }
 			labelByRequired = required.map(\.label)
@@ -446,6 +456,14 @@ struct MockParameterPins {
 		func pinsAny(_ requiredReceive: Int32) -> Bool {
 			let left = leftByRequired[Int(requiredReceive)]
 			return receivesOfLabelByRequired[Int(requiredReceive)].contains { !left.contains($0) }
+		}
+
+		/// Whether a declaration of `property` hides every form that some receive of `receives`, those of its label, reads.
+		func hidesAny(of receives: Range<Int32>, declaring property: Property) -> Bool {
+			guard !receives.isEmpty else { return false }
+			let read = CycleParameter.forms(providedBy: property).reduce(into: Set<Int32>()) { $0.formUnion(receivesByPropertyRead[$1] ?? []) }
+			GenerationWork.record(read.count, by: .workingOutMockParameters)
+			return read.count < receives.count
 		}
 
 		/// The receives `requiredReceive` pins, as the ranges between those it leaves.
@@ -479,6 +497,8 @@ struct MockParameterPins {
 			}
 		}
 
+		/// The receives that read each property.
+		private let receivesByPropertyRead: [Property: [Int32]]
 		/// For each required receive, the receives it doesn't pin.
 		private let leftByRequired: [Set<Int32>]
 		private let receivesOfLabelByRequired: [Range<Int32>]

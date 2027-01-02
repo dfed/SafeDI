@@ -6502,7 +6502,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 			    @Received(onlyIfAvailable: true) let x: T?
 			    @Instantiated let child: Child
-			    @Instantiated let other: Other
+			    @Received let other: Other
 			}
 			""",
 			"""
@@ -6570,26 +6570,28 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		    public static func mock(
 		        x_T: T,
 		        x_U: U,
+		        other: Other? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        Screen.__safeDI_mock(x_T: x_T, x_U: x_U, safeDIOverrides: safeDIOverrides)
+		        Screen.__safeDI_mock(x_T: x_T, x_U: x_U, other: other, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        x_T: T,
 		        x_U: U,
+		        other: Other? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let x: T? = x_T
 		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(x_T) } else { Child(x: x_T) }
-		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(x_U) } else { Other(x: x_U) }
-		        return Screen(x: nil, child: child, other: other)
+		        let other = if let other { other } else { if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(x_U) } else { Other(x: x_U) } }
+		        return Screen(x: x_T, child: child, other: other)
 		    }
 		}
 
 		extension Screen {
-		    public enum __safeDI_Screen_mock_D2525CC86786B4EC {}
+		    public enum __safeDI_Screen_mock_0A5F28686CEE2BF1 {}
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")

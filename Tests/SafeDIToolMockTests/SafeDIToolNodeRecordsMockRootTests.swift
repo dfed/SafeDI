@@ -246,7 +246,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 			    @Received(onlyIfAvailable: true) let x: T?
 			    @Instantiated let child: Child
-			    @Instantiated let other: Other
+			    @Received let other: Other
 			}
 			""",
 			"""
@@ -319,7 +319,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        let x: T? = x_T
 		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(x_T) } else { Child(x: x_T) }
 		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(x_U) } else { Other(x: x_U) }
-		        return Screen(x: nil, child: child, other: other)
+		        return Screen(x: x_T, child: child, other: other)
 		    }
 		}
 		#endif
@@ -3199,7 +3199,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			    }
 
 			    @Instantiated let panel: Panel
-			    @Instantiated let gauge: Gauge
+			    @Received let gauge: Gauge
 			    @Instantiated let workerBuilder: SendableInstantiator<Worker>
 			}
 			""",
@@ -3245,23 +3245,23 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		            token_LazilyInstantiated__Token: (() -> Token)? = nil,
 		            panel: ((LazilyInstantiated<Token>) -> Panel)? = nil,
 		            token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)? = nil,
-		            gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? = nil,
-		            workerBuilder: (@Sendable (Token) -> Worker)? = nil
+		            workerBuilder: (@Sendable (Token) -> Worker)? = nil,
+		            gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                token_LazilyInstantiated__Token: token_LazilyInstantiated__Token,
 		                panel: panel,
 		                token_SendableLazilyInstantiated__Token: token_SendableLazilyInstantiated__Token,
-		                gauge: gauge,
-		                workerBuilder: workerBuilder
+		                workerBuilder: workerBuilder,
+		                gauge: gauge
 		            )
 		        }
 
 		        var token_LazilyInstantiated__Token: (() -> Token)? { __safeDI_storage.token_LazilyInstantiated__Token }
 		        var panel: ((LazilyInstantiated<Token>) -> Panel)? { __safeDI_storage.panel }
 		        var token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)? { __safeDI_storage.token_SendableLazilyInstantiated__Token }
-		        var gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? { __safeDI_storage.gauge }
 		        var workerBuilder: (@Sendable (Token) -> Worker)? { __safeDI_storage.workerBuilder }
+		        var gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? { __safeDI_storage.gauge }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -3270,21 +3270,21 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		                token_LazilyInstantiated__Token: (() -> Token)?,
 		                panel: ((LazilyInstantiated<Token>) -> Panel)?,
 		                token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)?,
-		                gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?,
-		                workerBuilder: (@Sendable (Token) -> Worker)?
+		                workerBuilder: (@Sendable (Token) -> Worker)?,
+		                gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?
 		            ) {
 		                self.token_LazilyInstantiated__Token = token_LazilyInstantiated__Token
 		                self.panel = panel
 		                self.token_SendableLazilyInstantiated__Token = token_SendableLazilyInstantiated__Token
-		                self.gauge = gauge
 		                self.workerBuilder = workerBuilder
+		                self.gauge = gauge
 		            }
 
 		            let token_LazilyInstantiated__Token: (() -> Token)?
 		            let panel: ((LazilyInstantiated<Token>) -> Panel)?
 		            let token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)?
-		            let gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?
 		            let workerBuilder: (@Sendable (Token) -> Worker)?
+		            let gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?
 		        }
 		    }
 
@@ -3305,7 +3305,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token> {
 		            __safeDI_token_(safeDIBuilder: __safeDI_token_SendableLazilyInstantiated__Token__overrides)
 		        }
-		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Gauge(token: token_SendableLazilyInstantiated__Token) }
 		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Token) -> Worker)?) -> Worker {
 		            if let safeDIBuilder { safeDIBuilder(token_SendableLazilyInstantiated__Token.instance) } else { Worker(token: token_SendableLazilyInstantiated__Token.instance) }
 		        }
@@ -3313,6 +3312,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        let workerBuilder = SendableInstantiator<Worker> {
 		            __safeDI_workerBuilder(safeDIBuilder: __safeDI_workerBuilder__overrides)
 		        }
+		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Gauge(token: token_SendableLazilyInstantiated__Token) }
 		        return Screen(panel: panel, gauge: gauge, workerBuilder: workerBuilder)
 		    }
 		}
@@ -4121,7 +4121,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    }
 
 		    @Instantiated let editor: Editor
-		    @Instantiated let viewer: Viewer
+		    @Received let viewer: Viewer
 		}
 		""",
 		"Editor.swift": """
@@ -4478,7 +4478,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 		    @Instantiated let home: Home
 		    @Instantiated let settings: Settings
-		    @Instantiated let other: Other
+		    @Received let other: Other
 		}
 
 		@Instantiable
@@ -4550,7 +4550,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 		    @Instantiated let consumerA: ConsumerA
 		    @Instantiated let consumerB: ConsumerB
-		    @Instantiated let consumerC: ConsumerC
+		    @Received let consumerC: ConsumerC
 		}
 
 		@Instantiable

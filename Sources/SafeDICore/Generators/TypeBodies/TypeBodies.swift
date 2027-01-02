@@ -383,6 +383,10 @@ struct TypeBodies: Sendable {
 			markCallsRepeatedInSendableFunctions()
 			leaveOutClosuresInPlaceOfCallsMissingValues()
 			readParametersOfItemsBoundLater()
+			for (root, call, row, wrapper, form) in instancesOfWrappersRequiredBesideThem() {
+				bodies[root].calls[call].answers[row] = wrapper
+				bodies[root].calls[call].forms[row] = form
+			}
 			for (root, call, row, item) in instancesThatTestsSet() {
 				bodies[root].calls[call].answers[row] = .item(item)
 				bodies[root].calls[call].forms[row] = [.exists, .mayBeNil, .isNotSendableWrapper, .isOnlyWhereSet]

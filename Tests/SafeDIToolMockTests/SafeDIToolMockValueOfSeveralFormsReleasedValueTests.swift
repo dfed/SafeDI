@@ -543,7 +543,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 				FixtureType("Cabinet", properties: [
 					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
 					("@Instantiated", "alarm", "Alarm"),
-					("@Instantiated", "shelf", "Shelf"),
+					("@Received", "shelf", "Shelf"),
 				]),
 				FixtureType("Shelf", properties: [
 					("@Received", "lamp", "Lamp"),
@@ -573,7 +573,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 					("@Instantiated", "cabinet", "Cabinet"),
 				] + (typeThatBuildsShelf == "Screen" ? [shelf] : [])),
 				FixtureType("Cabinet", properties: [
-					("@Instantiated", "alarm", "Alarm"),
+					("@Received", "alarm", "Alarm"),
 					("@Instantiated", "reader", "Reader"),
 				] + (typeThatBuildsShelf == "Cabinet" ? [shelf] : [])),
 				FixtureType("Reader", properties: [
@@ -607,7 +607,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 				FixtureType("Cabinet", properties: [
 					("@Instantiated", "alarm", "Alarm"),
 					("@Instantiated", "reader", "Reader"),
-					("@Instantiated", "shelf", "Shelf"),
+					("@Received", "shelf", "Shelf"),
 				]),
 				FixtureType("Reader", properties: [
 					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
@@ -753,7 +753,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 				]),
 				FixtureType("Folder", properties: [
 					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
-					("@Instantiated", "shelf", "Shelf"),
+					("@Received", "shelf", "Shelf"),
 					("@Instantiated", "alarm", "Alarm"),
 				]),
 				FixtureType("Shelf", properties: [
@@ -1097,7 +1097,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
 					("@Instantiated", "cabinet", "Cabinet"),
-					("@Instantiated", "shelf", "Shelf"),
+					("@Received", "shelf", "Shelf"),
 				]),
 				FixtureType("Cabinet", properties: [
 					("@Instantiated", "alarm", "Alarm"),
@@ -1167,7 +1167,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 				]),
 				FixtureType("Owner", properties: [
 					isRenamed ? (#"@Received(fulfilledByDependencyNamed: "mark", ofType: Mark.self, onlyIfAvailable: true)"#, "mine", "Mark?") : ("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
-					("@Instantiated", "pinned", "Pinned"),
+					("@Received", "pinned", "Pinned"),
 					("@Instantiated", "reader", "Reader"),
 				]),
 				FixtureType("Reader", properties: [
@@ -1204,7 +1204,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
 					("@Instantiated", "owner", "Owner"),
-					("@Instantiated", "vault", "Vault"),
+					("@Received", "vault", "Vault"),
 				]),
 				FixtureType("Owner", properties: [
 					("@Instantiated", "reader", "Reader"),
@@ -1566,7 +1566,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
 					("@Instantiated", "room", "Room"),
-					("@Instantiated", "shelf", "Shelf"),
+					("@Received", "shelf", "Shelf"),
 				]),
 				FixtureType("Room", properties: [
 					("@Instantiated", "cabinet", "Cabinet"),
@@ -1626,7 +1626,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 				]),
 				FixtureType("Cabinet", properties: [
 					("@Forwarded", "lamp", "Mark?"),
-					("@Instantiated", "shelf", "Shelf"),
+					("@Received", "shelf", "Shelf"),
 				]),
 				FixtureType("Shelf", properties: [
 					("@Received(onlyIfAvailable: true)", "lamp", "Mark?"),
@@ -1709,8 +1709,8 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
-					("@Instantiated", "pinned", "Pinned"),
-					("@Instantiated", "alarm", "Alarm"),
+					("@Received", "pinned", "Pinned"),
+					("@Received", "alarm", "Alarm"),
 					("@Instantiated", "vault", "Vault"),
 				]),
 				FixtureType("Pinned", properties: [
@@ -2897,7 +2897,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
-					("@Instantiated", "shelf", "Shelf"),
+					("@Received", "shelf", "Shelf"),
 					("@Instantiated", "cabinet", "Cabinet"),
 				]),
 				FixtureType("Panel", arguments: "generateMock: true", properties: [
@@ -2908,7 +2908,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 				FixtureType("Cabinet", properties: [
 					("@Received", "shelf", "Shelf"),
 					("@Received(onlyIfAvailable: true)", "lamp", "Mark?"),
-					("@Instantiated", "alarm", "Alarm"),
+					("@Received", "alarm", "Alarm"),
 					("@Instantiated", "holder", "Holder"),
 				]),
 				FixtureType("Alarm", properties: [
@@ -2937,17 +2937,16 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Owner` receives the mark and reads it under a rename too, and its `Other` needs the label as a builder. The mock builds a
-	/// `Mark` for `Pinned`, which reaches the receive where `Pinned` is built first, and never the rename, as from published
-	/// SafeDI 2.4.6.
+	/// `Owner` receives the mark and reads it under a rename too, and its `Other` needs the label as a builder. The `Mark` that
+	/// the mock builds for `Pinned`, which an app builds further up, reaches neither the receive nor the rename, as in an app.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsValueItBuildsToReceiveAndNotToRename_whenTypeBeneathNeedsLabelAsBuilder(reversesProperties: Bool) async throws {
+	mutating func mock_handsReceiveAndRenameNil_whenTypeBeneathNeedsLabelAsBuilder(reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
 					("@Instantiated", "owner", "Owner"),
-					("@Instantiated", "pinned", "Pinned"),
+					("@Received", "pinned", "Pinned"),
 				]),
 				FixtureType("Pinned", properties: [
 					("@Received", "mark", "Mark"),
@@ -2968,7 +2967,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			print(owner.mark?.name ?? "nil", owner.mine?.name ?? "nil")
 			""",
 			printed: """
-			\(reversesProperties ? "own" : "nil") nil
+			nil nil
 			""",
 		)
 	}

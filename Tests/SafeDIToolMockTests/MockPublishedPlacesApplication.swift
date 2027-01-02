@@ -1561,25 +1561,10 @@ extension MockLibraryTypesApplication {
 		case typeBeneathBesideThreadSafeLazyValue
 		/// A type that the mocked type builds, where the type that nothing provides is built beneath a candle labeled `lamp`.
 		case typeBeneathBesidePlaceUnderCandle
-		/// A type that the mocked type builds, where another requires a builder of the lamp too, and a second label, `wick`, which
-		/// the mocked type receives in another form too.
-		case typeBeneathBesideSecondLabel
-		/// A type that the mocked type builds, where another requires a builder of the lamp too. The place is handed neither, as
-		/// one name can’t stand for both.
-		case typeBeneathBesideBuilder
-
-		/// Whether an app can build the mocked type. One label has one type in a branch of an app, so none can hand on both the
-		/// lazy lamp and a builder of it.
-		var canBeBuiltByApp: Bool {
-			switch self {
-			case .mockedType, .typeBeneath, .typeBeneathBesideThreadSafeLazyValue, .typeBeneathBesidePlaceUnderCandle: true
-			case .typeBeneathBesideSecondLabel, .typeBeneathBesideBuilder: false
-			}
-		}
 	}
 
 	/// A type beneath the mocked type requires a lazy lamp that may be missing, beside a type that nothing provides. The mocked
-	/// type receives the label only if available in another form. `Home` builds the same types as an app, where one can.
+	/// type receives the label only if available in another form. `Home` builds the same types as an app.
 	static func publishedPlaceBesideLazyValueThatMayBeMissing(readBy reader: LampReader) -> Self {
 		let motor = "motor: any Motor"
 		let room = "room: Room"
@@ -1589,15 +1574,13 @@ extension MockLibraryTypesApplication {
 		case .mockedType: (["lamp: Lamp?"], [motor, room])
 		case .typeBeneath, .typeBeneathBesideThreadSafeLazyValue: (["lamp: Instantiator<Lamp>?"], [motor, room, nook])
 		case .typeBeneathBesidePlaceUnderCandle: (["lamp: Instantiator<Lamp>?"], [room, nook, cellar])
-		case .typeBeneathBesideSecondLabel: (["lamp: Candle?", "wick: Candle?"], [motor, room, "hall: Hall", nook])
-		case .typeBeneathBesideBuilder: (["lamp: Candle?"], [motor, room, "attic: Attic", nook])
 		}
 		let lazyLamp = switch reader {
 		case .typeBeneathBesideThreadSafeLazyValue: "SendableLazilyInstantiated<Lamp>?"
-		case .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle, .typeBeneathBesideSecondLabel, .typeBeneathBesideBuilder: "LazilyInstantiated<Lamp>?"
+		case .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle: "LazilyInstantiated<Lamp>?"
 		}
 		// What the program looks at: the mocked type, then the types it builds that receive the lamp.
-		let lampsRead = ["porch"] + instantiated.compactMap { $0.split(separator: ":").first }.filter { ["room", "attic", "nook"].contains($0) }.map { "porch.\($0)" }
+		let lampsRead = ["porch"] + instantiated.compactMap { $0.split(separator: ":").first }.filter { ["room", "nook"].contains($0) }.map { "porch.\($0)" }
 		func declaration(of name: String, attribute: String = "@Instantiable", receiving received: [String], instantiating instantiated: [String]) -> String {
 			let dependencies = received.map { "@Received(onlyIfAvailable: true) let \($0)" } + instantiated.map { "@Instantiated let \($0)" }
 			let parameters = received + instantiated
@@ -1639,31 +1622,7 @@ extension MockLibraryTypesApplication {
 				\(declaration(of: "Nook", receiving: ["lamp: Lamp?"], instantiating: []))
 
 				\(declaration(of: "Cellar", receiving: [], instantiating: ["lamp: Candle", motor]))
-
-				@Instantiable
-				public final class Hall: Instantiable {
-				    public init(lamp: Instantiator<Lamp>?, wick: Wick?) {
-				        self.lamp = lamp
-				        self.wick = wick
-				    }
-				    @Received let lamp: Instantiator<Lamp>?
-				    @Received let wick: Wick?
-				}
-
-				@Instantiable
-				public final class Attic: Instantiable {
-				    public init(lamp: Instantiator<Lamp>?) {
-				        self.lamp = lamp
-				    }
-				    @Received let lamp: Instantiator<Lamp>?
-				}
-
-				@Instantiable
-				public final class Wick: Instantiable {
-				    public init() {}
-				}
 				"""),
-			] + (reader.canBeBuiltByApp ? [
 				Module(name: "App", dependencies: ["Kit"], types: """
 				import Kit
 
@@ -1692,7 +1651,7 @@ extension MockLibraryTypesApplication {
 				    @Instantiated public let yard: Yard
 				}
 				"""),
-			] : []),
+			],
 			program: { _ in """
 			struct Toy: Motor {}
 			func report(_ name: String, _ porch: Porch) {
@@ -1700,7 +1659,7 @@ extension MockLibraryTypesApplication {
 			    print("\\(name): \\(lamps.map { "\\($0.0) \\($0.1 == nil ? "nil" : "lamp")" }.joined(separator: ", "))")
 			}
 			report("mock", Porch.mock(motorBuilder: { Toy() }))
-			\(reader.canBeBuiltByApp ? #"report("app", Home().yard.porch)"# : "")
+			report("app", Home().yard.porch)
 			""" },
 		)
 	}

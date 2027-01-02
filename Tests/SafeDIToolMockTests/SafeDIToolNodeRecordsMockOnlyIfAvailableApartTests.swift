@@ -1289,7 +1289,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			        self.feed = feed
 			    }
 			    @Instantiated let cache: Cache
-			    @Instantiated let feed: Feed
+			    @Received let feed: Feed
 			}
 
 			@Instantiable

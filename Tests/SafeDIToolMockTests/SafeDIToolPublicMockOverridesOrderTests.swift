@@ -742,16 +742,18 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 
 		    public static func mock(
 		        markOptionalBuilder: @escaping () -> (any Mark)? = { nil },
+		        dial: Dial? = nil,
 		        lamp_Instantiator__Lamp: Instantiator<Lamp>? = nil,
 		        lamp_Lamp: Lamp? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        Screen.__safeDI_mock(markOptionalBuilder: .init(__safeDI_noScope: markOptionalBuilder), lamp_Instantiator__Lamp: lamp_Instantiator__Lamp, lamp_Lamp: lamp_Lamp, safeDIOverrides: safeDIOverrides)
+		        Screen.__safeDI_mock(markOptionalBuilder: .init(__safeDI_noScope: markOptionalBuilder), dial: dial, lamp_Instantiator__Lamp: lamp_Instantiator__Lamp, lamp_Lamp: lamp_Lamp, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        markOptionalBuilder __safeDI_markOptionalBuilder: Screen.SafeDIMockScope_MarkOptional.__safeDI_Builder<(any Mark)?> = .init(__safeDI_noScope: { nil }),
+		        dial: Dial? = nil,
 		        lamp_Instantiator__Lamp: Instantiator<Lamp>? = nil,
 		        lamp_Lamp: Lamp? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
@@ -768,14 +770,14 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		            return Gauge.__safeDI_init(lamp: lamp_Instantiator__Lamp, probe: probe, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let gauge: Gauge = __safeDI_gauge(safeDIOverrides: safeDIOverrides.gauge)
-		        let dial = if let safeDIBuilder = safeDIOverrides.dial { safeDIBuilder(lamp_Lamp) } else { Dial(lamp: lamp_Lamp) }
+		        let dial = if let dial { dial } else { if let safeDIBuilder = safeDIOverrides.dial { safeDIBuilder(lamp_Lamp) } else { Dial(lamp: lamp_Lamp) } }
 		        let mark: (any Mark)? = __safeDI_markOptionalBuilder.mark(SafeDIMockScope_MarkOptional.mark_Values(gauge: gauge, dial: dial))
 		        return Screen(gauge: gauge, dial: dial, mark: mark)
 		    }
 		}
 
 		extension Screen {
-		    public enum __safeDI_Screen_mock_28CD52AF2FF53B49 {}
+		    public enum __safeDI_Screen_mock_5D560AA61A8275AC {}
 		}
 		#endif
 
@@ -841,7 +843,7 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 	    }
 
 	    @Instantiated let gauge: Gauge
-	    @Instantiated let dial: Dial
+	    @Received let dial: Dial
 	    @Instantiated(onlyIfAvailable: true) let mark: (any Mark)?
 	}
 

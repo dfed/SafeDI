@@ -53,30 +53,48 @@ struct TypeFactsMockRootPins: Sendable {
 		var requiredByNode = [[(label: String, set: Int32)]]()
 		var onlyIfAvailableByNode = [[(property: Property, dependency: Dependency)]]()
 		var declaredLabelsByNode = [Set<String>]()
+		var declaredPropertiesByNode = [[Property]]()
 		requiredByNode.reserveCapacity(nodes.count)
 		for node in nodes {
 			guard node.key.leaf == .none else {
 				requiredByNode.append([])
 				onlyIfAvailableByNode.append([])
 				declaredLabelsByNode.append([])
+				declaredPropertiesByNode.append([])
 				continue
 			}
 			let reads = DependencyTreeGenerator.mockRootPinReads(of: node.scope)
 			requiredByNode.append(reads.required.map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
 			onlyIfAvailableByNode.append(reads.onlyIfAvailable)
 			declaredLabelsByNode.append(reads.declaredLabels)
+			declaredPropertiesByNode.append(reads.declaredProperties)
 		}
 
-		// A label is pinnable where some required receive of it in the world pins some receive of it only if available.
+		// A label is pinnable where some required receive of it in the world pins some receive of it only if available, or some
+		// declaration of it hides every form such a receive reads.
 		var requiredSetsByLabel = [String: [Int32]]()
 		for required in requiredByNode {
 			for (label, set) in required where !(requiredSetsByLabel[label]?.contains(set) ?? false) {
 				requiredSetsByLabel[label, default: []].append(set)
 			}
 		}
+		let labelsReceivedOnlyIfAvailable = Set(onlyIfAvailableByNode.joined().map(\.property.label))
+		var declaredPropertiesByLabel = [String: Set<Property>]()
+		for property in declaredPropertiesByNode.joined() where labelsReceivedOnlyIfAvailable.contains(property.label) {
+			declaredPropertiesByLabel[property.label, default: []].insert(property)
+		}
 		var pinnableLabels = Set<String>()
+		var labelsHiddenByDeclarations = Set<String>()
 		for onlyIfAvailable in onlyIfAvailableByNode {
-			for receive in onlyIfAvailable where !pinnableLabels.contains(receive.property.label) {
+			for receive in onlyIfAvailable where !labelsHiddenByDeclarations.contains(receive.property.label) {
+				let isHidden = declaredPropertiesByLabel[receive.property.label, default: []].contains {
+					DependencyTreeGenerator.declaration(of: $0, hidesEveryFormReadByReceiveOf: receive.dependency)
+				}
+				if isHidden {
+					labelsHiddenByDeclarations.insert(receive.property.label)
+				}
+			}
+			for receive in onlyIfAvailable where !pinnableLabels.contains(receive.property.label) && !labelsHiddenByDeclarations.contains(receive.property.label) {
 				let pins = requiredSetsByLabel[receive.property.label, default: []].contains {
 					DependencyTreeGenerator.requiredReceive(reading: pinSets.values[Int($0)], pinsReceiveOf: receive.dependency)
 				}
@@ -85,6 +103,7 @@ struct TypeFactsMockRootPins: Sendable {
 				}
 			}
 		}
+		pinnableLabels.formUnion(labelsHiddenByDeclarations)
 
 		// The root's edges to the children it promotes, whose trees production builds above the mocked type: the walk starts
 		// each of them afresh, and the mocked type's own receives pin nothing in them.
@@ -173,6 +192,10 @@ struct TypeFactsMockRootPins: Sendable {
 			}
 			requiredSetsByNodeAndLabel.append(setsByLabel)
 		}
+		declaredPropertiesByNodeAndLabel = declaredPropertiesByNode.map { properties in
+			Dictionary(grouping: properties.lazy.filter { pinnableLabels.contains($0.label) }, by: \.label)
+		}
+		self.labelsHiddenByDeclarations = labelsHiddenByDeclarations
 		self.nodes = nodes
 		self.pinSets = pinSets.values
 		self.pinnableLabels = pinnableLabels
@@ -196,6 +219,7 @@ struct TypeFactsMockRootPins: Sendable {
 		pins.pinnableLabels.formIntersection(labels)
 		pins.pinnedWhereverBuilt = pinnedWhereverBuilt.filter { labels.contains($0.key) }
 		pins.requiredSetsByNodeAndLabel = requiredSetsByNodeAndLabel.map { sets in sets.filter { labels.contains($0.key) } }
+		pins.declaredPropertiesByNodeAndLabel = declaredPropertiesByNodeAndLabel.map { properties in properties.filter { labels.contains($0.key) } }
 		return pins
 	}
 
@@ -216,26 +240,33 @@ struct TypeFactsMockRootPins: Sendable {
 		pinnedWhereverBuilt[property.label]?[type]?.contains(property) == true
 	}
 
-	/// Whether a required receive of `node`'s type pins the receive only if available of `dependency`, of a pinnable label,
-	/// that a node beneath it makes, where the mock root's declaration of the label is the nearest.
-	func requiredReceive(of node: Int, pinsReceiveOf dependency: Dependency, receiving property: Property) -> Bool {
+	/// Whether `node`'s type passes `nil` to the receive only if available of `dependency`, of a pinnable label, that a node
+	/// beneath it makes: a required receive of the type pins it, or what the type declares hides every form it reads.
+	func typeOfNode(_ node: Int, passesNilToReceiveOf dependency: Dependency, receiving property: Property) -> Bool {
 		requiredSetsByNodeAndLabel[node][property.label]?.contains { DependencyTreeGenerator.requiredReceive(reading: pinSets[Int($0)], pinsReceiveOf: dependency) } == true
+			|| typeOfNode(node, hidesEveryFormReadByReceiveOf: dependency, receiving: property)
 	}
 
-	/// Whether a required receive of `node`'s type pins every receive only if available of `property` the world makes,
-	/// each of the dependencies that receive it: a property received by a plain receive in one type and by an alias in
-	/// another is pinned only where both are, so a node that pins one of them alone pins nothing here.
-	func requiredReceive(of node: Int, pinsEveryReceiveOf property: Property) -> Bool {
-		guard let dependencies = dependenciesByReceive[property], let sets = requiredSetsByNodeAndLabel[node][property.label] else { return false }
-		return dependencies.allSatisfy { dependency in
-			sets.contains { DependencyTreeGenerator.requiredReceive(reading: pinSets[Int($0)], pinsReceiveOf: dependency) }
-		}
+	/// Whether what `node`'s type declares hides every form that the receive only if available of `dependency`, of a pinnable
+	/// label, reads where a node beneath makes it.
+	func typeOfNode(_ node: Int, hidesEveryFormReadByReceiveOf dependency: Dependency, receiving property: Property) -> Bool {
+		declaredPropertiesByNodeAndLabel[node][property.label]?.allSatisfy { DependencyTreeGenerator.declaration(of: $0, hidesEveryFormReadByReceiveOf: dependency) } == true
 	}
 
-	/// The pinnable labels a required receive of `node`'s type reads, in label order.
-	func pinnableLabelsRequired(by node: Int) -> [String] {
-		requiredSetsByNodeAndLabel[node].keys.sorted()
+	/// Whether `node`'s type passes `nil` to every receive only if available of `property` the world makes, each of the
+	/// dependencies that receive it: a property received by a plain receive in one type and by an alias in another is
+	/// passed `nil` only where both are, so a node that passes `nil` to one of them alone passes none here.
+	func typeOfNode(_ node: Int, passesNilToEveryReceiveOf property: Property) -> Bool {
+		dependenciesByReceive[property]?.allSatisfy { typeOfNode(node, passesNilToReceiveOf: $0, receiving: property) } == true
 	}
+
+	/// The pinnable labels that `node`'s type requires or declares, in label order.
+	func pinnableLabelsRequiredOrDeclared(by node: Int) -> [String] {
+		Set(requiredSetsByNodeAndLabel[node].keys).union(declaredPropertiesByNodeAndLabel[node].keys).sorted()
+	}
+
+	/// The pinnable labels that some declaration in the world hides a receive only if available of.
+	let labelsHiddenByDeclarations: Set<String>
 
 	/// Whether `node` is a child the root promotes, whose tree production builds above the mocked type, so that neither
 	/// the mocked type's declarations nor its required receives are above the places of its tree.
@@ -254,6 +285,8 @@ struct TypeFactsMockRootPins: Sendable {
 	/// Each pinnable label's receives pinned wherever their type is built, by the type that declares each.
 	private(set) var pinnedWhereverBuilt: [String: [TypeDescription: Set<Property>]]
 	private var requiredSetsByNodeAndLabel: [[String: [Int32]]]
+	/// What each node's type declares of each pinnable label.
+	private var declaredPropertiesByNodeAndLabel: [[String: [Property]]]
 	/// The root's children it promotes, whose trees production builds above the mocked type.
 	private let promotedChildren: Set<Int>
 	private let onlyIfAvailableByNode: [[(property: Property, dependency: Dependency)]]

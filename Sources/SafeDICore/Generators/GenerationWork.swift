@@ -291,6 +291,10 @@ public struct GenerationWork: Sendable {
 		/// dependencies once, indexed by property, and each child once. Scanning the dependencies for each child was
 		/// quadratic in a node's children.
 		case checkingForwardedPropertiesOfMockTree
+		/// Collecting the forms in which each tree of a mock that binds a label in several forms requires the label from above
+		/// it (`validateEachLabelIsRequiredInFormsOneDeclarationProvides(labels:in:ofMockOf:)`): each type its trees build once,
+		/// however many of them share it, and each form each of them hands on to a type that builds it.
+		case collectingRequiredFormsOfMockTree
 		/// Checking that no record of a mock root's children's trees has children that require one another
 		/// (`validateChildrenDoNotRequireEachOther(inTreesRootedAt:rows:validation:)`): each record checked, once per module's
 		/// mock roots while it passes.

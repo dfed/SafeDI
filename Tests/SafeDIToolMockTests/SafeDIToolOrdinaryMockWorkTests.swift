@@ -959,7 +959,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			for readerCount in [20, 40, 80] {
 				let readers = 0..<readerCount
 				let types = readers.map { "public final class Token\($0) {}\n" }
-					+ [Self.type("Hall", readers.map { "@Instantiated reader\($0): Reader\($0)" }, hasMock: true)]
+					+ [Self.type("Hall", readers.map { "@Received reader\($0): Reader\($0)" }, hasMock: true)]
 					+ readers.map { Self.type("Reader\($0)", ["\(attribute) token: Token\($0)\(suffix)"]) }
 				try await steps.append(cost(ofFiles: ["Hall.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
 			}
@@ -977,7 +977,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		for readerCount in [10, 20, 40] {
 			let readers = 0..<readerCount
 			let types = [
-				Self.type("Hall", ["@Instantiated screen: Screen"] + readers.map { "@Instantiated user\($0): User\($0)" }, hasMock: true)
+				Self.type("Hall", ["@Instantiated screen: Screen"] + readers.map { "@Received user\($0): User\($0)" }, hasMock: true)
 					.replacingOccurrences(of: "generateMock: true", with: "generateMock: .public"),
 				Self.type("Screen", readers.map { "@Instantiated reader\($0): Reader\($0)" }),
 			] + readers.flatMap { reader in

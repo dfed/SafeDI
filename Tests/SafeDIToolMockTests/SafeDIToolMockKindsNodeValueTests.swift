@@ -82,7 +82,7 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 		// `Model` receives `config: any ConfigA`, which `P2` builds and which beneath `P1` is `mock()`'s parameter, named
 		// apart from `Other`'s `config: any ConfigB`. The places between receive nothing themselves.
 		let fixtureFiles = [
-			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let p2: P2", "@Instantiated let p1: P1", "@Instantiated let other: Other"]),
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let p2: P2", "@Instantiated let p1: P1", "@Received let other: Other"]),
 			"P1.swift": Self.type("P1", properties: ["@Instantiated let screenBuilder: SendableInstantiator<Screen>"]),
 			"P2.swift": Self.type("P2", properties: [#"@Instantiated(fulfilledByType: "LiveConfig") let config: any ConfigA"#, "@Instantiated let screenBuilder: SendableInstantiator<Screen>"]),
 			"Screen.swift": Self.type("Screen", conformances: ", Sendable", properties: ["@Instantiated let panel: Panel"]),

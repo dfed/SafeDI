@@ -366,6 +366,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.orderingSiblings: Unit(of: .tree, asserting: .noInteraction),
 		.collectingReceivedPropertiesOfChild: Unit(of: .tree, asserting: .noInteraction),
 		.checkingForwardedPropertiesOfMockTree: Unit(of: .tree, asserting: .noInteraction),
+		.collectingRequiredFormsOfMockTree: Unit(of: .tree, asserting: .noInteraction),
 		.promotingMockRoot: Unit(of: .tree, asserting: .listedDebt),
 		// Accepted by the growth fuzzer lane (12-02): the steps of mock root promotion from records. All but the ordering of
 		// promoted children fold each record of the map once, however many mock roots reach it.

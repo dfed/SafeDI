@@ -636,7 +636,7 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 		try await expectPublicMock(
 			feature: Self.labelNamedApartFeature(names: .canonical),
 			app: Self.labelNamedApartApp(names: .canonical),
-			probes: [DifferentialValueProbe("Root.mock(id_Badge: Badge(), id_Token: Token()).detailBuilder.instantiate()")],
+			probes: [DifferentialValueProbe("Root.mock(id: Badge(), id_Badge: Badge(), id_Token: Token()).detailBuilder.instantiate()")],
 			expectedFeature: """
 			#if DEBUG
 			extension Detail {
@@ -750,9 +750,10 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        id_Token: Token,
 			        apiBuilder: @escaping () -> any Api,
 			        gadgetBuilder: @escaping () -> any Gadget,
+			        second: Other? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
-			        Detail.__safeDI_mock(id_Badge: id_Badge, id_Token: id_Token, apiBuilder: .init(__safeDI_noScope: apiBuilder), gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), safeDIOverrides: safeDIOverrides)
+			        Detail.__safeDI_mock(id_Badge: id_Badge, id_Token: id_Token, apiBuilder: .init(__safeDI_noScope: apiBuilder), gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), second: second, safeDIOverrides: safeDIOverrides)
 			    }
 
 			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
@@ -761,6 +762,7 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        id_Token: Token,
 			        apiBuilder __safeDI_apiBuilder: Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        gadgetBuilder __safeDI_gadgetBuilder: Detail.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>,
+			        second: Other? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        func __safeDI_first(up: SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((Token, any Api) -> Child)?) -> Child {
@@ -772,13 +774,13 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.Other_Scope.gadget_Values(id: id_Badge))
 			            return if let safeDIBuilder { safeDIBuilder(id_Badge, gadget) } else { Other(id: id_Badge, gadget: gadget) }
 			        }
-			        let second: Other = __safeDI_second(up: __safeDI_gadgetBuilder.second(SafeDIMockScope_Gadget.second_Values(first: first)), safeDIBuilder: safeDIOverrides.second)
+			        let second: Other = if let second { second } else { __safeDI_second(up: __safeDI_gadgetBuilder.second(SafeDIMockScope_Gadget.second_Values(first: first)), safeDIBuilder: safeDIOverrides.second) }
 			        return Detail(first: first, second: second)
 			    }
 			}
 
 			extension Detail {
-			    public enum __safeDI_Detail_mock_D711E40A95E0DD9B {}
+			    public enum __safeDI_Detail_mock_EC72E10E9DEEC52C {}
 			}
 			#endif
 			""",
@@ -792,24 +794,30 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			    /// Overrides for the mock dependency tree.
 			    struct SafeDIOverrides {
 			        init(
+			            second: Other.SafeDIMockConfiguration = .init(),
 			            detailBuilder: Detail.SafeDIOverrides = .init()
 			        ) {
 			            __safeDI_storage = __safeDI_Storage(
+			                second: second,
 			                detailBuilder: detailBuilder
 			            )
 			        }
 
+			        var second: Other.SafeDIMockConfiguration { __safeDI_storage.second }
 			        var detailBuilder: Detail.SafeDIOverrides { __safeDI_storage.detailBuilder }
 
 			        private let __safeDI_storage: __safeDI_Storage
 
 			        private final class __safeDI_Storage {
 			            init(
+			                second: Other.SafeDIMockConfiguration,
 			                detailBuilder: Detail.SafeDIOverrides
 			            ) {
+			                self.second = second
 			                self.detailBuilder = detailBuilder
 			            }
 
+			            let second: Other.SafeDIMockConfiguration
 			            let detailBuilder: Detail.SafeDIOverrides
 			        }
 			    }
@@ -817,10 +825,16 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			    static func mock(
 			        apiBuilder: (() -> any Api)? = nil,
 			        gadgetBuilder: (() -> any Gadget)? = nil,
+			        id: Badge,
 			        id_Badge: Badge,
 			        id_Token: Token,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
+			        func __safeDI_second(safeDIOverrides: Other.SafeDIMockConfiguration) -> Other {
+			            let gadget: any Gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder(id) } else { LiveGadget(id: id) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, gadget) } else { Other(id: id, gadget: gadget) }
+			        }
+			        let second: Other = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 			            .init(first: { _ in __safeDI_first() })
 			        }
@@ -828,22 +842,59 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			            .init(api: { values in Live(id: values.id) })
 			        }
 			        func __safeDI_gadgetBuilder() -> Detail.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			            .init(second: { values in __safeDI_second() })
+			            .init(second: { values in __safeDI_second_() })
 			        }
-			        func __safeDI_second() -> Detail.SafeDIMockScope_Gadget.Other_Scope.__safeDI_Builder<any Gadget> {
+			        func __safeDI_second_() -> Detail.SafeDIMockScope_Gadget.Other_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { values in LiveGadget(id: values.id) })
 			        }
 			        func __safeDI_detailBuilder(safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
-			            _ = Detail.__safeDI_Detail_mock_D711E40A95E0DD9B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Detail.__safeDI_mock(id_Badge: id_Badge, id_Token: id_Token, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			            _ = Detail.__safeDI_Detail_mock_EC72E10E9DEEC52C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(id_Badge: id_Badge, id_Token: id_Token, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), second: second, safeDIOverrides: safeDIOverrides)
 			        }
 			        let detailBuilder = Instantiator<Detail> {
 			            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
 			        }
-			        return Root(detailBuilder: detailBuilder)
+			        return Root(second: second, detailBuilder: detailBuilder)
 			    }
 			}
 			#endif
+
+			#if DEBUG
+			extension Other {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            gadget: ((Badge) -> any Gadget)? = nil,
+			            _ safeDIBuilder: ((Badge, any Gadget) -> Other)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                gadget: gadget,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var gadget: ((Badge) -> any Gadget)? { __safeDI_storage.gadget }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Badge, any Gadget) -> Other)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                gadget: ((Badge) -> any Gadget)?,
+			                safeDIBuilder: ((Badge, any Gadget) -> Other)?
+			            ) {
+			                self.gadget = gadget
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let gadget: ((Badge) -> any Gadget)?
+			            let safeDIBuilder: ((Badge, any Gadget) -> Other)?
+			        }
+			    }
+			}
+			#endif
+
 			""",
 		)
 	}
@@ -3096,7 +3147,7 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			"public final class \(names.secondValue) {\n    public init() {}\n}",
 			seamFixtureType(named: names.first, isFinalClass: true, declarations: ["@Received public let id: \(names.firstValue)", "@Instantiated public let api: any Api"]),
 			seamFixtureType(named: names.second, isFinalClass: true, declarations: ["@Received public let id: \(names.secondValue)", "@Instantiated public let gadget: any Gadget"]),
-			publicMockType(named: names.mocked, declarations: ["@Instantiated public let first: \(names.first)", "@Instantiated public let second: \(names.second)"]),
+			publicMockType(named: names.mocked, declarations: ["@Instantiated public let first: \(names.first)", "@Received public let second: \(names.second)"]),
 		]
 	}
 
@@ -3105,7 +3156,7 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 		[
 			fulfillingType(named: "Live", declarations: ["@Received public let id: \(names.firstValue)"]),
 			fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let id: \(names.secondValue)"]),
-			mockedRoot(declarations: ["@Instantiated public let detailBuilder: Instantiator<\(names.mocked)>"]),
+			mockedRoot(declarations: ["@Received public let second: \(names.second)", "@Instantiated public let detailBuilder: Instantiator<\(names.mocked)>"]),
 		]
 	}
 

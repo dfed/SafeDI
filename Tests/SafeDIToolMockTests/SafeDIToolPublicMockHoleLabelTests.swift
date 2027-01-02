@@ -417,7 +417,7 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 				    }
 
 				    @Instantiated let panel: Panel
-				    @Instantiated let other: Other
+				    @Received let other: Other
 				}
 
 				@Instantiable
@@ -546,9 +546,10 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        gizmoBuilder: @escaping () -> Gizmo,
 		        gizmoBuilder_Instantiator__Settings: Instantiator<Settings>? = nil,
 		        gizmoBuilder_Settings: Settings? = nil,
+		        other: Other? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        Screen.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: gizmoBuilder), gizmoBuilder_Instantiator__Settings: gizmoBuilder_Instantiator__Settings, gizmoBuilder_Settings: gizmoBuilder_Settings, safeDIOverrides: safeDIOverrides)
+		        Screen.__safeDI_mock(gizmoBuilder: .init(__safeDI_noScope: gizmoBuilder), gizmoBuilder_Instantiator__Settings: gizmoBuilder_Instantiator__Settings, gizmoBuilder_Settings: gizmoBuilder_Settings, other: other, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
@@ -556,6 +557,7 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        gizmoBuilder __safeDI_gizmoBuilder_: Screen.SafeDIMockScope_Gizmo.__safeDI_Builder<Gizmo>,
 		        gizmoBuilder_Instantiator__Settings: Instantiator<Settings>? = nil,
 		        gizmoBuilder_Settings: Settings? = nil,
+		        other: Other? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        func __safeDI_gizmoBuilder(safeDIBuilder: (() -> Settings)?) -> Settings {
@@ -564,7 +566,7 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        let gizmoBuilder_Instantiator__Settings = if let gizmoBuilder_Instantiator__Settings { gizmoBuilder_Instantiator__Settings } else { Instantiator<Settings> {
 		            __safeDI_gizmoBuilder(safeDIBuilder: safeDIOverrides.gizmoBuilder_Instantiator__Settings)
 		        } }
-		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(gizmoBuilder_Instantiator__Settings) } else { Other(gizmoBuilder: gizmoBuilder_Instantiator__Settings) }
+		        let other = if let other { other } else { if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(gizmoBuilder_Instantiator__Settings) } else { Other(gizmoBuilder: gizmoBuilder_Instantiator__Settings) } }
 		        let gizmoBuilder_Settings = if let gizmoBuilder_Settings { gizmoBuilder_Settings } else { if let safeDIBuilder = safeDIOverrides.gizmoBuilder_Settings { safeDIBuilder() } else { Settings() } }
 		        func __safeDI_panel(up: SafeDIMockScope_Gizmo.Panel_Scope.__safeDI_Builder<Gizmo>, safeDIBuilder: ((Settings, Gizmo) -> Panel)?) -> Panel {
 		            let service: Gizmo = up.service(SafeDIMockScope_Gizmo.Panel_Scope.service_Values(gizmoBuilder: gizmoBuilder_Settings))
@@ -576,7 +578,7 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		}
 
 		extension Screen {
-		    public enum __safeDI_Screen_mock_1CC57A2DF4061CA2 {}
+		    public enum __safeDI_Screen_mock_B5D978DBE6380673 {}
 		}
 		#endif
 		"""])

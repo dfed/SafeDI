@@ -56,21 +56,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            thing_Thing: (() -> Thing)? = nil,
 		            thing_Instantiator__Thing: (() -> Thing)? = nil,
+		            second: ((Instantiator<Thing>) -> Second)? = nil,
+		            thing_Thing: (() -> Thing)? = nil,
 		            leaf: Leaf.SafeDIMockConfiguration = .init(),
 		            secondBuilder: ((Instantiator<Thing>) -> Second)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                thing_Thing: thing_Thing,
 		                thing_Instantiator__Thing: thing_Instantiator__Thing,
+		                second: second,
+		                thing_Thing: thing_Thing,
 		                leaf: leaf,
 		                secondBuilder: secondBuilder
 		            )
 		        }
 
-		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var thing_Instantiator__Thing: (() -> Thing)? { __safeDI_storage.thing_Instantiator__Thing }
+		        var second: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.second }
+		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 		        var secondBuilder: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.secondBuilder }
 
@@ -78,19 +81,22 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                thing_Thing: (() -> Thing)?,
 		                thing_Instantiator__Thing: (() -> Thing)?,
+		                second: ((Instantiator<Thing>) -> Second)?,
+		                thing_Thing: (() -> Thing)?,
 		                leaf: Leaf.SafeDIMockConfiguration,
 		                secondBuilder: ((Instantiator<Thing>) -> Second)?
 		            ) {
-		                self.thing_Thing = thing_Thing
 		                self.thing_Instantiator__Thing = thing_Instantiator__Thing
+		                self.second = second
+		                self.thing_Thing = thing_Thing
 		                self.leaf = leaf
 		                self.secondBuilder = secondBuilder
 		            }
 
-		            let thing_Thing: (() -> Thing)?
 		            let thing_Instantiator__Thing: (() -> Thing)?
+		            let second: ((Instantiator<Thing>) -> Second)?
+		            let thing_Thing: (() -> Thing)?
 		            let leaf: Leaf.SafeDIMockConfiguration
 		            let secondBuilder: ((Instantiator<Thing>) -> Second)?
 		        }
@@ -99,16 +105,16 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
 		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
 		        }
 		        let thing_Instantiator__Thing = Instantiator<Thing> {
 		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
 		        }
+		        let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -131,9 +137,10 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
-		thing_Thing: { marked(Thing(), "thing_Thing") }, \
 		thing_Instantiator__Thing: { marked(Thing(), "thing_Instantiator__Thing") }, \
-		leaf: .init(first: { marked(First(thing: $0), "leaf.first") }, second: { marked(Second(thing: $0), "leaf.second") }, { marked(Leaf(first: $0, second: $1), "leaf") }), \
+		second: { marked(Second(thing: $0), "second") }, \
+		thing_Thing: { marked(Thing(), "thing_Thing") }, \
+		leaf: .init(first: { marked(First(thing: $0), "leaf.first") }, { marked(Leaf(first: $0, second: $1), "leaf") }), \
 		secondBuilder: { marked(Second(thing: $0), "secondBuilder") }))
 		"""
 		let description = try await DifferentialValueOracle.describe(
@@ -152,7 +159,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		// Nothing is described where compile verification is off.
 		guard let description else { return }
 		// Every override was read: each marks a value its closure built.
-		for marker in ["thing_Thing", "thing_Instantiator__Thing", "leaf.first", "leaf.second", "leaf", "secondBuilder"] {
+		for marker in ["thing_Thing", "thing_Instantiator__Thing", "leaf.first", "second", "leaf", "secondBuilder"] {
 			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
@@ -171,21 +178,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            thing_Thing: (() -> Thing)? = nil,
 		            thing_Instantiator__Thing: (() -> Thing)? = nil,
+		            second: ((Instantiator<Thing>) -> Second)? = nil,
+		            thing_Thing: (() -> Thing)? = nil,
 		            leaf: Leaf.SafeDIMockConfiguration = .init(),
 		            inner: Inner.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                thing_Thing: thing_Thing,
 		                thing_Instantiator__Thing: thing_Instantiator__Thing,
+		                second: second,
+		                thing_Thing: thing_Thing,
 		                leaf: leaf,
 		                inner: inner
 		            )
 		        }
 
-		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var thing_Instantiator__Thing: (() -> Thing)? { __safeDI_storage.thing_Instantiator__Thing }
+		        var second: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.second }
+		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 		        var inner: Inner.SafeDIMockConfiguration { __safeDI_storage.inner }
 
@@ -193,19 +203,22 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                thing_Thing: (() -> Thing)?,
 		                thing_Instantiator__Thing: (() -> Thing)?,
+		                second: ((Instantiator<Thing>) -> Second)?,
+		                thing_Thing: (() -> Thing)?,
 		                leaf: Leaf.SafeDIMockConfiguration,
 		                inner: Inner.SafeDIMockConfiguration
 		            ) {
-		                self.thing_Thing = thing_Thing
 		                self.thing_Instantiator__Thing = thing_Instantiator__Thing
+		                self.second = second
+		                self.thing_Thing = thing_Thing
 		                self.leaf = leaf
 		                self.inner = inner
 		            }
 
-		            let thing_Thing: (() -> Thing)?
 		            let thing_Instantiator__Thing: (() -> Thing)?
+		            let second: ((Instantiator<Thing>) -> Second)?
+		            let thing_Thing: (() -> Thing)?
 		            let leaf: Leaf.SafeDIMockConfiguration
 		            let inner: Inner.SafeDIMockConfiguration
 		        }
@@ -214,16 +227,16 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
 		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
 		        }
 		        let thing_Instantiator__Thing = Instantiator<Thing> {
 		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
 		        }
+		        let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -265,7 +278,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    }
 
 			    @Instantiated let first: First
-			    @Instantiated let second: Second
+			    @Received let second: Second
 			}
 
 			@Instantiable
@@ -301,7 +314,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 				line.hasPrefix("        let ") ? line.dropFirst("        let ".count).prefix { $0 != " " && $0 != ":" }.description : nil
 			}
 		}
-		let expectedNames = labels.indices.map { "\(labels[$0])_Thing\($0)" } + labels.indices.map { "\(labels[$0])_Instantiator__Thing\($0)" } + ["leaf"]
+		let expectedNames = labels.indices.map { "\(labels[$0])_Instantiator__Thing\($0)" } + ["second"] + labels.indices.map { "\(labels[$0])_Thing\($0)" } + ["leaf"]
 		#expect(namesBound(in: runs[0]) == expectedNames)
 	}
 
@@ -344,21 +357,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            thing_Thing: (() -> Thing)? = nil,
 		            thing_Instantiator__Thing: (() -> Thing)? = nil,
+		            second: ((Instantiator<Thing>) -> Second)? = nil,
+		            thing_Thing: (() -> Thing)? = nil,
 		            leaf: Leaf.SafeDIMockConfiguration = .init(),
 		            third: ((Thing) -> Third)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                thing_Thing: thing_Thing,
 		                thing_Instantiator__Thing: thing_Instantiator__Thing,
+		                second: second,
+		                thing_Thing: thing_Thing,
 		                leaf: leaf,
 		                third: third
 		            )
 		        }
 
-		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var thing_Instantiator__Thing: (() -> Thing)? { __safeDI_storage.thing_Instantiator__Thing }
+		        var second: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.second }
+		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 		        var third: ((Thing) -> Third)? { __safeDI_storage.third }
 
@@ -366,19 +382,22 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                thing_Thing: (() -> Thing)?,
 		                thing_Instantiator__Thing: (() -> Thing)?,
+		                second: ((Instantiator<Thing>) -> Second)?,
+		                thing_Thing: (() -> Thing)?,
 		                leaf: Leaf.SafeDIMockConfiguration,
 		                third: ((Thing) -> Third)?
 		            ) {
-		                self.thing_Thing = thing_Thing
 		                self.thing_Instantiator__Thing = thing_Instantiator__Thing
+		                self.second = second
+		                self.thing_Thing = thing_Thing
 		                self.leaf = leaf
 		                self.third = third
 		            }
 
-		            let thing_Thing: (() -> Thing)?
 		            let thing_Instantiator__Thing: (() -> Thing)?
+		            let second: ((Instantiator<Thing>) -> Second)?
+		            let thing_Thing: (() -> Thing)?
 		            let leaf: Leaf.SafeDIMockConfiguration
 		            let third: ((Thing) -> Third)?
 		        }
@@ -387,16 +406,16 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
 		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
 		        }
 		        let thing_Instantiator__Thing = Instantiator<Thing> {
 		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
 		        }
+		        let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -453,23 +472,26 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            thing_Thing: (() -> Thing)? = nil,
 		            thing_Instantiator__Thing: (() -> Thing)? = nil,
+		            second: ((Instantiator<Thing>) -> Second)? = nil,
+		            thing_Thing: (() -> Thing)? = nil,
 		            leaf: Leaf.SafeDIMockConfiguration = .init(),
 		            source: (() -> Thing)? = nil,
 		            third: Third.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                thing_Thing: thing_Thing,
 		                thing_Instantiator__Thing: thing_Instantiator__Thing,
+		                second: second,
+		                thing_Thing: thing_Thing,
 		                leaf: leaf,
 		                source: source,
 		                third: third
 		            )
 		        }
 
-		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var thing_Instantiator__Thing: (() -> Thing)? { __safeDI_storage.thing_Instantiator__Thing }
+		        var second: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.second }
+		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 		        var source: (() -> Thing)? { __safeDI_storage.source }
 		        var third: Third.SafeDIMockConfiguration { __safeDI_storage.third }
@@ -478,21 +500,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                thing_Thing: (() -> Thing)?,
 		                thing_Instantiator__Thing: (() -> Thing)?,
+		                second: ((Instantiator<Thing>) -> Second)?,
+		                thing_Thing: (() -> Thing)?,
 		                leaf: Leaf.SafeDIMockConfiguration,
 		                source: (() -> Thing)?,
 		                third: Third.SafeDIMockConfiguration
 		            ) {
-		                self.thing_Thing = thing_Thing
 		                self.thing_Instantiator__Thing = thing_Instantiator__Thing
+		                self.second = second
+		                self.thing_Thing = thing_Thing
 		                self.leaf = leaf
 		                self.source = source
 		                self.third = third
 		            }
 
-		            let thing_Thing: (() -> Thing)?
 		            let thing_Instantiator__Thing: (() -> Thing)?
+		            let second: ((Instantiator<Thing>) -> Second)?
+		            let thing_Thing: (() -> Thing)?
 		            let leaf: Leaf.SafeDIMockConfiguration
 		            let source: (() -> Thing)?
 		            let third: Third.SafeDIMockConfiguration
@@ -502,16 +527,16 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
 		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
 		        }
 		        let thing_Instantiator__Thing = Instantiator<Thing> {
 		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
 		        }
+		        let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -542,21 +567,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            thing_Thing: (() -> Thing)? = nil,
 		            thing_Instantiator__Thing: (() -> Thing)? = nil,
+		            second: ((Instantiator<Thing>) -> Second)? = nil,
+		            thing_Thing: (() -> Thing)? = nil,
 		            leaf: Leaf.SafeDIMockConfiguration = .init(),
 		            third: Third.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                thing_Thing: thing_Thing,
 		                thing_Instantiator__Thing: thing_Instantiator__Thing,
+		                second: second,
+		                thing_Thing: thing_Thing,
 		                leaf: leaf,
 		                third: third
 		            )
 		        }
 
-		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var thing_Instantiator__Thing: (() -> Thing)? { __safeDI_storage.thing_Instantiator__Thing }
+		        var second: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.second }
+		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 		        var third: Third.SafeDIMockConfiguration { __safeDI_storage.third }
 
@@ -564,19 +592,22 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                thing_Thing: (() -> Thing)?,
 		                thing_Instantiator__Thing: (() -> Thing)?,
+		                second: ((Instantiator<Thing>) -> Second)?,
+		                thing_Thing: (() -> Thing)?,
 		                leaf: Leaf.SafeDIMockConfiguration,
 		                third: Third.SafeDIMockConfiguration
 		            ) {
-		                self.thing_Thing = thing_Thing
 		                self.thing_Instantiator__Thing = thing_Instantiator__Thing
+		                self.second = second
+		                self.thing_Thing = thing_Thing
 		                self.leaf = leaf
 		                self.third = third
 		            }
 
-		            let thing_Thing: (() -> Thing)?
 		            let thing_Instantiator__Thing: (() -> Thing)?
+		            let second: ((Instantiator<Thing>) -> Second)?
+		            let thing_Thing: (() -> Thing)?
 		            let leaf: Leaf.SafeDIMockConfiguration
 		            let third: Third.SafeDIMockConfiguration
 		        }
@@ -585,16 +616,16 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
 		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
 		        }
 		        let thing_Instantiator__Thing = Instantiator<Thing> {
 		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
 		        }
+		        let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -624,21 +655,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            thing_Thing: (() -> Thing)? = nil,
 		            thing_Instantiator__Thing: (() -> Thing)? = nil,
+		            second: ((Instantiator<Thing>) -> Second)? = nil,
+		            thing_Thing: (() -> Thing)? = nil,
 		            leaf: Leaf.SafeDIMockConfiguration = .init(),
 		            holder: Holder.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                thing_Thing: thing_Thing,
 		                thing_Instantiator__Thing: thing_Instantiator__Thing,
+		                second: second,
+		                thing_Thing: thing_Thing,
 		                leaf: leaf,
 		                holder: holder
 		            )
 		        }
 
-		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var thing_Instantiator__Thing: (() -> Thing)? { __safeDI_storage.thing_Instantiator__Thing }
+		        var second: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.second }
+		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
 
@@ -646,19 +680,22 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                thing_Thing: (() -> Thing)?,
 		                thing_Instantiator__Thing: (() -> Thing)?,
+		                second: ((Instantiator<Thing>) -> Second)?,
+		                thing_Thing: (() -> Thing)?,
 		                leaf: Leaf.SafeDIMockConfiguration,
 		                holder: Holder.SafeDIMockConfiguration
 		            ) {
-		                self.thing_Thing = thing_Thing
 		                self.thing_Instantiator__Thing = thing_Instantiator__Thing
+		                self.second = second
+		                self.thing_Thing = thing_Thing
 		                self.leaf = leaf
 		                self.holder = holder
 		            }
 
-		            let thing_Thing: (() -> Thing)?
 		            let thing_Instantiator__Thing: (() -> Thing)?
+		            let second: ((Instantiator<Thing>) -> Second)?
+		            let thing_Thing: (() -> Thing)?
 		            let leaf: Leaf.SafeDIMockConfiguration
 		            let holder: Holder.SafeDIMockConfiguration
 		        }
@@ -667,16 +704,16 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
 		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
 		        }
 		        let thing_Instantiator__Thing = Instantiator<Thing> {
 		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
 		        }
+		        let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -718,8 +755,8 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
-		thing_Thing: { marked(Thing(), "thing_Thing") }, \
-		thing_Instantiator__Thing: { marked(Thing(), "thing_Instantiator__Thing") }))
+		thing_Instantiator__Thing: { marked(Thing(), "thing_Instantiator__Thing") }, \
+		thing_Thing: { marked(Thing(), "thing_Thing") }))
 		"""
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
@@ -945,9 +982,10 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 				{
 				    let recorder = Recorder()
 				    _ = Root.mock(safeDIOverrides: .init(
-				        thing_Thing: { recorder.record("thing_Thing"); return Thing() },
 				        thing_Instantiator__Thing: { recorder.record("thing_Instantiator__Thing"); return Thing() },
-				        leaf: .init(first: { recorder.record("leaf.first"); return First(thing: $0) }, second: { recorder.record("leaf.second"); return Second(thing: $0) }) { recorder.record("leaf"); return Leaf(first: $0, second: $1) },
+				        second: { recorder.record("second"); return Second(thing: $0) },
+				        thing_Thing: { recorder.record("thing_Thing"); return Thing() },
+				        leaf: .init(first: { recorder.record("leaf.first"); return First(thing: $0) }) { recorder.record("leaf"); return Leaf(first: $0, second: $1) },
 				        third: .init(first: { recorder.record("third.first"); return First(thing: $0) }) { recorder.record("third"); return Third(thing: $0, first: $1) },
 				        holder: .init(third: .init(first: { recorder.record("holder.third.first"); return First(thing: $0) }) { recorder.record("holder.third"); return Third(thing: $0, first: $1) }) { recorder.record("holder"); return Holder(third: $0) },
 				    ))
@@ -970,7 +1008,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		  1: Bool true
 		  2: Bool true
 		probe types in the order they are built
-		String "thing_Thing, leaf.first, leaf.second, leaf, third.first, third, holder.third.first, holder.third, holder"
+		String "second, thing_Thing, leaf.first, leaf, third.first, third, holder.third.first, holder.third, holder"
 
 		""")
 	}
@@ -1839,21 +1877,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            thing_Thing: (() -> Thing)? = nil,
 		            thing_Instantiator__Thing: (() -> Thing)? = nil,
+		            second: ((Instantiator<Thing>) -> Second)? = nil,
+		            thing_Thing: (() -> Thing)? = nil,
 		            leaf: Leaf.SafeDIMockConfiguration = .init(),
 		            upper: Upper.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                thing_Thing: thing_Thing,
 		                thing_Instantiator__Thing: thing_Instantiator__Thing,
+		                second: second,
+		                thing_Thing: thing_Thing,
 		                leaf: leaf,
 		                upper: upper
 		            )
 		        }
 
-		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var thing_Instantiator__Thing: (() -> Thing)? { __safeDI_storage.thing_Instantiator__Thing }
+		        var second: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.second }
+		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 		        var upper: Upper.SafeDIMockConfiguration { __safeDI_storage.upper }
 
@@ -1861,19 +1902,22 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                thing_Thing: (() -> Thing)?,
 		                thing_Instantiator__Thing: (() -> Thing)?,
+		                second: ((Instantiator<Thing>) -> Second)?,
+		                thing_Thing: (() -> Thing)?,
 		                leaf: Leaf.SafeDIMockConfiguration,
 		                upper: Upper.SafeDIMockConfiguration
 		            ) {
-		                self.thing_Thing = thing_Thing
 		                self.thing_Instantiator__Thing = thing_Instantiator__Thing
+		                self.second = second
+		                self.thing_Thing = thing_Thing
 		                self.leaf = leaf
 		                self.upper = upper
 		            }
 
-		            let thing_Thing: (() -> Thing)?
 		            let thing_Instantiator__Thing: (() -> Thing)?
+		            let second: ((Instantiator<Thing>) -> Second)?
+		            let thing_Thing: (() -> Thing)?
 		            let leaf: Leaf.SafeDIMockConfiguration
 		            let upper: Upper.SafeDIMockConfiguration
 		        }
@@ -1882,16 +1926,16 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
 		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
 		        }
 		        let thing_Instantiator__Thing = Instantiator<Thing> {
 		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
 		        }
+		        let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -1922,23 +1966,26 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            thing_Thing: (() -> Thing)? = nil,
 		            thing_Instantiator__Thing: (() -> Thing)? = nil,
+		            second: ((Instantiator<Thing>) -> Second)? = nil,
+		            thing_Thing: (() -> Thing)? = nil,
 		            leaf: Leaf.SafeDIMockConfiguration = .init(),
 		            upper: Upper.SafeDIMockConfiguration = .init(),
 		            lower: Lower.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                thing_Thing: thing_Thing,
 		                thing_Instantiator__Thing: thing_Instantiator__Thing,
+		                second: second,
+		                thing_Thing: thing_Thing,
 		                leaf: leaf,
 		                upper: upper,
 		                lower: lower
 		            )
 		        }
 
-		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var thing_Instantiator__Thing: (() -> Thing)? { __safeDI_storage.thing_Instantiator__Thing }
+		        var second: ((Instantiator<Thing>) -> Second)? { __safeDI_storage.second }
+		        var thing_Thing: (() -> Thing)? { __safeDI_storage.thing_Thing }
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
 		        var upper: Upper.SafeDIMockConfiguration { __safeDI_storage.upper }
 		        var lower: Lower.SafeDIMockConfiguration { __safeDI_storage.lower }
@@ -1947,21 +1994,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                thing_Thing: (() -> Thing)?,
 		                thing_Instantiator__Thing: (() -> Thing)?,
+		                second: ((Instantiator<Thing>) -> Second)?,
+		                thing_Thing: (() -> Thing)?,
 		                leaf: Leaf.SafeDIMockConfiguration,
 		                upper: Upper.SafeDIMockConfiguration,
 		                lower: Lower.SafeDIMockConfiguration
 		            ) {
-		                self.thing_Thing = thing_Thing
 		                self.thing_Instantiator__Thing = thing_Instantiator__Thing
+		                self.second = second
+		                self.thing_Thing = thing_Thing
 		                self.leaf = leaf
 		                self.upper = upper
 		                self.lower = lower
 		            }
 
-		            let thing_Thing: (() -> Thing)?
 		            let thing_Instantiator__Thing: (() -> Thing)?
+		            let second: ((Instantiator<Thing>) -> Second)?
+		            let thing_Thing: (() -> Thing)?
 		            let leaf: Leaf.SafeDIMockConfiguration
 		            let upper: Upper.SafeDIMockConfiguration
 		            let lower: Lower.SafeDIMockConfiguration
@@ -1971,16 +2021,16 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
 		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
 		        }
 		        let thing_Instantiator__Thing = Instantiator<Thing> {
 		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
 		        }
+		        let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -2022,8 +2072,8 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
-		thing_Thing: { marked(Thing(), "thing_Thing") }, \
-		thing_Instantiator__Thing: { marked(Thing(), "thing_Instantiator__Thing") }))
+		thing_Instantiator__Thing: { marked(Thing(), "thing_Instantiator__Thing") }, \
+		thing_Thing: { marked(Thing(), "thing_Thing") }))
 		"""
 		var probes = [
 			DifferentialValueProbe("Root.mock()"),
@@ -2233,7 +2283,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    }
 
 		    @Instantiated let leaf: Leaf
-		    @Instantiated let secondBuilder: Instantiator<Second>
+		    @Received let secondBuilder: Instantiator<Second>
 		    public var marker = "built"
 		}
 		""",
@@ -2246,7 +2296,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    }
 
 		    @Instantiated let first: First
-		    @Instantiated let second: Second
+		    @Received let second: Second
 		    public var marker = "built"
 		}
 		""",

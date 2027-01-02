@@ -3523,7 +3523,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			    }
 
 			    @Instantiated let badge: Badge
-			    @Instantiated let detail: Detail
+			    @Received let detail: Detail
 			    @Instantiated let list: List
 			}
 
@@ -3575,21 +3575,21 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        public init(
 		            session: (() -> Mark)? = nil,
 		            badge: ((Mark) -> Badge)? = nil,
-		            detail: ((Session) -> Detail)? = nil,
-		            list: ((LazilyInstantiated<Session>?) -> List)? = nil
+		            list: ((LazilyInstantiated<Session>?) -> List)? = nil,
+		            detail: ((Session) -> Detail)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                session: session,
 		                badge: badge,
-		                detail: detail,
-		                list: list
+		                list: list,
+		                detail: detail
 		            )
 		        }
 
 		        public var session: (() -> Mark)? { __safeDI_storage.session }
 		        public var badge: ((Mark) -> Badge)? { __safeDI_storage.badge }
-		        public var detail: ((Session) -> Detail)? { __safeDI_storage.detail }
 		        public var list: ((LazilyInstantiated<Session>?) -> List)? { __safeDI_storage.list }
+		        public var detail: ((Session) -> Detail)? { __safeDI_storage.detail }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -3597,47 +3597,49 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            init(
 		                session: (() -> Mark)?,
 		                badge: ((Mark) -> Badge)?,
-		                detail: ((Session) -> Detail)?,
-		                list: ((LazilyInstantiated<Session>?) -> List)?
+		                list: ((LazilyInstantiated<Session>?) -> List)?,
+		                detail: ((Session) -> Detail)?
 		            ) {
 		                self.session = session
 		                self.badge = badge
-		                self.detail = detail
 		                self.list = list
+		                self.detail = detail
 		            }
 
 		            let session: (() -> Mark)?
 		            let badge: ((Mark) -> Badge)?
-		            let detail: ((Session) -> Detail)?
 		            let list: ((LazilyInstantiated<Session>?) -> List)?
+		            let detail: ((Session) -> Detail)?
 		        }
 		    }
 
 		    // SafeDI counts `Session` as `public`: no module it reads declares it narrower. If `Session` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    public static func mock(
 		        session_Session: LazilyInstantiated<Session>,
+		        detail: Detail? = nil,
 		        session: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        Root.__safeDI_mock(session_Session: session_Session, session: session, safeDIOverrides: safeDIOverrides)
+		        Root.__safeDI_mock(session_Session: session_Session, detail: detail, session: session, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        session_Session: LazilyInstantiated<Session>,
+		        detail: Detail? = nil,
 		        session: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let session = if let session { session } else { if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() } }
 		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(session) } else { Badge(session: session) }
-		        let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(session_Session.instance) } else { Detail(session: session_Session.instance) }
 		        let list = if let safeDIBuilder = safeDIOverrides.list { safeDIBuilder(session_Session) } else { List(session: session_Session) }
+		        let detail = if let detail { detail } else { if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(session_Session.instance) } else { Detail(session: session_Session.instance) } }
 		        return Root(badge: badge, detail: detail, list: list)
 		    }
 		}
 
 		extension Root {
-		    public enum __safeDI_Root_mock_955AD65DF186C807 {}
+		    public enum __safeDI_Root_mock_C26E1D6A5381E17C {}
 		}
 		#endif
 		""")
@@ -3672,7 +3674,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
 			    @Instantiated let badge: Badge
 			    @Instantiated let detailBuilder: Instantiator<Detail>
-			    @Instantiated let list: List
+			    @Received let list: List
 			}
 
 			@Instantiable
@@ -3764,15 +3766,17 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    // SafeDI counts `Session` as `public`: no module it reads declares it narrower. If `Session` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    public static func mock(
 		        session_Session: LazilyInstantiated<Session>,
+		        list: List? = nil,
 		        session: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        Root.__safeDI_mock(session_Session: session_Session, session: session, safeDIOverrides: safeDIOverrides)
+		        Root.__safeDI_mock(session_Session: session_Session, list: list, session: session, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        session_Session: LazilyInstantiated<Session>,
+		        list: List? = nil,
 		        session: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
@@ -3784,13 +3788,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let detailBuilder = Instantiator<Detail> {
 		            __safeDI_detailBuilder(safeDIBuilder: safeDIOverrides.detailBuilder)
 		        }
-		        let list = if let safeDIBuilder = safeDIOverrides.list { safeDIBuilder(session_Session) } else { List(session: session_Session) }
+		        let list = if let list { list } else { if let safeDIBuilder = safeDIOverrides.list { safeDIBuilder(session_Session) } else { List(session: session_Session) } }
 		        return Root(session: nil, badge: badge, detailBuilder: detailBuilder, list: list)
 		    }
 		}
 
 		extension Root {
-		    public enum __safeDI_Root_mock_955AD65DF186C807 {}
+		    public enum __safeDI_Root_mock_6514E9D7A7C7ABFE {}
 		}
 		#endif
 		""")
@@ -4172,7 +4176,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
 			    @Instantiated public let cache: Cache
 			    @Instantiated let markReader: MarkReader
-			    @Instantiated let sessionReaderBuilder: Instantiator<SessionReader>
+			    @Received let sessionReaderBuilder: Instantiator<SessionReader>
 			    @Instantiated let wrapperReader: WrapperReader
 			}
 
@@ -4224,23 +4228,23 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            cache: ((Session?) -> Cache)? = nil,
 		            session: (() -> Mark)? = nil,
 		            markReader: ((Mark) -> MarkReader)? = nil,
-		            sessionReaderBuilder: ((Session) -> SessionReader)? = nil,
-		            wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)? = nil
+		            wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)? = nil,
+		            sessionReaderBuilder: ((Session) -> SessionReader)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                cache: cache,
 		                session: session,
 		                markReader: markReader,
-		                sessionReaderBuilder: sessionReaderBuilder,
-		                wrapperReader: wrapperReader
+		                wrapperReader: wrapperReader,
+		                sessionReaderBuilder: sessionReaderBuilder
 		            )
 		        }
 
 		        public var cache: ((Session?) -> Cache)? { __safeDI_storage.cache }
 		        public var session: (() -> Mark)? { __safeDI_storage.session }
 		        public var markReader: ((Mark) -> MarkReader)? { __safeDI_storage.markReader }
-		        public var sessionReaderBuilder: ((Session) -> SessionReader)? { __safeDI_storage.sessionReaderBuilder }
 		        public var wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)? { __safeDI_storage.wrapperReader }
+		        public var sessionReaderBuilder: ((Session) -> SessionReader)? { __safeDI_storage.sessionReaderBuilder }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -4249,36 +4253,38 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		                cache: ((Session?) -> Cache)?,
 		                session: (() -> Mark)?,
 		                markReader: ((Mark) -> MarkReader)?,
-		                sessionReaderBuilder: ((Session) -> SessionReader)?,
-		                wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)?
+		                wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)?,
+		                sessionReaderBuilder: ((Session) -> SessionReader)?
 		            ) {
 		                self.cache = cache
 		                self.session = session
 		                self.markReader = markReader
-		                self.sessionReaderBuilder = sessionReaderBuilder
 		                self.wrapperReader = wrapperReader
+		                self.sessionReaderBuilder = sessionReaderBuilder
 		            }
 
 		            let cache: ((Session?) -> Cache)?
 		            let session: (() -> Mark)?
 		            let markReader: ((Mark) -> MarkReader)?
-		            let sessionReaderBuilder: ((Session) -> SessionReader)?
 		            let wrapperReader: ((LazilyInstantiated<Session>?) -> WrapperReader)?
+		            let sessionReaderBuilder: ((Session) -> SessionReader)?
 		        }
 		    }
 
 		    public static func mock(
 		        session_Session: LazilyInstantiated<Session>,
 		        session: Mark? = nil,
+		        sessionReaderBuilder: Instantiator<SessionReader>? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        Root.__safeDI_mock(session_Session: session_Session, session: session, safeDIOverrides: safeDIOverrides)
+		        Root.__safeDI_mock(session_Session: session_Session, session: session, sessionReaderBuilder: sessionReaderBuilder, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        session_Session: LazilyInstantiated<Session>,
 		        session: Mark? = nil,
+		        sessionReaderBuilder: Instantiator<SessionReader>? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_cache(safeDIBuilder: ((Session?) -> Cache)?) -> Cache {
@@ -4288,19 +4294,19 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let cache: Cache = __safeDI_cache(safeDIBuilder: safeDIOverrides.cache)
 		        let session = if let session { session } else { if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() } }
 		        let markReader = if let safeDIBuilder = safeDIOverrides.markReader { safeDIBuilder(session) } else { MarkReader(session: session) }
+		        let wrapperReader = if let safeDIBuilder = safeDIOverrides.wrapperReader { safeDIBuilder(session_Session) } else { WrapperReader(session: session_Session) }
 		        func __safeDI_sessionReaderBuilder(safeDIBuilder: ((Session) -> SessionReader)?) -> SessionReader {
 		            if let safeDIBuilder { safeDIBuilder(session_Session.instance) } else { SessionReader(session: session_Session.instance) }
 		        }
-		        let sessionReaderBuilder = Instantiator<SessionReader> {
+		        let sessionReaderBuilder = if let sessionReaderBuilder { sessionReaderBuilder } else { Instantiator<SessionReader> {
 		            __safeDI_sessionReaderBuilder(safeDIBuilder: safeDIOverrides.sessionReaderBuilder)
-		        }
-		        let wrapperReader = if let safeDIBuilder = safeDIOverrides.wrapperReader { safeDIBuilder(session_Session) } else { WrapperReader(session: session_Session) }
+		        } }
 		        return Root(session: nil, cache: cache, markReader: markReader, sessionReaderBuilder: sessionReaderBuilder, wrapperReader: wrapperReader)
 		    }
 		}
 
 		extension Root {
-		    public enum __safeDI_Root_mock_955AD65DF186C807 {}
+		    public enum __safeDI_Root_mock_A669B0CB30DE46D1 {}
 		}
 		#endif
 		""", "Unexpected output \(output ?? "")")
@@ -6420,7 +6426,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			    }
 
 			    @Instantiated let screen: Screen
-			    @Instantiated let feed2: Feed2
+			    @Received let feed2: Feed2
 			}
 			""",
 		)
@@ -13958,7 +13964,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			    }
 
 			    @Instantiated let plain: Plain
-			    @Instantiated let badge: Badge
+			    @Received let badge: Badge
 			    @Instantiated let screen: Screen
 			}
 
@@ -14006,24 +14012,24 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        init(
 		            session_Session: (() -> Session)? = nil,
 		            plain: ((Session) -> Plain)? = nil,
+		            screen: Screen.SafeDIOverrides = .init(),
 		            session_Token: (() -> Token)? = nil,
-		            badge: ((Token) -> Badge)? = nil,
-		            screen: Screen.SafeDIOverrides = .init()
+		            badge: ((Token) -> Badge)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                session_Session: session_Session,
 		                plain: plain,
+		                screen: screen,
 		                session_Token: session_Token,
-		                badge: badge,
-		                screen: screen
+		                badge: badge
 		            )
 		        }
 
 		        var session_Session: (() -> Session)? { __safeDI_storage.session_Session }
 		        var plain: ((Session) -> Plain)? { __safeDI_storage.plain }
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
 		        var session_Token: (() -> Token)? { __safeDI_storage.session_Token }
 		        var badge: ((Token) -> Badge)? { __safeDI_storage.badge }
-		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -14031,22 +14037,22 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            init(
 		                session_Session: (() -> Session)?,
 		                plain: ((Session) -> Plain)?,
+		                screen: Screen.SafeDIOverrides,
 		                session_Token: (() -> Token)?,
-		                badge: ((Token) -> Badge)?,
-		                screen: Screen.SafeDIOverrides
+		                badge: ((Token) -> Badge)?
 		            ) {
 		                self.session_Session = session_Session
 		                self.plain = plain
+		                self.screen = screen
 		                self.session_Token = session_Token
 		                self.badge = badge
-		                self.screen = screen
 		            }
 
 		            let session_Session: (() -> Session)?
 		            let plain: ((Session) -> Plain)?
+		            let screen: Screen.SafeDIOverrides
 		            let session_Token: (() -> Token)?
 		            let badge: ((Token) -> Badge)?
-		            let screen: Screen.SafeDIOverrides
 		        }
 		    }
 
@@ -14056,8 +14062,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    ) -> Root {
 		        let session_Session = if let safeDIBuilder = safeDIOverrides.session_Session { safeDIBuilder() } else { Session() }
 		        let plain = if let safeDIBuilder = safeDIOverrides.plain { safeDIBuilder(session_Session) } else { Plain(session: session_Session) }
-		        let session_Token = if let safeDIBuilder = safeDIOverrides.session_Token { safeDIBuilder() } else { Token() }
-		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(session_Token) } else { Badge(session: session_Token) }
 		        func __safeDI_serviceBuilder() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
 		            .init(service: { values in DefaultService() })
 		        }
@@ -14066,6 +14070,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(), session: session_Session, safeDIOverrides: safeDIOverrides)
 		        }
 		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        let session_Token = if let safeDIBuilder = safeDIOverrides.session_Token { safeDIBuilder() } else { Token() }
+		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(session_Token) } else { Badge(session: session_Token) }
 		        return Root(plain: plain, badge: badge, screen: screen)
 		    }
 		}
@@ -14678,7 +14684,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	    }
 
 	    @Instantiated let holder: Holder
-	    @Instantiated let feed2: Feed2
+	    @Received let feed2: Feed2
 	}
 
 	@Instantiable

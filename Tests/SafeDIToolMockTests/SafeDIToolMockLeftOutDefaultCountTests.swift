@@ -478,7 +478,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 			    @Instantiated public let source: Source
 			    @Instantiated public let pinner: Pinner
-			    @Instantiated public let other: Other
+			    @Received public let other: Other
 			}
 			""",
 			"Source.swift": """

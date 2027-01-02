@@ -445,7 +445,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 		let layers = 0..<layerCount
 		return [
 			releasedValueType(named: "Root", attribute: "generateMock: true", declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let left0: Left0", "@Instantiated let right0: Right0"]),
-			releasedValueType(named: "Leaf", declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
+			releasedValueType(named: "Leaf", declarations: ["@Instantiated let first: First", "@Received let second: Second"]),
 			releasedValueType(named: "First", declarations: layers.map { "@Received let token\($0): Token\($0)" }),
 			releasedValueType(named: "Second", declarations: layers.map { "@Received let token\($0): Instantiator<Token\($0)>" }),
 			releasedValueType(named: "Reader", declarations: layers.map { "@Received(onlyIfAvailable: true) let token\($0): Instantiator<Token\($0)>?" }),

@@ -2142,7 +2142,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	    }
 	    @Instantiated let leaf: Leaf
 	    @Instantiated let middle: Middle
-	    @Instantiated let meter: Meter
+	    @Received let meter: Meter
 	    @Instantiated let dial: Dial
 	}
 
@@ -2161,7 +2161,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        self.upper = upper
 	    }
 	    @Instantiated let leaf: Leaf
-	    @Instantiated let upper: Upper
+	    @Received let upper: Upper
 	}
 
 	@Instantiable
@@ -2234,7 +2234,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        self.dial = dial
 	    }
 	    @Instantiated let dial: Dial
-	    @Instantiated let meter: Meter
+	    @Received let meter: Meter
 	    @Instantiated let middle: Middle
 	    @Instantiated let leaf: Leaf
 	}
@@ -2253,7 +2253,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        self.leaf = leaf
 	        self.upper = upper
 	    }
-	    @Instantiated let upper: Upper
+	    @Received let upper: Upper
 	    @Instantiated let leaf: Leaf
 	}
 
@@ -2323,7 +2323,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	describe("Root.mock", Root.mock(gauge_Gauge: g, gauge_Gauging: a))
 	describe("Root.mock, thing T", Root.mock(gauge_Gauge: g, gauge_Gauging: a, safeDIOverrides: .init(thing_Thing: .init(name: "T"))))
 	describe("Root.mock, builder B", Root.mock(gauge_Gauge: g, gauge_Gauging: a, safeDIOverrides: .init(thing_Instantiator__Thing: .init(name: "B"))))
-	describe("Root.mock, lower custom", Root.mock(gauge_Gauge: g, gauge_Gauging: a, safeDIOverrides: .init(middle: .init(upper: .init(lower: { thing in Lower(thing: thing ?? Instantiator<Thing> { Thing(name: "custom got nil") }) })))))
+	describe("Root.mock, lower custom", Root.mock(gauge_Gauge: g, gauge_Gauging: a, safeDIOverrides: .init(upper: .init(lower: { thing in Lower(thing: thing ?? Instantiator<Thing> { Thing(name: "custom got nil") }) }))))
 	"""#
 
 	private static let mockedTypeRequiresOtherFormFixture = #"""

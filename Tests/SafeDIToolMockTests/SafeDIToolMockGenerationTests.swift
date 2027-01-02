@@ -1241,7 +1241,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 				        self.user = user
 				    }
 				    @Instantiated let namedUser: NamedUser
-				    @Instantiated let user: User
+				    @Received let user: User
 				}
 				""",
 				"""
@@ -14601,7 +14601,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 				        self.second = second
 				    }
 				    @Instantiated let first: First
-				    @Instantiated let second: Second
+				    @Received let second: Second
 				}
 				""",
 				"""

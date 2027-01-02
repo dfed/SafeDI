@@ -1156,8 +1156,8 @@ struct TypeFactsGraph: Sendable {
 
 	/// What the mock root's pins make of each source of a mock root's world (`TypeFactsOutcomes.Input.sourcePins`): a
 	/// call's source of a read only if available of a label some required receive can pin is pinnable, and pinned at an
-	/// edge that is no fill and not the root's edge to a child it promotes, whose caller's type requires the label in a
-	/// form that pins every receive only if available of it beneath the callee. `nil` where the world pins nothing.
+	/// edge that is no fill and not the root's edge to a child it promotes, whose caller's type requires or declares the
+	/// label in a form that leaves every receive only if available of it beneath the callee `nil`. `nil` where the world pins nothing.
 	private static func sourcePin(
 		by pins: TypeFactsMockRootPins,
 		variants: TypeFactsVariants,
@@ -1180,7 +1180,7 @@ struct TypeFactsGraph: Sendable {
 			guard !edgeIsFill[edge], node != 0 || !pins.isPromotedChild(target),
 			      let receives = onlyIfAvailableReceivesByLabel[target][read.label],
 			      !receives.isEmpty,
-			      receives.allSatisfy({ pins.requiredReceive(of: node, pinsEveryReceiveOf: properties[Int($0)]) })
+			      receives.allSatisfy({ pins.typeOfNode(node, passesNilToEveryReceiveOf: properties[Int($0)]) })
 			else { return .pinnable }
 			return .pinned
 		}

@@ -460,7 +460,7 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		var types = [seamFixtureType(named: "Root", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let left0: Left0", "@Instantiated let right0: Right0"])
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")]
 		// The leaf's two children make the mock promote both forms of every label.
-		types.append(seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]))
+		types.append(seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Instantiated let first: First", "@Received let second: Second"]))
 		types.append(seamFixtureType(named: "First", isFinalClass: true, declarations: (0..<layerCount).map { "@Received let token\($0): Token\($0)" }))
 		types.append(seamFixtureType(named: "Second", isFinalClass: true, declarations: (0..<layerCount).map { "@Received let token\($0): Instantiator<Token\($0)>" }))
 		types.append(seamFixtureType(named: "Reader", isFinalClass: true, declarations: (0..<layerCount).map { "@Received(onlyIfAvailable: true) let token\($0): Instantiator<Token\($0)>?" }))

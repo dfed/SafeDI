@@ -45,13 +45,9 @@ extension DependencyTreeGenerator {
 		/// Reported at each `@Received(fulfilledByDependencyNamed:ofType:)` declaration whose label its own type declares
 		/// with another type, with a note at that declaration. See `RenameContradictingOwnProperty`.
 		case renamesContradictingOwnProperties([RenameContradictingOwnProperty])
-		/// Reported at a `@Received` declaration in the tree of a dependency a mock builds beside the mocked type, which
-		/// the mocked type's forwarded property fulfills but another receive of its label hides, with a note at that
-		/// receive. See `ForwardedPropertyHiddenInPromotedTree`.
-		case forwardedPropertyHiddenInPromotedTree(ForwardedPropertyHiddenInPromotedTree)
 		/// Reported at a `@Received` declaration in a mock's tree – the mocked type's own, or that of a dependency the mock
-		/// builds beside the mocked type – beneath a type in that tree that receives its label in a form no one declaration
-		/// provides together with it, with a note at that receive. See `ReceivedPropertyHiddenInMockTree`.
+		/// builds beside the mocked type – beneath or beside a type in that tree that receives its label in a form no one
+		/// declaration provides together with it, with a note at that receive. See `ReceivedPropertyHiddenInMockTree`.
 		case receivedPropertyHiddenInMockTree(ReceivedPropertyHiddenInMockTree)
 		/// Reported at the first receive of a label that a type a dependency cycle builds again receives in forms the one
 		/// value SafeDI hands it cannot provide together, with a note at the declaration of the label the cycle builds the
@@ -366,8 +362,6 @@ extension DependencyTreeGenerator {
 					.map(\.sourceDiagnostics)
 					.sorted { SourceDiagnostic.precedesInSourceOrder($0[0], $1[0]) }
 					.flatMap(\.self)
-			case let .forwardedPropertyHiddenInPromotedTree(forwardedPropertyHiddenInPromotedTree):
-				forwardedPropertyHiddenInPromotedTree.sourceDiagnostics
 			case let .receivedPropertyHiddenInMockTree(receivedPropertyHiddenInMockTree):
 				receivedPropertyHiddenInMockTree.sourceDiagnostics
 			case let .unpassableCycleLabel(unpassableCycleLabel):
@@ -2183,47 +2177,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// A receive of a property the mocked type forwards, in the tree of a dependency the mock builds beside the
-		/// mocked type, that a closer receive of the property's label in another form hides. The mock binds that form
-		/// under a name of its own, since the forwarded parameter keeps the label, and passes it to its receiver under
-		/// the label, inside the function that also builds the types beneath the receiver.
-		struct ForwardedPropertyHiddenInPromotedTree {
-			/// The property received: the fulfilling property for an aliased dependency, the declared property otherwise.
-			let property: Property
-			let declarationLocation: Dependency.DeclarationLocation?
-			let mockedType: TypeDescription
-			let forwardedProperty: Property
-			/// The other form of the label, which a type above the receiver receives.
-			let hidingProperty: Property
-			let hidingDeclarationLocation: Dependency.DeclarationLocation?
-			/// The types from the one that receives `hidingProperty` to the one that receives `property`.
-			let chain: [TypeDescription]
-
-			/// An `error:` line that names the hiding receive, as `HiddenReceivedProperty`'s does, and a `note:` at it.
-			var sourceDiagnostics: [SourceDiagnostic] {
-				let property = property.asSource
-				let hidingProperty = hidingProperty.asSource
-				let hidingType = chain[0].asSource
-				let receivingType = chain[chain.count - 1].asSource
-				let forwardedProperty = forwardedProperty.asSource
-				let mockedType = mockedType.asSource
-				// Giving the forwarded property another label leaves the receive hidden wherever `hidingType` holds a
-				// form of the label the mock cannot derive from the receiver's, so the remedy separates the two receives.
-				return [
-					SourceDiagnostic(
-						severity: .error,
-						location: declarationLocation,
-						message: "@\(Dependency.Source.receivedRawValue) property `\(property)` is hidden in chain: \(chain.map(\.asSource).joined(separator: " -> ")). In the mock of `\(mockedType)`, `\(receivingType)` is passed the `\(forwardedProperty)` that `\(mockedType)` forwards, but `\(hidingType)` receives `\(hidingProperty)` with the same label, so the types below `\(hidingType)` receive `\(hidingProperty)` instead. Receive `\(property)` on `\(receivingType)` and `\(hidingProperty)` on `\(hidingType)` under different labels to fix.",
-					),
-					SourceDiagnostic(
-						severity: .note,
-						location: hidingDeclarationLocation,
-						message: "`\(hidingProperty)` is received here",
-					),
-				]
-			}
-		}
-
 		/// An `error:` line at the first receive of `unpassableCycleLabel`'s label, which names every form the type built again
 		/// and the types it builds receive, and a `note:` at the declaration of the label it is built again beneath.
 		private static func sourceDiagnostics(of unpassableCycleLabel: UnpassableCycleLabel) -> [SourceDiagnostic] {
@@ -2395,10 +2348,10 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// A required receive in a mock's tree, beneath or beside a required receive of its label, on a type in that tree,
-		/// in a form no one declaration provides together with it. In production both receives resolve to
-		/// the closest declaration of the label above the tree: above the mocked type for its own tree, and above the tree
-		/// of a dependency the mock promotes, which is built above the mocked type.
+		/// A required receive in a mock's tree, in a form no one declaration provides together with the form of another
+		/// required receive of its label in that tree. In production both receives resolve to the closest declaration of the
+		/// label above the tree: above the mocked type for its own tree, and above the tree of a dependency the mock promotes,
+		/// which is built above the mocked type.
 		struct ReceivedPropertyHiddenInMockTree {
 			/// The tree of a mock that holds both receives.
 			enum Tree {
@@ -2406,6 +2359,16 @@ extension DependencyTreeGenerator {
 				case mockedType
 				/// The tree of a dependency the mock promotes, of the given type.
 				case promotedDependency(TypeDescription)
+			}
+
+			/// Where the type that receives the other form stands.
+			enum HidingPosition {
+				/// Above the type that receives `property`.
+				case above
+				/// It is the type that receives `property`, which declares both receives.
+				case onItsOwnType
+				/// Beside it, in another part of the tree.
+				case beside
 			}
 
 			/// The property received: the fulfilling property for an aliased dependency, the declared property otherwise.
@@ -2417,8 +2380,7 @@ extension DependencyTreeGenerator {
 			let hidingProperty: Property
 			let hidingDeclarationLocation: Dependency.DeclarationLocation?
 			let hidingType: TypeDescription
-			/// Whether the type that receives `property` is `hidingType`, which declares both receives.
-			let isHiddenOnItsOwnType: Bool
+			let hidingPosition: HidingPosition
 			/// The types from the type at the top of `tree` to the one that receives `property`.
 			let chain: [TypeDescription]
 
@@ -2428,20 +2390,25 @@ extension DependencyTreeGenerator {
 				let hidingProperty = hidingProperty.asSource
 				let hidingType = hidingType.asSource
 				let mockedType = mockedType.asSource
-				let receivingTypes = isHiddenOnItsOwnType
-					? "`\(hidingType)` and the types below it"
-					: "the types below `\(hidingType)`"
 				let (treeClause, builtType) = switch tree {
 				case .mockedType:
 					("", mockedType)
 				case let .promotedDependency(promotedType):
 					("`\(promotedType.asSource)` stands for a dependency built above `\(mockedType)`, and ", promotedType.asSource)
 				}
+				let (finding, consequence) = switch hidingPosition {
+				case .above:
+					("is hidden", "so the types below `\(hidingType)` receive `\(hidingProperty)` instead, as they do wherever `\(builtType)` is built")
+				case .onItsOwnType:
+					("is hidden", "so `\(hidingType)` and the types below it receive `\(hidingProperty)` instead, as they do wherever `\(builtType)` is built")
+				case .beside:
+					("cannot be provided", "and no type above `\(builtType)` can provide both")
+				}
 				return [
 					SourceDiagnostic(
 						severity: .error,
 						location: declarationLocation,
-						message: "@\(Dependency.Source.receivedRawValue) property `\(property)` is hidden in chain: \(chain.map(\.asSource).joined(separator: " -> ")). In the mock of `\(mockedType)`, \(treeClause)`\(hidingType)` receives `\(hidingProperty)` with the same label, so \(receivingTypes) receive `\(hidingProperty)` instead, as they do wherever `\(builtType)` is built. Receive `\(property)` and `\(hidingProperty)` under different labels to fix.",
+						message: "@\(Dependency.Source.receivedRawValue) property `\(property)` \(finding) in chain: \(chain.map(\.asSource).joined(separator: " -> ")). In the mock of `\(mockedType)`, \(treeClause)`\(hidingType)` receives `\(hidingProperty)` with the same label, \(consequence). Receive `\(property)` and `\(hidingProperty)` under different labels to fix.",
 					),
 					SourceDiagnostic(
 						severity: .note,

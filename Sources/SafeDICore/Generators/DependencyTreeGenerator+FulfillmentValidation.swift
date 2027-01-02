@@ -62,6 +62,7 @@ extension DependencyTreeGenerator {
 			return ValidatedRootScope(
 				scope: scope,
 				boundProperties: [],
+				requiredProperties: [],
 				isMock: false,
 				receivedFromOutside: receivedFromOutside,
 			)
@@ -81,13 +82,13 @@ extension DependencyTreeGenerator {
 				// A type whose hand-written mock is not passed some of its dependencies has two scopes, which only
 				// identity tells apart: the full one first, then the one its hand-written mock builds.
 				.sorted { ($0.instantiable.concreteInstantiable, $0.dependenciesLeftOut.count) < ($1.instantiable.concreteInstantiable, $1.dependenciesLeftOut.count) }
-				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: true) }
+				.map { scope in ValidatedRootScope(scope: scope, receiving: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache), isMock: true) }
 		}
 		return TreesToValidate(
 			rootScopes: rootScopes,
 			additionalMockRootScopes: additionalMockRootScopes
 				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
-				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: !scope.instantiable.isRoot) },
+				.map { scope in ValidatedRootScope(scope: scope, receiving: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache), isMock: !scope.instantiable.isRoot) },
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: cyclesOnly,
 			receivedCycleFacts: receivedCycleFacts,
@@ -158,7 +159,7 @@ extension DependencyTreeGenerator {
 						receivedFromOutside.insert(instanceProperty)
 					}
 				}
-				return ValidatedRootScope(scope: scope, boundProperties: [], isMock: false, receivedFromOutside: receivedFromOutside)
+				return ValidatedRootScope(scope: scope, boundProperties: [], requiredProperties: [], isMock: false, receivedFromOutside: receivedFromOutside)
 			}
 			let calledTrees = TreesToValidate(rootScopes: rootScopes, additionalMockRootScopes: [], typeDescriptionToScopeMap: inlineTypeDescriptionToScopeMap, cyclesOnly: true, receivedCycleFacts: nil)
 			try await validatePropertiesAreFulfillable(in: calledTrees, walkingAfter: endOfTreesWalk)
@@ -317,6 +318,10 @@ extension DependencyTreeGenerator {
 		/// parameters, or `SafeDIOverrides` entries — which enclose its whole tree. Empty for a
 		/// root of the dependency tree, which receives nothing.
 		let boundProperties: Set<Property>
+		/// Those of `boundProperties` that some receiver requires, each with its unwrapped form: what every app that builds
+		/// the tree provides above it. A receive only if available that a closer declaration hides is `nil` in an app that
+		/// provides nothing above, so the mock reports it as hidden only for one of these.
+		let requiredProperties: Set<Property>
 		/// Whether the tree is validated as the tree of a mock that promotes what its tree receives from above it: the
 		/// mock of a type that is not a root of the dependency tree. A root receives nothing, so a mock of it promotes
 		/// nothing and builds its production tree, and the validation of mocks, which walks every root's tree, validates
@@ -683,6 +688,7 @@ extension DependencyTreeGenerator {
 	/// own context, that a walk of a subtree reads.
 	private struct CleanSubtreeRootContext: Hashable {
 		let boundProperties: Set<Property>
+		let requiredProperties: Set<Property>
 		let mockRootForwardedProperties: Set<Property>?
 		let validatesCycles: Bool
 		let validatesHiddenProperties: Bool
@@ -1140,6 +1146,8 @@ extension DependencyTreeGenerator {
 		/// which the walk of a tree a cycle builds again prunes.
 		var hiddenReceivedProperties = [HiddenReceiveInTree: HiddenReceiveChain]()
 		var renamesContradictingOwnProperties = Set<DependencyTreeGeneratorError.RenameContradictingOwnProperty>()
+		/// `ValidatedRootScope.requiredProperties` of the root whose tree is being walked, or `nil` where that is no mock’s.
+		var requiredPropertiesOfMock: Set<Property>?
 		/// How many times a walk recorded something, or met a judgement that reads more of its path than `CleanSubtreeKey`
 		/// holds: a cycle, a receive of a value on the instantiation stack, or a tree a cycle builds again. A subtree whose
 		/// walk leaves it unchanged is clean (see `cycle-validation.md`, "Clean subtrees"). Any new judgement in the walk must
@@ -2212,6 +2220,7 @@ extension DependencyTreeGenerator {
 			let mockRootForwardedProperties: Set<Property>? = rootScope.isMock ? rootScope.scope.instantiable.forwardedReceivableProperties : nil
 			let rootContext = CleanSubtreeRootContext(
 				boundProperties: rootScope.boundProperties,
+				requiredProperties: rootScope.requiredProperties,
 				mockRootForwardedProperties: mockRootForwardedProperties,
 				validatesCycles: validatesCycles,
 				validatesHiddenProperties: validatesHiddenProperties,
@@ -2224,6 +2233,7 @@ extension DependencyTreeGenerator {
 				cleanSubtreeRootContextIndices[rootContext] = rootContextIndex
 			}
 			validationWalkScopesReached.insert(rootScope.scope)
+			requiredPropertiesOfMock = rootScope.isMock ? rootScope.requiredProperties : nil
 			/// The scopes whose walk is in progress, root first, each with its key where it has one.
 			var scopesInProgress = [(scope: Scope, key: CleanSubtreeKey?)]()
 			/// Beside `scopesInProgress`, the shallowest depth a scope beneath each closed a cycle on without the walk reading
@@ -2444,13 +2454,16 @@ extension DependencyTreeGenerator {
 			for dependency in scope.instantiable.dependencies where !(scope.publicMockCall?.passesUpBuilder(receivedAs: dependency.property) ?? false) {
 				let receivedProperty: Property
 				let isOnlyIfAvailableAlias: Bool
+				let isRequired: Bool
 				switch dependency.source {
-				case .received:
+				case let .received(onlyIfAvailable):
 					receivedProperty = dependency.property
 					isOnlyIfAvailableAlias = false
+					isRequired = !onlyIfAvailable
 				case let .aliased(fulfillingProperty, _, onlyIfAvailable):
 					receivedProperty = fulfillingProperty
 					isOnlyIfAvailableAlias = onlyIfAvailable
+					isRequired = !onlyIfAvailable
 				case .instantiated, .forwarded:
 					continue
 				}
@@ -2486,10 +2499,20 @@ extension DependencyTreeGenerator {
 					&& closestDeclaration.declaringType == root
 					&& closestDeclaration.enclosingDeclarations.isEmpty
 					&& generatedSeamTypes.contains(root)
+				// What a mock binds for its tree stands for what an app declares above it. An app has to declare a receive that some
+				// type requires, and then hides it here as the mock does. It has no need to declare one that is only ever received
+				// only if available, and then passes `nil` here. So what else is above it in a mock is what a type of the tree declares.
+				let isProvidedAbove = if let requiredPropertiesOfMock {
+					!requiredPropertiesOfMock.isDisjoint(with: acceptedProperties)
+						|| closestDeclaration.enclosingDeclarations.contains { $0.fulfills(anyOf: acceptedProperties) }
+				} else {
+					acceptedProperties.contains { provides($0, to: dependency) }
+				}
 				let answer = DeclaredLabelAnswer(
 					nearest: closestDeclaration.forms,
-					isProvidedAbove: isHiddenByRootsOwnDeclaration || acceptedProperties.contains { provides($0, to: dependency) },
+					isProvidedAbove: isHiddenByRootsOwnDeclaration || isProvidedAbove,
 				)
+				let mockProvidesAbove = cyclesOnly && isRequired
 				if let changedContext {
 					// A declaration between the function and the cycle-closing scope hides the receive; or the function's
 					// own tree hides it, as on its first build, which passed it `nil`, since only a scope between provides it.
@@ -2497,12 +2520,12 @@ extension DependencyTreeGenerator {
 						read,
 						firstBuild: changedContext.newLabels.contains(receivedProperty.label)
 							? nil
-							: DeclaredLabelAnswer(nearest: answer.nearest, isProvidedAbove: acceptedProperties.contains { provides($0, to: dependency) && firstBuildReceives($0) }),
+							: DeclaredLabelAnswer(nearest: answer.nearest, isProvidedAbove: isProvidedAbove && acceptedProperties.contains { provides($0, to: dependency) && firstBuildReceives($0) }),
 						builtAgain: answer,
-						rootBindsEveryReceive: cyclesOnly,
+						rootBindsEveryReceive: mockProvidesAbove,
 					) else { continue }
 				} else {
-					guard Self.receiveIsHidden(read, answeredWith: answer, rootBindsEveryReceive: cyclesOnly) else { continue }
+					guard Self.receiveIsHidden(read, answeredWith: answer, rootBindsEveryReceive: mockProvidesAbove) else { continue }
 				}
 				memoBlockingEventCount += 1
 				let hiddenReceive = HiddenReceiveInTree(
@@ -3534,5 +3557,22 @@ extension Dependency {
 		case .instantiated, .forwarded:
 			[]
 		}
+	}
+}
+
+extension DependencyTreeGenerator.ValidatedRootScope {
+	/// The scope at the root of a mock's tree that receives `received` from above it, which the mock binds.
+	init(scope: Scope, receiving received: DependencyTreeGenerator.ReceivedProperties, isMock: Bool) {
+		self.init(
+			scope: scope,
+			boundProperties: received.received,
+			requiredProperties: Self.withUnwrappedForms(received.received.subtracting(received.onlyIfAvailable)),
+			isMock: isMock,
+		)
+	}
+
+	/// `properties`, each with its unwrapped form.
+	static func withUnwrappedForms(_ properties: Set<Property>) -> Set<Property> {
+		properties.union(properties.map(\.asUnwrappedProperty))
 	}
 }

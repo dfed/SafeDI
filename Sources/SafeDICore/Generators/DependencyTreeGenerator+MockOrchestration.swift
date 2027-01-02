@@ -816,7 +816,7 @@ extension DependencyTreeGenerator {
 			onRootScopes: [],
 			additionalMockRootScopes: listedScopes
 				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
-				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: !scope.instantiable.isRoot) },
+				.map { scope in ValidatedRootScope(scope: scope, receiving: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache), isMock: !scope.instantiable.isRoot) },
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			cyclesOnly: true,
 			receivedCycleFacts: mockScopes.receivedCycleFacts,

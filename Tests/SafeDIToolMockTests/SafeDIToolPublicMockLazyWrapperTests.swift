@@ -2355,7 +2355,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    }
 
 			    @Instantiated let feed: Feed
-			    @Instantiated let uploader: Uploader
+			    @Received let uploader: Uploader
 			    @Instantiated let cache: Cache
 			}
 
@@ -2400,23 +2400,23 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            session_LazilyInstantiated__Session: (() -> Session)? = nil,
 		            feed: ((LazilyInstantiated<Session>) -> Feed)? = nil,
 		            session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)? = nil,
-		            uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? = nil,
-		            cache: Cache.SafeDIOverrides = .init()
+		            cache: Cache.SafeDIOverrides = .init(),
+		            uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                session_LazilyInstantiated__Session: session_LazilyInstantiated__Session,
 		                feed: feed,
 		                session_SendableLazilyInstantiated__Session: session_SendableLazilyInstantiated__Session,
-		                uploader: uploader,
-		                cache: cache
+		                cache: cache,
+		                uploader: uploader
 		            )
 		        }
 
 		        var session_LazilyInstantiated__Session: (() -> Session)? { __safeDI_storage.session_LazilyInstantiated__Session }
 		        var feed: ((LazilyInstantiated<Session>) -> Feed)? { __safeDI_storage.feed }
 		        var session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)? { __safeDI_storage.session_SendableLazilyInstantiated__Session }
-		        var uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? { __safeDI_storage.uploader }
 		        var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
+		        var uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? { __safeDI_storage.uploader }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -2425,21 +2425,21 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		                session_LazilyInstantiated__Session: (() -> Session)?,
 		                feed: ((LazilyInstantiated<Session>) -> Feed)?,
 		                session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)?,
-		                uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?,
-		                cache: Cache.SafeDIOverrides
+		                cache: Cache.SafeDIOverrides,
+		                uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
 		            ) {
 		                self.session_LazilyInstantiated__Session = session_LazilyInstantiated__Session
 		                self.feed = feed
 		                self.session_SendableLazilyInstantiated__Session = session_SendableLazilyInstantiated__Session
-		                self.uploader = uploader
 		                self.cache = cache
+		                self.uploader = uploader
 		            }
 
 		            let session_LazilyInstantiated__Session: (() -> Session)?
 		            let feed: ((LazilyInstantiated<Session>) -> Feed)?
 		            let session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)?
-		            let uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
 		            let cache: Cache.SafeDIOverrides
+		            let uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
 		        }
 		    }
 
@@ -2460,12 +2460,12 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session> {
 		            __safeDI_session_(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
 		        }
-		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Cache.__safeDI_mock(session: session_LazilyInstantiated__Session.instance, safeDIOverrides: safeDIOverrides)
 		        }
 		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
+		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
 		        return Screen(feed: feed, uploader: uploader, cache: cache)
 		    }
 		}
@@ -2509,7 +2509,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    }
 
 			    @Instantiated let uploader: Uploader
-			    @Instantiated let feed: Feed
+			    @Received let feed: Feed
 			    @Instantiated let cache: Cache
 			}
 
@@ -2554,23 +2554,23 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)? = nil,
 		            uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? = nil,
 		            session_LazilyInstantiated__Session: (() -> Session)? = nil,
-		            feed: ((LazilyInstantiated<Session>) -> Feed)? = nil,
-		            cache: Cache.SafeDIOverrides = .init()
+		            cache: Cache.SafeDIOverrides = .init(),
+		            feed: ((LazilyInstantiated<Session>) -> Feed)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                session_SendableLazilyInstantiated__Session: session_SendableLazilyInstantiated__Session,
 		                uploader: uploader,
 		                session_LazilyInstantiated__Session: session_LazilyInstantiated__Session,
-		                feed: feed,
-		                cache: cache
+		                cache: cache,
+		                feed: feed
 		            )
 		        }
 
 		        var session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)? { __safeDI_storage.session_SendableLazilyInstantiated__Session }
 		        var uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? { __safeDI_storage.uploader }
 		        var session_LazilyInstantiated__Session: (() -> Session)? { __safeDI_storage.session_LazilyInstantiated__Session }
-		        var feed: ((LazilyInstantiated<Session>) -> Feed)? { __safeDI_storage.feed }
 		        var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
+		        var feed: ((LazilyInstantiated<Session>) -> Feed)? { __safeDI_storage.feed }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -2579,21 +2579,21 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		                session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)?,
 		                uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?,
 		                session_LazilyInstantiated__Session: (() -> Session)?,
-		                feed: ((LazilyInstantiated<Session>) -> Feed)?,
-		                cache: Cache.SafeDIOverrides
+		                cache: Cache.SafeDIOverrides,
+		                feed: ((LazilyInstantiated<Session>) -> Feed)?
 		            ) {
 		                self.session_SendableLazilyInstantiated__Session = session_SendableLazilyInstantiated__Session
 		                self.uploader = uploader
 		                self.session_LazilyInstantiated__Session = session_LazilyInstantiated__Session
-		                self.feed = feed
 		                self.cache = cache
+		                self.feed = feed
 		            }
 
 		            let session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)?
 		            let uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
 		            let session_LazilyInstantiated__Session: (() -> Session)?
-		            let feed: ((LazilyInstantiated<Session>) -> Feed)?
 		            let cache: Cache.SafeDIOverrides
+		            let feed: ((LazilyInstantiated<Session>) -> Feed)?
 		        }
 		    }
 
@@ -2614,12 +2614,12 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session> {
 		            __safeDI_session_(safeDIBuilder: safeDIOverrides.session_LazilyInstantiated__Session)
 		        }
-		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_LazilyInstantiated__Session) } else { Feed(session: session_LazilyInstantiated__Session) }
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Cache.__safeDI_mock(session: session_LazilyInstantiated__Session.instance, safeDIOverrides: safeDIOverrides)
 		        }
 		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
+		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_LazilyInstantiated__Session) } else { Feed(session: session_LazilyInstantiated__Session) }
 		        return Screen(uploader: uploader, feed: feed, cache: cache)
 		    }
 		}
@@ -2672,7 +2672,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    }
 
 			    @Instantiated let detail: Detail
-			    @Instantiated let uploader: Uploader
+			    @Received let uploader: Uploader
 			    @Instantiated let cache: Cache
 			}
 
@@ -2714,36 +2714,42 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            session_LazilyInstantiated__Session: (() -> Session)? = nil,
 		            session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)? = nil,
+		            uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? = nil,
+		            session_LazilyInstantiated__Session: (() -> Session)? = nil,
 		            feed: Feed.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                session_LazilyInstantiated__Session: session_LazilyInstantiated__Session,
 		                session_SendableLazilyInstantiated__Session: session_SendableLazilyInstantiated__Session,
+		                uploader: uploader,
+		                session_LazilyInstantiated__Session: session_LazilyInstantiated__Session,
 		                feed: feed
 		            )
 		        }
 
-		        var session_LazilyInstantiated__Session: (() -> Session)? { __safeDI_storage.session_LazilyInstantiated__Session }
 		        var session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)? { __safeDI_storage.session_SendableLazilyInstantiated__Session }
+		        var uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? { __safeDI_storage.uploader }
+		        var session_LazilyInstantiated__Session: (() -> Session)? { __safeDI_storage.session_LazilyInstantiated__Session }
 		        var feed: Feed.SafeDIMockConfiguration { __safeDI_storage.feed }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                session_LazilyInstantiated__Session: (() -> Session)?,
 		                session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)?,
+		                uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?,
+		                session_LazilyInstantiated__Session: (() -> Session)?,
 		                feed: Feed.SafeDIMockConfiguration
 		            ) {
-		                self.session_LazilyInstantiated__Session = session_LazilyInstantiated__Session
 		                self.session_SendableLazilyInstantiated__Session = session_SendableLazilyInstantiated__Session
+		                self.uploader = uploader
+		                self.session_LazilyInstantiated__Session = session_LazilyInstantiated__Session
 		                self.feed = feed
 		            }
 
-		            let session_LazilyInstantiated__Session: (() -> Session)?
 		            let session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)?
+		            let uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
+		            let session_LazilyInstantiated__Session: (() -> Session)?
 		            let feed: Feed.SafeDIMockConfiguration
 		        }
 		    }
@@ -2751,18 +2757,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
-		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
-		        }
-		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session> {
-		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_LazilyInstantiated__Session)
-		        }
-		        @Sendable nonisolated func __safeDI_session_(safeDIBuilder: (() -> Session)?) -> Session {
+		        @Sendable nonisolated func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
 		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
 		        let __safeDI_session_SendableLazilyInstantiated__Session__overrides = safeDIOverrides.session_SendableLazilyInstantiated__Session
 		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session> {
-		            __safeDI_session_(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
+		            __safeDI_session(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
+		        }
+		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
+		        func __safeDI_session_(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
+		        }
+		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session> {
+		            __safeDI_session_(safeDIBuilder: safeDIOverrides.session_LazilyInstantiated__Session)
 		        }
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -2770,7 +2777,6 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        }
 		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
 		            let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(session_LazilyInstantiated__Session) } else { Detail(session: session_LazilyInstantiated__Session) }
-		            let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
 		            let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detail, uploader, cache) } else { Feed(detail: detail, uploader: uploader, cache: cache) }
 		        }
@@ -2786,20 +2792,17 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    struct SafeDIMockConfiguration {
 		        init(
 		            detail: ((LazilyInstantiated<Session>) -> Detail)? = nil,
-		            uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? = nil,
 		            cache: Cache.SafeDIOverrides = .init(),
 		            _ safeDIBuilder: ((Detail, Uploader, Cache) -> Feed)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                detail: detail,
-		                uploader: uploader,
 		                cache: cache,
 		                safeDIBuilder: safeDIBuilder
 		            )
 		        }
 
 		        var detail: ((LazilyInstantiated<Session>) -> Detail)? { __safeDI_storage.detail }
-		        var uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? { __safeDI_storage.uploader }
 		        var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
 		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
 		        var safeDIBuilder: ((Detail, Uploader, Cache) -> Feed)? { __safeDI_storage.safeDIBuilder }
@@ -2809,18 +2812,15 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        private final class __safeDI_Storage {
 		            init(
 		                detail: ((LazilyInstantiated<Session>) -> Detail)?,
-		                uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?,
 		                cache: Cache.SafeDIOverrides,
 		                safeDIBuilder: ((Detail, Uploader, Cache) -> Feed)?
 		            ) {
 		                self.detail = detail
-		                self.uploader = uploader
 		                self.cache = cache
 		                self.safeDIBuilder = safeDIBuilder
 		            }
 
 		            let detail: ((LazilyInstantiated<Session>) -> Detail)?
-		            let uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
 		            let cache: Cache.SafeDIOverrides
 		            let safeDIBuilder: ((Detail, Uploader, Cache) -> Feed)?
 		        }
@@ -2867,7 +2867,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    }
 
 			    @Instantiated let feed: Feed
-			    @Instantiated let uploader: Uploader
+			    @Received let uploader: Uploader
 			    @Instantiated let holder: Holder
 			}
 
@@ -2923,23 +2923,23 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            session_LazilyInstantiated__Session: (() -> Session)? = nil,
 		            feed: ((LazilyInstantiated<Session>) -> Feed)? = nil,
 		            session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)? = nil,
-		            uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? = nil,
-		            holder: Holder.SafeDIMockConfiguration = .init()
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                session_LazilyInstantiated__Session: session_LazilyInstantiated__Session,
 		                feed: feed,
 		                session_SendableLazilyInstantiated__Session: session_SendableLazilyInstantiated__Session,
-		                uploader: uploader,
-		                holder: holder
+		                holder: holder,
+		                uploader: uploader
 		            )
 		        }
 
 		        var session_LazilyInstantiated__Session: (() -> Session)? { __safeDI_storage.session_LazilyInstantiated__Session }
 		        var feed: ((LazilyInstantiated<Session>) -> Feed)? { __safeDI_storage.feed }
 		        var session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)? { __safeDI_storage.session_SendableLazilyInstantiated__Session }
-		        var uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? { __safeDI_storage.uploader }
 		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        var uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)? { __safeDI_storage.uploader }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -2948,21 +2948,21 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		                session_LazilyInstantiated__Session: (() -> Session)?,
 		                feed: ((LazilyInstantiated<Session>) -> Feed)?,
 		                session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)?,
-		                uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?,
-		                holder: Holder.SafeDIMockConfiguration
+		                holder: Holder.SafeDIMockConfiguration,
+		                uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
 		            ) {
 		                self.session_LazilyInstantiated__Session = session_LazilyInstantiated__Session
 		                self.feed = feed
 		                self.session_SendableLazilyInstantiated__Session = session_SendableLazilyInstantiated__Session
-		                self.uploader = uploader
 		                self.holder = holder
+		                self.uploader = uploader
 		            }
 
 		            let session_LazilyInstantiated__Session: (() -> Session)?
 		            let feed: ((LazilyInstantiated<Session>) -> Feed)?
 		            let session_SendableLazilyInstantiated__Session: (@Sendable () -> Session)?
-		            let uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
 		            let holder: Holder.SafeDIMockConfiguration
+		            let uploader: ((SendableLazilyInstantiated<Session>) -> Uploader)?
 		        }
 		    }
 
@@ -2984,7 +2984,6 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session> {
 		            __safeDI_session_(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
 		        }
-		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
 		        func __safeDI_holder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
 		            let cache: Cache = __safeDI_cache(safeDIOverrides: __safeDI_entered.configuration.cache)
 		            let holderBuilder = Instantiator<Holder> {
@@ -2997,6 +2996,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            return Cache.__safeDI_mock(session: session_LazilyInstantiated__Session.instance, safeDIOverrides: safeDIOverrides)
 		        }
 		        let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.holder))
+		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
 		        return Screen(feed: feed, uploader: uploader, holder: holder)
 		    }
 		}
@@ -3375,7 +3375,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    }
 
 			    @Instantiated let formCache: FormCache
-			    @Instantiated let formFeed1: FormFeed1
+			    @Received let formFeed1: FormFeed1
 			    @Instantiated let formFeed2: FormFeed2
 			    @Instantiated let formFeed3: FormFeed3
 			    @Instantiated let formFeed4: FormFeed4
@@ -3438,68 +3438,70 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    nonisolated public struct SafeDIOverrides {
 		        public init(
 		            formCache: FormCache.SafeDIOverrides = .init(),
-		            formSession: (() -> FormMark)? = nil,
-		            formFeed1: ((FormMark) -> FormFeed1)? = nil,
 		            formFeed2: ((LazilyInstantiated<FormSession>) -> FormFeed2)? = nil,
 		            formFeed3: ((FormSession) -> FormFeed3)? = nil,
-		            formFeed4: ((FormSession) -> FormFeed4)? = nil
+		            formFeed4: ((FormSession) -> FormFeed4)? = nil,
+		            formSession: (() -> FormMark)? = nil,
+		            formFeed1: ((FormMark) -> FormFeed1)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                formCache: formCache,
-		                formSession: formSession,
-		                formFeed1: formFeed1,
 		                formFeed2: formFeed2,
 		                formFeed3: formFeed3,
-		                formFeed4: formFeed4
+		                formFeed4: formFeed4,
+		                formSession: formSession,
+		                formFeed1: formFeed1
 		            )
 		        }
 
 		        public var formCache: FormCache.SafeDIOverrides { __safeDI_storage.formCache }
-		        public var formSession: (() -> FormMark)? { __safeDI_storage.formSession }
-		        public var formFeed1: ((FormMark) -> FormFeed1)? { __safeDI_storage.formFeed1 }
 		        public var formFeed2: ((LazilyInstantiated<FormSession>) -> FormFeed2)? { __safeDI_storage.formFeed2 }
 		        public var formFeed3: ((FormSession) -> FormFeed3)? { __safeDI_storage.formFeed3 }
 		        public var formFeed4: ((FormSession) -> FormFeed4)? { __safeDI_storage.formFeed4 }
+		        public var formSession: (() -> FormMark)? { __safeDI_storage.formSession }
+		        public var formFeed1: ((FormMark) -> FormFeed1)? { __safeDI_storage.formFeed1 }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
 		                formCache: FormCache.SafeDIOverrides,
-		                formSession: (() -> FormMark)?,
-		                formFeed1: ((FormMark) -> FormFeed1)?,
 		                formFeed2: ((LazilyInstantiated<FormSession>) -> FormFeed2)?,
 		                formFeed3: ((FormSession) -> FormFeed3)?,
-		                formFeed4: ((FormSession) -> FormFeed4)?
+		                formFeed4: ((FormSession) -> FormFeed4)?,
+		                formSession: (() -> FormMark)?,
+		                formFeed1: ((FormMark) -> FormFeed1)?
 		            ) {
 		                self.formCache = formCache
-		                self.formSession = formSession
-		                self.formFeed1 = formFeed1
 		                self.formFeed2 = formFeed2
 		                self.formFeed3 = formFeed3
 		                self.formFeed4 = formFeed4
+		                self.formSession = formSession
+		                self.formFeed1 = formFeed1
 		            }
 
 		            let formCache: FormCache.SafeDIOverrides
-		            let formSession: (() -> FormMark)?
-		            let formFeed1: ((FormMark) -> FormFeed1)?
 		            let formFeed2: ((LazilyInstantiated<FormSession>) -> FormFeed2)?
 		            let formFeed3: ((FormSession) -> FormFeed3)?
 		            let formFeed4: ((FormSession) -> FormFeed4)?
+		            let formSession: (() -> FormMark)?
+		            let formFeed1: ((FormMark) -> FormFeed1)?
 		        }
 		    }
 
 		    public static func mock(
 		        formSession_FormSession: LazilyInstantiated<FormSession>,
+		        formFeed1: FormFeed1? = nil,
 		        formSession: FormMark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
-		        FormScreen.__safeDI_mock(formSession_FormSession: formSession_FormSession, formSession: formSession, safeDIOverrides: safeDIOverrides)
+		        FormScreen.__safeDI_mock(formSession_FormSession: formSession_FormSession, formFeed1: formFeed1, formSession: formSession, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        formSession_FormSession: LazilyInstantiated<FormSession>,
+		        formFeed1: FormFeed1? = nil,
 		        formSession: FormMark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
@@ -3508,8 +3510,6 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            return FormCache.__safeDI_mock(formSession: formSession_FormSession.instance, safeDIOverrides: safeDIOverrides)
 		        }
 		        let formCache: FormCache = __safeDI_formCache(safeDIOverrides: safeDIOverrides.formCache)
-		        let formSession = if let formSession { formSession } else { if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() } }
-		        let formFeed1 = if let safeDIBuilder = safeDIOverrides.formFeed1 { safeDIBuilder(formSession) } else { FormFeed1(formSession: formSession) }
 		        let formFeed2 = if let safeDIBuilder = safeDIOverrides.formFeed2 { safeDIBuilder(formSession_FormSession) } else { FormFeed2(formSession: formSession_FormSession) }
 		        let formFeed3 = if let safeDIBuilder = safeDIOverrides.formFeed3 { safeDIBuilder(formSession_FormSession.instance) } else { FormFeed3(formSession: formSession_FormSession.instance) }
 		        func __safeDI_formFeed4(safeDIBuilder: ((FormSession) -> FormFeed4)?) -> FormFeed4 {
@@ -3517,12 +3517,14 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
 		        }
 		        let formFeed4: FormFeed4 = __safeDI_formFeed4(safeDIBuilder: safeDIOverrides.formFeed4)
+		        let formSession = if let formSession { formSession } else { if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() } }
+		        let formFeed1 = if let formFeed1 { formFeed1 } else { if let safeDIBuilder = safeDIOverrides.formFeed1 { safeDIBuilder(formSession) } else { FormFeed1(formSession: formSession) } }
 		        return FormScreen(formCache: formCache, formFeed1: formFeed1, formFeed2: formFeed2, formFeed3: formFeed3, formFeed4: formFeed4)
 		    }
 		}
 
 		extension FormScreen {
-		    public enum __safeDI_FormScreen_mock_48D456F0D942A1DD {}
+		    public enum __safeDI_FormScreen_mock_C9308955A385A086 {}
 		}
 		#endif
 		"""])
@@ -3664,7 +3666,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 
 			    @Instantiated let formFeed1: FormFeed1
 			    @Instantiated let formFeed2: FormFeed2
-			    @Instantiated let formFeed4: FormFeed4
+			    @Received let formFeed4: FormFeed4
 			}
 
 			@Instantiable
@@ -3762,15 +3764,17 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 
 		    public static func mock(
 		        formSession_FormSession: LazilyInstantiated<FormSession>,
+		        formFeed4: FormFeed4? = nil,
 		        formSession: FormMark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
-		        FormScreen.__safeDI_mock(formSession_FormSession: formSession_FormSession, formSession: formSession, safeDIOverrides: safeDIOverrides)
+		        FormScreen.__safeDI_mock(formSession_FormSession: formSession_FormSession, formFeed4: formFeed4, formSession: formSession, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        formSession_FormSession: LazilyInstantiated<FormSession>,
+		        formFeed4: FormFeed4? = nil,
 		        formSession: FormMark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
@@ -3781,13 +3785,13 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            let currentFormSession: FormSession = formSession_FormSession.instance // Declared as FormFeed4.currentFormSession
 		            return if let safeDIBuilder { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
 		        }
-		        let formFeed4: FormFeed4 = __safeDI_formFeed4(safeDIBuilder: safeDIOverrides.formFeed4)
+		        let formFeed4: FormFeed4 = if let formFeed4 { formFeed4 } else { __safeDI_formFeed4(safeDIBuilder: safeDIOverrides.formFeed4) }
 		        return FormScreen(formFeed1: formFeed1, formFeed2: formFeed2, formFeed4: formFeed4)
 		    }
 		}
 
 		extension FormScreen {
-		    public enum __safeDI_FormScreen_mock_48D456F0D942A1DD {}
+		    public enum __safeDI_FormScreen_mock_3F578390ADA0A2AE {}
 		}
 		#endif
 		"""])

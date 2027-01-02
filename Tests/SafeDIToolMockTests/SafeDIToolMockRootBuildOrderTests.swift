@@ -55,7 +55,7 @@ struct SafeDIToolMockRootBuildOrderTests: ~Copyable {
 				        self.dial = dial
 				    }
 				    @Instantiated let gauge: Gauge
-				    @Instantiated let dial: Dial
+				    @Received let dial: Dial
 				}
 				""",
 				"""

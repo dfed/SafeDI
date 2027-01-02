@@ -592,7 +592,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childB = childB
 				    }
 				    @Instantiated let childABuilder: Instantiator<ChildA>
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				}
 				""",
 				"""
@@ -700,7 +700,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childB = childB
 				    }
 				    @Instantiated let parentBuilder: Instantiator<Parent>
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				}
 				""",
 				"""
@@ -806,7 +806,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.child = child
 				    }
 				    @Instantiated let parent: Parent
-				    @Instantiated let child: Child
+				    @Received let child: Child
 				}
 				""",
 				"""
@@ -1096,8 +1096,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childC = childC
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
-				    @Instantiated let childC: ChildC
+				    @Received let childB: ChildB
+				    @Received let childC: ChildC
 				}
 				""",
 				"""
@@ -1356,7 +1356,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childC = childC
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				    @Instantiated let childC: ChildC
 				}
 				""",
@@ -1425,27 +1425,27 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        init(
 		            service_UserService_: (() -> UserService)? = nil,
 		            childA: ((UserService) -> ChildA)? = nil,
-		            service_AdminService: (() -> AdminService)? = nil,
-		            childB: ((AdminService) -> ChildB)? = nil,
 		            service_UserService: (() -> OtherType)? = nil,
-		            childC: ((OtherType) -> ChildC)? = nil
+		            childC: ((OtherType) -> ChildC)? = nil,
+		            service_AdminService: (() -> AdminService)? = nil,
+		            childB: ((AdminService) -> ChildB)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                service_UserService_: service_UserService_,
 		                childA: childA,
-		                service_AdminService: service_AdminService,
-		                childB: childB,
 		                service_UserService: service_UserService,
-		                childC: childC
+		                childC: childC,
+		                service_AdminService: service_AdminService,
+		                childB: childB
 		            )
 		        }
 
 		        var service_UserService_: (() -> UserService)? { __safeDI_storage.service_UserService_ }
 		        var childA: ((UserService) -> ChildA)? { __safeDI_storage.childA }
-		        var service_AdminService: (() -> AdminService)? { __safeDI_storage.service_AdminService }
-		        var childB: ((AdminService) -> ChildB)? { __safeDI_storage.childB }
 		        var service_UserService: (() -> OtherType)? { __safeDI_storage.service_UserService }
 		        var childC: ((OtherType) -> ChildC)? { __safeDI_storage.childC }
+		        var service_AdminService: (() -> AdminService)? { __safeDI_storage.service_AdminService }
+		        var childB: ((AdminService) -> ChildB)? { __safeDI_storage.childB }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -1453,25 +1453,25 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            init(
 		                service_UserService_: (() -> UserService)?,
 		                childA: ((UserService) -> ChildA)?,
-		                service_AdminService: (() -> AdminService)?,
-		                childB: ((AdminService) -> ChildB)?,
 		                service_UserService: (() -> OtherType)?,
-		                childC: ((OtherType) -> ChildC)?
+		                childC: ((OtherType) -> ChildC)?,
+		                service_AdminService: (() -> AdminService)?,
+		                childB: ((AdminService) -> ChildB)?
 		            ) {
 		                self.service_UserService_ = service_UserService_
 		                self.childA = childA
-		                self.service_AdminService = service_AdminService
-		                self.childB = childB
 		                self.service_UserService = service_UserService
 		                self.childC = childC
+		                self.service_AdminService = service_AdminService
+		                self.childB = childB
 		            }
 
 		            let service_UserService_: (() -> UserService)?
 		            let childA: ((UserService) -> ChildA)?
-		            let service_AdminService: (() -> AdminService)?
-		            let childB: ((AdminService) -> ChildB)?
 		            let service_UserService: (() -> OtherType)?
 		            let childC: ((OtherType) -> ChildC)?
+		            let service_AdminService: (() -> AdminService)?
+		            let childB: ((AdminService) -> ChildB)?
 		        }
 		    }
 
@@ -1480,10 +1480,10 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Root {
 		        let service_UserService_ = if let safeDIBuilder = safeDIOverrides.service_UserService_ { safeDIBuilder() } else { UserService() }
 		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_UserService_) } else { ChildA(service: service_UserService_) }
-		        let service_AdminService = if let safeDIBuilder = safeDIOverrides.service_AdminService { safeDIBuilder() } else { AdminService() }
-		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_AdminService) } else { ChildB(service: service_AdminService) }
 		        let service_UserService = if let safeDIBuilder = safeDIOverrides.service_UserService { safeDIBuilder() } else { OtherType() }
 		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service_UserService) } else { ChildC(service_UserService: service_UserService) }
+		        let service_AdminService = if let safeDIBuilder = safeDIOverrides.service_AdminService { safeDIBuilder() } else { AdminService() }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_AdminService) } else { ChildB(service: service_AdminService) }
 		        return Root(childA: childA, childB: childB, childC: childC)
 		    }
 		}
@@ -2160,7 +2160,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				public final class Parent: Instantiable {
 				    public init(x: X, y: Y, z: Z) { self.x = x; self.y = y; self.z = z }
 				    @Instantiated let x: X
-				    @Instantiated let y: Y
+				    @Received let y: Y
 				    @Instantiated let z: Z
 				}
 				""",
@@ -2214,24 +2214,24 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        init(
 		            service_ServiceA: (() -> ServiceA)? = nil,
 		            x: ((ServiceA) -> X)? = nil,
+		            z: ((ServiceA?) -> Z)? = nil,
 		            service_ServiceB: (() -> ServiceB)? = nil,
-		            y: ((ServiceB) -> Y)? = nil,
-		            z: ((ServiceA?) -> Z)? = nil
+		            y: ((ServiceB) -> Y)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                service_ServiceA: service_ServiceA,
 		                x: x,
+		                z: z,
 		                service_ServiceB: service_ServiceB,
-		                y: y,
-		                z: z
+		                y: y
 		            )
 		        }
 
 		        var service_ServiceA: (() -> ServiceA)? { __safeDI_storage.service_ServiceA }
 		        var x: ((ServiceA) -> X)? { __safeDI_storage.x }
+		        var z: ((ServiceA?) -> Z)? { __safeDI_storage.z }
 		        var service_ServiceB: (() -> ServiceB)? { __safeDI_storage.service_ServiceB }
 		        var y: ((ServiceB) -> Y)? { __safeDI_storage.y }
-		        var z: ((ServiceA?) -> Z)? { __safeDI_storage.z }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -2239,22 +2239,22 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            init(
 		                service_ServiceA: (() -> ServiceA)?,
 		                x: ((ServiceA) -> X)?,
+		                z: ((ServiceA?) -> Z)?,
 		                service_ServiceB: (() -> ServiceB)?,
-		                y: ((ServiceB) -> Y)?,
-		                z: ((ServiceA?) -> Z)?
+		                y: ((ServiceB) -> Y)?
 		            ) {
 		                self.service_ServiceA = service_ServiceA
 		                self.x = x
+		                self.z = z
 		                self.service_ServiceB = service_ServiceB
 		                self.y = y
-		                self.z = z
 		            }
 
 		            let service_ServiceA: (() -> ServiceA)?
 		            let x: ((ServiceA) -> X)?
+		            let z: ((ServiceA?) -> Z)?
 		            let service_ServiceB: (() -> ServiceB)?
 		            let y: ((ServiceB) -> Y)?
-		            let z: ((ServiceA?) -> Z)?
 		        }
 		    }
 
@@ -2263,9 +2263,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Parent {
 		        let service_ServiceA = if let safeDIBuilder = safeDIOverrides.service_ServiceA { safeDIBuilder() } else { ServiceA() }
 		        let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(service_ServiceA) } else { X(service: service_ServiceA) }
+		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(service_ServiceA) } else { Z(service: service_ServiceA) }
 		        let service_ServiceB = if let safeDIBuilder = safeDIOverrides.service_ServiceB { safeDIBuilder() } else { ServiceB() }
 		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service_ServiceB) } else { Y(service: service_ServiceB) }
-		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(service_ServiceA) } else { Z(service: service_ServiceA) }
 		        return Parent(x: x, y: y, z: z)
 		    }
 		}
@@ -2293,7 +2293,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				public final class Parent: Instantiable {
 				    public init(x: X, y: Y, z: Z) { self.x = x; self.y = y; self.z = z }
 				    @Instantiated let x: X
-				    @Instantiated let y: Y
+				    @Received let y: Y
 				    @Instantiated let z: Z
 				}
 				""",
@@ -2334,36 +2334,36 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    struct SafeDIOverrides {
 		        init(
 		            x: ((ExternalA) -> X)? = nil,
-		            y: ((ExternalB) -> Y)? = nil,
-		            z: ((ExternalA?) -> Z)? = nil
+		            z: ((ExternalA?) -> Z)? = nil,
+		            y: ((ExternalB) -> Y)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                x: x,
-		                y: y,
-		                z: z
+		                z: z,
+		                y: y
 		            )
 		        }
 
 		        var x: ((ExternalA) -> X)? { __safeDI_storage.x }
-		        var y: ((ExternalB) -> Y)? { __safeDI_storage.y }
 		        var z: ((ExternalA?) -> Z)? { __safeDI_storage.z }
+		        var y: ((ExternalB) -> Y)? { __safeDI_storage.y }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
 		                x: ((ExternalA) -> X)?,
-		                y: ((ExternalB) -> Y)?,
-		                z: ((ExternalA?) -> Z)?
+		                z: ((ExternalA?) -> Z)?,
+		                y: ((ExternalB) -> Y)?
 		            ) {
 		                self.x = x
-		                self.y = y
 		                self.z = z
+		                self.y = y
 		            }
 
 		            let x: ((ExternalA) -> X)?
-		            let y: ((ExternalB) -> Y)?
 		            let z: ((ExternalA?) -> Z)?
+		            let y: ((ExternalB) -> Y)?
 		        }
 		    }
 
@@ -2373,8 +2373,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
 		        let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(service_ExternalA) } else { X(service: service_ExternalA) }
-		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service_ExternalB) } else { Y(service: service_ExternalB) }
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(service_ExternalA) } else { Z(service: service_ExternalA) }
+		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service_ExternalB) } else { Y(service: service_ExternalB) }
 		        return Parent(x: x, y: y, z: z)
 		    }
 		}
@@ -2395,7 +2395,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				public final class Parent: Instantiable {
 				    public init(x: X, y: Y, z: Z) { self.x = x; self.y = y; self.z = z }
 				    @Instantiated let x: X
-				    @Instantiated let y: Y
+				    @Received let y: Y
 				    @Instantiated let z: Z
 				}
 				""",
@@ -2526,7 +2526,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.settings = settings
 				    }
 				    @Instantiated let home: Home
-				    @Instantiated let settings: Settings
+				    @Received let settings: Settings
 				}
 				""",
 				"""
@@ -2713,7 +2713,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childB = childB
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				}
 				""",
 				"""
@@ -2834,13 +2834,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childH = childH
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
-				    @Instantiated let childC: ChildC
-				    @Instantiated let childD: ChildD
-				    @Instantiated let childE: ChildE
-				    @Instantiated let childF: ChildF
-				    @Instantiated let childG: ChildG
-				    @Instantiated let childH: ChildH
+				    @Received let childB: ChildB
+				    @Received let childC: ChildC
+				    @Received let childD: ChildD
+				    @Received let childE: ChildE
+				    @Received let childF: ChildF
+				    @Received let childG: ChildG
+				    @Received let childH: ChildH
 				}
 				""",
 				"""
@@ -3031,8 +3031,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childC = childC
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
-				    @Instantiated let childC: ChildC
+				    @Received let childB: ChildB
+				    @Received let childC: ChildC
 				}
 				""",
 				"""
@@ -3136,7 +3136,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childB = childB
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				}
 				""",
 				"""
@@ -3232,13 +3232,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childH = childH
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
-				    @Instantiated let childC: ChildC
-				    @Instantiated let childD: ChildD
-				    @Instantiated let childE: ChildE
-				    @Instantiated let childF: ChildF
-				    @Instantiated let childG: ChildG
-				    @Instantiated let childH: ChildH
+				    @Received let childB: ChildB
+				    @Received let childC: ChildC
+				    @Received let childD: ChildD
+				    @Received let childE: ChildE
+				    @Received let childF: ChildF
+				    @Received let childG: ChildG
+				    @Received let childH: ChildH
 				}
 				""",
 				"""
@@ -3417,7 +3417,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childB = childB
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				}
 				""",
 				"""
@@ -3513,7 +3513,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        self.childB = childB
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				}
 				""",
 				"""
@@ -3784,7 +3784,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        fatalError("SafeDI doesn't inspect the initializer body")
 				    }
 				    @Instantiated let childA: ChildA
-				    @Instantiated let childB: ChildB
+				    @Received let childB: ChildB
 				    @Instantiated let childC: ChildC
 				}
 				""",
@@ -3826,26 +3826,26 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        init(
 		            service_ServiceA: (() -> ServiceA)? = nil,
 		            childA: ((ServiceA) -> ChildA)? = nil,
+		            childC: ((Draft?) -> ChildC)? = nil,
 		            service_ServiceB: (() -> ServiceB)? = nil,
 		            childB: ((ServiceB) -> ChildB)? = nil,
-		            childC: ((Draft?) -> ChildC)? = nil,
 		            service: Draft? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                service_ServiceA: service_ServiceA,
 		                childA: childA,
+		                childC: childC,
 		                service_ServiceB: service_ServiceB,
-		                childB: childB,
-		                childC: childC
+		                childB: childB
 		            )
 		            self.service = service
 		        }
 
 		        var service_ServiceA: (() -> ServiceA)? { __safeDI_storage.service_ServiceA }
 		        var childA: ((ServiceA) -> ChildA)? { __safeDI_storage.childA }
+		        var childC: ((Draft?) -> ChildC)? { __safeDI_storage.childC }
 		        var service_ServiceB: (() -> ServiceB)? { __safeDI_storage.service_ServiceB }
 		        var childB: ((ServiceB) -> ChildB)? { __safeDI_storage.childB }
-		        var childC: ((Draft?) -> ChildC)? { __safeDI_storage.childC }
 		        let service: Draft?
 
 		        private let __safeDI_storage: __safeDI_Storage
@@ -3854,22 +3854,22 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            init(
 		                service_ServiceA: (() -> ServiceA)?,
 		                childA: ((ServiceA) -> ChildA)?,
+		                childC: ((Draft?) -> ChildC)?,
 		                service_ServiceB: (() -> ServiceB)?,
-		                childB: ((ServiceB) -> ChildB)?,
-		                childC: ((Draft?) -> ChildC)?
+		                childB: ((ServiceB) -> ChildB)?
 		            ) {
 		                self.service_ServiceA = service_ServiceA
 		                self.childA = childA
+		                self.childC = childC
 		                self.service_ServiceB = service_ServiceB
 		                self.childB = childB
-		                self.childC = childC
 		            }
 
 		            let service_ServiceA: (() -> ServiceA)?
 		            let childA: ((ServiceA) -> ChildA)?
+		            let childC: ((Draft?) -> ChildC)?
 		            let service_ServiceB: (() -> ServiceB)?
 		            let childB: ((ServiceB) -> ChildB)?
-		            let childC: ((Draft?) -> ChildC)?
 		        }
 		    }
 
@@ -3879,9 +3879,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let service: Draft? = safeDIOverrides.service
 		        let service_ServiceA = if let safeDIBuilder = safeDIOverrides.service_ServiceA { safeDIBuilder() } else { ServiceA() }
 		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_ServiceA) } else { ChildA(service: service_ServiceA) }
+		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service) } else { ChildC(service: service) }
 		        let service_ServiceB = if let safeDIBuilder = safeDIOverrides.service_ServiceB { safeDIBuilder() } else { ServiceB() }
 		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_ServiceB) } else { ChildB(service: service_ServiceB) }
-		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service) } else { ChildC(service: service) }
 		        return Root(childA: childA, childB: childB, childC: childC)
 		    }
 		}
@@ -6511,7 +6511,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        fatalError("SafeDI doesn't inspect the initializer body")
 				    }
 
-				    @Instantiated let accountView: AccountView
+				    @Received let accountView: AccountView
 				    @Instantiated let guestView: GuestView
 				}
 				""",
@@ -6567,31 +6567,31 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            accountView: ((AccountSession) -> AccountView)? = nil,
-		            guestView: GuestView.SafeDIMockConfiguration = .init()
+		            guestView: GuestView.SafeDIMockConfiguration = .init(),
+		            accountView: ((AccountSession) -> AccountView)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                accountView: accountView,
-		                guestView: guestView
+		                guestView: guestView,
+		                accountView: accountView
 		            )
 		        }
 
-		        var accountView: ((AccountSession) -> AccountView)? { __safeDI_storage.accountView }
 		        var guestView: GuestView.SafeDIMockConfiguration { __safeDI_storage.guestView }
+		        var accountView: ((AccountSession) -> AccountView)? { __safeDI_storage.accountView }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                accountView: ((AccountSession) -> AccountView)?,
-		                guestView: GuestView.SafeDIMockConfiguration
+		                guestView: GuestView.SafeDIMockConfiguration,
+		                accountView: ((AccountSession) -> AccountView)?
 		            ) {
-		                self.accountView = accountView
 		                self.guestView = guestView
+		                self.accountView = accountView
 		            }
 
-		            let accountView: ((AccountSession) -> AccountView)?
 		            let guestView: GuestView.SafeDIMockConfiguration
+		            let accountView: ((AccountSession) -> AccountView)?
 		        }
 		    }
 
@@ -6600,13 +6600,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        session_GuestSession_: GuestSession,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
-		        let accountView = if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session_AccountSession) } else { AccountView(session: session_AccountSession) }
 		        func __safeDI_guestView(safeDIOverrides: GuestView.SafeDIMockConfiguration) -> GuestView {
 		            let session_GuestSession = if let safeDIBuilder = safeDIOverrides.session_GuestSession { safeDIBuilder() } else { Banner() }
 		            let prompt = if let safeDIBuilder = safeDIOverrides.prompt { safeDIBuilder(session_GuestSession_) } else { SignInPrompt(session: session_GuestSession_) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
 		        }
 		        let guestView: GuestView = __safeDI_guestView(safeDIOverrides: safeDIOverrides.guestView)
+		        let accountView = if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session_AccountSession) } else { AccountView(session: session_AccountSession) }
 		        return ProfileView(accountView: accountView, guestView: guestView)
 		    }
 		}
@@ -6631,7 +6631,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				        fatalError("SafeDI doesn't inspect the initializer body")
 				    }
 
-				    @Instantiated let accountView: AccountView
+				    @Received let accountView: AccountView
 				    @Instantiated let guestViewBuilder: SendableInstantiator<GuestView>
 				}
 				""",
@@ -6681,31 +6681,31 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            accountView: ((AccountSession) -> AccountView)? = nil,
-		            guestViewBuilder: GuestView.SafeDIMockConfiguration = .init()
+		            guestViewBuilder: GuestView.SafeDIMockConfiguration = .init(),
+		            accountView: ((AccountSession) -> AccountView)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                accountView: accountView,
-		                guestViewBuilder: guestViewBuilder
+		                guestViewBuilder: guestViewBuilder,
+		                accountView: accountView
 		            )
 		        }
 
-		        var accountView: ((AccountSession) -> AccountView)? { __safeDI_storage.accountView }
 		        var guestViewBuilder: GuestView.SafeDIMockConfiguration { __safeDI_storage.guestViewBuilder }
+		        var accountView: ((AccountSession) -> AccountView)? { __safeDI_storage.accountView }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                accountView: ((AccountSession) -> AccountView)?,
-		                guestViewBuilder: GuestView.SafeDIMockConfiguration
+		                guestViewBuilder: GuestView.SafeDIMockConfiguration,
+		                accountView: ((AccountSession) -> AccountView)?
 		            ) {
-		                self.accountView = accountView
 		                self.guestViewBuilder = guestViewBuilder
+		                self.accountView = accountView
 		            }
 
-		            let accountView: ((AccountSession) -> AccountView)?
 		            let guestViewBuilder: GuestView.SafeDIMockConfiguration
+		            let accountView: ((AccountSession) -> AccountView)?
 		        }
 		    }
 
@@ -6714,7 +6714,6 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        session_GuestSession_: GuestSession,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
-		        let accountView = if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session_AccountSession) } else { AccountView(session: session_AccountSession) }
 		        @Sendable nonisolated func __safeDI_guestViewBuilder(session_GuestSession: GuestSession, safeDIOverrides: GuestView.SafeDIMockConfiguration) -> GuestView {
 		            let prompt = if let safeDIBuilder = safeDIOverrides.prompt { safeDIBuilder(session_GuestSession_) } else { SignInPrompt(session: session_GuestSession_) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
@@ -6723,6 +6722,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let guestViewBuilder = SendableInstantiator<GuestView> {
 		            __safeDI_guestViewBuilder(session_GuestSession: $0, safeDIOverrides: __safeDI_guestViewBuilder__overrides)
 		        }
+		        let accountView = if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session_AccountSession) } else { AccountView(session: session_AccountSession) }
 		        return ProfileView(accountView: accountView, guestViewBuilder: guestViewBuilder)
 		    }
 		}
@@ -7533,7 +7533,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				    }
 
 				    @Instantiated let consumerA: ConsumerA
-				    @Instantiated let consumerB: ConsumerB
+				    @Received let consumerB: ConsumerB
 				}
 				""",
 				"""
@@ -7654,8 +7654,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				    }
 
 				    @Instantiated let consumerA: ConsumerA
-				    @Instantiated let consumerB: ConsumerB
-				    @Instantiated let consumerC: ConsumerC
+				    @Received let consumerB: ConsumerB
+				    @Received let consumerC: ConsumerC
 				}
 				""",
 				"""
@@ -8045,7 +8045,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				    }
 
 				    @Instantiated let consumerA: ConsumerA
-				    @Instantiated let consumerB: ConsumerB
+				    @Received let consumerB: ConsumerB
 				}
 				""",
 				"""
@@ -8167,7 +8167,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 
 				    @Instantiated let consumerA: ConsumerA
 				    @Instantiated let consumerB: ConsumerB
-				    @Instantiated let consumerC: ConsumerC
+				    @Received let consumerC: ConsumerC
 				}
 				""",
 				"""
@@ -8307,7 +8307,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 
 				    @Instantiated let consumerA: ConsumerA
 				    @Instantiated let consumerB: ConsumerB
-				    @Instantiated let consumerC: ConsumerC
+				    @Received let consumerC: ConsumerC
 				}
 				""",
 				"""
@@ -8443,7 +8443,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 				    }
 
 				    @Instantiated let consumerA: ConsumerA
-				    @Instantiated let consumerB: ConsumerB
+				    @Received let consumerB: ConsumerB
 				}
 				""",
 				"""

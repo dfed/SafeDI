@@ -216,39 +216,17 @@ extension DependencyTreeGenerator {
 }
 
 extension DependencyTreeGenerator {
-	// MARK: Section F: forwarded properties hidden in promoted trees, and receives passed nil
+	// MARK: Section F: receives of one label in several forms, and receives passed nil
 
-	/// The checks of a mock root's promoted trees and of the receives of the labels it binds in several forms, from its
-	/// promotion plan, as `promoteMockRootScope` runs them on its scopes, in order: a forwarded property a promoted
-	/// dependency's tree reads under a receive of its label in another form, then a receive hidden in the mock's tree.
+	/// The check of the receives of the labels a mock root binds in several forms, from its promotion plan, as
+	/// `promoteMockRootScope` runs it on its scopes.
 	/// Returns the receives only if available the mock passes `nil`.
 	static func receivesPassedNil(
 		inMockTreeOf plan: MockRootPromotionPlan,
 		rows: any PromotionRows,
 	) throws -> MockReceivesPassedNil {
 		let instantiable = plan.instantiable
-		let forwardedProperties = instantiable.forwardedReceivableProperties
-		func isForwarded(_ property: Property) -> Bool {
-			forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty)
-		}
-		let promotedProperties = Set(plan.promoted.map(\.property))
-		func isReceivedUnderItsLabel(_ property: Property) -> Bool {
-			property.typeDescription.lazilyInstantiatedInstanceType == nil || promotedProperties.contains(property.asUnwrappedProperty)
-		}
-		let forwardedDependencies = instantiable.dependencies.filter { dependency in
-			dependency.isForwarded && plan.allReceived.contains { receivedProperty in
-				receivedProperty.label == dependency.property.label && !isForwarded(receivedProperty) && isReceivedUnderItsLabel(receivedProperty)
-			}
-		}
 		let promotedNodes = plan.promoted.map { (property: $0.property, node: PromotionTreeNode(record: $0.record, rows: rows)) }
-		if let forwardedPropertyHiddenInPromotedTree = forwardedPropertyHiddenInPromotedTree(
-			forwardedDependencies: forwardedDependencies,
-			of: instantiable,
-			promotedChildren: promotedNodes,
-			isReceivedUnderItsLabel: isReceivedUnderItsLabel,
-		) {
-			throw DependencyTreeGeneratorError.forwardedPropertyHiddenInPromotedTree(forwardedPropertyHiddenInPromotedTree)
-		}
 		var formsByLabel = [String: Set<Property>]()
 		for receivedProperty in plan.allReceived {
 			formsByLabel[receivedProperty.label, default: []].insert(receivedProperty.asUnwrappedProperty)
@@ -257,101 +235,21 @@ extension DependencyTreeGenerator {
 			formsByLabel[dependency.property.label, default: []].insert(dependency.property.asUnwrappedProperty)
 		}
 		let labelsBoundInSeveralForms = Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key))
-		return labelsBoundInSeveralForms.isEmpty
-			? MockReceivesPassedNil()
-			: try receivesPassedNilInMockTree(
+		if labelsBoundInSeveralForms.isEmpty {
+			return MockReceivesPassedNil()
+		} else {
+			let mockedTypeNode = PromotionTreeNode(record: plan.rootRecord, rows: rows)
+			try validateEachLabelIsRequiredInFormsOneDeclarationProvides(
 				labels: labelsBoundInSeveralForms,
-				of: instantiable,
-				mockedTypeNode: PromotionTreeNode(record: plan.rootRecord, rows: rows),
+				in: [MockTree(top: mockedTypeNode, kind: .mockedType)] + promotedNodes.map { MockTree(top: $0.node, kind: .promotedDependency($0.node.instantiable.concreteInstantiable)) },
+				ofMockOf: instantiable,
+			)
+			return receivesPassedNilInMockTree(
+				labels: labelsBoundInSeveralForms,
+				mockedTypeNode: mockedTypeNode,
 				promotedChildren: promotedNodes,
 			)
-	}
-
-	/// `forwardedPropertyHiddenInPromotedTree(forwardedDependencies:of:promotedChildren:isReceivedUnderItsLabel:)` over
-	/// the nodes of the promoted children's trees.
-	private static func forwardedPropertyHiddenInPromotedTree(
-		forwardedDependencies: [Dependency],
-		of instantiable: Instantiable,
-		promotedChildren: [(property: Property, node: PromotionTreeNode)],
-		isReceivedUnderItsLabel: (Property) -> Bool,
-	) -> DependencyTreeGeneratorError.ForwardedPropertyHiddenInPromotedTree? {
-		struct NodeVisit: Hashable {
-			let node: PromotionTreeNode.Identity
-			let isBeneathHidingReceive: Bool
 		}
-		struct NodeToWalk {
-			let node: PromotionTreeNode
-			let hidingReceive: (dependency: Dependency, chain: [TypeDescription])?
-		}
-		let forwardedProperties = instantiable.forwardedReceivableProperties
-		func receivedProperty(of dependency: Dependency) -> Property? {
-			switch dependency.source {
-			case .received:
-				dependency.property
-			case let .aliased(fulfillingProperty, _, _):
-				fulfillingProperty
-			case .instantiated, .forwarded:
-				nil
-			}
-		}
-		for forwardedDependency in forwardedDependencies {
-			let label = forwardedDependency.property.label
-			func isForwardedProperty(_ property: Property) -> Bool {
-				property.label == label && (forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty))
-			}
-			var walkedNodes = Set<NodeVisit>()
-			var promotedNodesToWalk = [NodeToWalk]()
-			for (_, promotedNode) in promotedChildren
-				where walkedNodes.insert(NodeVisit(node: promotedNode.identity, isBeneathHidingReceive: false)).inserted
-			{
-				promotedNodesToWalk.append(NodeToWalk(node: promotedNode, hidingReceive: nil))
-			}
-			// The node walked next is the last one on the stack, so the first goes last.
-			var nodesToWalk = Array(promotedNodesToWalk.reversed())
-			while let nodeToWalk = nodesToWalk.popLast() {
-				let node = nodeToWalk.node
-				if let hidingReceive = nodeToWalk.hidingReceive,
-				   let hiddenReceive = node.instantiable.dependencies.lazy
-				   	.compactMap({ dependency in receivedProperty(of: dependency).map { (dependency: dependency, property: $0) } })
-				   	.first(where: { isForwardedProperty($0.property) })
-				{
-					return .init(
-						property: hiddenReceive.property,
-						declarationLocation: hiddenReceive.dependency.declarationLocation,
-						mockedType: instantiable.concreteInstantiable,
-						forwardedProperty: forwardedDependency.property,
-						hidingProperty: hidingReceive.dependency.property,
-						hidingDeclarationLocation: hidingReceive.dependency.declarationLocation,
-						chain: hidingReceive.chain,
-					)
-				} else {
-					let hidingReceive = node.instantiable.dependencies
-						.first { dependency in
-							dependency.source.isReceived
-								&& dependency.property.label == label
-								&& !isForwardedProperty(dependency.property)
-								&& isReceivedUnderItsLabel(dependency.property)
-						}
-						.map { (dependency: $0, chain: [node.instantiable.concreteInstantiable]) }
-						?? nodeToWalk.hidingReceive
-					let declaresLabel = node.instantiable.dependencies.contains { !$0.source.isReceived && $0.property.label == label }
-					let firstChildIndex = nodesToWalk.endIndex
-					if !declaresLabel {
-						for (_, child) in node.instantiatedChildren
-							where walkedNodes.insert(NodeVisit(node: child.identity, isBeneathHidingReceive: hidingReceive != nil)).inserted
-						{
-							nodesToWalk.append(NodeToWalk(
-								node: child,
-								hidingReceive: hidingReceive.map { ($0.dependency, $0.chain + [child.instantiable.concreteInstantiable]) },
-							))
-						}
-					}
-					// The node walked next is the last one on the stack, so the first child goes last.
-					nodesToWalk.reverseElements(from: firstChildIndex)
-				}
-			}
-		}
-		return nil
 	}
 
 	/// `propertiesReadByRequiredReceives(of:beneath:)` over the nodes beneath `node`.
@@ -379,45 +277,33 @@ extension DependencyTreeGenerator {
 	/// of the promoted children's trees.
 	private static func receivesPassedNilInMockTree(
 		labels: Set<String>,
-		of instantiable: Instantiable,
 		mockedTypeNode: PromotionTreeNode,
 		promotedChildren: [(property: Property, node: PromotionTreeNode)],
-	) throws -> MockReceivesPassedNil {
+	) -> MockReceivesPassedNil {
 		struct NodeVisit: Hashable {
 			let node: PromotionTreeNode.Identity
-			let hidingPropertiesReadByLabel: [String: [Set<Property>]]
 			let requiredPropertiesReadAboveByLabel: [String: [Set<Property>]]
 			let declaredLabels: Set<String>
 		}
 		struct NodeToWalk {
 			let node: PromotionTreeNode
-			let tree: DependencyTreeGeneratorError.ReceivedPropertyHiddenInMockTree.Tree
-			let chain: [TypeDescription]
-			let hidingReceivesByLabel: [String: [HidingReceive]]
 			let requiredReceivesAboveByLabel: [String: [HidingReceive]]
 			let declaredLabels: Set<String>
 		}
 		var walkedNodes = Set<NodeVisit>()
 		var nodesToWalk = [NodeToWalk]()
 		// The mocked type's own tree is walked first: it is what the mock builds above its promoted children's trees.
-		walkedNodes.insert(NodeVisit(node: mockedTypeNode.identity, hidingPropertiesReadByLabel: [:], requiredPropertiesReadAboveByLabel: [:], declaredLabels: []))
+		walkedNodes.insert(NodeVisit(node: mockedTypeNode.identity, requiredPropertiesReadAboveByLabel: [:], declaredLabels: []))
 		nodesToWalk.append(NodeToWalk(
 			node: mockedTypeNode,
-			tree: .mockedType,
-			chain: [mockedTypeNode.instantiable.concreteInstantiable],
-			hidingReceivesByLabel: [:],
 			requiredReceivesAboveByLabel: [:],
 			declaredLabels: [],
 		))
 		for (_, promotedNode) in promotedChildren
-			where walkedNodes.insert(NodeVisit(node: promotedNode.identity, hidingPropertiesReadByLabel: [:], requiredPropertiesReadAboveByLabel: [:], declaredLabels: [])).inserted
+			where walkedNodes.insert(NodeVisit(node: promotedNode.identity, requiredPropertiesReadAboveByLabel: [:], declaredLabels: [])).inserted
 		{
-			let promotedType = promotedNode.instantiable.concreteInstantiable
 			nodesToWalk.append(NodeToWalk(
 				node: promotedNode,
-				tree: .promotedDependency(promotedType),
-				chain: [promotedType],
-				hidingReceivesByLabel: [:],
 				requiredReceivesAboveByLabel: [:],
 				declaredLabels: [],
 			))
@@ -432,34 +318,7 @@ extension DependencyTreeGenerator {
 			for receive in receives
 				where labels.contains(receive.property.label) && !nodeToWalk.declaredLabels.contains(receive.property.label)
 			{
-				let receivesAbove = nodeToWalk.hidingReceivesByLabel[receive.property.label, default: []]
-				let earlierReceives = receivesAbove + receivesByLabel[receive.property.label, default: []]
-				let propertiesRead = receive.propertiesRead
-				func isHiddenBy(_ earlierReceive: HidingReceive) -> Bool {
-					earlierReceive.isRequired && !oneDeclarationFulfills(propertiesRead, and: earlierReceive.propertiesRead)
-				}
-				let hidingReceive: (receive: HidingReceive, isOnItsOwnType: Bool)? = if !receive.isRequired {
-					nil
-				} else if let hidingReceiveIndex = earlierReceives.firstIndex(where: isHiddenBy) {
-					(earlierReceives[hidingReceiveIndex], hidingReceiveIndex >= receivesAbove.count)
-				} else {
-					nodeToWalk.requiredReceivesAboveByLabel[receive.property.label]?.first(where: isHiddenBy).map { ($0, false) }
-				}
-				if let hidingReceive {
-					throw DependencyTreeGeneratorError.receivedPropertyHiddenInMockTree(.init(
-						property: receive.property,
-						declarationLocation: receive.dependency.declarationLocation,
-						mockedType: instantiable.concreteInstantiable,
-						tree: nodeToWalk.tree,
-						hidingProperty: hidingReceive.receive.property,
-						hidingDeclarationLocation: hidingReceive.receive.dependency.declarationLocation,
-						hidingType: hidingReceive.receive.hidingType,
-						isHiddenOnItsOwnType: hidingReceive.isOnItsOwnType,
-						chain: nodeToWalk.chain,
-					))
-				} else {
-					receivesByLabel[receive.property.label, default: []].append(receive)
-				}
+				receivesByLabel[receive.property.label, default: []].append(receive)
 			}
 			let nodeType = node.instantiable.concreteInstantiable
 			for (label, receivesOfLabel) in receivesByLabel {
@@ -484,7 +343,6 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
-			var hidingReceivesByLabel = nodeToWalk.hidingReceivesByLabel.merging(receivesByLabel) { _, receivesOfNode in receivesOfNode }
 			var requiredReceivesAboveByLabel = nodeToWalk.requiredReceivesAboveByLabel
 			for (label, receivesOfLabel) in receivesByLabel {
 				for receive in receivesOfLabel where receive.isRequired {
@@ -497,20 +355,15 @@ extension DependencyTreeGenerator {
 			var declaredLabels = nodeToWalk.declaredLabels
 			for label in labelsDeclaredByNode where labels.contains(label) {
 				declaredLabels.insert(label)
-				hidingReceivesByLabel[label] = nil
 				requiredReceivesAboveByLabel[label] = nil
 			}
-			let hidingPropertiesReadByLabel = hidingReceivesByLabel.mapValues { $0.map(\.propertiesRead) }
 			let requiredPropertiesReadAboveByLabel = requiredReceivesAboveByLabel.mapValues { $0.map(\.propertiesRead) }
 			let firstChildIndex = nodesToWalk.endIndex
 			for (_, child) in node.instantiatedChildren
-				where walkedNodes.insert(NodeVisit(node: child.identity, hidingPropertiesReadByLabel: hidingPropertiesReadByLabel, requiredPropertiesReadAboveByLabel: requiredPropertiesReadAboveByLabel, declaredLabels: declaredLabels)).inserted
+				where walkedNodes.insert(NodeVisit(node: child.identity, requiredPropertiesReadAboveByLabel: requiredPropertiesReadAboveByLabel, declaredLabels: declaredLabels)).inserted
 			{
 				nodesToWalk.append(NodeToWalk(
 					node: child,
-					tree: nodeToWalk.tree,
-					chain: nodeToWalk.chain + [child.instantiable.concreteInstantiable],
-					hidingReceivesByLabel: hidingReceivesByLabel,
 					requiredReceivesAboveByLabel: requiredReceivesAboveByLabel,
 					declaredLabels: declaredLabels,
 				))

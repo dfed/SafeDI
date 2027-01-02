@@ -81,7 +81,7 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 				public final class C: Instantiable {
 				    public init(source: Source, pinner: Pinner) { self.source = source; self.pinner = pinner }
 				    @Instantiated let source: Source
-				    @Instantiated let pinner: Pinner
+				    @Received let pinner: Pinner
 				}
 				""",
 			],
@@ -187,7 +187,7 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 				    }
 
 				    @Instantiated let gauge: Gauge
-				    @Instantiated let panel: Panel
+				    @Received let panel: Panel
 				    @Instantiated let workerBuilder: SendableInstantiator<Worker>
 				}
 				""",
@@ -245,23 +245,23 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		            token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)? = nil,
 		            gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? = nil,
 		            token_LazilyInstantiated__Token: (() -> Token)? = nil,
-		            panel: ((LazilyInstantiated<Token>) -> Panel)? = nil,
-		            workerBuilder: (@Sendable (Token) -> Worker)? = nil
+		            workerBuilder: (@Sendable (Token) -> Worker)? = nil,
+		            panel: ((LazilyInstantiated<Token>) -> Panel)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                token_SendableLazilyInstantiated__Token: token_SendableLazilyInstantiated__Token,
 		                gauge: gauge,
 		                token_LazilyInstantiated__Token: token_LazilyInstantiated__Token,
-		                panel: panel,
-		                workerBuilder: workerBuilder
+		                workerBuilder: workerBuilder,
+		                panel: panel
 		            )
 		        }
 
 		        var token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)? { __safeDI_storage.token_SendableLazilyInstantiated__Token }
 		        var gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? { __safeDI_storage.gauge }
 		        var token_LazilyInstantiated__Token: (() -> Token)? { __safeDI_storage.token_LazilyInstantiated__Token }
-		        var panel: ((LazilyInstantiated<Token>) -> Panel)? { __safeDI_storage.panel }
 		        var workerBuilder: (@Sendable (Token) -> Worker)? { __safeDI_storage.workerBuilder }
+		        var panel: ((LazilyInstantiated<Token>) -> Panel)? { __safeDI_storage.panel }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -270,21 +270,21 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		                token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)?,
 		                gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?,
 		                token_LazilyInstantiated__Token: (() -> Token)?,
-		                panel: ((LazilyInstantiated<Token>) -> Panel)?,
-		                workerBuilder: (@Sendable (Token) -> Worker)?
+		                workerBuilder: (@Sendable (Token) -> Worker)?,
+		                panel: ((LazilyInstantiated<Token>) -> Panel)?
 		            ) {
 		                self.token_SendableLazilyInstantiated__Token = token_SendableLazilyInstantiated__Token
 		                self.gauge = gauge
 		                self.token_LazilyInstantiated__Token = token_LazilyInstantiated__Token
-		                self.panel = panel
 		                self.workerBuilder = workerBuilder
+		                self.panel = panel
 		            }
 
 		            let token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)?
 		            let gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?
 		            let token_LazilyInstantiated__Token: (() -> Token)?
-		            let panel: ((LazilyInstantiated<Token>) -> Panel)?
 		            let workerBuilder: (@Sendable (Token) -> Worker)?
+		            let panel: ((LazilyInstantiated<Token>) -> Panel)?
 		        }
 		    }
 
@@ -305,7 +305,6 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token> {
 		            __safeDI_token_(safeDIBuilder: safeDIOverrides.token_LazilyInstantiated__Token)
 		        }
-		        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token_LazilyInstantiated__Token) } else { Panel(token: token_LazilyInstantiated__Token) }
 		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Token) -> Worker)?) -> Worker {
 		            if let safeDIBuilder { safeDIBuilder(token_SendableLazilyInstantiated__Token.instance) } else { Worker(token: token_SendableLazilyInstantiated__Token.instance) }
 		        }
@@ -313,6 +312,7 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		        let workerBuilder = SendableInstantiator<Worker> {
 		            __safeDI_workerBuilder(safeDIBuilder: __safeDI_workerBuilder__overrides)
 		        }
+		        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token_LazilyInstantiated__Token) } else { Panel(token: token_LazilyInstantiated__Token) }
 		        return Screen(gauge: gauge, panel: panel, workerBuilder: workerBuilder)
 		    }
 		}
@@ -338,7 +338,7 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 				    }
 
 				    @Instantiated let panel: Panel
-				    @Instantiated let gauge: Gauge
+				    @Received let gauge: Gauge
 				    @Instantiated let workerBuilder: SendableInstantiator<Worker>
 				}
 				""",
@@ -396,23 +396,23 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		            token_LazilyInstantiated__Token: (() -> Token)? = nil,
 		            panel: ((LazilyInstantiated<Token>) -> Panel)? = nil,
 		            token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)? = nil,
-		            gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? = nil,
-		            workerBuilder: (@Sendable (Token) -> Worker)? = nil
+		            workerBuilder: (@Sendable (Token) -> Worker)? = nil,
+		            gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                token_LazilyInstantiated__Token: token_LazilyInstantiated__Token,
 		                panel: panel,
 		                token_SendableLazilyInstantiated__Token: token_SendableLazilyInstantiated__Token,
-		                gauge: gauge,
-		                workerBuilder: workerBuilder
+		                workerBuilder: workerBuilder,
+		                gauge: gauge
 		            )
 		        }
 
 		        var token_LazilyInstantiated__Token: (() -> Token)? { __safeDI_storage.token_LazilyInstantiated__Token }
 		        var panel: ((LazilyInstantiated<Token>) -> Panel)? { __safeDI_storage.panel }
 		        var token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)? { __safeDI_storage.token_SendableLazilyInstantiated__Token }
-		        var gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? { __safeDI_storage.gauge }
 		        var workerBuilder: (@Sendable (Token) -> Worker)? { __safeDI_storage.workerBuilder }
+		        var gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)? { __safeDI_storage.gauge }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -421,21 +421,21 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		                token_LazilyInstantiated__Token: (() -> Token)?,
 		                panel: ((LazilyInstantiated<Token>) -> Panel)?,
 		                token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)?,
-		                gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?,
-		                workerBuilder: (@Sendable (Token) -> Worker)?
+		                workerBuilder: (@Sendable (Token) -> Worker)?,
+		                gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?
 		            ) {
 		                self.token_LazilyInstantiated__Token = token_LazilyInstantiated__Token
 		                self.panel = panel
 		                self.token_SendableLazilyInstantiated__Token = token_SendableLazilyInstantiated__Token
-		                self.gauge = gauge
 		                self.workerBuilder = workerBuilder
+		                self.gauge = gauge
 		            }
 
 		            let token_LazilyInstantiated__Token: (() -> Token)?
 		            let panel: ((LazilyInstantiated<Token>) -> Panel)?
 		            let token_SendableLazilyInstantiated__Token: (@Sendable () -> Token)?
-		            let gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?
 		            let workerBuilder: (@Sendable (Token) -> Worker)?
+		            let gauge: ((SendableLazilyInstantiated<Token>) -> Gauge)?
 		        }
 		    }
 
@@ -456,7 +456,6 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token> {
 		            __safeDI_token_(safeDIBuilder: __safeDI_token_SendableLazilyInstantiated__Token__overrides)
 		        }
-		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Gauge(token: token_SendableLazilyInstantiated__Token) }
 		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Token) -> Worker)?) -> Worker {
 		            if let safeDIBuilder { safeDIBuilder(token_SendableLazilyInstantiated__Token.instance) } else { Worker(token: token_SendableLazilyInstantiated__Token.instance) }
 		        }
@@ -464,6 +463,7 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		        let workerBuilder = SendableInstantiator<Worker> {
 		            __safeDI_workerBuilder(safeDIBuilder: __safeDI_workerBuilder__overrides)
 		        }
+		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Gauge(token: token_SendableLazilyInstantiated__Token) }
 		        return Screen(panel: panel, gauge: gauge, workerBuilder: workerBuilder)
 		    }
 		}

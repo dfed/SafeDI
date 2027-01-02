@@ -28,7 +28,8 @@ extension TypeFactsGraph {
 		let dependency: Dependency
 	}
 
-	/// `pins` of only the labels the mock of the root binds in several forms: a label bound in one form hands every
+	/// `pins` of only the labels the mock of the root binds in several forms, and of those that a type beneath it declares in
+	/// a form some receive does not read: any other label bound in one form hands every
 	/// receive of it that one declaration, so nothing is passed `nil` for it, as promotion decides
 	/// (`DependencyTreeGenerator.receivesPassedNil(inMockTreeOf:rows:)`). What binds a label is a receive that reaches the
 	/// root or a child it builds, before a pin takes it away, and what the root declares itself. A receive a type beneath
@@ -62,7 +63,7 @@ extension TypeFactsGraph {
 		for dependency in graph.nodes[0].scope.instantiable.dependencies where !dependency.source.isReceived {
 			bind(dependency.property)
 		}
-		return pins.pinning(labels: Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key)))
+		return pins.pinning(labels: pins.labelsHiddenByDeclarations.union(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key)))
 	}
 
 	/// What the root of a mock root's world and each of its children receive from above, with the mock root's pins
@@ -150,10 +151,10 @@ extension TypeFactsGraph {
 		func followsEdge(_ edge: Int) -> Bool {
 			!edgeIsFill[edge]
 		}
-		// What a node's own required receives pin of the receives beneath it.
+		// What a node's own required receives pin of the receives beneath it, and what its declarations hide from them.
 		func pinnedBeneath(_ node: Int, _ insert: (Int32) -> Void) {
-			for label in pins.pinnableLabelsRequired(by: node) {
-				for column in columnsByLabel[label] ?? [] where pins.requiredReceive(of: node, pinsReceiveOf: dependencyByColumn[Int(column)], receiving: properties[Int(columns[Int(column)].property)]) {
+			for label in pins.pinnableLabelsRequiredOrDeclared(by: node) {
+				for column in columnsByLabel[label] ?? [] where pins.typeOfNode(node, passesNilToReceiveOf: dependencyByColumn[Int(column)], receiving: properties[Int(columns[Int(column)].property)]) {
 					insert(column)
 				}
 			}
@@ -214,12 +215,14 @@ extension TypeFactsGraph {
 		// The rows of the root's level: each child's, then the root's, which takes each child's less what the root hides.
 		var pinnedByRoot = Set<Int32>()
 		pinnedBeneath(0) { pinnedByRoot.insert($0) }
+		let hiddenByRoot = Set(columns.indices.filter { pins.typeOfNode(0, hidesEveryFormReadByReceiveOf: dependencyByColumn[$0], receiving: properties[Int(columns[$0].property)]) }.map(Int32.init))
 		func rootLevelRow(of child: Int, base: BitRows, unpinned: BitRows, columnProperty: (Int32) -> Int32) -> Set<Int32> {
 			var row = Set<Int32>()
+			let hiddenProperties = Set(hiddenByRoot.map(columnProperty))
 			for property in base.columns(inRow: child) {
 				let label = properties[Int(property)].label
-				// A receive of a label the root declares reads no declaration of the mock root's in its own children's trees.
-				if !pins.isPinnable(label) || !pins.isPromotedChild(child) && nodes[child].key.leaf == .none && pins.declares(label, node: 0) {
+				// A receive of a label the root declares reads the root's own declaration in its own children's trees, or nothing.
+				if !pins.isPinnable(label) || !pins.isPromotedChild(child) && nodes[child].key.leaf == .none && pins.declares(label, node: 0) && !hiddenProperties.contains(property) {
 					row.insert(property)
 				}
 			}

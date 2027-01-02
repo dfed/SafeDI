@@ -559,7 +559,7 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 				seamFixtureType(named: "Draft", isFinalClass: true, declarations: []),
 				seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received public let user: User", "@Instantiated public let api: any Api"]),
 				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received public let user: Draft", "@Instantiated public let api: any Api"]),
-				Self.publicMockType(named: "Hub", declarations: ["@Instantiated public let a: A", "@Instantiated public let b: B"]),
+				Self.publicMockType(named: "Hub", declarations: ["@Instantiated public let a: A", "@Received public let b: B"]),
 			],
 			app: [
 				Self.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: []),
@@ -675,16 +675,18 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 
 			    public static func mock(
 			        apiBuilder: @escaping () -> any Api,
+			        b: B? = nil,
 			        user_Draft: Draft? = nil,
 			        user_User: User? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Hub {
-			        Hub.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), user_Draft: user_Draft, user_User: user_User, safeDIOverrides: safeDIOverrides)
+			        Hub.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), b: b, user_Draft: user_Draft, user_User: user_User, safeDIOverrides: safeDIOverrides)
 			    }
 
 			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 			    public static func __safeDI_mock(
 			        apiBuilder __safeDI_apiBuilder: Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        b: B? = nil,
 			        user_Draft: Draft? = nil,
 			        user_User: User? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
@@ -700,13 +702,13 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 			            let api: any Api = up.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user_Draft))
 			            return if let safeDIBuilder { safeDIBuilder(user_Draft, api) } else { B(user: user_Draft, api: api) }
 			        }
-			        let b: B = __safeDI_b(up: __safeDI_apiBuilder.b(SafeDIMockScope_Api.b_Values(a: a)), safeDIBuilder: safeDIOverrides.b)
+			        let b: B = if let b { b } else { __safeDI_b(up: __safeDI_apiBuilder.b(SafeDIMockScope_Api.b_Values(a: a)), safeDIBuilder: safeDIOverrides.b) }
 			        return Hub(a: a, b: b)
 			    }
 			}
 
 			extension Hub {
-			    public enum __safeDI_Hub_mock_18D51B52271EA163 {}
+			    public enum __safeDI_Hub_mock_8B128CF6E9D5945A {}
 			}
 			#endif
 			""",

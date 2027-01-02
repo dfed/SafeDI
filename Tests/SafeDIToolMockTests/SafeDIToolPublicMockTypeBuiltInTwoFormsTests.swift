@@ -75,7 +75,7 @@ struct SafeDIToolPublicMockTypeBuiltInTwoFormsTests: ~Copyable {
 			public final class Page: Instantiable {
 			    public init(first: First, pinned: Pinned) { self.first = first; self.pinned = pinned }
 			    @Instantiated let first: First
-			    @Instantiated let pinned: Pinned
+			    @Received let pinned: Pinned
 			}
 			@Instantiable
 			public final class First: Instantiable {

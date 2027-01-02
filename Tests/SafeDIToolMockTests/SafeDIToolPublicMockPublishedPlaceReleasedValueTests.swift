@@ -1168,20 +1168,6 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// No app can build these types, and their mock hands on `nil` for the lamp’s instance all the same.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
-		(reader: MockLibraryTypesApplication.LampReader.typeBeneathBesideSecondLabel, lamps: "porch nil, porch.room lamp, porch.nook nil"),
-		(reader: MockLibraryTypesApplication.LampReader.typeBeneathBesideBuilder, lamps: "porch nil, porch.room lamp, porch.attic lamp, porch.nook nil"),
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNilForInstanceOfLazyValueThatMayBeMissing_whenAnotherTypeRequiresBuilderOfItsLabel(order: MockLibraryTypesApplication.PropertyOrder, types: (reader: MockLibraryTypesApplication.LampReader, lamps: String)) async throws {
-		try await expectPrint(
-			of: .publishedPlaceBesideLazyValueThatMayBeMissing(readBy: types.reader),
-			order: order,
-			printed: "mock: \(types.lamps)",
-		)
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]

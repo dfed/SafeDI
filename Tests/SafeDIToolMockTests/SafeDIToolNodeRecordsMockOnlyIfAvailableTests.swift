@@ -4891,7 +4891,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
 			    @Instantiated let cache: Cache
 			    @Instantiated let readerFeed: ReaderFeed
-			    @Instantiated let marker: Marker
+			    @Received let marker: Marker
 			    @Instantiated let wrapperFeed: WrapperFeed
 			}
 			""",
@@ -4939,24 +4939,24 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        public init(
 		            cache: ((Session) -> Cache)? = nil,
 		            readerFeed: ((Session?) -> ReaderFeed)? = nil,
+		            wrapperFeed: ((LazilyInstantiated<Session>?) -> WrapperFeed)? = nil,
 		            session: (() -> Mark)? = nil,
-		            marker: ((Mark) -> Marker)? = nil,
-		            wrapperFeed: ((LazilyInstantiated<Session>?) -> WrapperFeed)? = nil
+		            marker: ((Mark) -> Marker)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                cache: cache,
 		                readerFeed: readerFeed,
+		                wrapperFeed: wrapperFeed,
 		                session: session,
-		                marker: marker,
-		                wrapperFeed: wrapperFeed
+		                marker: marker
 		            )
 		        }
 
 		        public var cache: ((Session) -> Cache)? { __safeDI_storage.cache }
 		        public var readerFeed: ((Session?) -> ReaderFeed)? { __safeDI_storage.readerFeed }
+		        public var wrapperFeed: ((LazilyInstantiated<Session>?) -> WrapperFeed)? { __safeDI_storage.wrapperFeed }
 		        public var session: (() -> Mark)? { __safeDI_storage.session }
 		        public var marker: ((Mark) -> Marker)? { __safeDI_storage.marker }
-		        public var wrapperFeed: ((LazilyInstantiated<Session>?) -> WrapperFeed)? { __safeDI_storage.wrapperFeed }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -4964,50 +4964,52 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            init(
 		                cache: ((Session) -> Cache)?,
 		                readerFeed: ((Session?) -> ReaderFeed)?,
+		                wrapperFeed: ((LazilyInstantiated<Session>?) -> WrapperFeed)?,
 		                session: (() -> Mark)?,
-		                marker: ((Mark) -> Marker)?,
-		                wrapperFeed: ((LazilyInstantiated<Session>?) -> WrapperFeed)?
+		                marker: ((Mark) -> Marker)?
 		            ) {
 		                self.cache = cache
 		                self.readerFeed = readerFeed
+		                self.wrapperFeed = wrapperFeed
 		                self.session = session
 		                self.marker = marker
-		                self.wrapperFeed = wrapperFeed
 		            }
 
 		            let cache: ((Session) -> Cache)?
 		            let readerFeed: ((Session?) -> ReaderFeed)?
+		            let wrapperFeed: ((LazilyInstantiated<Session>?) -> WrapperFeed)?
 		            let session: (() -> Mark)?
 		            let marker: ((Mark) -> Marker)?
-		            let wrapperFeed: ((LazilyInstantiated<Session>?) -> WrapperFeed)?
 		        }
 		    }
 
 		    public static func mock(
 		        session_Session: LazilyInstantiated<Session>,
+		        marker: Marker? = nil,
 		        session: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        Screen.__safeDI_mock(session_Session: session_Session, session: session, safeDIOverrides: safeDIOverrides)
+		        Screen.__safeDI_mock(session_Session: session_Session, marker: marker, session: session, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        session_Session: LazilyInstantiated<Session>,
+		        marker: Marker? = nil,
 		        session: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session_Session.instance) } else { Cache(session: session_Session.instance) }
 		        let readerFeed = if let safeDIBuilder = safeDIOverrides.readerFeed { safeDIBuilder(session_Session.instance) } else { ReaderFeed(session: session_Session.instance) }
-		        let session = if let session { session } else { if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() } }
-		        let marker = if let safeDIBuilder = safeDIOverrides.marker { safeDIBuilder(session) } else { Marker(session: session) }
 		        let wrapperFeed = if let safeDIBuilder = safeDIOverrides.wrapperFeed { safeDIBuilder(session_Session) } else { WrapperFeed(session: session_Session) }
-		        return Screen(session: nil, cache: cache, readerFeed: readerFeed, marker: marker, wrapperFeed: wrapperFeed)
+		        let session = if let session { session } else { if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() } }
+		        let marker = if let marker { marker } else { if let safeDIBuilder = safeDIOverrides.marker { safeDIBuilder(session) } else { Marker(session: session) } }
+		        return Screen(session: session_Session, cache: cache, readerFeed: readerFeed, marker: marker, wrapperFeed: wrapperFeed)
 		    }
 		}
 
 		extension Screen {
-		    public enum __safeDI_Screen_mock_955AD65DF186C807 {}
+		    public enum __safeDI_Screen_mock_5A4AA622515D63C2 {}
 		}
 		#endif
 		""")

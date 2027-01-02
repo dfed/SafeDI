@@ -24,14 +24,12 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A type in a mock's tree and the types it builds receive one label from the same declaration in production: in the
-/// mocked type's own tree, the declaration above the mocked type, and in the tree of a dependency the mock promotes,
-/// which stands for one built above the mocked type, the declaration above that tree. A type in either tree that
-/// requires a label as one type above a type that requires the label as another, with no declaration of the label
-/// between, is therefore rejected, as production rejects the pair wherever the tree is built. The mock passes the first
-/// type the property under its label inside the function that builds it and the types it builds, where the second
-/// would read it. Where one of the two receives is only if available, production always passes it `nil`, and so does
-/// the mock (issue #718).
+/// Every receive of a label in a mock's tree that no type in that tree declares gets one and the same declaration in
+/// production: in the mocked type's own tree, the declaration above the mocked type, and in the tree of a dependency the
+/// mock promotes, which stands for one built above the mocked type, the declaration above that tree. Two types in either
+/// tree that require a label as two types are therefore rejected, whether one stands above the other or beside it, as
+/// production rejects the pair wherever the tree is built. Where one of the two receives is only if available,
+/// production always passes it `nil`, and so does the mock (issue #718).
 struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 	// MARK: Initialization
 
@@ -1014,7 +1012,431 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenTwoTypesBesideEachOtherInMockedTypesTreeReceiveLabelAsTwoTypes() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Settings.swift"]):4:5: error: @Received property `items: Set<String>` cannot be provided in chain: Screen -> Settings. In the mock of `Screen`, `Home` receives `items: [String]` with the same label, and no type above `Screen` can provide both. Receive `items: Set<String>` and `items: [String]` under different labels to fix.
+				\(fixtures["Home.swift"]):4:5: note: `items: [String]` is received here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(home: Home, settings: Settings) { self.home = home; self.settings = settings }
+					    @Instantiated let home: Home
+					    @Instantiated let settings: Settings
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Home: Instantiable {
+					    public init(items: [String]) { self.items = items }
+					    @Received let items: [String]
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Settings: Instantiable {
+					    public init(items: Set<String>) { self.items = items }
+					    @Received let items: Set<String>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsErrorAtLaterReceive_whenTypesBesideEachOtherThatReceiveLabelAsTwoTypesAreDeclaredInReverse() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Home.swift"]):4:5: error: @Received property `items: [String]` cannot be provided in chain: Screen -> Home. In the mock of `Screen`, `Settings` receives `items: Set<String>` with the same label, and no type above `Screen` can provide both. Receive `items: [String]` and `items: Set<String>` under different labels to fix.
+				\(fixtures["Settings.swift"]):4:5: note: `items: Set<String>` is received here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(settings: Settings, home: Home) { self.settings = settings; self.home = home }
+					    @Instantiated let settings: Settings
+					    @Instantiated let home: Home
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Home: Instantiable {
+					    public init(items: [String]) { self.items = items }
+					    @Received let items: [String]
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Settings: Instantiable {
+					    public init(items: Set<String>) { self.items = items }
+					    @Received let items: Set<String>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenTypesInDifferentBranchesOfPromotedDependencysTreeReceiveLabelAsTwoTypes() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Settings.swift"]):4:5: error: @Received property `items: Set<String>` cannot be provided in chain: Shell -> Drawer -> Settings. In the mock of `Screen`, `Shell` stands for a dependency built above `Screen`, and `Home` receives `items: [String]` with the same label, and no type above `Shell` can provide both. Receive `items: Set<String>` and `items: [String]` under different labels to fix.
+				\(fixtures["Home.swift"]):4:5: note: `items: [String]` is received here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(shell: Shell) { self.shell = shell }
+					    @Received let shell: Shell
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Shell: Instantiable {
+					    public init(home: Home, drawer: Drawer) { self.home = home; self.drawer = drawer }
+					    @Instantiated let home: Home
+					    @Instantiated let drawer: Drawer
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Drawer: Instantiable {
+					    public init(settings: Settings) { self.settings = settings }
+					    @Instantiated let settings: Settings
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Home: Instantiable {
+					    public init(items: [String]) { self.items = items }
+					    @Received let items: [String]
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Settings: Instantiable {
+					    public init(items: Set<String>) { self.items = items }
+					    @Received let items: Set<String>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenTypeAliasesLabelThatTypeBesideItReceivesAsAnotherType() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Settings.swift"]):4:5: error: @Received property `items: Set<String>` cannot be provided in chain: Screen -> Settings. In the mock of `Screen`, `Home` receives `items: [String]` with the same label, and no type above `Screen` can provide both. Receive `items: Set<String>` and `items: [String]` under different labels to fix.
+				\(fixtures["Home.swift"]):4:5: note: `items: [String]` is received here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(home: Home, settings: Settings) { self.home = home; self.settings = settings }
+					    @Instantiated let home: Home
+					    @Instantiated let settings: Settings
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Home: Instantiable {
+					    public init(items: [String]) { self.items = items }
+					    @Received let items: [String]
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Settings: Instantiable {
+					    public init(choices: Set<String>) { self.choices = choices }
+					    @Received(fulfilledByDependencyNamed: "items", ofType: Set<String>.self) let choices: Set<String>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenTypeReceivesInstantiatorOfLabelThatTypeBesideItReceivesAsInstance() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Settings.swift"]):4:5: error: @Received property `token: Instantiator<Token>` cannot be provided in chain: Screen -> Settings. In the mock of `Screen`, `Home` receives `token: Token` with the same label, and no type above `Screen` can provide both. Receive `token: Instantiator<Token>` and `token: Token` under different labels to fix.
+				\(fixtures["Home.swift"]):4:5: note: `token: Token` is received here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(home: Home, settings: Settings) { self.home = home; self.settings = settings }
+					    @Instantiated let home: Home
+					    @Instantiated let settings: Settings
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Home: Instantiable {
+					    public init(token: Token) { self.token = token }
+					    @Received let token: Token
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Settings: Instantiable {
+					    public init(token: Instantiator<Token>) { self.token = token }
+					    @Received let token: Instantiator<Token>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Token: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenTwoTypesBesideEachOtherInPublicMockedTypesTreeReceiveLabelAsTwoTypes() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Settings.swift"]):4:5: error: @Received property `items: Set<String>` cannot be provided in chain: Screen -> Settings. In the mock of `Screen`, `Home` receives `items: [String]` with the same label, and no type above `Screen` can provide both. Receive `items: Set<String>` and `items: [String]` under different labels to fix.
+				\(fixtures["Home.swift"]):4:5: note: `items: [String]` is received here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: .public)
+					public final class Screen: Instantiable {
+					    public init(home: Home, settings: Settings) { self.home = home; self.settings = settings }
+					    @Instantiated let home: Home
+					    @Instantiated let settings: Settings
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Home: Instantiable {
+					    public init(items: [String]) { self.items = items }
+					    @Received let items: [String]
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Settings: Instantiable {
+					    public init(items: Set<String>) { self.items = items }
+					    @Received let items: Set<String>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsError_whenTypesInsideLoopBesideEachOtherReceiveLabelAsTwoTypes() async {
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["List.swift"]):4:5: error: @Received property `items: [String]` cannot be provided in chain: Screen -> Home -> List. In the mock of `Screen`, `Settings` receives `items: Set<String>` with the same label, and no type above `Screen` can provide both. Receive `items: [String]` and `items: Set<String>` under different labels to fix.
+				\(fixtures["Settings.swift"]):4:5: note: `items: Set<String>` is received here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(home: Home) { self.home = home }
+					    @Instantiated let home: Home
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Home: Instantiable {
+					    public init(settingsBuilder: Instantiator<Settings>, list: List) { self.settingsBuilder = settingsBuilder; self.list = list }
+					    @Instantiated let settingsBuilder: Instantiator<Settings>
+					    @Instantiated let list: List
+					}
+					""",
+					"""
+					@Instantiable
+					public final class List: Instantiable {
+					    public init(items: [String]) { self.items = items }
+					    @Received let items: [String]
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Settings: Instantiable {
+					    public init(items: Set<String>, homeBuilder: Instantiator<Home>) { self.items = items; self.homeBuilder = homeBuilder }
+					    @Received let items: Set<String>
+					    @Instantiated let homeBuilder: Instantiator<Home>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Generation Tests
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsMockedTypesTree_whenTypeBesideReceiveOfLabelDeclaresLabelAsAnotherTypeForTypeItBuilds() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(home: Home, settings: Settings) { self.home = home; self.settings = settings }
+				    @Instantiated let home: Home
+				    @Instantiated let settings: Settings
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Home: Instantiable {
+				    public init(token: String) { self.token = token }
+				    @Received let token: String
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Settings: Instantiable {
+				    public init(token: Token, footer: Footer) { self.token = token; self.footer = footer }
+				    @Instantiated let token: Token
+				    @Instantiated let footer: Footer
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Footer: Instantiable {
+				    public init(token: Token) { self.token = token }
+				    @Received let token: Token
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            home: ((String) -> Home)? = nil,
+		            settings: Settings.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                home: home,
+		                settings: settings
+		            )
+		        }
+
+		        var home: ((String) -> Home)? { __safeDI_storage.home }
+		        var settings: Settings.SafeDIMockConfiguration { __safeDI_storage.settings }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                home: ((String) -> Home)?,
+		                settings: Settings.SafeDIMockConfiguration
+		            ) {
+		                self.home = home
+		                self.settings = settings
+		            }
+
+		            let home: ((String) -> Home)?
+		            let settings: Settings.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        token: String,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(token) } else { Home(token: token) }
+		        func __safeDI_settings(safeDIOverrides: Settings.SafeDIMockConfiguration) -> Settings {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(token) } else { Footer(token: token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, footer) } else { Settings(token: token, footer: footer) }
+		        }
+		        let settings: Settings = __safeDI_settings(safeDIOverrides: safeDIOverrides.settings)
+		        return Screen(home: home, settings: settings)
+		    }
+		}
+		#endif
+		""")
+	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -4915,8 +5337,9 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_throwsHiddenError_whenRenameOnlyIfAvailableUnderItsOwnLabelIsBeneathDeclarationOfTheLabelWithAnotherType() async {
-		// The mock binds every value its tree receives at its root, so `Step`'s declaration hides one from `Home`.
+	mutating func mock_passesNil_whenRenameOnlyIfAvailableUnderItsOwnLabelIsBeneathDeclarationOfTheLabelWithAnotherType() async throws {
+		// `Step` declares `service` as another type, which hides any `service` above it from `Home`. No type requires that one, so an
+		// app passes `Home` `nil`, and the mock does too, with no override for it.
 		let fixture = wrappedServiceFixtureTypes + [
 			"""
 			@Instantiable(generateMock: true)
@@ -4932,14 +5355,116 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 			""",
 			seamFixtureType(named: "Home", isFinalClass: true, declarations: [ownLabelRenameDeclaration]),
 		]
-		await assertThrowsError(diagnostics: { fixtures in
-			"""
-			\(fixtures["Home.swift"]):7:5: error: @Received property `service: AnyService` is hidden in chain: Step -> Home. `Step` declares `service: OtherService` with the same label, so the types below `Step` receive `service: OtherService` instead. Give `service: OtherService` on `Step` a different label to fix.
-			\(fixtures["Step.swift"]):8:5: note: `service: OtherService` is declared here
-			"""
-		}) {
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+
+		#expect(output.mockFiles["Step+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Step {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: (() -> OtherService)? = nil,
+		            home: ((AnyService?) -> Home)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                home: home
+		            )
+		        }
+
+		        var service: (() -> OtherService)? { __safeDI_storage.service }
+		        var home: ((AnyService?) -> Home)? { __safeDI_storage.home }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: (() -> OtherService)?,
+		                home: ((AnyService?) -> Home)?
+		            ) {
+		                self.service = service
+		                self.home = home
+		            }
+
+		            let service: (() -> OtherService)?
+		            let home: ((AnyService?) -> Home)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Step {
+		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { OtherService() }
+		        func __safeDI_home(safeDIBuilder: ((AnyService?) -> Home)?) -> Home {
+		            let service: AnyService? = nil // Declared as Home.service
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Home(service: service) }
+		        }
+		        let home: Home = __safeDI_home(safeDIBuilder: safeDIOverrides.home)
+		        return Step(service: service, home: home)
+		    }
 		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Step+SafeDIMock.swift"] ?? "")")
+	}
+
+	// MARK: Growth Tests
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_collectsRequiredFormsWithWorkLinearInTheLayers_whenEachTypeOfALayerBuildsEveryTypeOfTheNext() async throws {
+		// Two types in each layer build both types of the next, so the ways to the last layer double with each layer. Every
+		// type is read once, and the one form that the last layer requires crosses every instantiation once.
+		var counts = [Int: Int]()
+		for layerCount in [5, 10, 20] {
+			var swiftFileContent = [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(title: Int?, left0: Left0, right0: Right0) { self.title = title; self.left0 = left0; self.right0 = right0 }
+				    @Received(onlyIfAvailable: true) let title: Int?
+				    @Instantiated let left0: Left0
+				    @Instantiated let right0: Right0
+				}
+				""",
+			]
+			for layer in 0..<layerCount {
+				for side in ["Left", "Right"] {
+					swiftFileContent.append(layer == layerCount - 1
+						? """
+						@Instantiable
+						public final class \(side)\(layer): Instantiable {
+						    public init(title: String) { self.title = title }
+						    @Received let title: String
+						}
+						"""
+						: """
+						@Instantiable
+						public final class \(side)\(layer): Instantiable {
+						    public init(left\(layer + 1): Left\(layer + 1), right\(layer + 1): Right\(layer + 1)) { self.left\(layer + 1) = left\(layer + 1); self.right\(layer + 1) = right\(layer + 1) }
+						    @Instantiated let left\(layer + 1): Left\(layer + 1)
+						    @Instantiated let right\(layer + 1): Right\(layer + 1)
+						}
+						""")
+				}
+			}
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: swiftFileContent,
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			for work in workTotals.recorded where work.step == .collectingRequiredFormsOfMockTree {
+				counts[layerCount, default: 0] += work.elementCount
+			}
+		}
+		#expect(counts == [5: 6 * 5 - 1, 10: 6 * 10 - 1, 20: 6 * 20 - 1])
 	}
 
 	// MARK: Private

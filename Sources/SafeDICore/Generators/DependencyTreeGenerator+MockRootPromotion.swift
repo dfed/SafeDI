@@ -69,7 +69,6 @@ extension DependencyTreeGenerator {
 		let plan = Self.promoteMockRoot(instantiable, rootRecord: rootRecord, rows: rows)
 		let allReceived = plan.allReceived
 		let surfacedByPublicMockCalls = plan.surfacedByPublicMockCalls
-		let promotedProperties = Set(plan.promoted.map(\.property))
 		// The scope of each promoted child: the map's scope of its type, whose record the plan promotes.
 		let promotedScopes = plan.promoted.compactMap { promotedChild in
 			Self.scopeToPromote(for: promotedChild.property, in: typeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap)
@@ -105,7 +104,6 @@ extension DependencyTreeGenerator {
 						scope: scope,
 						mockRootScope: mockRootScope,
 						allReceived: allReceived,
-						promotedProperties: promotedProperties,
 					))
 				} catch {
 					promotedTrees = "\(error)"
@@ -189,7 +187,7 @@ extension DependencyTreeGenerator {
 		}
 		try validatePropertiesAreFulfillable(
 			onRootScopes: mockRootChildrenRequiringEachOther != nil
-				? [ValidatedRootScope(scope: mockRootScope, boundProperties: allReceived, isMock: !instantiable.isRoot)]
+				? [ValidatedRootScope(scope: mockRootScope, boundProperties: allReceived, requiredProperties: ValidatedRootScope.withUnwrappedForms(plan.allRequired), isMock: !instantiable.isRoot)]
 				: [],
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: true,
@@ -273,7 +271,7 @@ extension DependencyTreeGenerator {
 			promotedRecordsToValidate.append(promotedChild.record)
 			promotedScopesToValidate.append(ValidatedRootScope(
 				scope: promotedScope,
-				boundProperties: rows.receivedProperties(of: promotedChild.record).received,
+				receiving: rows.receivedProperties(of: promotedChild.record),
 				isMock: true,
 			))
 		}
@@ -904,115 +902,6 @@ extension DependencyTreeGenerator {
 			|| !instantiable.dependencies.contains(where: \.isForwarded)
 	}
 
-	/// A scope that `forwardedPropertyHiddenInPromotedTree` has yet to walk.
-	private struct ScopeToWalkForHiddenForwardedProperty {
-		let scope: Scope
-		/// The receive of the forwarded label in another form that hides the forwarded property in `scope`, with the
-		/// types from the one that declares it to `scope`, or `nil` when none does.
-		let hidingReceive: (dependency: Dependency, chain: [TypeDescription])?
-	}
-
-	/// The first receive, walking the trees of a mock root's promoted children depth first in declaration order, of a
-	/// property in `forwardedDependencies` beneath a type that receives its label in another form. The mock binds that
-	/// form under a name of its own and passes it to the type under the label, inside the function that builds the type
-	/// and the types it builds, where the label then names that form rather than the forwarded parameter. `nil` when
-	/// there is none. Production rejects the same pair of receives under any root, since the closer of the two
-	/// declarations they need hides the other.
-	/// - Parameters:
-	///   - forwardedDependencies: The mocked type's `@Forwarded` dependencies to look for.
-	///   - instantiable: The mocked type.
-	///   - promotedChildren: The mock root's promoted children, in the order the mock declares them.
-	///   - isReceivedUnderItsLabel: Whether the mock passes a receive of a property under its label, rather than by name.
-	static func forwardedPropertyHiddenInPromotedTree(
-		forwardedDependencies: [Dependency],
-		of instantiable: Instantiable,
-		promotedChildren: ArraySlice<Scope.PropertyToGenerate>,
-		isReceivedUnderItsLabel: (Property) -> Bool,
-	) -> DependencyTreeGeneratorError.ForwardedPropertyHiddenInPromotedTree? {
-		let forwardedProperties = instantiable.forwardedReceivableProperties
-		/// The property a dependency receives from the scopes above it: the fulfilling property of an alias, the declared
-		/// property of a receive, and `nil` for a property the type declares.
-		func receivedProperty(of dependency: Dependency) -> Property? {
-			switch dependency.source {
-			case .received:
-				dependency.property
-			case let .aliased(fulfillingProperty, _, _):
-				fulfillingProperty
-			case .instantiated, .forwarded:
-				nil
-			}
-		}
-		for forwardedDependency in forwardedDependencies {
-			let label = forwardedDependency.property.label
-			/// Whether a receive of `property` is passed the forwarded property: its label's, of its type or of the
-			/// optional form of its type, or the instance of a forwarded lazily instantiated property.
-			func isForwardedProperty(_ property: Property) -> Bool {
-				property.label == label && (forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty))
-			}
-			// Each scope is walked once beneath a hiding receive and once beneath none, which also ends a walk around a
-			// cycle of `Instantiator`s.
-			var walkedScopes = Set<ScopeVisit>()
-			var promotedScopesToWalk = [ScopeToWalkForHiddenForwardedProperty]()
-			for case let .instantiated(_, promotedScope, _) in promotedChildren
-				where walkedScopes.insert(ScopeVisit(scope: ObjectIdentifier(promotedScope), isBeneathHidingReceive: false)).inserted
-			{
-				promotedScopesToWalk.append(ScopeToWalkForHiddenForwardedProperty(scope: promotedScope, hidingReceive: nil))
-			}
-			// The scope walked next is the last one on the stack, so the first goes last.
-			var scopesToWalk = Array(promotedScopesToWalk.reversed())
-			while let scopeToWalk = scopesToWalk.popLast() {
-				let scope = scopeToWalk.scope
-				if let hidingReceive = scopeToWalk.hidingReceive,
-				   let hiddenReceive = scope.instantiable.dependencies.lazy
-				   	.compactMap({ dependency in receivedProperty(of: dependency).map { (dependency: dependency, property: $0) } })
-				   	.first(where: { isForwardedProperty($0.property) })
-				{
-					return .init(
-						property: hiddenReceive.property,
-						declarationLocation: hiddenReceive.dependency.declarationLocation,
-						mockedType: instantiable.concreteInstantiable,
-						forwardedProperty: forwardedDependency.property,
-						hidingProperty: hidingReceive.dependency.property,
-						hidingDeclarationLocation: hidingReceive.dependency.declarationLocation,
-						chain: hidingReceive.chain,
-					)
-				} else {
-					// The closest receive of the label in another form is what the types this scope builds read under it.
-					let hidingReceive = scope.instantiable.dependencies
-						.first { dependency in
-							dependency.source.isReceived
-								&& dependency.property.label == label
-								&& !isForwardedProperty(dependency.property)
-								&& isReceivedUnderItsLabel(dependency.property)
-						}
-						.map { (dependency: $0, chain: [scope.instantiable.concreteInstantiable]) }
-						?? scopeToWalk.hidingReceive
-					// A type that declares the label itself is what the types it builds receive under it, as in production.
-					let declaresLabel = scope.instantiable.dependencies.contains { !$0.source.isReceived && $0.property.label == label }
-					let firstChildIndex = scopesToWalk.endIndex
-					for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate
-						where !declaresLabel
-						&& walkedScopes.insert(ScopeVisit(scope: ObjectIdentifier(childScope), isBeneathHidingReceive: hidingReceive != nil)).inserted
-					{
-						scopesToWalk.append(ScopeToWalkForHiddenForwardedProperty(
-							scope: childScope,
-							hidingReceive: hidingReceive.map { ($0.dependency, $0.chain + [childScope.instantiable.concreteInstantiable]) },
-						))
-					}
-					// The scope walked next is the last one on the stack, so the first child goes last.
-					scopesToWalk.reverseElements(from: firstChildIndex)
-				}
-			}
-		}
-		return nil
-	}
-
-	/// A visit of a scope by `forwardedPropertyHiddenInPromotedTree`.
-	private struct ScopeVisit: Hashable {
-		let scope: ObjectIdentifier
-		let isBeneathHidingReceive: Bool
-	}
-
 	/// A receive of a label, in a mock's tree, from above the type that declares it.
 	struct HidingReceive {
 		let dependency: Dependency
@@ -1032,13 +921,6 @@ extension DependencyTreeGenerator {
 	/// A scope that `receivesPassedNilInMockTree` has yet to walk.
 	private struct ScopeToWalkForHiddenReceivedProperty {
 		let scope: Scope
-		/// The tree of the mock that holds `scope`.
-		let tree: DependencyTreeGeneratorError.ReceivedPropertyHiddenInMockTree.Tree
-		/// The types from the type at the top of `tree` to the type of `scope`.
-		let chain: [TypeDescription]
-		/// The receives of each label walked by the closest type above `scope` that receives it, when no type between
-		/// declares it, in declaration order.
-		let hidingReceivesByLabel: [String: [HidingReceive]]
 		/// The required receives of each label walked by every type above `scope`, back to the closest type that declares
 		/// it, in the order they are walked: each pins the one declaration every receive of the label there reads.
 		let requiredReceivesAboveByLabel: [String: [HidingReceive]]
@@ -1049,7 +931,6 @@ extension DependencyTreeGenerator {
 	/// A visit of a scope by `receivesPassedNilInMockTree`: what the walk carries into it decides what it finds.
 	private struct HiddenReceivedPropertyScopeVisit: Hashable {
 		let scope: ObjectIdentifier
-		let hidingPropertiesReadByLabel: [String: [Set<Property>]]
 		let requiredPropertiesReadAboveByLabel: [String: [Set<Property>]]
 		let declaredLabels: Set<String>
 	}
@@ -1115,43 +996,33 @@ extension DependencyTreeGenerator {
 	/// other, as in production.
 	///
 	/// Two required receives of a label that no one declaration provides together pin it to two forms, so production can
-	/// build neither one beneath or beside the other: the walk throws for the first such receive, walking the mocked
-	/// type's own tree and then the trees of a mock root's promoted children, each depth first in declaration order. The
-	/// mock binds the forms of the label apart and would pass one of the two under the label where the other would read
-	/// it, or bind it in a scope where the other is read. A type that declares the label is what the types it builds
-	/// receive under it, as in production, and the validation of each tree reports what that declaration hides.
+	/// build neither tree, and the mock reports that before this walk
+	/// (`validateEachLabelIsRequiredInFormsOneDeclarationProvides(labels:in:ofMockOf:)`). A type that declares the label is
+	/// what the types it builds receive under it, as in production, and the validation of each tree reports what that
+	/// declaration hides.
 	/// - Parameters:
 	///   - labels: The labels the mock binds in several forms, the only ones that can hold such a pair.
-	///   - instantiable: The mocked type.
 	///   - scope: The scope of the mocked type, without the promoted children.
 	///   - promotedChildren: The mock root's promoted children, in the order the mock declares them.
 	private static func receivesPassedNilInMockTree(
 		labels: Set<String>,
-		of instantiable: Instantiable,
 		scope mockedTypeScope: Scope,
 		promotedChildren: ArraySlice<Scope.PropertyToGenerate>,
-	) throws -> MockReceivesPassedNil {
+	) -> MockReceivesPassedNil {
 		var walkedScopes = Set<HiddenReceivedPropertyScopeVisit>()
 		var scopesToWalk = [ScopeToWalkForHiddenReceivedProperty]()
 		// The mocked type's own tree is walked first: it is what the mock builds above its promoted children's trees.
-		walkedScopes.insert(HiddenReceivedPropertyScopeVisit(scope: ObjectIdentifier(mockedTypeScope), hidingPropertiesReadByLabel: [:], requiredPropertiesReadAboveByLabel: [:], declaredLabels: []))
+		walkedScopes.insert(HiddenReceivedPropertyScopeVisit(scope: ObjectIdentifier(mockedTypeScope), requiredPropertiesReadAboveByLabel: [:], declaredLabels: []))
 		scopesToWalk.append(ScopeToWalkForHiddenReceivedProperty(
 			scope: mockedTypeScope,
-			tree: .mockedType,
-			chain: [mockedTypeScope.instantiable.concreteInstantiable],
-			hidingReceivesByLabel: [:],
 			requiredReceivesAboveByLabel: [:],
 			declaredLabels: [],
 		))
 		for case let .instantiated(_, promotedScope, _) in promotedChildren
-			where walkedScopes.insert(HiddenReceivedPropertyScopeVisit(scope: ObjectIdentifier(promotedScope), hidingPropertiesReadByLabel: [:], requiredPropertiesReadAboveByLabel: [:], declaredLabels: [])).inserted
+			where walkedScopes.insert(HiddenReceivedPropertyScopeVisit(scope: ObjectIdentifier(promotedScope), requiredPropertiesReadAboveByLabel: [:], declaredLabels: [])).inserted
 		{
-			let promotedType = promotedScope.instantiable.concreteInstantiable
 			scopesToWalk.append(ScopeToWalkForHiddenReceivedProperty(
 				scope: promotedScope,
-				tree: .promotedDependency(promotedType),
-				chain: [promotedType],
-				hidingReceivesByLabel: [:],
 				requiredReceivesAboveByLabel: [:],
 				declaredLabels: [],
 			))
@@ -1166,38 +1037,7 @@ extension DependencyTreeGenerator {
 			for receive in receives
 				where labels.contains(receive.property.label) && !scopeToWalk.declaredLabels.contains(receive.property.label)
 			{
-				// Every receive of the label above, back to the closest type that declares it, and every earlier receive
-				// of it on this type, resolve to the declaration this receive resolves to. Two required receives pin that
-				// declaration to the forms both read, which no one declaration may provide. The closest type above that
-				// receives the label and this type's earlier receives are compared first, then every required receive above.
-				let receivesAbove = scopeToWalk.hidingReceivesByLabel[receive.property.label, default: []]
-				let earlierReceives = receivesAbove + receivesByLabel[receive.property.label, default: []]
-				let propertiesRead = receive.propertiesRead
-				func isHiddenBy(_ earlierReceive: HidingReceive) -> Bool {
-					earlierReceive.isRequired && !Self.oneDeclarationFulfills(propertiesRead, and: earlierReceive.propertiesRead)
-				}
-				let hidingReceive: (receive: HidingReceive, isOnItsOwnType: Bool)? = if !receive.isRequired {
-					nil
-				} else if let hidingReceiveIndex = earlierReceives.firstIndex(where: isHiddenBy) {
-					(earlierReceives[hidingReceiveIndex], hidingReceiveIndex >= receivesAbove.count)
-				} else {
-					scopeToWalk.requiredReceivesAboveByLabel[receive.property.label]?.first(where: isHiddenBy).map { ($0, false) }
-				}
-				if let hidingReceive {
-					throw DependencyTreeGeneratorError.receivedPropertyHiddenInMockTree(.init(
-						property: receive.property,
-						declarationLocation: receive.dependency.declarationLocation,
-						mockedType: instantiable.concreteInstantiable,
-						tree: scopeToWalk.tree,
-						hidingProperty: hidingReceive.receive.property,
-						hidingDeclarationLocation: hidingReceive.receive.dependency.declarationLocation,
-						hidingType: hidingReceive.receive.hidingType,
-						isHiddenOnItsOwnType: hidingReceive.isOnItsOwnType,
-						chain: scopeToWalk.chain,
-					))
-				} else {
-					receivesByLabel[receive.property.label, default: []].append(receive)
-				}
+				receivesByLabel[receive.property.label, default: []].append(receive)
 			}
 			// A receive only if available beneath, beside or above a required receive of its label in a form no one
 			// declaration provides together with it is always passed `nil` in production. Two receives only if available
@@ -1226,7 +1066,6 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
-			var hidingReceivesByLabel = scopeToWalk.hidingReceivesByLabel.merging(receivesByLabel) { _, receivesOfScope in receivesOfScope }
 			// Each form is kept once, the receive highest above first, so the walk of a tree a cycle builds again meets each
 			// scope with what it carried there before and ends.
 			var requiredReceivesAboveByLabel = scopeToWalk.requiredReceivesAboveByLabel
@@ -1242,20 +1081,15 @@ extension DependencyTreeGenerator {
 			for label in labelsDeclaredByScope where labels.contains(label) {
 				// A type that declares the label is what the types it builds receive under it, as in production.
 				declaredLabels.insert(label)
-				hidingReceivesByLabel[label] = nil
 				requiredReceivesAboveByLabel[label] = nil
 			}
-			let hidingPropertiesReadByLabel = hidingReceivesByLabel.mapValues { $0.map(\.propertiesRead) }
 			let requiredPropertiesReadAboveByLabel = requiredReceivesAboveByLabel.mapValues { $0.map(\.propertiesRead) }
 			let firstChildIndex = scopesToWalk.endIndex
 			for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate
-				where walkedScopes.insert(HiddenReceivedPropertyScopeVisit(scope: ObjectIdentifier(childScope), hidingPropertiesReadByLabel: hidingPropertiesReadByLabel, requiredPropertiesReadAboveByLabel: requiredPropertiesReadAboveByLabel, declaredLabels: declaredLabels)).inserted
+				where walkedScopes.insert(HiddenReceivedPropertyScopeVisit(scope: ObjectIdentifier(childScope), requiredPropertiesReadAboveByLabel: requiredPropertiesReadAboveByLabel, declaredLabels: declaredLabels)).inserted
 			{
 				scopesToWalk.append(ScopeToWalkForHiddenReceivedProperty(
 					scope: childScope,
-					tree: scopeToWalk.tree,
-					chain: scopeToWalk.chain + [childScope.instantiable.concreteInstantiable],
-					hidingReceivesByLabel: hidingReceivesByLabel,
 					requiredReceivesAboveByLabel: requiredReceivesAboveByLabel,
 					declaredLabels: declaredLabels,
 				))
@@ -1292,9 +1126,9 @@ extension DependencyTreeGenerator {
 	}
 
 	/// What a mock root's pins read of the type of `scope` (`TypeFactsMockRootPins`), from one walk of its dependencies:
-	/// `propertiesReadByRequiredReceivesFromAbove(of:publicMockCall:)`, `onlyIfAvailableReceivesFromAbove(of:)` and
-	/// `labelsDeclared(by:)`, in that order.
-	static func mockRootPinReads(of scope: ConstructionScope) -> (required: [(label: String, propertiesRead: Set<Property>)], onlyIfAvailable: [(property: Property, dependency: Dependency)], declaredLabels: Set<String>) {
+	/// `propertiesReadByRequiredReceivesFromAbove(of:publicMockCall:)`, `onlyIfAvailableReceivesFromAbove(of:)` and the
+	/// properties it declares for the types it builds, with their labels.
+	static func mockRootPinReads(of scope: ConstructionScope) -> (required: [(label: String, propertiesRead: Set<Property>)], onlyIfAvailable: [(property: Property, dependency: Dependency)], declaredProperties: [Property], declaredLabels: Set<String>) {
 		let (declaredLabels, receives) = declaredLabelsAndReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
 		var required = [(label: String, propertiesRead: Set<Property>)]()
 		var onlyIfAvailable = [(property: Property, dependency: Dependency)]()
@@ -1305,7 +1139,7 @@ extension DependencyTreeGenerator {
 				onlyIfAvailable.append((receive.property, receive.dependency))
 			}
 		}
-		return (required, onlyIfAvailable, declaredLabels)
+		return (required, onlyIfAvailable, scope.instantiable.dependencies.filter { !$0.source.isReceived }.map(\.property), declaredLabels)
 	}
 
 	/// Whether a required receive that reads `requiredReceivePropertiesRead` pins the declaration a receive only if
@@ -1313,6 +1147,13 @@ extension DependencyTreeGenerator {
 	/// `receivesPassedNilInMockTree` judges it.
 	static func requiredReceive(reading requiredReceivePropertiesRead: Set<Property>, pinsReceiveOf dependency: Dependency) -> Bool {
 		!oneDeclarationFulfills(propertiesRead(byReceiveOf: dependency), and: requiredReceivePropertiesRead)
+	}
+
+	/// Whether a declaration of `declaredProperty` passes nothing to a receive only if available of `dependency` beneath it,
+	/// whose label it has: the receive reads no form the declaration provides, and the declaration hides every other one
+	/// above it, so production passes the receive `nil`.
+	static func declaration(of declaredProperty: Property, hidesEveryFormReadByReceiveOf dependency: Dependency) -> Bool {
+		CycleParameter.forms(providedBy: declaredProperty).isDisjoint(with: propertiesRead(byReceiveOf: dependency))
 	}
 
 	/// The property a receive of `dependency` reads from above the type that declares it, which declares
@@ -1869,44 +1710,17 @@ extension DependencyTreeGenerator {
 
 	/// The checks of the promoted trees of `mockRootScope` and of the receives of the labels it binds in several forms, as
 	/// the records path's `receivesPassedNil(inMockTreeOf:rows:)` runs them on its plan, only where a test compares the two.
-	/// A forwarded parameter keeps its label, so the mock binds every other property of that label under a name of its
-	/// own, and a type that receives one is passed it under the label inside the function that builds it. A type built in
-	/// that function that receives the forwarded property would read that binding instead. Only a promoted dependency's
-	/// tree can hold such a pair. A `LazilyInstantiated` the mock does not build is passed by name, never under its label.
 	fileprivate static func scopePathReceivesPassedNil(
 		of instantiable: Instantiable,
 		scope: Scope,
 		mockRootScope: Scope,
 		allReceived: Set<Property>,
-		promotedProperties: Set<Property>,
 	) throws -> MockReceivesPassedNil {
-		let forwardedProperties = instantiable.forwardedReceivableProperties
-		func isForwarded(_ property: Property) -> Bool {
-			// A forwarded `x: X` fulfills an `x: X?` too.
-			forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty)
-		}
-		func isReceivedUnderItsLabel(_ property: Property) -> Bool {
-			property.typeDescription.lazilyInstantiatedInstanceType == nil || promotedProperties.contains(property.asUnwrappedProperty)
-		}
-		let forwardedDependencies = instantiable.dependencies.filter { dependency in
-			dependency.isForwarded && allReceived.contains { receivedProperty in
-				receivedProperty.label == dependency.property.label && !isForwarded(receivedProperty) && isReceivedUnderItsLabel(receivedProperty)
-			}
-		}
-		if let forwardedPropertyHiddenInPromotedTree = Self.forwardedPropertyHiddenInPromotedTree(
-			forwardedDependencies: forwardedDependencies,
-			of: instantiable,
-			promotedChildren: mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...],
-			isReceivedUnderItsLabel: isReceivedUnderItsLabel,
-		) {
-			throw DependencyTreeGeneratorError.forwardedPropertyHiddenInPromotedTree(forwardedPropertyHiddenInPromotedTree)
-		}
 		// Every receive of a label in a mock's tree, back to a type in it that declares the label, resolves in production to
 		// the one declaration of the label above that tree – above the mocked type for its own tree, and above the tree of a
 		// promoted dependency, which is built above the mocked type. A required receive there pins that declaration to its
-		// type. So two required receives of it, one beneath or beside the other, must be fulfillable by one declaration,
-		// through an alias or by name alike, or production cannot build the tree, while the mock binds the forms of the
-		// label apart and passes one form under the label where the other would read it. A receive only if available that
+		// type. So two required receives of it, wherever in the tree they stand, must be fulfillable by one declaration,
+		// through an alias or by name alike, or production cannot build the tree. A receive only if available that
 		// a required receive pins to a form it cannot read is always passed `nil` in production, so the mock passes it `nil`
 		// too and offers it nothing, though it binds that form for other receivers. Two `onlyIfAvailable` receives pin
 		// nothing: production fulfills each where it is built beneath a declaration of its type, and the mock offers each
@@ -1921,14 +1735,19 @@ extension DependencyTreeGenerator {
 			formsByLabel[dependency.property.label, default: []].insert(dependency.property.asUnwrappedProperty)
 		}
 		let labelsBoundInSeveralForms = Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key))
-		return labelsBoundInSeveralForms.isEmpty
-			? MockReceivesPassedNil()
-			: try Self.receivesPassedNilInMockTree(
-				labels: labelsBoundInSeveralForms,
-				of: instantiable,
-				scope: scope,
-				promotedChildren: mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...],
-			)
+		if labelsBoundInSeveralForms.isEmpty {
+			return MockReceivesPassedNil()
+		} else {
+			let promotedChildren = mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...]
+			var trees = [MockTree(top: MockTreeScope(scope: scope), kind: .mockedType)]
+			for case let .instantiated(_, promotedScope, _) in promotedChildren {
+				trees.append(MockTree(top: MockTreeScope(scope: promotedScope), kind: .promotedDependency(promotedScope.instantiable.concreteInstantiable)))
+			}
+			try GenerationWork.unobserved {
+				try validateEachLabelIsRequiredInFormsOneDeclarationProvides(labels: labelsBoundInSeveralForms, in: trees, ofMockOf: instantiable)
+			}
+			return receivesPassedNilInMockTree(labels: labelsBoundInSeveralForms, scope: scope, promotedChildren: promotedChildren)
+		}
 	}
 
 	/// The access of every construction the mock of `instantiable`, whose tree is `mockRootScope`'s, makes, as the records

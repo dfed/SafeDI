@@ -107,8 +107,8 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 			    }
 
 			    @Instantiated let first: First
-			    @Instantiated let second: Second
-			    @Instantiated let third: Third
+			    @Received let second: Second
+			    @Received let third: Third
 			}
 			""",
 			"""
@@ -142,13 +142,15 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		#expect(promotions == [
 			"Root": """
 			mock of Root
-			own: first: First, second: Second, third: Third
+			own: first: First
+			promoted second: Second -> Second
+			promoted third: Third -> Third
 			promoted service: SendableInstantiator<Service> -> Service
 			promoted service: Service -> Service
 			promoted service: Instantiator<Service> -> Service
-			received: service: Instantiator<Service>, service: SendableInstantiator<Service>, service: Service
+			received: second: Second, service: Instantiator<Service>, service: SendableInstantiator<Service>, service: Service, third: Third
 			only if available:
-			required: service: Instantiator<Service>, service: SendableInstantiator<Service>, service: Service
+			required: second: Second, service: Instantiator<Service>, service: SendableInstantiator<Service>, service: Service, third: Third
 			surfaced by public mock calls:
 			""",
 		])

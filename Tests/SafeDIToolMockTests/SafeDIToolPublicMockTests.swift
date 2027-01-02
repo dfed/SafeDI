@@ -584,7 +584,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 
 				    @Instantiated public let x: X
-				    @Instantiated public let y: Y
+				    @Received public let y: Y
 				}
 				""",
 				"""
@@ -668,15 +668,17 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		    public static func mock(
 		        log_LazilyInstantiated__Log: LazilyInstantiated<Log>? = nil,
 		        log_SendableLazilyInstantiated__Log: SendableLazilyInstantiated<Log>? = nil,
+		        y: Y? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Mid {
-		        Mid.__safeDI_mock(log_LazilyInstantiated__Log: log_LazilyInstantiated__Log, log_SendableLazilyInstantiated__Log: log_SendableLazilyInstantiated__Log, safeDIOverrides: safeDIOverrides)
+		        Mid.__safeDI_mock(log_LazilyInstantiated__Log: log_LazilyInstantiated__Log, log_SendableLazilyInstantiated__Log: log_SendableLazilyInstantiated__Log, y: y, safeDIOverrides: safeDIOverrides)
 		    }
 
 		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
 		    public static func __safeDI_mock(
 		        log_LazilyInstantiated__Log: LazilyInstantiated<Log>? = nil,
 		        log_SendableLazilyInstantiated__Log: SendableLazilyInstantiated<Log>? = nil,
+		        y: Y? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Mid {
 		        func __safeDI_log(safeDIBuilder: (() -> Log)?) -> Log {
@@ -693,13 +695,13 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        let log_SendableLazilyInstantiated__Log = if let log_SendableLazilyInstantiated__Log { log_SendableLazilyInstantiated__Log } else { SendableLazilyInstantiated<Log> {
 		            __safeDI_log_(safeDIBuilder: __safeDI_log_SendableLazilyInstantiated__Log__overrides)
 		        } }
-		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(log_SendableLazilyInstantiated__Log) } else { Y(log: log_SendableLazilyInstantiated__Log) }
+		        let y = if let y { y } else { if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(log_SendableLazilyInstantiated__Log) } else { Y(log: log_SendableLazilyInstantiated__Log) } }
 		        return Mid(x: x, y: y)
 		    }
 		}
 
 		extension Mid {
-		    public enum __safeDI_Mid_mock_3B6CA7F95F55CB74 {}
+		    public enum __safeDI_Mid_mock_A41C3BBF5A9D5E2D {}
 		}
 		#endif
 		""", "Unexpected output \(output.generatedFiles?["Mid+SafeDIMock.swift"] ?? "")")
@@ -17309,7 +17311,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			    }
 
 			    @Instantiated let plain: Plain
-			    @Instantiated let badge: Badge
+			    @Received let badge: Badge
 			    @Instantiated let cache: Cache
 			}
 
@@ -17358,24 +17360,24 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        init(
 		            session_Session: (() -> Session)? = nil,
 		            plain: ((Session) -> Plain)? = nil,
+		            cache: Cache.SafeDIOverrides = .init(),
 		            session_Token: (() -> Token)? = nil,
-		            badge: ((Token) -> Badge)? = nil,
-		            cache: Cache.SafeDIOverrides = .init()
+		            badge: ((Token) -> Badge)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
 		                session_Session: session_Session,
 		                plain: plain,
+		                cache: cache,
 		                session_Token: session_Token,
-		                badge: badge,
-		                cache: cache
+		                badge: badge
 		            )
 		        }
 
 		        var session_Session: (() -> Session)? { __safeDI_storage.session_Session }
 		        var plain: ((Session) -> Plain)? { __safeDI_storage.plain }
+		        var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
 		        var session_Token: (() -> Token)? { __safeDI_storage.session_Token }
 		        var badge: ((Token) -> Badge)? { __safeDI_storage.badge }
-		        var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -17383,22 +17385,22 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		            init(
 		                session_Session: (() -> Session)?,
 		                plain: ((Session) -> Plain)?,
+		                cache: Cache.SafeDIOverrides,
 		                session_Token: (() -> Token)?,
-		                badge: ((Token) -> Badge)?,
-		                cache: Cache.SafeDIOverrides
+		                badge: ((Token) -> Badge)?
 		            ) {
 		                self.session_Session = session_Session
 		                self.plain = plain
+		                self.cache = cache
 		                self.session_Token = session_Token
 		                self.badge = badge
-		                self.cache = cache
 		            }
 
 		            let session_Session: (() -> Session)?
 		            let plain: ((Session) -> Plain)?
+		            let cache: Cache.SafeDIOverrides
 		            let session_Token: (() -> Token)?
 		            let badge: ((Token) -> Badge)?
-		            let cache: Cache.SafeDIOverrides
 		        }
 		    }
 
@@ -17407,13 +17409,13 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		    ) -> Screen {
 		        let session_Session = if let safeDIBuilder = safeDIOverrides.session_Session { safeDIBuilder() } else { Session() }
 		        let plain = if let safeDIBuilder = safeDIOverrides.plain { safeDIBuilder(session_Session) } else { Plain(session: session_Session) }
-		        let session_Token = if let safeDIBuilder = safeDIOverrides.session_Token { safeDIBuilder() } else { Token() }
-		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(session_Token) } else { Badge(session: session_Token) }
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Cache.__safeDI_mock(session: session_Session, safeDIOverrides: safeDIOverrides)
 		        }
 		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
+		        let session_Token = if let safeDIBuilder = safeDIOverrides.session_Token { safeDIBuilder() } else { Token() }
+		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(session_Token) } else { Badge(session: session_Token) }
 		        return Screen(plain: plain, badge: badge, cache: cache)
 		    }
 		}

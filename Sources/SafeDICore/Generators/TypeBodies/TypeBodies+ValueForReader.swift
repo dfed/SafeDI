@@ -261,6 +261,42 @@ extension TypeBodies {
 		}
 	}
 
+	/// The reads that a mock’s root answers with the instance of a lazy wrapper, and not with what the mocked type is forwarded
+	/// under the label. An app builds a type that the mocked type receives above it, where the one declaration of the label is
+	/// the wrapper that something in the received type’s tree requires, and everything else in that tree reads its instance.
+	/// What the mocked type is forwarded stands beneath that, so it reaches the tree only where nothing there requires a wrapper.
+	///
+	/// The work grows with what the roots of the mocks hand to the types they build for the mocked type to receive.
+	func instancesOfWrappersRequiredBesideThem() -> [(root: Int, call: Int, row: Int, wrapper: TypeBody.Answer, form: ReadForm)] {
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
+		var instances = [(root: Int, call: Int, row: Int, wrapper: TypeBody.Answer, form: ReadForm)]()
+		for root in roots where !bodies[root].forwarded.isEmpty {
+			let body = bodies[root]
+			for (index, call) in body.calls.enumerated() where !body.isInstantiatedByType(atSpot: call.spot) {
+				steps += call.answers.count
+				let rows = bodies[Int(call.body)].rows
+				var wrappersByInstance = [Property: (answer: TypeBody.Answer, property: Property)]()
+				for (row, answer) in call.answers.enumerated() where rows[row].isRequired {
+					let property = values[Int(rows[row].value)].property
+					if let instanceType = property.typeDescription.lazilyInstantiatedInstanceType, body.origin(of: answer)?.isNearerThanReadsOfType == false {
+						wrappersByInstance[Property(label: property.label, typeDescription: instanceType)] = (answer, property)
+					}
+				}
+				guard !wrappersByInstance.isEmpty else { continue }
+				for (row, answer) in call.answers.enumerated() {
+					let value = values[Int(rows[row].value)]
+					guard case .forwarded = answer, body.origin(of: answer) == .declaredByType,
+					      let wrapper = wrappersByInstance[value.property],
+					      let form = Self.form(of: value, givenBy: wrapper.property)
+					else { continue }
+					instances.append((root, index, row, wrapper.answer, form))
+				}
+			}
+		}
+		return instances
+	}
+
 	/// The instances of a lazy wrapper to hand to the types that a mock’s root builds and that read it only if available, where a
 	/// type beneath the mocked type requires the wrapper as an optional, so that the mock makes it. An app gives such a reader
 	/// `nil`, since a wrapper that may be `nil` gives no instance, and so does the mock, until a test sets what the wrapper
@@ -409,6 +445,9 @@ extension TypeBodies {
 	/// of the mock captures it (`valuesCaptured(by:)`), since it has to be `Sendable` anyway, and where 2.4.6 hands it over
 	/// (`overridesHandedLikeTypesBuiltAlike(_:handingsByRow:)`).
 	///
+	/// What a type declares itself hides the label from all it builds too. An app that gives a value above such a type in a form
+	/// that the declaration doesn’t is refused, so a reader of that form gets `nil` in every app.
+	///
 	/// What a type itself needs hides the label from all it builds. What only a type beneath it needs hides it from the type
 	/// alone, not from another type beneath: a row that such a type reads through is one of `rowsReadBeneath`, by body, and
 	/// `rowsHidden` are the rows that get no value from it.
@@ -427,7 +466,8 @@ extension TypeBodies {
 			guard body.calls.contains(where: { !optionalRowsByBody[Int($0.body)].isEmpty }) else { continue }
 			let dependencies = body.scope.instantiable.dependencies
 			let neededByType = neededFromAbove(by: body)
-			steps += dependencies.count
+			let declaredByType = [String: [Property]](grouping: dependencies.lazy.filter { !$0.source.isReceived }.map(\.property), by: \.label)
+			steps += 2 * dependencies.count
 			for (call, called) in body.calls.enumerated() {
 				let isInstantiatedByType = body.isInstantiatedByType(atSpot: called.spot)
 				for optionalRow in optionalRowsByBody[Int(called.body)] {
@@ -444,6 +484,9 @@ extension TypeBodies {
 					case .forwarded, .row, .field, .handed, .level, .nothing, .notBoundYet:
 						false
 					}
+					let isHiddenByDeclaration = isInstantiatedByType
+						&& origin?.isNearerThanReadsOfType != true
+						&& Self.isHidden(read, byDeclarations: declaredByType)
 					let isHiddenByType = isInstantiatedByType
 						&& origin?.isNearerThanReadsOfType != true
 						&& !(isMadeInFormRead && isReceivedByCalledType)
@@ -465,7 +508,7 @@ extension TypeBodies {
 						&& body.items[Int(called.spot)].property.label == read.property.label
 						&& !read.property.propertyType.isSendable
 						&& optionalRow.isHiddenByAnyType
-					if isHiddenByType || isHiddenInSendableFunction && origin != .overrideOfOnlyIfAvailable {
+					if isHiddenByDeclaration || isHiddenByType || isHiddenInSendableFunction && origin != .overrideOfOnlyIfAvailable {
 						answers.append((index, call, row, true))
 					} else if isHiddenInSendableFunction {
 						overridesOfOwnBuilder.append(OverrideOfOwnBuilder(body: index, call: call, row: row, isHiddenFromCalledType: isHiddenByCalledBody && isHiddenBeneath))
@@ -766,6 +809,11 @@ extension TypeBodies {
 	/// Whether a type that needs `needed` from above, by label, has no value to give a read of `value` that is further out.
 	static func isHidden(_ value: TypeBody.ReadValue, by needed: [String: [TypeBody.ReadValue]]) -> Bool {
 		needed[value.property.label, default: []].contains { form(of: value, givenBy: $0.property) == nil && form(of: $0, givenBy: value.property) == nil }
+	}
+
+	/// Whether what a type declares, `declared` by label, hides `value` from above it and gives it in no form.
+	static func isHidden(_ value: TypeBody.ReadValue, byDeclarations declared: [String: [Property]]) -> Bool {
+		declared[value.property.label]?.allSatisfy { form(of: value, givenBy: $0) == nil } == true
 	}
 
 	/// The labels that `body`, whose type needs them from above in another form, hands with `calls` to be read only if
