@@ -32,8 +32,9 @@
 ///
 /// The axes of the shape matrix the draw draws:
 /// - The spelling of `Panel`’s property: drawn, `Db??`, `(Db?)?`, or the neighbor `Db?`. Each also of `any Store`.
-/// - What gives the `db`: drawn. The app’s root makes it above `Hall`, or `Hall` makes it, or `Hall` is forwarded a `Db`, a `Db?` or
-///   a `Db??`. Or `Hall` is a library type and the `db` is its place, a `Db?` that the app fills.
+/// - What gives the `db`: drawn. The app’s root makes it above `Hall`, or `Hall` makes it, each as a value or a
+///   `LazilyInstantiated`, or `Hall` is forwarded a `Db`, a `Db?` or a `Db??`. Or `Hall` is a library type and the `db` is its place,
+///   a `Db?` that the app fills.
 /// - Whether `Panel` takes the `db` under another name: drawn.
 /// - Declaration order: drawn, `Hall` declares `Panel` before or after the value, and `Row` between them or at the end.
 /// - How `Hall` holds `Panel`: drawn.
@@ -49,11 +50,8 @@
 /// - A third `?`: SafeDI takes one layer of a receive only if available, so nothing gives a `Db???` but a `Db??` or itself.
 /// - `Db?` beneath a forwarded `Db??`: nothing gives it, on SafeDI 2.4.6 too, as Swift wouldn’t convert it.
 /// - A type alias of the double optional: SafeDI compares the names of types as they are written.
-/// - Siblings that read each other in a mock or in a library’s type with its own tree: both stop where a type takes a `Db??` of the
-///   name that a plain `Db` above it has, which the draw has with `Panel`.
-/// - A forwarded `Db??` that `Panel` takes as its own name on a `Shelf`: a known fault. With Bazel’s and Tuist’s module lists `Hall`
-///   hands the `db` to the `Shelf`, whose generated code hands its `Panel` a `nil`, and with the SwiftPM plugin’s SafeDI stops. Draw
-///   it once it is repaired.
+/// - Siblings that read each other in a mock or in a library’s type with its own tree: the draws of circles have them.
+/// - A `SendableInstantiator` beside a `LazilyInstantiated`: SafeDI stops it with its own error, for a `Db?` too.
 /// - A `Shelf`, or a `Panel` with its own tree, in a library’s `Hall` with its own tree that is forwarded the `db`: the steps from one
 ///   such type to another are the seam draws’ own.
 ///
@@ -84,6 +82,8 @@ enum GraphFuzzerDoubleOptionalDraw {
 	enum Source: CaseIterable, Equatable {
 		case madeAboveHall
 		case madeByHall
+		case lazyAboveHall
+		case lazyInHall
 		case forwarded
 		case forwardedOptional
 		case forwardedDoubleOptional
@@ -94,6 +94,7 @@ enum GraphFuzzerDoubleOptionalDraw {
 		func type(of value: String) -> String {
 			switch self {
 			case .madeAboveHall, .madeByHall, .forwarded: value
+			case .lazyAboveHall, .lazyInHall: "LazilyInstantiated<\(value)>"
 			case .forwardedOptional, .place: "\(value)?"
 			case .forwardedDoubleOptional: "\(value)??"
 			}
@@ -101,8 +102,23 @@ enum GraphFuzzerDoubleOptionalDraw {
 
 		var isForwarded: Bool {
 			switch self {
-			case .madeAboveHall, .madeByHall, .place: false
+			case .madeAboveHall, .madeByHall, .lazyAboveHall, .lazyInHall, .place: false
 			case .forwarded, .forwardedOptional, .forwardedDoubleOptional: true
+			}
+		}
+
+		var isLazy: Bool {
+			switch self {
+			case .lazyAboveHall, .lazyInHall: true
+			case .madeAboveHall, .madeByHall, .forwarded, .forwardedOptional, .forwardedDoubleOptional, .place: false
+			}
+		}
+
+		/// Whether the app’s root makes the `db`.
+		var isAboveHall: Bool {
+			switch self {
+			case .madeAboveHall, .lazyAboveHall: true
+			case .madeByHall, .lazyInHall, .forwarded, .forwardedOptional, .forwardedDoubleOptional, .place: false
 			}
 		}
 	}
@@ -186,43 +202,32 @@ enum GraphFuzzerDoubleOptionalDraw {
 			"T\(seed)_"
 		}
 
-		/// The property that gives the `db`, and `Panel`’s, as types of the graph’s names.
-		var types: (given: String, taken: String) {
+		/// The property that gives the `db`, what it gives to a `Row`, and `Panel`’s property, as types of the graph’s names.
+		var types: (given: String, value: String, taken: String) {
 			let value = isErased ? "any \(typePrefix)Store" : "\(typePrefix)Db"
 			// What a `?` or `.self` can follow, as it can’t follow `any Store`.
 			let nameOfValue = isErased ? "(\(value))" : value
-			let given = source.type(of: nameOfValue)
-			return (given: given == nameOfValue ? value : given, taken: spelling.type(of: nameOfValue))
+			let given = source.isLazy ? source.type(of: value) : source.type(of: nameOfValue)
+			let property = given == nameOfValue ? value : given
+			return (given: property, value: source.isLazy ? value : property, taken: spelling.type(of: nameOfValue))
 		}
 
 		/// Whether `Panel` takes a double optional where a plain `db` is given.
 		var takesPlainValueAsDoubleOptional: Bool {
 			guard spelling != .single else { return false }
 			return switch source {
-			case .madeAboveHall, .madeByHall, .forwarded: true
+			case .madeAboveHall, .madeByHall, .lazyAboveHall, .lazyInHall, .forwarded: true
 			case .forwardedOptional, .forwardedDoubleOptional, .place: false
 			}
 		}
 
-		/// What SafeDI says of a graph that it stops, and `nil` for one that it builds. Each stops where a double optional would get
-		/// `nil`: a mock, and a library’s type with its own tree, hand it no plain value of its own name, a `Shelf` takes none of
-		/// the `db`’s own name for its `Panel`, and neither a `Shelf` nor a `Panel` with its own tree takes a forwarded one under another.
+		/// What SafeDI says of a graph that it stops, and `nil` for one that it builds. It stops a `Db??` that `Hall` is forwarded and
+		/// that a library’s type with its own tree takes for what it holds, or under another name: such a type takes a `Db?`, which
+		/// Swift doesn’t make of a `Db??`.
 		var error: String? {
-			guard spelling != .single else { return nil }
-			let prefix = typePrefix
-			let taken = Spelling.double.type(of: isErased ? "(any \(prefix)Store)" : "\(prefix)Db")
-			let maker = prefix + (source == .madeAboveHall ? "Root" : "Hall")
-			let errorOfHandingOver = "SafeDI cannot hand `\(prefix)Panel` the `\(isRenamed ? "kept" : "db"): \(taken)` that `\(maker)`, the nearest type above it that makes one, makes: on some way to `\(prefix)Panel` through a library type of another module, it would get `nil` instead."
-			if takesPlainValueAsDoubleOptional, isMock || forwardedHallHasOwnTree, !isRenamed {
-				let chain = ((isMock ? ["Root"] : []) + ["Hall"] + (panelIsOnShelf ? ["Shelf"] : []) + ["Panel"]).map { prefix + $0 }.joined(separator: " -> ")
-				return "@Received property `db: \(taken)` is hidden in chain: \(chain). `\(maker)` declares `db: \(types.given)` with the same label, so the types below `\(maker)` receive `db: \(types.given)` instead. Give `db: \(types.given)` on `\(maker)` a different label to fix."
-			} else if panelIsOnShelf, !isRenamed || source == .forwardedDoubleOptional {
-				return errorOfHandingOver
-			} else if panelHasOwnTree, isRenamed, source == .forwardedDoubleOptional {
-				return errorOfHandingOver
-			} else {
-				return nil
-			}
+			guard source == .forwardedDoubleOptional, panelIsOnShelf || panelHasOwnTree && isRenamed else { return nil }
+			let taken = Spelling.double.type(of: isErased ? "(any \(typePrefix)Store)" : "\(typePrefix)Db")
+			return "SafeDI cannot hand `\(typePrefix)Panel` the `\(isRenamed ? "kept" : "db"): \(taken)` that `\(typePrefix)Hall`, the nearest type above it that makes one, makes: on some way to `\(typePrefix)Panel` through a library type of another module, it would get `nil` instead."
 		}
 	}
 
@@ -233,7 +238,7 @@ enum GraphFuzzerDoubleOptionalDraw {
 		let isMock = random.percentChance(30) && !source.isForwarded && source != .place
 		let isRenamed = random.percentChance(30)
 		let panelHasOwnTree = panelIsInKit && random.percentChance(40)
-		let panelIsOnShelf = panelIsInKit && random.percentChance(40) && (isRenamed || source != .forwardedDoubleOptional)
+		let panelIsOnShelf = panelIsInKit && random.percentChance(60)
 		let forwardedHallHasOwnTree = source.isForwarded && panelIsInKit && !panelHasOwnTree && !panelIsOnShelf && random.percentChance(70)
 		return Draw(
 			seed: seed,
@@ -241,7 +246,7 @@ enum GraphFuzzerDoubleOptionalDraw {
 			isErased: random.percentChance(40) || source == .place,
 			source: source,
 			isRenamed: isRenamed,
-			panelHolding: random.element(of: Holding.allCases),
+			panelHolding: random.element(of: source.isLazy ? [.value, .lazy, .builder] : Holding.allCases),
 			hasRow: random.percentChance(50),
 			hallDeclaresPanelFirst: random.percentChance(50),
 			hallDeclaresRowLast: random.percentChance(50),
@@ -264,7 +269,7 @@ enum GraphFuzzerDoubleOptionalDraw {
 
 	static func modules(of draw: Draw) -> [ModuleFixture] {
 		let prefix = draw.typePrefix
-		let (given, taken) = draw.types
+		let (given, value, taken) = draw.types
 		func declaration(of type: String, macro: String = "@Instantiable", _ members: [Member]) -> String {
 			"""
 			\(macro)
@@ -283,14 +288,14 @@ enum GraphFuzzerDoubleOptionalDraw {
 		)
 		let panel = declaration(of: "Panel", macro: draw.panelHasOwnTree ? "@Instantiable(generateDependencyTree: true)" : "@Instantiable", [
 			Member(
-				attribute: draw.isRenamed ? "@Received(fulfilledByDependencyNamed: \"db\", ofType: \(given.hasPrefix("any ") ? "(\(given))" : given).self, onlyIfAvailable: true)" : "@Received(onlyIfAvailable: true)",
+				attribute: draw.isRenamed ? "@Received(fulfilledByDependencyNamed: \"db\", ofType: \(value.hasPrefix("any ") ? "(\(value))" : value).self, onlyIfAvailable: true)" : "@Received(onlyIfAvailable: true)",
 				label: draw.isRenamed ? "kept" : "db",
 				type: taken,
 			),
 		])
-		let row = declaration(of: "Row", [Member(attribute: "@Received", label: "db", type: given)])
+		let row = declaration(of: "Row", [Member(attribute: "@Received", label: "db", type: value)])
 		let rows = draw.hasRow ? [Member(attribute: "@Instantiated", label: "row", type: "\(prefix)Row")] : []
-		let hallMakesValue = draw.source != .madeAboveHall
+		let hallMakesValue = !draw.source.isAboveHall
 		let values = (hallMakesValue ? [db] : []) + (draw.hallDeclaresRowLast ? [] : rows)
 		let shelf = declaration(of: "Shelf", macro: "@Instantiable(generateDependencyTree: true)", [Member(attribute: "@Instantiated", label: "panel", type: "\(prefix)Panel")])
 		let panels = [draw.panelIsOnShelf ? draw.panelHolding.member("shelf", of: "\(prefix)Shelf") : draw.panelHolding.member("panel", of: "\(prefix)Panel")]
@@ -346,7 +351,7 @@ enum GraphFuzzerDoubleOptionalDraw {
 	/// The probe of `draw`’s graph.
 	static func probePath(of draw: Draw) -> GraphFuzzerTemplateDraw.ProbePath {
 		let hall = draw.source.isForwarded ? "root.hallBuilder.instantiate(\(draw.typePrefix)Db())" : "root.hall"
-		let given = draw.source == .madeAboveHall ? "root.db" : "hall.db"
+		let given = (draw.source.isAboveHall ? "root.db" : "hall.db") + (draw.source.isLazy ? ".instance" : "")
 		let siblings = switch draw.siblings {
 		case .none: [(read: String, object: String, expected: String)]()
 		case .pageTakesLamp: [

@@ -60,7 +60,7 @@ struct SafeDIToolGraphFuzzerDoubleOptionalDrawTests {
 			}
 			for integration in MultiModuleIntegration.allCases {
 				#expect(doubles.contains { $0.integration == integration && !$0.panelIsOnShelf }, "\(source), \(integration)")
-				#expect(doubles.contains { $0.integration == integration && $0.panelIsOnShelf && $0.isRenamed == (source == .forwardedDoubleOptional) }, "\(source), on a shelf, \(integration)")
+				#expect(doubles.contains { $0.integration == integration && $0.panelIsOnShelf }, "\(source), on a shelf, \(integration)")
 			}
 		}
 		for spelling in Fixture.Spelling.allCases {
@@ -81,7 +81,8 @@ struct SafeDIToolGraphFuzzerDoubleOptionalDrawTests {
 		}
 		// The shape that SafeDI filled with `nil` without a word, although the value stands above.
 		#expect(draws.count { $0.takesPlainValueAsDoubleOptional && $0.error == nil && !$0.isRenamed } >= 20)
-		#expect(draws.count { $0.error != nil } >= 10)
+		#expect(draws.count { $0.error != nil && $0.isRenamed } >= 5)
+		#expect(draws.count { $0.error != nil && !$0.isRenamed } >= 5)
 	}
 
 	@Test
@@ -131,5 +132,5 @@ struct SafeDIToolGraphFuzzerDoubleOptionalDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor holds.
-	private static let floorSeedCount: UInt64 = 300
+	private static let floorSeedCount: UInt64 = 400
 }
