@@ -1471,17 +1471,16 @@ struct RootCode {
 	/// nobody reads it, where a new one in each round would hold that of the round before.
 	/// Types are equal by what they are called, with or without `any`. But an app’s class `Theme` may conform to the library’s
 	/// `any Theme`, and a wrapper of the one is none of the other, so both have to be spelled alike. Where this module has a type of
-	/// the name that the library writes (`NamesHiddenByModule`), only a field of the library’s holds the library’s type: what this
-	/// function’s own code spells is the module’s.
+	/// the name that the library writes (`NamesHiddenByModule`), what this function’s own code spells is the module’s, so no wrapper
+	/// that it holds is the library’s.
 	private func lazyValue(ofRead read: TypeBody.Read, of lazyType: TypeDescription, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
 		let held = source(of: read.answer, given: read.form, in: function)
 		let isSendable = lazyType.propertyType == .sendableLazilyInstantiated
-		let heldType = typeDescription(ofHeld: read, in: function)
-		let value = (heldType.lazilyInstantiatedInstanceType ?? heldType).unwrapped
-		let heldInstanceType = held.form.contains(.mayBeNil) ? TypeDescription.optional(value) : value
-		if held.form.isSuperset(of: [.exists, .isLazy]), !held.form.contains(.isGeneratedWrapper), held.form.contains(.isNotSendableWrapper) != isSendable,
-		   lazyType.lazilyInstantiatedInstanceType?.asSource == heldInstanceType.asSource, lazyType.holdsHiddenName == (read.answer.isField && heldInstanceType.holdsHiddenName),
-		   isSendable || !module.bodies[reads.functions[function].body].constructsActor
+		// A library’s call binds nothing that its own arguments read, so each of them reads what the call’s function reads from above.
+		if case let .row(row) = read.answer, held.form.isSuperset(of: [.exists, .isLazy]), !held.form.contains(.isGeneratedWrapper), held.form.contains(.isNotSendableWrapper) != isSendable,
+		   !lazyType.holdsHiddenName, lazyType.lazilyInstantiatedInstanceType?.asSource == Self.instanceType(ofLazyValueSpelled: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, mayBeNil: held.form.contains(.mayBeNil)).asSource,
+		   isSendable || !body.constructsActor
 		{
 			return held.expression
 		} else {
@@ -1489,22 +1488,10 @@ struct RootCode {
 		}
 	}
 
-	/// The type of what answers `read`, as the code that holds it spells it: another declaration of the label than that of the
-	/// read may have given it.
-	private func typeDescription(ofHeld read: TypeBody.Read, in function: Int) -> TypeDescription {
-		let body = module.bodies[reads.functions[function].body]
-		return switch read.answer {
-		case let .item(item), let .made(item):
-			body.items[Int(item)].property.typeDescription
-		case let .forwarded(position):
-			body.forwarded[Int(position)].typeDescription
-		case let .field(member, field):
-			body.members[Int(member)].fields[Int(field)].typeDescription
-		case let .row(row):
-			module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription
-		case .handed, .level, .nothing, .notBoundYet:
-			module.spellings[Int(read.spelling)].typeDescription
-		}
+	/// The type of the value in what `type` spells, a lazy wrapper or the value itself, as the optional where it may be `nil`.
+	private static func instanceType(ofLazyValueSpelled type: TypeDescription, mayBeNil: Bool) -> TypeDescription {
+		let value = (type.lazilyInstantiatedInstanceType ?? type).unwrapped
+		return mayBeNil ? .optional(value) : value
 	}
 
 	/// How a call spells `argument`, each read of its body handed what `source` finds. A closure that `mock()` takes for a
