@@ -4070,10 +4070,11 @@ public struct SeamResolution: Sendable {
 
 	/// The declarations a module sees.
 	public struct VisibleDeclarations: Sendable {
-		public init(instantiables: [TypeDescription: Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], typesOfSeveralDeclarations: Set<TypeDescription> = []) {
+		public init(instantiables: [TypeDescription: Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], typesOfSeveralDeclarations: Set<TypeDescription> = [], holdsEveryDeclaration: Bool = true) {
 			self.instantiables = instantiables
 			self.plainTypeDeclarations = plainTypeDeclarations
 			self.typesOfSeveralDeclarations = typesOfSeveralDeclarations
+			self.holdsEveryDeclaration = holdsEveryDeclaration
 		}
 
 		/// The declarations, resolved as `generate` resolves them.
@@ -4084,6 +4085,9 @@ public struct SeamResolution: Sendable {
 		/// The types that several declarations fulfill, which `instantiables` lacks: only among modules that no run lists together
 		/// (`ModulesNotListed`).
 		public let typesOfSeveralDeclarations: Set<TypeDescription>
+		/// Whether `instantiables` leaves out no declaration because another one fulfills its type. Where it does, it says nothing of the places
+		/// that the one left out has.
+		public let holdsEveryDeclaration: Bool
 	}
 
 	/// The declarations of every module beneath the run's own, for a run whose list leaves some of them out: Bazel lists the modules that a
