@@ -197,6 +197,30 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		#expect(work.recorded.filter { $0.step == .followingValuesThroughLoops }.map(\.elementCount) == [157])
 	}
 
+	/// A library’s file says what its types do where one of them leads to a place, so that an app’s values can be followed there.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesWhatLibraryTypesDoIntoFileOfLibrary_whenOneOfThemLeadsToPlace() async throws {
+		let app = Self.app("a clock with a hand that the app fills, and a calendar without a place", """
+		// module: Clocks package: shop
+		public protocol Hand: Sendable {}
+		\(Self.type("Dial", ["@Instantiated let hand: any Hand"]))
+		\(Self.type("Clock", isLibraryType: true, ["@Instantiated let dial: Dial"]))
+		// module: Calendars package: shop
+		\(Self.type("Day", []))
+		\(Self.type("Calendar", isLibraryType: true, ["@Instantiated let day: Day"]))
+		// module: App package: shop
+		import Calendars
+		import Clocks
+		\(Self.type("GoldHand", conformance: "Hand", fulfilling: "(any Hand)", []))
+		\(Self.type("Root", isRoot: true, ["@Instantiated let clock: Clock", "@Instantiated let calendar: Calendar"]))
+		""")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let steps = try #require(try output.modules["Clocks"]?.moduleInfoFile?.bodyStepsReadBack)
+		#expect(steps.names.sorted() == ["Clock", "Clock Hand Hand plain", "Clock Hand Hand plain Dial", "Dial", "Hand", "__safeDI_handBuilder", "dial", "hand"])
+		#expect(try output.modules["Calendars"]?.moduleInfoFile?.bodyStepsReadBack == StoredBodySteps.none)
+	}
+
 	/// `GuestTab` makes a profile for `PostList`, and the badge of the comments finds none once `FriendsScreen` opens the feed through its
 	/// `Sendable` builder.
 	@Test
