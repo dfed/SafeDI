@@ -587,7 +587,8 @@ extension StoredPublicMockPlan {
 	/// What else decides which reads a fill of a place may make and what they give it, which no list of a record's place tells: read
 	/// only of a place whose values are the same (`ValuesToldApart`).
 	private struct ValuesNoListTells {
-		/// The values of all `ways` of one builder to a place.
+		/// The values of all `ways` of one builder to a place. Each is a place of a mock’s own plan or one read back from its record,
+		/// and only a call’s copy of a place holds ways from the other root enum (`SeamSignature.Hole.waysFromOtherRoot`).
 		init(on ways: [SeamSignature.Hole]) {
 			for place in ways {
 				let uncarriedDeclarations = place.uncarriedDeclarationsOfEveryWay
@@ -605,11 +606,6 @@ extension StoredPublicMockPlan {
 					} else if !labelsOnFirstWay.contains(facts.label) {
 						labelsFirstWayLacks.insert(facts.label)
 					}
-				}
-				for way in place.waysFromOtherRoot.flatMap(\.ways) {
-					let labelsOnWay = Set(way.fields.lazy.map(\.property.label))
-					labelsSomeOtherWayLacks.formUnion(labelsOnFirstWay.subtracting(labelsOnWay))
-					labelsFirstWayLacks.formUnion(labelsOnWay.subtracting(labelsOnFirstWay))
 				}
 				wrappersHidden.formUnion(place.declarationsHiddenByFieldsOnEveryWay.lazy.map(\.property).filter { $0.asLazilyInstantiatedInstanceProperty != nil })
 				isLeftNil = isLeftNil || place.declarationLeavingNil != nil
