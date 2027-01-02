@@ -37,6 +37,7 @@
 /// - The way back to `Screen`: drawn, from `Screen` itself, through a `Door`, or none.
 /// - Whether the `Door` holds a place of the same label and type: drawn.
 /// - Whether a `Row` beneath `Screen` receives the place’s value: drawn.
+/// - Whether a `Corner` beneath `Screen` declares a place of the same label that the app may leave empty: drawn.
 /// - Whether the builder of the way back is a `SendableInstantiator`: drawn.
 /// - Declaration order: drawn, the place before or after the builder, and the `Row` between them or at the end.
 /// - Who may call the mock: drawn, the library (`generateMock: true`) or also the app (`.public`).
@@ -128,6 +129,8 @@ enum GraphFuzzerMockOfScreenInCircleDraw {
 		let screenIsInApp: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// Whether `Screen` holds a `Corner`, whose place of the same label and type may stay empty.
+		let hasCorner: Bool
 
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
@@ -149,8 +152,14 @@ enum GraphFuzzerMockOfScreenInCircleDraw {
 		}
 
 		/// The labels of the mock’s parameters that hand it the place’s value. A place in `@Sendable` code takes the second, and a
-		/// public mock’s first `Screen` stands outside it.
+		/// public mock’s first `Screen` stands outside it. Where the `Corner`’s place takes the
+		/// label for its override, the mock ends its parameter’s with a `_`.
 		var mockParameters: [String] {
+			labelsOfBuilders.map { declaresPlaceAgainInCorner && $0 == labelOfPlace ? "\($0)_" : $0 }
+		}
+
+		/// The labels that the type’s name gives those parameters.
+		private var labelsOfBuilders: [String] {
 			let placeIsSendable = place == .sendableBuilder
 			let circleIsSendable = circle != .none && circleIsSendable
 			return (placeIsSendable || circleIsSendable && !mockIsPublic ? [] : ["\(typeInLabel)Builder"])
@@ -165,7 +174,13 @@ enum GraphFuzzerMockOfScreenInCircleDraw {
 		/// Whether the draw holds what SafeDI wrote a name twice for: an own mock that only the library calls, a way back to the
 		/// `Screen`, and a place named as the mock’s parameter for the place’s type is.
 		var declaresPlaceNamedAsItsBuilder: Bool {
-			mockParameters.contains(labelOfPlace) && circle != .none && !mockIsPublic
+			labelsOfBuilders.contains(labelOfPlace) && circle != .none && !mockIsPublic
+		}
+
+		/// Whether the draw holds the other shape that SafeDI wrote a name twice for: an own mock that only the library calls, whose
+		/// override for the `Corner`’s place has the label of the `Screen`’s own place.
+		var declaresPlaceAgainInCorner: Bool {
+			hasCorner && !mockIsPublic
 		}
 	}
 
@@ -186,6 +201,7 @@ enum GraphFuzzerMockOfScreenInCircleDraw {
 			mockIsPublic: random.percentChance(30),
 			screenIsInApp: !place.isOfClass && random.percentChance(60),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			hasCorner: random.percentChance(30),
 		)
 	}
 
@@ -220,7 +236,7 @@ enum GraphFuzzerMockOfScreenInCircleDraw {
 		case .ofScreen: [builder(of: "Screen", as: "nextBuilder")]
 		case .throughDoor: [builder(of: "Door", as: "doorBuilder")]
 		}
-		let rows = draw.hasRow ? [row] : []
+		let rows = (draw.hasRow ? [row] : []) + (draw.hasCorner ? [(attribute: "@Instantiated", label: "corner", type: "\(prefix)Corner")] : [])
 		let screen = declaration(
 			of: "Screen",
 			macro: "@Instantiable(generateDependencyTree: true, generateMock: \(draw.mockIsPublic ? ".public" : "true"))",
@@ -228,6 +244,11 @@ enum GraphFuzzerMockOfScreenInCircleDraw {
 		)
 		let door = draw.circle == .throughDoor ? [declaration(of: "Door", (draw.doorHasPlace ? [place] : []) + [builder(of: "Screen", as: "nextBuilder")])] : []
 		let rowDeclaration = draw.hasRow ? [declaration(of: "Row", [(attribute: "@Received", label: place.label, type: place.type)])] : []
+		let corner = draw.hasCorner ? [declaration(of: "Corner", [(
+			attribute: "@Instantiated(onlyIfAvailable: true)",
+			label: place.label,
+			type: draw.place.isOfClass ? "\(draw.typeOfPlace)?" : "(any \(draw.typeOfPlace))?",
+		)])] : []
 		let next = switch draw.circle {
 		case .none: ""
 		case .ofScreen: "\n    screens.append(screens[0].nextBuilder.instantiate())"
@@ -240,7 +261,7 @@ enum GraphFuzzerMockOfScreenInCircleDraw {
 			"public protocol \(prefix)Footer: AnyObject, Sendable {}\n",
 			"public final class \(prefix)Badge: Instantiable, @unchecked Sendable {\n    public init() {}\n}\n",
 			screen,
-		] + door + rowDeclaration + ["""
+		] + door + rowDeclaration + corner + ["""
 		#if DEBUG
 		    private final class \(prefix)HandedFooter: \(prefix)Footer, @unchecked Sendable {}
 

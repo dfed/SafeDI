@@ -69,8 +69,16 @@ struct SafeDIToolGraphFuzzerMockOfScreenInCircleDrawTests {
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration && $0.declaresPlaceNamedAsItsBuilder }, "\(integration)")
 		}
-		// The shape whose mock declared a name twice, which Swift refused.
-		#expect(draws.count { $0.declaresPlaceNamedAsItsBuilder } >= 20)
+		for place in Fixture.Place.allCases {
+			#expect(draws.contains { $0.place == place && $0.declaresPlaceAgainInCorner }, "\(place), declared again in the corner")
+		}
+		for label in Fixture.Label.allCases {
+			#expect(draws.contains { $0.label == label && $0.declaresPlaceAgainInCorner }, "\(label), declared again in the corner")
+		}
+		#expect(draws.contains { $0.hasCorner && $0.mockIsPublic }, "a corner beneath a public mock")
+		// The two shapes whose mock declared a name twice, which Swift refused, each without the other.
+		#expect(draws.count { $0.declaresPlaceNamedAsItsBuilder && !$0.hasCorner } >= 20)
+		#expect(draws.count { $0.declaresPlaceAgainInCorner && !$0.declaresPlaceNamedAsItsBuilder } >= 10)
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator.
@@ -88,7 +96,7 @@ struct SafeDIToolGraphFuzzerMockOfScreenInCircleDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenEveryProbeExpectsAnotherValue() async throws {
-		let draws = (UInt64(0)..<20).map(GraphFuzzerMockOfScreenInCircleDraw.draw(seed:)).filter { !$0.declaresPlaceNamedAsItsBuilder }
+		let draws = (UInt64(0)..<20).map(GraphFuzzerMockOfScreenInCircleDraw.draw(seed:)).filter { !$0.declaresPlaceNamedAsItsBuilder && !$0.declaresPlaceAgainInCorner }
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { draw in
 			let probePath = GraphFuzzerMockOfScreenInCircleDraw.probePath(of: draw)
 			return GraphFuzzerTemplateOracle.Graph(
