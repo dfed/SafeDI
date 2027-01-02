@@ -80,7 +80,7 @@ extension ErrorReportingSite {
 	/// Discarded with the run that read stored blocks.
 	static let runsAgainWithoutStoredBlocks = ErrorReportingSite(
 		path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
-		code: "catch where readStoredSeamSignatures || readModuleProjections",
+		code: "} else if readStoredBlocks {",
 	)
 
 	/// Caught by each validation of roots and joined with the errors of the roots validated beside it.

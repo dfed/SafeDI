@@ -71,37 +71,39 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		#expect(code == expected)
 	}
 
-	/// SafeDI can't follow the way to an only-if-available place through a module that the app doesn't list, as a Tuist project or a custom
-	/// build may leave one out. The place would be empty though the app declares a type for it, so the error names the module to list.
+	/// A Tuist project or a custom build may leave a module out of the app's list. SafeDI reads the module from the copy that a listed module's
+	/// file carries, so that the place gets the app's type, and names the module to list.
 	@Test(arguments: UnlistedModule.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorThatNamesModuleToList_whenAppLeavesOutModuleOnTheWayToOnlyIfAvailablePlace(unlisted: UnlistedModule) async {
-		let (owner, moduleName) = unlisted.ownerOfPlace
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
-			"""
-			error: SafeDI cannot build `userService: (any UserService)?` of `\(owner)` of module `\(moduleName)` everywhere: on some way to `\(owner)` through a library type of another module, it would be `nil`, although `DefaultUserService` fulfills it. This module doesn’t list module `\(moduleName)`. First list every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: unlisted.modules(isListed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_fillsPlaceAndNamesModuleToList_whenAppLeavesOutModuleOnTheWayToOnlyIfAvailablePlace(unlisted: UnlistedModule) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: unlisted.modules(isListed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == unlisted.code(handing: "DefaultUserService()"))
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == [
+			"warning: Module `App` doesn’t list module `\(unlisted.ownerOfPlace.moduleName)`, so SafeDI ran twice to fill a place on the way through it. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
+		])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorThatNamesEveryModuleToList_whenAppLeavesOutTwo() async {
-		let modules = UnlistedModule.ofLibraryType.modules(isListed: false).flatMap { module in
-			module.name == "Feature" ? [
-				ModuleFixture(name: "Users", packageName: "Shop", swiftFileContent: [seamFixtureType(named: "User", isFinalClass: true, declarations: [])]),
-				ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContent: module.swiftFileContent, dependencies: module.dependencies + ["Users"]),
-			] : [module]
+	mutating func generate_fillsPlaceAndNamesEveryModuleToList_whenAppLeavesOutTwo() async throws {
+		func modules(listing namesListedByApp: [String]) -> [ModuleFixture] {
+			UnlistedModule.ofLibraryType.modules(isListed: false).flatMap { module in
+				switch module.name {
+				case "Feature": [
+						ModuleFixture(name: "Users", packageName: "Shop", swiftFileContent: [seamFixtureType(named: "User", isFinalClass: true, declarations: [])]),
+						ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContent: module.swiftFileContent, dependencies: module.dependencies + ["Users"]),
+					]
+				case "App": [ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContent: module.swiftFileContent, dependencies: module.dependencies + namesListedByApp)]
+				default: [module]
+				}
+			}
 		}
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { _ in
-			"""
-			error: SafeDI cannot build `userService: (any UserService)?` of `Service` of module `Feature` everywhere: on some way to `Service` through a library type of another module, it would be `nil`, although `DefaultUserService` fulfills it. This module doesn’t list modules `Feature` and `Users`. First list every module beneath this one among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		let listed = try await executeSafeDIToolMultiModuleTest(modules: modules(listing: ["Feature", "Users"]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules(listing: []), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == listed.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.warnings.map(\.formatted) == [
+			"warning: Module `App` doesn’t list modules `Feature`, `Users`, so SafeDI ran twice to fill a place on the way through them. List every module beneath `App` among its SafeDI dependencies, as a module that declares a root does under Tuist and in a custom build.",
+		])
 	}
 
 	/// `Top` can't name the `Tower` of `Yard`, so it may declare one of its own. What the copies in `Top`'s file say of the libraries beneath it

@@ -410,3 +410,20 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		}
 	}
 }
+
+// MARK: - ErrorAtPlacesOfModulesNotListed
+
+extension DependencyTreeGenerator.DependencyTreeGeneratorError: ErrorAtPlacesOfModulesNotListed {
+	public var moduleNamesToListToFillPlaces: [String] {
+		let moduleNames: [String] = if case let .unfilledHoles(holes) = self {
+			holes.filter(\.isFilledByListingModules).flatMap(\.unlistedModuleNames)
+		} else if case let .valueHandedWrongly(value) = self {
+			value.moduleNamesToList
+		} else if case let .independentErrors(errors) = self {
+			errors.flatMap(\.moduleNamesToListToFillPlaces)
+		} else {
+			[]
+		}
+		return moduleNames.uniqued()
+	}
+}

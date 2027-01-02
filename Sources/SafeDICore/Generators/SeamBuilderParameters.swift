@@ -2509,6 +2509,11 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// (`fulfillingInstantiable(of:in:)`).
 		let isBesideTypeOfTheName: Bool
 
+		/// Whether listing `unlistedModuleNames` is the whole fix.
+		var isFilledByListingModules: Bool {
+			fulfillerOfLibrary == nil && unreachedFulfillingType != nil
+		}
+
 		/// A type that fulfills a place of the library type that passes the place up.
 		struct FulfillerOfLibrary {
 			let type: TypeDescription

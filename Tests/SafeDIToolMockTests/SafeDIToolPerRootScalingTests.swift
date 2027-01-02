@@ -292,8 +292,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
-		// A module whose files store blocks that don’t read as its run computes them starts again: at most once.
+		// A module whose files store blocks that don’t read as its run computes them starts again: at most twice.
 		.generatingAgainWithoutStoredBlocks: Unit(of: .module, asserting: .flatInRoots),
+		// A module whose list lacks modules beneath reads each of them once, whatever number of roots it declares.
+		.readingModuleNotListed: Unit(of: .module, asserting: .flatInRoots),
 		.comparingListsOfLibraryLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingValuesDeclaredInLibrary: Unit(of: .seam, asserting: .noInteraction),
 		.joiningFieldsOfACase: Unit(of: .tree, asserting: .noInteraction),

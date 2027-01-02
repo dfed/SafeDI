@@ -889,9 +889,12 @@ public struct GenerationWork: Sendable {
 		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
 		case findingValuesTakenIntoFills
 		/// Generating a module a second time, computing every library type's signature and public mock's plan, after a run that read
-		/// one of them from another module's file threw (`Generate.generateComputingEverySignature`): one for each such run. Only a
+		/// one of them from another module's file threw (`Generate.generateReadingStoredBlocksFirst`): one for each such run, two at most. Only a
 		/// module that is refused needs one, to say what the files leave out.
 		case generatingAgainWithoutStoredBlocks
+		/// Reading a module from the copy that a listed module's file carries, as if the run's list named it
+		/// (`MergedModuleInfoView.filesOfModulesNotListed`): one for each such module, and none in a run that no place behind such a module stops.
+		case readingModuleNotListed
 		/// Ordering the levels that a type’s function makes one after another where making them can create an object
 		/// (`TypeBodies.orderLevelsHandedLazyValues()`), once per module: each use of a level by a body with several, and, where
 		/// two such levels are made at one place, each item and each row a call hands over of the bodies beneath, once however
