@@ -23,16 +23,19 @@
 ///
 /// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
-	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, hiddenValues: MockValuesHiddenInLoops = .init(), callsSharingCreation: Set<TypeCodeCall>) {
+	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], namesBoundBeforeTypes: Set<String> = [], bodiesWithoutOverrides: Set<Int>? = nil, hiddenValues: MockValuesHiddenInLoops = .init(), callsSharingCreation: Set<TypeCodeCall>) {
 		self.types = types
 		self.callsSharingCreation = callsSharingCreation
 		self.hiddenValues = hiddenValues
 		self.bodiesWithoutOverrides = bodiesWithoutOverrides
 		self.publicMock = publicMock
 		self.builders = builders
+		self.namesBoundBeforeTypes = namesBoundBeforeTypes
 	}
 
 	let types: MockTypeBodies
+	/// The names `mock()` binds its builders and closures under before the functions of the types, which take none of them.
+	let namesBoundBeforeTypes: Set<String>
 	/// The calls that create a lazy value that a `Sendable` builder reads too (`RootReads.itemsSharingCreation`).
 	let callsSharingCreation: Set<TypeCodeCall>
 	/// Where the mock hides the values its loops keep. A function that mocks share is in no loop.

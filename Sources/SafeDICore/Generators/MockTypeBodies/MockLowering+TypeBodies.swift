@@ -34,13 +34,15 @@ extension MockLowering {
 		let types = types.enteringPlaces(ofMockWriting: reads)
 		let hiddenValues = types.valuesKeptByLoops.hidden(inMockWriting: reads, of: module)
 		reads.leaveOut(hiddenValues.rowsLeftOut)
-		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, hiddenValues: hiddenValues, callsSharingCreation: reads.callsSharingCreation)
+		let closuresOfValues = types.closuresOfValues(readBy: reads, ofRoot: position)
+		let namesBound = types.namesBoundBeforeTypesByRoot[position].union(closuresOfValues.map(\.name))
+		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, namesBoundBeforeTypes: namesBound, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, hiddenValues: hiddenValues, callsSharingCreation: reads.callsSharingCreation)
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
 		moduleEnteredPlacesUse?.hidesValues = !hiddenValues.valuesAskedFor.isEmpty
 		moduleEnteredPlacesUse?.keepsValuesHidden = !hiddenValues.valuesAskedFor.isEmpty && reads.functions.contains { module.bodies[$0.body].calls.contains { !hiddenValues.valuesHidden(by: $0).forGood.isEmpty } }
-		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(RootCode.rootStatementIndentation)\($0.line)" }
+		var lines = closuresOfValues.map { "\(RootCode.rootStatementIndentation)\($0.line)" }
 		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(RootCode.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
 		var rootCode = RootCode(of: reads, in: module, writtenAs: form)
 		try rootCode.declareFunctionsForActorsOnce()

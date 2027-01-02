@@ -116,13 +116,24 @@ extension MockLowering {
 			closureNamesApart[label] ?? MockLowering.sendableAutoclosureLocalName(of: label)
 		}
 
+		/// The names `mock()` binds its builders, their adapters and the locals of its autoclosure parameters under, which no
+		/// function of a type takes: a call of the one would reach the other (“argument passed to call that takes no arguments”,
+		/// Swift 6.2).
+		var namesBoundBeforeTypes: Set<String> {
+			namesOfBuilders.union(uncoveredRootParameters.filter(\.isSendableAutoclosure).map { closureName(of: $0.label) })
+		}
+
+		private var namesOfBuilders: Set<String> {
+			Set(seamMockBuilders.flatMap { [$0.internalName] + $0.adapters.map(\.name) })
+		}
+
 		/// `closureNamesApart`, once every other name is given: a builder is bound as `__safeDI_footerBuilder` where its label is a
 		/// name of the tree, which is also the name for the closure of a place labeled `footerBuilder` (“invalid redeclaration of
 		/// '__safeDI_footerBuilder'”, Swift 6.2). The closure is the one named apart, whatever the order of the properties.
 		var namingClosuresApart: [String: String] {
 			let labels = Set(uncoveredRootParameters.map(\.label) + passedUpBuilders.flatMap(\.places).map(\.label)).sorted()
 			var boundNames = ReservedName.namesBoundInMocks
-			boundNames.formUnion(seamMockBuilders.flatMap { [$0.internalName] + $0.adapters.map(\.name) })
+			boundNames.formUnion(namesOfBuilders)
 			boundNames.formUnion(lazilyInstantiatedBindings.map(\.name))
 			var names = GeneratedNameAllocator(reserving: boundNames.union(labels.map(MockLowering.sendableAutoclosureLocalName(of:))))
 			return labels.reduce(into: [:]) { namesApart, label in

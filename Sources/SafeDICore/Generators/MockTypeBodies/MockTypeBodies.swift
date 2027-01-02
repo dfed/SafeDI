@@ -36,6 +36,7 @@ struct MockTypeBodies: Sendable {
 				let bound = MockTypeBodies.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues, amongClosuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces)
 				boundByRoots.append(bound)
 				closuresOfValuesByRoot.append(closuresOfValues)
+				namesBoundBeforeTypesByRoot.append(unbuilt.signature.namesBoundBeforeTypes)
 			}
 			self.roots = roots
 		}
@@ -46,6 +47,7 @@ struct MockTypeBodies: Sendable {
 		fileprivate let buildersOfFillPlaces: [Property: TypeBodies.BuildersOfFillPlace]
 		fileprivate private(set) var boundByRoots = [TypeBody.RootBindings]()
 		fileprivate private(set) var closuresOfValuesByRoot = [[ClosureOfValue]]()
+		fileprivate private(set) var namesBoundBeforeTypesByRoot = [Set<String>]()
 	}
 
 	init(of bound: BoundRoots, cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
@@ -61,6 +63,7 @@ struct MockTypeBodies: Sendable {
 		module.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		self.module = module
 		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
+		namesBoundBeforeTypesByRoot = bound.namesBoundBeforeTypesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)
 		bodiesBuildingActors = MockTypeHomes.bodiesBuildingActors(in: module)
@@ -99,6 +102,8 @@ struct MockTypeBodies: Sendable {
 	let sendableConfigurationTypeNames: Set<String>
 	/// The closures the mock of each root makes of values it takes plainly (`closuresOfValues(readBy:ofRoot:)`).
 	private let closuresOfValuesByRoot: [[ClosureOfValue]]
+	/// `MockLowering.RootSignature.namesBoundBeforeTypes` of each root’s mock.
+	let namesBoundBeforeTypesByRoot: [Set<String>]
 
 	/// The module's bodies as the mock that writes the functions of `reads` enters the places: whether it builds a type of
 	/// its loops as two types decides which override a type built again takes (`TypesBuiltAsTwo`).
