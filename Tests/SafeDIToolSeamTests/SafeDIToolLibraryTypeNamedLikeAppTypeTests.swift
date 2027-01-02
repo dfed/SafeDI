@@ -353,6 +353,61 @@ struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: { Self.text(Self.textOfHome(isOneModule: $0), libraryWritesAny: libraryWritesAny) }, probe: "Root()")
 	}
 
+	/// The library hands on the app’s own value, but the root’s cards stand in more ways than SafeDI follows, so nothing shows that the value is the
+	/// app’s everywhere. The code that reads it from the app is made again without that, and the error stands.
+	@Test(arguments: [HandsValueOn.insideItsOwnLoop, nil], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingBothTypes_whenFollowingAppsValueTakesTooManySteps(handsOn: HandsValueOn?, reversed: Bool) async throws {
+		let (text, opened) = if let handsOn {
+			(Self.textOfSticker(handsOn: handsOn), "screenBuilder: Instantiator<Screen>")
+		} else {
+			(Self.textOfHome(isOneModule: false), "shopBuilder: Instantiator<Shop>")
+		}
+		let cards = ["ace", "king", "queen", "jack", "ten", "nine", "eight", "seven"]
+		let app = Self.app(text: """
+		\(text.components(separatedBy: "@Instantiable(isRoot: true)")[0])\(SafeDIToolLibraryLoopValuesFollowedTests.table(holding: cards))
+		\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Root", isRoot: true, ["@Instantiated let den: Den", "@Instantiated let \(opened)"] + cards.map { "@Instantiated let \($0): Card" } + ["@Instantiated let table: Table"]))
+		""")
+		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let message = try #require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last)
+		#expect(message == "error: `den: Den\(handsOn == nil ? "?" : "")` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
+	}
+
+	/// The same, where the root also calls a library type whose name another library’s type has, so that SafeDI can’t tell whose code it calls.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNamingBothTypes_whenAppsValueCannotBeFollowedBesideTwoLibraryTypesOfOneName(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.type
+		let text = Self.textOfSticker(handsOn: .insideItsOwnLoop).components(separatedBy: "// module: App package: shop\n")
+		var app = Self.app(text: """
+		\(text[0])// module: Kit package: shop
+		public protocol Banner: AnyObject {}
+		// module: Yard package: shop
+		import Kit
+		\(type("Tower", true, false, nil, nil, ["@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]))
+		// module: Feature package: shop
+		import Yard
+		\(type("Gate", true, false, nil, nil, ["@Instantiated let towerBuilder: Instantiator<Tower>"]))
+		// module: Top package: shop
+		import Feature
+		import Kit
+		\(type("SaleBanner", false, false, "Banner", "(any Banner)", []))
+		\(type("Hall", true, false, nil, nil, ["@Instantiated let gate: Gate"]))
+		\(type("Tower", true, false, nil, nil, ["@Instantiated let hall: Hall", "@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]))
+		// module: App package: shop
+		import Top
+		\(text[1].components(separatedBy: "@Instantiable(isRoot: true)")[0])\(type("Root", false, true, nil, nil, ["@Instantiated let den: Den", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let tower: Tower"]))
+		""")
+		app.dependsOnlyOnImports = true
+		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, modulesBeneath: { $0 }, viewsReferToModules: true, writesModuleProjections: true, filesToDelete: &filesToDelete)
+		}
+		let message = try #require("\(error.underlyingError)".split(separator: ": ", maxSplits: 1).last)
+		#expect(message == "error: `den: Den` on `Sticker` is this module’s own `Den`, but a type of another module hands it a value of the `Den` that `Plans` declares. Give this module’s `Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead.")
+	}
+
 	/// The library’s `Screen` hands `Sticker` a value that it makes as `any Den`, its own protocol, and `Sticker` takes the app’s
 	/// class, which Swift converts it to nowhere. Where a third module declares a type of the name too, the message names no module.
 	@Test(arguments: [false, true])
