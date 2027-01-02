@@ -155,7 +155,7 @@ extension DependencyTreeGenerator {
 			if refusedRoots.isEmpty, !bodies.takesSomeValueFromOutsideLoop, let modulesNotListed = seams.modulesNotListed {
 				try modulesNotListed.requireEveryDeclaration()
 				let declarations = modulesNotListed.declarations()
-				if declarations.typesOfSeveralDeclarations.isEmpty, !Self.isAnyValueMadeOnTwoWays(among: declarations.instantiables) {
+				if declarations.holdsEveryDeclaration, !Self.isAnyValueMadeOnTwoWays(among: declarations.instantiables) {
 					return followed
 				}
 			}

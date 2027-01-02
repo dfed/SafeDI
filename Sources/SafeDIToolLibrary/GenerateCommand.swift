@@ -2003,13 +2003,14 @@ public struct Generate: AsyncParsableCommand {
 			let notListed = moduleInfoView.viewOnlyDeclarations
 			let everyPlainTypeDeclaration = notListed.flatMap(\.plainTypeDeclarations) + plainTypeDeclarations
 			var (instantiables, typesOfSeveralDeclarations) = resolveSafeDIFulfilledTypesToldApart(instantiables: toldApart(notListed.flatMap(\.instantiables) + unnormalizedInstantiables, plainTypeDeclarations: everyPlainTypeDeclaration, fromModuleNamed: moduleName))
-			if !typesOfSeveralDeclarations.isEmpty {
+			let holdsEveryDeclaration = typesOfSeveralDeclarations.isEmpty
+			if !holdsEveryDeclaration {
 				let listed = resolveSafeDIFulfilledTypesToldApart(instantiables: toldApart(unnormalizedInstantiables, plainTypeDeclarations: plainTypeDeclarations, fromModuleNamed: moduleName)).fulfilledTypes
 				for (type, instantiable) in listed where typesOfSeveralDeclarations.remove(type) != nil {
 					instantiables[type] = instantiable
 				}
 			}
-			return SeamResolution.VisibleDeclarations(instantiables: instantiables, plainTypeDeclarations: everyPlainTypeDeclaration, typesOfSeveralDeclarations: typesOfSeveralDeclarations)
+			return SeamResolution.VisibleDeclarations(instantiables: instantiables, plainTypeDeclarations: everyPlainTypeDeclaration, typesOfSeveralDeclarations: typesOfSeveralDeclarations, holdsEveryDeclaration: holdsEveryDeclaration)
 		}
 
 		/// `instantiables` as the module named `moduleName` resolves them, and `plainTypeDeclarations` that they read.
