@@ -234,6 +234,22 @@ struct SafeDIToolLibraryOpenedInTwoWaysTests: ~Copyable {
 		}
 	}
 
+	/// Each of the tabs’ two pages that build the club page takes the other where it’s built later, so in every order one of them takes
+	/// nothing, and the slot table in the `@Sendable` function gets the app’s button through that one.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEverySlotTableItsButton_whenOneOfTwoPagesTakesNothingInEveryOrder(opensTabsAgain: Bool, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appOfTwoPages(opensTabsAgain: opensTabsAgain), reversed: reversed)
+	}
+
+	/// A train hands its engine eight values, among them the mark of its yard or, outside one, of the depot’s caller. Its next stop gets
+	/// the same eight and the engine.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryEngineTheMarkOfItsYard_whenTrainHandsOnMoreThanEightValues(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appOfTrains, reversed: reversed)
+	}
+
 	// MARK: Apps
 
 	/// `CourtTabs` opens `ClubPage`, a library type like itself, through a `Sendable` builder and through its partner page, which
@@ -342,6 +358,63 @@ struct SafeDIToolLibraryOpenedInTwoWaysTests: ~Copyable {
 			import NewsPages
 			\(type("BylineBadge", fulfilling: "Badge", badge))
 			\(type("Root", isRoot: true, ["@Instantiated let news: any News"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+	}
+
+	/// `CourtTabs` builds the club page through its partner page and its member page, and the list, which needs both, opens it through
+	/// a `Sendable` builder. With `opensTabsAgain`, the slot table that fills the club page’s place opens the tabs again.
+	private static func appOfTwoPages(opensTabsAgain: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: opensTabsAgain ? "two pages and a table that opens the tabs again" : "two pages",
+			text: """
+			// module: Courts package: shop
+			public protocol SlotPicker: AnyObject, Sendable {}
+			\(type("ClubPage", isLibraryType: true, ["@Instantiated let slotPicker: any SlotPicker"]))
+			\(type("PartnerPage", ["@Instantiated let clubPage: ClubPage"]))
+			\(type("MemberPage", ["@Instantiated let clubPage: ClubPage"]))
+			\(type("PageList", ["@Received let partnerPage: PartnerPage", "@Received let memberPage: MemberPage", "@Instantiated let clubPageBuilder: SendableInstantiator<ClubPage>"]))
+			\(type("CourtTabs", isLibraryType: true, ["@Instantiated let partnerPage: PartnerPage", "@Instantiated let memberPage: MemberPage", "@Instantiated let pageList: PageList"]))
+			// module: Slots package: shop
+			import Courts
+			public protocol ReserveButton: AnyObject, Sendable {}
+			\(type("SlotTable", fulfilling: "SlotPicker", (opensTabsAgain ? ["@Instantiated let courtTabsBuilder: Instantiator<CourtTabs>"] : []) + ["@Instantiated let reserveButton: any ReserveButton"]))
+			\(type("CourtMain", isLibraryType: true, ["@Instantiated let courtTabs: CourtTabs"]))
+			// module: App package: shop
+			import Courts
+			import Slots
+			\(type("ReserveCourt", fulfilling: "ReserveButton", []))
+			\(type("Root", isRoot: true, ["@Instantiated let courtMain: CourtMain"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+	}
+
+	/// `Depot`, a library type, opens trains itself and through a yard, and each train opens the next yard.
+	private static var appOfTrains: LibraryOwnTreeApp {
+		let cars = (1...7).map { "Car\($0)" }
+		return LibraryOwnTreeApp(
+			name: "trains",
+			text: """
+			// module: Rails package: shop
+			public protocol Engine: AnyObject {}
+			\(type("Mark", []))
+			\(cars.map { type($0, []) }.joined(separator: "\n"))
+			\(type("Train", ["@Received let mark: Mark"] + cars.map { "@Instantiated let \($0.lowercased()): \($0)" } + ["@Instantiated let engine: any Engine", "@Instantiated let stopBuilder: Instantiator<Stop>"]))
+			\(type("Stop", ["@Instantiated let yardBuilder: Instantiator<Yard>"]))
+			\(type("Yard", ["@Instantiated let trainBuilder: Instantiator<Train>", "@Instantiated let mark: Mark"]))
+			\(type("Depot", isLibraryType: true, ["@Instantiated let yardBuilder: Instantiator<Yard>", "@Instantiated let trainBuilder: Instantiator<Train>"]))
+			// module: App package: shop
+			import Rails
+			\(type("SteamEngine", fulfilling: "Engine", ["@Received let mark: Mark", "@Received let car7: Car7"]))
+			\(type("Root", isRoot: true, ["@Instantiated let mark: Mark", "@Instantiated let depot: Depot"]))
 			""",
 			openAsWrittenUntil: nil,
 			openReversedUntil: nil,

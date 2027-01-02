@@ -246,6 +246,13 @@ struct SafeDIToolLibraryValueReadWhereBoundTests: ~Copyable {
 				.room("Hut"), .room("Shed"),
 				.type("Root", [.instantiated("sign"), .instantiated("hut"), .instantiated("shed")]),
 			]),
+			App("a value that a library between the two receives", types: [
+				.fill("Passage", of: "Hall", [.received("lamp", "Palette.Lamp"), .received("sign", "Sign")]),
+				.type("Sign", []),
+				.room("Hut"), .room("Shed"),
+				.libraryOfApp("Hotel", [.received("sign", "Sign"), .instantiated("hut"), .instantiated("shed")]),
+				.type("Root", [.instantiated("sign"), .instantiated("hotel")]),
+			]),
 		]
 
 		static let withoutNamesake = [
@@ -298,6 +305,8 @@ struct SafeDIToolLibraryValueReadWhereBoundTests: ~Copyable {
 		let properties: [Property]
 		/// Whether the type is an `actor` whose tree a library generates.
 		var isLibraryActor = false
+		/// Whether the type is a library type in the module that sees the other `Palette`, beneath the one that holds `Root`.
+		var isLibraryOfApp = false
 
 		static let passage = fill("Passage", of: "Hall", [.received("lamp", "Palette.Lamp")])
 
@@ -313,13 +322,17 @@ struct SafeDIToolLibraryValueReadWhereBoundTests: ~Copyable {
 			TypeOfApp(name: name, place: nil, properties: properties, isLibraryActor: true)
 		}
 
+		static func libraryOfApp(_ name: String, _ properties: [Property]) -> TypeOfApp {
+			TypeOfApp(name: name, place: nil, properties: properties, isLibraryOfApp: true)
+		}
+
 		/// A type that makes the lamp and opens the library’s door.
 		static func room(_ name: String) -> TypeOfApp {
 			type(name, [.instantiated("lamp", "Palette.Lamp"), .instantiated("door")])
 		}
 
 		var source: String {
-			let attribute = name == "Root" ? "(isRoot: true)" : isLibraryActor ? "(generateDependencyTree: true)" : place.map { "(fulfillingAdditionalTypes: [(any \($0)).self])" } ?? ""
+			let attribute = name == "Root" ? "(isRoot: true)" : isLibraryActor || isLibraryOfApp ? "(generateDependencyTree: true)" : place.map { "(fulfillingAdditionalTypes: [(any \($0)).self])" } ?? ""
 			return """
 			@Instantiable\(attribute)
 			public \(isLibraryActor ? "actor" : "final class") \(name): Instantiable\(place.map { ", \($0)" } ?? "") {
@@ -352,6 +365,11 @@ struct SafeDIToolLibraryValueReadWhereBoundTests: ~Copyable {
 
 extension LibraryOwnTreeApp {
 	fileprivate init(_ app: SafeDIToolLibraryValueReadWhereBoundTests.App, namesake: String) {
+		func sources(where isIncluded: (SafeDIToolLibraryValueReadWhereBoundTests.TypeOfApp) -> Bool) -> String {
+			app.types.filter(isIncluded).map(\.source).joined(separator: "\n")
+		}
+		let root = sources { $0.name == "Root" }
+		let libraries = sources(where: \.isLibraryOfApp)
 		self.init(name: app.testDescription, text: """
 		// module: Paint package: Shop
 		public enum Palette {}
@@ -381,14 +399,20 @@ extension LibraryOwnTreeApp {
 				public init() {}
 			}
 		}
-		\(app.types.filter { $0.name != "Root" }.map(\.source).joined(separator: "\n"))
+		\(sources { $0.name != "Root" && !$0.isLibraryOfApp })
 		// module: Shades package: Shop
 		public enum \(namesake) {}
 		// module: App package: Shop
 		import Doors
 		import Shades
 		import Social
-		\(app.types.filter { $0.name == "Root" }.map(\.source).joined(separator: "\n"))
+		\(libraries.isEmpty ? root : """
+		\(libraries)
+		// module: Town package: Shop
+		import App
+		import Social
+		\(root)
+		""")
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 }
