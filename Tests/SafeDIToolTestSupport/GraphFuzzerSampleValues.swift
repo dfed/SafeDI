@@ -67,8 +67,10 @@ struct GraphFuzzerSampleValues {
 				if declaration.hasPrefix("final class ") || declaration.hasPrefix("struct ") {
 					let keyword = declaration.hasPrefix("struct ") ? "struct " : "final class "
 					let name = String(declaration.dropFirst(keyword.count).prefix { $0.isLetter || $0.isNumber || $0 == "_" })
-					guard Self.isVisibleToTheProbes(modifier) else { continue }
-					if indentation == 1, let extendedType = Self.extendedTypeName(around: index, in: lines), lines[..<index].last(where: { !$0.isEmpty && !$0.hasPrefix("\t") })?.hasPrefix("extension ") == true {
+					let extensionModifier = indentation == 1 ? Self.modifierOfExtension(directlyAround: index, in: lines) : nil
+					// A type without a modifier has that of the extension around it.
+					guard Self.isVisibleToTheProbes(modifier.isEmpty ? extensionModifier ?? "" : modifier) else { continue }
+					if extensionModifier != nil, let extendedType = Self.extendedTypeName(around: index, in: lines) {
 						// A type nested through an extension is out of scope by its name alone.
 						qualifiedNameByNestedTypeName[name] = "\(extendedType).\(name)"
 					}
@@ -110,7 +112,7 @@ struct GraphFuzzerSampleValues {
 					}
 				} else if indentation == 0, declaration.hasPrefix("protocol "), declaration.hasSuffix(" {}"), Self.isVisibleToTheProbes(modifier) {
 					namesOfProtocolsWithoutRequirements.insert(String(declaration.dropFirst("protocol ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }))
-				} else if declaration.hasPrefix("static func instantiate("), Self.isVisibleToTheProbes(modifier),
+				} else if declaration.hasPrefix("static func instantiate("), Self.isVisibleToTheProbes(modifier.isEmpty ? Self.modifierOfExtension(directlyAround: index, in: lines) ?? "" : modifier),
 				          // An extension's `instantiate(…)`, of the type the closest extension above it extends, when not nested.
 				          let extendedType = Self.extendedTypeName(around: index, in: lines)
 				{
@@ -502,9 +504,17 @@ struct GraphFuzzerSampleValues {
 
 	/// The type the closest extension above line `index` of `lines` extends, as it spells the type.
 	private static func extendedTypeName(around index: Int, in lines: [String]) -> String? {
-		lines[..<index].last { $0.hasPrefix("extension ") }.map { line in
-			String(line.dropFirst("extension ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." })
+		lines[..<index].lazy.map { splittingAccessModifier(of: $0).declaration }.last { $0.hasPrefix("extension ") }.map { declaration in
+			String(declaration.dropFirst("extension ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." })
 		}
+	}
+
+	/// The access modifier of the top-level extension that line `index` of `lines` stands in, `""` for none, or `nil` where it
+	/// stands in no extension.
+	private static func modifierOfExtension(directlyAround index: Int, in lines: [String]) -> String? {
+		guard let surroundingLine = lines[..<index].last(where: { !$0.isEmpty && !$0.hasPrefix("\t") }) else { return nil }
+		let (modifier, declaration) = splittingAccessModifier(of: surroundingLine)
+		return declaration.hasPrefix("extension ") ? modifier : nil
 	}
 
 	/// The access modifier `line` begins with, `""` for none, and the rest of the line, past a global actor before it.
