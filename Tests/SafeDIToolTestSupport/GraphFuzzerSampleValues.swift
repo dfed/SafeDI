@@ -308,7 +308,7 @@ struct GraphFuzzerSampleValues {
 
 	private func namedTypeExpression(ofType type: String, isMarked: Bool, sampleName: String?, visiting: Set<String>) -> String? {
 		let protocolName = type.hasPrefix("any ") ? String(type.dropFirst("any ".count)) : type
-		if let built = constructedExpression(ofType: type, visiting: visiting) {
+		if let built = constructedExpression(ofType: type, isMarked: isMarked, sampleName: sampleName, visiting: visiting) {
 			return isMarked ? Self.marked(built, named: sampleName) : built
 		} else if let parameters = publicMockParametersByTypeName[type], !visiting.contains(type) {
 			// The initializer is hidden from the probes, or is given a value that has no sample.
@@ -341,8 +341,11 @@ struct GraphFuzzerSampleValues {
 	}
 
 	/// An expression that builds `type`, a type of the graph or one that erases another, through its own initializer or
-	/// `instantiate(…)`, or `nil` when it has none the probes can call with samples.
-	private func constructedExpression(ofType type: String, visiting: Set<String>) -> String? {
+	/// `instantiate(…)`, or `nil` when it has none the probes can call with samples. A structure that erases another type
+	/// has no identity the describer could tell a sample by, so what it holds is marked in its place: otherwise the
+	/// describer would look inside and call a builder the erased instance holds. So a comparison doesn’t say what the erased
+	/// instance, which the probe makes itself, holds. It says which instance arrives, and a call of its builder still traps.
+	private func constructedExpression(ofType type: String, isMarked: Bool, sampleName: String?, visiting: Set<String>) -> String? {
 		if let declaration = model.types[type], constructibleTypeNames.contains(type) {
 			guard !visiting.contains(type) else { return nil }
 			if declaration.isExtension, typeNamesInstantiatedInSeveralModules.contains(type) {
@@ -357,7 +360,8 @@ struct GraphFuzzerSampleValues {
 				? "\(type).instantiate(\(arguments.joined(separator: ", ")))"
 				: "\(type)(\(arguments.joined(separator: ", ")))"
 		} else if let erasedType = erasedTypeByErasingTypeName[type] {
-			return expression(ofType: erasedType, isMarked: false, visiting: visiting).map { "\(type)(\($0))" }
+			let marksErasedInstance = isMarked && !classTypeNames.contains(type)
+			return expression(ofType: erasedType, isMarked: marksErasedInstance, named: marksErasedInstance ? sampleName : nil, visiting: visiting).map { "\(type)(\($0))" }
 		} else {
 			return nil
 		}
