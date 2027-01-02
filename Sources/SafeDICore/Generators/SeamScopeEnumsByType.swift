@@ -1134,8 +1134,9 @@ extension DependencyTreeGenerator {
 	static func mayBindReceivesAgain(in tree: TypeFactsTree, of world: TypeFactsGraph, rootFields: [Property], namesApartAtRoot: PublicMockRootLevel.NamesApart, cycleParameters: SeamPlacesCycleParameters) -> Bool {
 		guard namesApartAtRoot.labels.isEmpty else { return true }
 		var forms = FormsInTree(declarations: rootFields)
-		// A child that the mock’s root binds unwrapped (`mockRootBinding(ofChild:of:)`) is asked for as it is declared: the binding provides
-		// every form that the declared optional does.
+		// A child that the mock’s root binds unwrapped (`mockRootBinding(ofChild:of:)`) is asked for as it is declared. The value
+		// bound gives every form that an optional of one layer does. An optional of an optional gives one form more than its
+		// bound value, and this question doesn’t tell the two apart.
 		for declaration in tree.declarations where declaration != world.declaration(of: tree.rootVariant) {
 			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			let node = world.graph.nodes[Int(declaration)]
