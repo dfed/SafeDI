@@ -119,7 +119,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 
 	/// A memberwise initializer for the concrete instantiable type.
 	/// If `nil`, the Instantiable type is incorrectly configured.
-	public private(set) var initializer: Initializer? {
+	public internal(set) var initializer: Initializer? {
 		get { storage.fields.initializer }
 		set { updateFields { $0.initializer = newValue } }
 	}
@@ -133,7 +133,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	}
 
 	/// The ordered dependencies of this Instantiable.
-	public private(set) var dependencies: [Dependency] {
+	public internal(set) var dependencies: [Dependency] {
 		get { storage.fields.dependencies }
 		set { updateFields { $0.dependencies = newValue } }
 	}
@@ -623,6 +623,21 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		}
 	}
 
+	/// The types that the declaration spells, as `Db??`, for the receives only if available that this run reads as `Db?`, by label
+	/// (`readReceivesOfSeveralOptionalsAsOptional()`). `nil` where there are none. Never recorded in a file, as
+	/// `declaredName` isn’t.
+	var writtenTypesReadAsOptional: [String: TypeDescription]? {
+		get { rarelySetFields?.fields.writtenTypesReadAsOptional }
+		set { updateRarelySetFields { $0.writtenTypesReadAsOptional = newValue } }
+	}
+
+	/// Of `writtenTypesReadAsOptional`, those of values that the run declares nowhere as optional: a `nil` handed to one says that the
+	/// value isn’t available, which the type’s `Db??` holds as `nil`, never as `.some(nil)`. Never recorded in a file either.
+	var labelsWhoseNilIsNotAvailable: Set<String>? {
+		get { rarelySetFields?.fields.labelsWhoseNilIsNotAvailable }
+		set { updateRarelySetFields { $0.labelsWhoseNilIsNotAvailable = newValue } }
+	}
+
 	/// The path to the source file that declared this Instantiable, as the build system supplied it.
 	/// `scan` rewrites it to a project-relative form so cached module info matches manifest entries;
 	/// `declarationLocation.filePath` keeps the path exactly as parsed for diagnostics.
@@ -738,6 +753,8 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var fulfillersToldApart: [TypeDescription]?
 		var isFulfillerToldApart = false
 		var typeAliasAttributes: String?
+		var writtenTypesReadAsOptional: [String: TypeDescription]?
+		var labelsWhoseNilIsNotAvailable: Set<String>?
 	}
 
 	/// `RarelySetFields` behind a reference, compared and hashed by its fields, so an `Instantiable` equals another

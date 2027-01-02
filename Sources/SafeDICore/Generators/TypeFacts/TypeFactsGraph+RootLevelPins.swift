@@ -295,6 +295,7 @@ extension TypeFactsGraph {
 					insert(property)
 				}
 			},
+			onlyIfAvailableUnwrappedAsWritten: receives.onlyIfAvailableUnwrappedAsWritten,
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
 		)

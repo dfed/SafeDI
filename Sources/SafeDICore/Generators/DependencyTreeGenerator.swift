@@ -138,6 +138,7 @@ public actor DependencyTreeGenerator {
 			NamesHiddenByModule(moduleName: moduleName, names: Set(declaredTypeNames.isConcreteByNameOfEmittingModule.keys))
 		}
 		var typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap
+		typeDescriptionToFulfillingInstantiableMap.readReceivesOfSeveralOptionalsAsOptional()
 		let declarationsInInterningOrder = Self.declarationsInInterningOrder(of: &typeDescriptionToFulfillingInstantiableMap, marking: hiddenNames)
 		self.hiddenNames = hiddenNames
 		self.typeDescriptionToFulfillingInstantiableMap = typeDescriptionToFulfillingInstantiableMap

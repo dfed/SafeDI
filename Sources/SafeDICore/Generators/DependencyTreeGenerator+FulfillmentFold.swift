@@ -470,7 +470,7 @@ extension DependencyTreeGenerator {
 			let hidingLabels = labelsSomeDeclarationHidesSomeReadOf()
 			guard !hidingLabels.isEmpty else { return false }
 			// Every property some node or root can make receivable: outside a mock's tree, a receive is hidden only where
-			// one of the forms it accepts is among them.
+			// one of the forms it accepts is among them, or where it takes a `Db??` (`FulfillmentRead.losesValue(declaredAs:)`).
 			var propertiesSomeNodeProvides = Set<Property>()
 			if !cyclesOnly {
 				for scopeIndex in 0..<nodeCount {
@@ -489,7 +489,7 @@ extension DependencyTreeGenerator {
 			for scopeIndex in 0..<nodeCount where isValidatedForHiddenReceives[scopeIndex] {
 				for receive in receives[scopeIndex] where hidingLabels.contains(receive.property.label) {
 					guard receive.readsFromAbove(typeCreating: createdProperties[scopeIndex]),
-					      cyclesOnly || !receive.acceptedProperties.isDisjoint(with: propertiesSomeNodeProvides),
+					      cyclesOnly || receive.property.typeDescription.beneathSeveralOptionals != nil || !receive.acceptedProperties.isDisjoint(with: propertiesSomeNodeProvides),
 					      verifiedScopesByRead[receive.acceptedProperties, default: []].insert(scopeIndex).inserted
 					else { continue }
 					var pending = [scopeIndex]

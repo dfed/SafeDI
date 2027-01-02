@@ -826,6 +826,8 @@ An instantiator received only if available is `nil` only where no instantiator o
 
 A renamed dependency follows the same rules; see [Renaming and retyping dependencies](#renaming-and-retyping-dependencies).
 
+A property spelled with two optionals, `User??`, receives what one of type `User?` would, and is `nil` where no parent made a `User`. Where it and another property receive each other, the other one gets its value. A type can’t receive it both beneath a parent that makes a `User` and beneath one that is forwarded a `User??` of the same name, so SafeDI reports that as an error: spell the property `User?`, and forward a `User?`.
+
 ## Conditionally instantiating dependencies
 
 Use `@Instantiated(onlyIfAvailable: true)` to instantiate an optional dependency only when the code you build declares a type that fulfills it. This is useful for code shared between applications where only some of them implement a protocol — for example, a `CheckoutView` in a module that two applications use, only one of which detects fraud:

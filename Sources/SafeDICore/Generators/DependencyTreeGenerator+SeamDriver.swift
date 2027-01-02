@@ -208,6 +208,8 @@ extension DependencyTreeGenerator {
 						rootsFoundNow.insert(instantiable.concreteInstantiable)
 					}
 				}
+				// As the module’s own run reads them, so that both compute one signature.
+				instantiables.readReceivesOfSeveralOptionalsAsOptional()
 				visible = SeamResolution.VisibleDeclarations(instantiables: instantiables, plainTypeDeclarations: declarations.plainTypeDeclarations)
 				visibleDeclarationsByModuleName[module.moduleName] = visible
 			}
@@ -333,7 +335,8 @@ extension DependencyTreeGenerator {
 		// first by source location in each. A seam whose call shape the callers compute the same is not reported,
 		// whatever its tree reaches, and a seam this run could not compute is reported with its own error alone.
 		// `reportingAll` orders the errors by source location.
-		if let callersVisibleInstantiables = seams.callersVisibleInstantiables, let ownProof = ownComputation.proof {
+		if var callersVisibleInstantiables = seams.callersVisibleInstantiables, let ownProof = ownComputation.proof {
+			callersVisibleInstantiables.readReceivesOfSeveralOptionalsAsOptional()
 			let unseenDeclarations = Set(typeDescriptionToFulfillingInstantiableMap.values.map(\.concreteInstantiable))
 				.subtracting(callersVisibleInstantiables.values.map(\.concreteInstantiable))
 			GenerationLayerObservation.record(.seamSignatures(ofModule: seams.currentModule.moduleName, inCallersView: true), inRunOf: seams.currentModule.moduleName)

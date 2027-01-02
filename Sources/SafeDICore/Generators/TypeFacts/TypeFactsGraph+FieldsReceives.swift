@@ -150,6 +150,9 @@ extension TypeFactsGraph {
 		var ownRequired = [[Int32]]()
 		var ownOnlyIfAvailable = [[Int32]]()
 		var ownOnlyIfAvailableUnwrapped = [[Int32]]()
+		// Those of them written with one optional or none, and whether any was written with more (`Instantiable.writtenTypesReadAsOptional`).
+		var ownOnlyIfAvailableUnwrappedAsWritten = [[Int32]]()
+		var readsSeveralOptionals = false
 		// Each node's own receives only if available with the dependency that makes each, which the mock root's pins judge.
 		var ownOnlyIfAvailableReceives = [[OwnOnlyIfAvailableReceive]](repeating: [], count: nodes.count)
 		var declared = [[Int32]]()
@@ -165,6 +168,16 @@ extension TypeFactsGraph {
 			var required = [Int32]()
 			var onlyIfAvailable = [Int32]()
 			var onlyIfAvailableUnwrapped = [Int32]()
+			var onlyIfAvailableUnwrappedAsWritten = [Int32]()
+			func readOnlyIfAvailable(_ property: Property, by dependency: Property?) {
+				let unwrapped = ids.id(of: property.asUnwrappedProperty)
+				onlyIfAvailableUnwrapped.append(unwrapped)
+				if let dependency, node.scope.instantiable.writtenTypesReadAsOptional?[dependency.label] != nil {
+					readsSeveralOptionals = true
+				} else {
+					onlyIfAvailableUnwrappedAsWritten.append(unwrapped)
+				}
+			}
 			var declaredByNode = [Int32]()
 			var escaping = [Int32]()
 			switch node.key.leaf {
@@ -175,7 +188,7 @@ extension TypeFactsGraph {
 						if let dependency = node.scope.instantiable.dependencies.first(where: { $0.property == node.property }) {
 							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: fulfillingProperty), dependency: dependency))
 						}
-						onlyIfAvailableUnwrapped.append(ids.id(of: fulfillingProperty.asUnwrappedProperty))
+						readOnlyIfAvailable(fulfillingProperty, by: node.property)
 					} else {
 						required.append(ids.id(of: fulfillingProperty))
 					}
@@ -206,7 +219,7 @@ extension TypeFactsGraph {
 						let property = dependency.property
 						if isOnlyIfAvailable {
 							onlyIfAvailable.append(ids.id(of: property))
-							onlyIfAvailableUnwrapped.append(ids.id(of: property.asUnwrappedProperty))
+							readOnlyIfAvailable(property, by: property)
 							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: property), dependency: dependency))
 							if publicMockCall != nil {
 								ownReceivedOnlyIfAvailableByCall[index].append(ids.id(of: property))
@@ -218,7 +231,7 @@ extension TypeFactsGraph {
 						guard !aliasIsDeclared[dependencyIndex] else { continue }
 						if isOnlyIfAvailable {
 							onlyIfAvailable.append(ids.id(of: fulfillingProperty))
-							onlyIfAvailableUnwrapped.append(ids.id(of: fulfillingProperty.asUnwrappedProperty))
+							readOnlyIfAvailable(fulfillingProperty, by: dependency.property)
 							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: fulfillingProperty), dependency: dependency))
 						} else {
 							required.append(ids.id(of: fulfillingProperty))
@@ -232,6 +245,7 @@ extension TypeFactsGraph {
 			ownRequired.append(required)
 			ownOnlyIfAvailable.append(onlyIfAvailable)
 			ownOnlyIfAvailableUnwrapped.append(onlyIfAvailableUnwrapped)
+			ownOnlyIfAvailableUnwrappedAsWritten.append(onlyIfAvailableUnwrappedAsWritten)
 			declared.append(declaredByNode)
 			ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
 			ownEscapingTypeColumn += escaping
@@ -557,6 +571,18 @@ extension TypeFactsGraph {
 				insert(property)
 			}
 		}
+		// What orders siblings that read each other (`SiblingOrder.siblingGraph(of:receives:facts:)`): a fold more, over the same
+		// edges and properties, in a world that reads a `Db??` as `Db?` and in no other.
+		let onlyIfAvailableUnwrappedAsWritten: BitRows? = if readsSeveralOptionals {
+			ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailableUnwrappedAsWritten[node].forEach(insert) },
+				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in providesAFormRead(by: node, insert) },
+				hiddenAtEdge: fillRows?.hiddenFromCaller,
+			).rows
+		} else {
+			nil
+		}
 		// What a subtree requires through an alias received only if available that a scope in it declares: the alias's
 		// fulfilling property, where a child's tree requires the alias, or requires through an alias a property of the
 		// alias's label that the alias provides a form of, carried up until a scope declares its label. The second reads
@@ -633,7 +659,7 @@ extension TypeFactsGraph {
 				requiredAliasFulfilling = requiredAliasFulfillingRows()
 			}
 		}
-		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillRows: fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling, publicMockCallRows: publicMockCallRows)
+		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillRows: fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, onlyIfAvailableUnwrappedAsWritten: onlyIfAvailableUnwrappedAsWritten, requiredAliasFulfilling: requiredAliasFulfilling, publicMockCallRows: publicMockCallRows)
 		// The first position of each label in each run of a call's fill fields the world meets, by the world's label ID:
 		// a fill of a call binds a label where its run's prefix holds it, so a call's fills ask one map, not a set each.
 		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
