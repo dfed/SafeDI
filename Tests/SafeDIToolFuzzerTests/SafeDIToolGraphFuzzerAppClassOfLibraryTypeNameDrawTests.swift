@@ -29,8 +29,8 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…` and `outcomes_judgeAtLeastTheFloor…`: `isRefused` says which seeds SafeDI
-///   stops, and `outcomes_pass_inTheFloorsSeeds` judges each other one.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…` and `outcomes_judgeAtLeastTheFloor…`: SafeDI stops no seed, and
+///   `outcomes_pass_inTheFloorsSeeds` judges each one.
 struct SafeDIToolGraphFuzzerAppClassOfLibraryTypeNameDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -71,24 +71,19 @@ struct SafeDIToolGraphFuzzerAppClassOfLibraryTypeNameDrawTests {
 		}
 	}
 
-	/// SafeDI refuses the seeds that `isRefused` says, and no other.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func isAccepted_refusesOnlySeedsWhoseLibraryNamesTheValueFirst_inTheFloorsSeeds() async throws {
+	func rejection_isNil_inTheFloorsSeeds() async throws {
 		for draw in (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerAppClassOfLibraryTypeNameDraw.draw(seed:)) {
-			let refusal = try await GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerAppClassOfLibraryTypeNameDraw.graph(of: draw))
-			let prefix = draw.typePrefix
-			#expect(refusal == (draw.isRefused
-					? "App.swift:15:5: error: `den: \(prefix)Den\(draw.lampReadsOnlyIfAvailable ? "?" : "")` on `\(prefix)Lamp` is this module’s own `\(prefix)Den`, but a type of another module hands it a value of the `\(prefix)Den` that `Plans` declares. Give this module’s `\(prefix)Den` another name and receive the value as `Plans` declares it, or receive a type that holds the value instead."
-					: nil), "Seed \(draw.seed)")
+			#expect(try await GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerAppClassOfLibraryTypeNameDraw.graph(of: draw)) == nil, "Seed \(draw.seed)")
 		}
 	}
 
-	/// Judges every seed of the floor that SafeDI accepts, in one batch of the comparator.
+	/// Judges every seed of the floor, in one batch of the comparator.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
-		let draws = Self.acceptedDraws
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerAppClassOfLibraryTypeNameDraw.draw(seed:))
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerAppClassOfLibraryTypeNameDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
 			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
@@ -99,7 +94,7 @@ struct SafeDIToolGraphFuzzerAppClassOfLibraryTypeNameDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenEveryProbeExpectsAnotherValue() async throws {
-		let draws = Self.acceptedDraws.prefix(3)
+		let draws = (UInt64(0)..<3).map(GraphFuzzerAppClassOfLibraryTypeNameDraw.draw(seed:))
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { draw in
 			let probePath = GraphFuzzerAppClassOfLibraryTypeNameDraw.probePath(of: draw)
 			return GraphFuzzerTemplateOracle.Graph(
@@ -121,9 +116,4 @@ struct SafeDIToolGraphFuzzerAppClassOfLibraryTypeNameDrawTests {
 
 	/// How many seeds, from 0, the floor holds.
 	private static let floorSeedCount: UInt64 = 120
-
-	/// The draws of the floor’s seeds that SafeDI accepts.
-	private static var acceptedDraws: [GraphFuzzerAppClassOfLibraryTypeNameDraw.Draw] {
-		(UInt64(0)..<floorSeedCount).map(GraphFuzzerAppClassOfLibraryTypeNameDraw.draw(seed:)).filter { !$0.isRefused }
-	}
 }

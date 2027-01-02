@@ -41,6 +41,9 @@
 ///
 /// Cells not drawn, each with its reason:
 /// - An app’s type of the name that isn’t the library’s: Swift refuses the app, as it refuses SafeDI 2.4.6’s.
+/// - A library’s type that makes the `den` itself, only if an app fills it (`@Instantiated(onlyIfAvailable: true)`): the app’s class
+///   doesn’t fill the place by its name. It stays empty, or Swift refuses what SafeDI generates, as it refuses release 2.4.6’s.
+/// - A root that makes no `den`: each type that takes it only if available gets none, whatever its type is.
 /// - One module: it cannot declare two types of one name.
 /// - A mock: `Hall` and `Screen` take the `den` as their own parameter there.
 ///
@@ -81,11 +84,6 @@ enum GraphFuzzerAppClassOfLibraryTypeNameDraw {
 			}
 		}
 	}
-
-	/// Whether SafeDI knows that the app’s class is the library’s type too, here and where the library hands the value back to the
-	/// app (`GraphFuzzerAppClassHandedBackByLibraryDraw`). Where it’s `false`, the seeds of both draws that `isRefused` says stop with
-	/// SafeDI’s error, although they’re right.
-	static let takesAppClass = true
 
 	struct Member {
 		let attribute: String
@@ -197,11 +195,6 @@ enum GraphFuzzerAppClassOfLibraryTypeNameDraw {
 		/// both are optional or neither is, and a required one goes before an optional one.
 		var libraryNamesDenFirst: Bool {
 			lampReadsOnlyIfAvailable == libraryReadsOnlyIfAvailable ? hallDeclaresScreenFirst : lampReadsOnlyIfAvailable
-		}
-
-		/// Whether SafeDI stops the app, although it’s right.
-		var isRefused: Bool {
-			!takesAppClass && readersShareOneDen && libraryNamesDenFirst
 		}
 	}
 

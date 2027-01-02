@@ -29,8 +29,8 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…` and `outcomes_judgeAtLeastTheFloor…`: `isRefused` says which seeds SafeDI
-///   stops, and `outcomes_pass_inTheFloorsSeeds` judges each other one.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…` and `outcomes_judgeAtLeastTheFloor…`: `isStickerBeneathMaker` says which seeds
+///   SafeDI stops, and `outcomes_pass_inTheFloorsSeeds` judges each other one.
 struct SafeDIToolGraphFuzzerAppClassHandedBackByLibraryDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -75,13 +75,13 @@ struct SafeDIToolGraphFuzzerAppClassHandedBackByLibraryDrawTests {
 		}
 	}
 
-	/// SafeDI refuses the seeds that `isRefused` says, and no other.
+	/// SafeDI refuses the seeds that `isStickerBeneathMaker` says, and no other.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func isAccepted_refusesOnlySeedsWhoseLibraryMakesTheValue_inTheFloorsSeeds() async throws {
 		for draw in (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerAppClassHandedBackByLibraryDraw.draw(seed:)) {
 			let refusal = try await GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerAppClassHandedBackByLibraryDraw.graph(of: draw))
-			#expect((refusal != nil) == draw.isRefused, "Seed \(draw.seed): \(refusal ?? "accepted")")
+			#expect((refusal != nil) == draw.isStickerBeneathMaker, "Seed \(draw.seed): \(refusal ?? "accepted")")
 			if let refusal {
 				#expect(refusal.contains("`\(draw.typePrefix)Sticker`"), "Seed \(draw.seed): \(refusal)")
 			}
@@ -128,6 +128,6 @@ struct SafeDIToolGraphFuzzerAppClassHandedBackByLibraryDrawTests {
 
 	/// The draws of the floor’s seeds that SafeDI accepts.
 	private static var acceptedDraws: [GraphFuzzerAppClassHandedBackByLibraryDraw.Draw] {
-		(UInt64(0)..<floorSeedCount).map(GraphFuzzerAppClassHandedBackByLibraryDraw.draw(seed:)).filter { !$0.isRefused }
+		(UInt64(0)..<floorSeedCount).map(GraphFuzzerAppClassHandedBackByLibraryDraw.draw(seed:)).filter { !$0.isStickerBeneathMaker }
 	}
 }

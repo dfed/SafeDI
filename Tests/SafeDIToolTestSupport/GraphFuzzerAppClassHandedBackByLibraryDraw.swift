@@ -103,18 +103,14 @@ enum GraphFuzzerAppClassHandedBackByLibraryDraw {
 			"T\(seed)_"
 		}
 
-		/// Whether the library makes a `den` above a sticker, which takes the nearest one.
+		/// Whether the library makes a `den` above a sticker, which takes the nearest one. The app’s class can’t be that one, so SafeDI
+		/// stops the app.
 		var isStickerBeneathMaker: Bool {
 			switch maker {
 			case .nobody: false
 			case .shelf, .home, .house: true
 			case let .room(depth): depth <= depthOfPlace
 			}
-		}
-
-		/// Whether SafeDI stops the app. Where no library makes the `den`, it’s right to build it.
-		var isRefused: Bool {
-			isStickerBeneathMaker || (!GraphFuzzerAppClassOfLibraryTypeNameDraw.takesAppClass && (way != .straight || isStickerInsideFill))
 		}
 	}
 
