@@ -817,12 +817,14 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 			#endif
 			"""
 			let safeDIImport = Self.importLine(module: "SafeDI", spelled: "import SafeDI")
+			// `Shelf`'s initializer names the wrapper that holds its directory.
+			let packageSafeDIImport = Self.importLine(module: "SafeDI", spelled: packageFoundationImport.replacingOccurrences(of: "Foundation", with: "SafeDI"))
 			let expectedFiles: [String: String] = switch integration {
 			case .moduleInfo:
 				[
 					"Storage.swift": Self.file(importing: Self.importBlock([
 						Self.importLine(module: "Foundation", spelled: "public import Foundation", where: "DEBUG", otherwise: packageFoundationImport),
-						safeDIImport,
+						packageSafeDIImport,
 					]), bodies: [Self.shelfTree, Self.childPublicMock]),
 				]
 			case .swiftPackagePlugin:
@@ -837,7 +839,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 					]), bodies: [""]),
 					"Shelf+SafeDI.swift": Self.file(importing: Self.importBlock([
 						Self.importLine(module: "Foundation", spelled: packageFoundationImport),
-						safeDIImport,
+						packageSafeDIImport,
 					]), bodies: [Self.shelfTree]),
 				]
 			}
@@ -1032,7 +1034,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 				fileName: Self.file(importing: Self.importBlock([
 					Self.importLine(module: "Core", spelled: "import Core"),
 					Self.importLine(module: "Kit", spelled: "public import Kit"),
-					Self.importLine(module: "SafeDI", spelled: "import SafeDI"),
+					Self.importLine(module: "SafeDI", spelled: "public import SafeDI"),
 				]), bodies: [
 					"""
 					extension Session {
@@ -1149,7 +1151,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 					Self.importLine(module: "Core", spelled: "import Core"),
 					Self.importLine(module: "Kit", spelled: "public import Kit"),
 					Self.importLine(module: "Mid", spelled: "import Mid"),
-					Self.importLine(module: "SafeDI", spelled: "import SafeDI"),
+					Self.importLine(module: "SafeDI", spelled: "public import SafeDI"),
 				]), bodies: [Self.screenTreeCallingMidsSession(integration: integration)]),
 			], "\(integration)")
 		}
@@ -2396,7 +2398,7 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 		    public init(__safeDI_window window: LazilyInstantiated<Window>) {
 		        @inline(never) func __safeDI_session() -> Session {
 		            _ = Session.__safeDI_Session_48814468D463AD3C.self\(pluginComment)
-		            return Session(__safeDI_window: window.instance)
+		            return Session(__safeDI_window: window)
 		        }
 		        let session: Session = __safeDI_session()
 		        self.init(session: session)

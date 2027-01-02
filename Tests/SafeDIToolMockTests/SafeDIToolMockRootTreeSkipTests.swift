@@ -3683,7 +3683,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_6EF258D13597A1F7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		            return Home(__safeDI_service: .init { service }, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(service: service, home: home)
