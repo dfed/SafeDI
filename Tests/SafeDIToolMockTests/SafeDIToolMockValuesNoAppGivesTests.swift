@@ -540,7 +540,7 @@ struct SafeDIToolMockValuesNoAppGivesTests: ~Copyable {
 	/// The same `Panel` beside a `Knob` that requires `user` as a `Draft`: no app can declare both.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_throwsHiddenReceiveError_whenTypeOfAnotherModulesPublicMockRequiresLabelAsAnotherType() async throws {
+	mutating func mock_throwsHiddenReceiveError_whenTypeOfAnotherModulesPublicMockRequiresLabelAsAnotherType() async {
 		await assertThrowsMultiModuleError(
 			inModule: "App",
 			diagnostics: { fixtures in
